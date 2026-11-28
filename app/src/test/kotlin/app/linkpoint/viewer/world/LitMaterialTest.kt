@@ -47,7 +47,10 @@ class LitMaterialTest {
 
     @Test
     fun defaultsAreTheDesignValues() {
-        assertEquals(0.9f, LitMaterial.ROUGHNESS_DEFAULT)
-        assertEquals(0.0f, LitMaterial.METALLIC_DEFAULT)
+        // Pinned by spec-capture (session 182): LLGLTFMaterial's constructor sets
+        // mMetallicFactor = mRoughnessFactor = 1.f (official viewer, pinned commit
+        // cf58687, indra/llprimitive/llgltfmaterial.cpp) — the glTF spec defaults.
+        assertEquals(1.0f, LitMaterial.ROUGHNESS_DEFAULT)
+        assertEquals(1.0f, LitMaterial.METALLIC_DEFAULT)
     }
 }

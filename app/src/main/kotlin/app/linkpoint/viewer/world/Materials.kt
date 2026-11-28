@@ -30,10 +30,18 @@ class Lighting(
  * the unlit path by the caller, not by this rule.
  */
 object LitMaterial {
-    /** Roughness until a PBR material asset or override supplies a real value (design §6: a chosen starting value, not a verified SL default). */
-    const val ROUGHNESS_DEFAULT = 0.9f
-    /** Metallic until a PBR material asset or override supplies a real value. */
-    const val METALLIC_DEFAULT = 0.0f
+    /**
+     * Roughness until a PBR material asset or override supplies a real value.
+     * Pinned by spec-capture (session 182): the official viewer's LLGLTFMaterial
+     * constructor sets mMetallicFactor = mRoughnessFactor = 1.f (indra/llprimitive/
+     * llgltfmaterial.cpp, pinned commit cf5868712b8a6cad93f7bdca550206a318f6c7fa;
+     * the getDefault* accessors "MUST match the GLTF specification"). Base colour
+     * (1,1,1,1), emissive (0,0,0), alpha cutoff 0.5, alpha mode OPAQUE,
+     * double-sided false, texture transform identity — same source.
+     */
+    const val ROUGHNESS_DEFAULT = 1.0f
+    /** Metallic until a PBR material asset or override supplies a real value (same pinned source as [ROUGHNESS_DEFAULT]). */
+    const val METALLIC_DEFAULT = 1.0f
 
     fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean =
         !app.fullbright && app.glow <= 0f && !blend && app.color[3] >= 0.99f

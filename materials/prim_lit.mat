@@ -1,8 +1,12 @@
 // Second Life prim and mesh faces, LIT (Filament metallic-roughness). The first lit
 // material in the world renderer (design §6, Lumiya P3 s31 splice step 5): the
 // SL-default PBR face — base colour from the face colour x texture (the same UV
-// transform as prim.mat), roughness 0.9 / metallic 0.0 until a PBR material asset or
-// override supplies real values (Phase 4 end-to-end). Lit by the scene's
+// transform as prim.mat), roughness 1.0 / metallic 1.0 — the official viewer's
+// LLGLTFMaterial defaults, pinned by spec-capture (session 182, official viewer
+// commit cf5868712b8a6cad93f7bdca550206a318f6c7fa, indra/llprimitive/
+// llgltfmaterial.cpp: mMetallicFactor = mRoughnessFactor = 1.f, glTF spec defaults)
+// — until a PBR material asset or override supplies real values (Phase 4
+// end-to-end). Lit by the scene's
 // IndirectLight (dynamic-sky SH + reflections cubemap) and the directional sun light
 // WorldRenderer owns; with the dynamic-sky toggle off the IBL is gone and this face
 // is sun-only (known gap, recorded in the design). Fullbright, glowing, blended and
