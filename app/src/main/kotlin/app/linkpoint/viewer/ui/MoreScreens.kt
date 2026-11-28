@@ -23,6 +23,7 @@ import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
@@ -159,7 +160,13 @@ private fun share(ctx: Context, name: String, ics: String) {
 private fun SettingsScreen(host: ViewerHost) {
     val current by host.palette.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("Viewer: ${ViewerIdentity.IDENTITY}", style = MaterialTheme.typography.labelLarge) }
+        item {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LinkpointLogo(Modifier.size(84.dp))
+                Text("Linkpoint", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("Viewer: ${ViewerIdentity.IDENTITY}", style = MaterialTheme.typography.labelLarge)
+            }
+        }
         item { Text("Colour pack", style = MaterialTheme.typography.titleSmall) }
         items(Palettes.ALL, key = { it.key }) { p ->
             Row(Modifier.fillMaxWidth().clickable { host.setPalette(p.key) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

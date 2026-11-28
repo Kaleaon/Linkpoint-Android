@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
@@ -13,6 +14,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 
 enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     CHAT("Chat", Icons.Filled.Chat),
@@ -29,7 +32,37 @@ fun LinkpointApp(host: ViewerHost) {
     LinkpointTheme(Palettes.byKey(paletteKey)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val state by host.session.state.collectAsState()
-            if (state == ConnectionState.DISCONNECTED) LoginScreen(host) else Main(host, state)
+            when (state) {
+                ConnectionState.DISCONNECTED -> LoginScreen(host)
+                ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
+                else -> Main(host, state)
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen loading state shown while the session is connecting or
+ * logging out: the canonical Linkpoint logo (animated, live-themed) with
+ * the connection status — the in-app counterpart of the platform splash.
+ */
+@Composable
+private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
+    val region by host.session.region.collectAsState()
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        LinkpointLogo(Modifier.fillMaxWidth(0.62f), variant = LinkpointLogoVariant.Full)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            if (state == ConnectionState.LOGGING_OUT) "Logging out…" else "Connecting…",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        val detail = region?.name ?: host.session.selfName
+        if (!detail.isNullOrBlank()) {
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

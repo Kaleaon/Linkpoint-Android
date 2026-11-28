@@ -14,6 +14,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Leave the splash starting theme before any content is inflated.
+        setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         val host = (application as app.linkpoint.viewer.LinkpointApp).host

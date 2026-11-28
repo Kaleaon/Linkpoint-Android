@@ -17,7 +17,7 @@ import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
-import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,7 +37,7 @@ fun LoginScreen(host: ViewerHost) {
         Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        LinkpointCrystal(modifier = Modifier.size(64.dp))
+        LinkpointLogo(modifier = Modifier.size(120.dp))
         Text("LINKPOINT", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text(ViewerIdentity.IDENTITY, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
