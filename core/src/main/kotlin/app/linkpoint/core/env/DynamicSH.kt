@@ -1,0 +1,259 @@
+package app.linkpoint.core.env
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Dynamic sky IBL, step 1 — analytic spherical-harmonic irradiance from the resolved sky.
+ *
+ * Splice of the Lumiya P3 session-31 work (FilamentDynamicSH) into Linkpoint-Android's own
+ * environment model: the IndirectLight irradiance SH is derived from the resolved sky at
+ * runtime (gradient + sun/moon glows) instead of staying a fixed noon constant, so the IBL
+ * follows the day cycle. Pure Kotlin, no Filament/Android imports — the core stays pure JVM;
+ * the app side rebuilds its IndirectLight from [EnvSample.shIrradiance] (next chunk).
+ *
+ * SKY MODEL — the session-24 cmgen sky, evaluated analytically:
+ * zenith ([Sky.blueDensity]) / horizon ([Sky.blueHorizon]) / ground, with the same t^0.6
+ * (sky) / t^0.7 (ground) elevation shaping, t = |z|; ground = horizon * 0.16 — session 24's
+ * constant (0.08, 0.08, 0.10) IS the noon horizon (0.4955, 0.4955, 0.64) * 0.16 to within
+ * 0.002 per channel, so the fraction reproduces the noon calibration while staying dark for
+ * night skies. Sun glow: sunlight * 0.6, disc core 2deg fading to 0 at 8deg, gated on the sun
+ * being up; moon glow: the same shape, sunlight * 0.6 * moonBrightness, gated on the moon
+ * being up (Lumiya's moon colour IS the sunlight colour, and moonIntensity/SUN_LUX IS the
+ * moon brightness). Colours are the preset's display-space values, clipped to [0, 1] and
+ * linearised (sRGB EOTF) exactly as cmgen linearised the PNG on input.
+ *
+ * PROJECTION — Fibonacci-sphere quadrature (1024 samples, weight 4*pi/N), real SH basis
+ * (Filament/cmgen convention), per-band convolution with the clamped-cosine kernel
+ * (pi, 2*pi/3, pi/4 for l = 0, 1, 2), pre-scaled by A_l^m / pi (Filament IndirectLight.h).
+ * Sample directions, basis values and elevation shapings are precomputed once (static tables);
+ * per call the only work is the radiance evaluation + accumulation (~40k flops, no trig/pow in
+ * the loop — the sRGB linearise goes through a 256-entry LUT, the same 8-bit quantization
+ * cmgen's PNG imposed).
+ *
+ * OUTPUT — FloatArray(27), 9 coefficients x 3 channels (RGB), order L00 L1-1 L10 L11 L2-2
+ * L2-1 L20 L21 L22, the layout IndirectLight.Builder.irradiance(3, sh) expects. The
+ * reflections cubemap and the skybox stay the fixed noon-sky assets — regenerating those from
+ * the sky is the next dynamic-IBL step, not this one.
+ *
+ * Cross-checks (Lumiya session 31, measured against cmgen): uniform field -> sh[0] = 1.0;
+ * noon analytic vs cmgen max coefficient diff 0.009, L00 within 0.5%, +Z irradiance 1.589 vs
+ * cmgen 1.566, -Z 0.192 vs 0.225; legacy fallback (ambient as both zenith and horizon, no
+ * glows) sh[0] ~ 0.65. The tests in DynamicSHTest pin these shapes on this implementation.
+ */
+object DynamicSH {
+    /** Coefficients: 9 basis functions x 3 channels. */
+    const val SH_COEFFS = 27
+    /** Quadrature samples (Fibonacci sphere). */
+    const val SAMPLE_COUNT = 1024
+
+    /** Sun-glow scale (session-24 cmgen calibration). */
+    const val SUN_GLOW_SCALE = 0.6
+    /** Ground colour = horizon * this (see class header). */
+    const val GROUND_FRACTION = 0.16
+
+    private val COS_2_DEG = cos(Math.toRadians(2.0))
+    private val COS_8_DEG = cos(Math.toRadians(8.0))
+
+    // Pre-scale factors A_l^m / pi are applied per coefficient; the A table (Filament
+    // IndirectLight.h, same as gen_noon_sky.py) carries the sign convention — note the
+    // negatives on Y1-1, Y11, Y2-1, Y21, so a +X lobe is a NEGATIVE pre-scaled L11.
+    private val PRE_SCALE_A = doubleArrayOf(
+        0.282095, -0.488602, 0.488602, -0.488602,
+        1.092548, -1.092548, 0.315392, -1.092548, 0.546274,
+    )
+    // Clamped-cosine convolution factors per band l = 0, 1, 2 (Ramamoorthi: pi, 2*pi/3, pi/4).
+    private val BAND_FACTOR = doubleArrayOf(PI, 2.0 * PI / 3.0, PI / 4.0)
+    private val BAND_OF = intArrayOf(0, 1, 1, 1, 2, 2, 2, 2, 2)
+
+    // Static sample tables (directions, basis, elevation shapings).
+    private val sampleDirs = Array(SAMPLE_COUNT) { DoubleArray(3) }
+    private val sampleBasis = Array(SAMPLE_COUNT) { DoubleArray(9) }
+    private val sampleTSky = DoubleArray(SAMPLE_COUNT)
+    private val sampleTGround = DoubleArray(SAMPLE_COUNT)
+    private val sampleUp = BooleanArray(SAMPLE_COUNT)
+    // sRGB -> linear LUT (256 entries, exact sRGB EOTF).
+    private val srgbLut = DoubleArray(256)
+
+    init {
+        val goldenAngle = PI * (3.0 - sqrt(5.0))
+        for (i in 0 until SAMPLE_COUNT) {
+            val z = 1.0 - (2.0 * i + 1.0) / SAMPLE_COUNT
+            val r = sqrt(maxOf(0.0, 1.0 - z * z))
+            val theta = goldenAngle * i
+            val x = r * cos(theta)
+            val y = r * sin(theta)
+            sampleDirs[i][0] = x
+            sampleDirs[i][1] = y
+            sampleDirs[i][2] = z
+            basis(x, y, z, sampleBasis[i])
+            val t = kotlin.math.abs(z)
+            sampleTSky[i] = t.pow(0.6)
+            sampleTGround[i] = t.pow(0.7)
+            sampleUp[i] = z >= 0.0
+        }
+        for (i in 0 until 256) srgbLut[i] = srgbToLinear(i / 255.0)
+    }
+
+    /** sRGB EOTF (display -> linear), the formula cmgen applies to the PNG on input. */
+    fun srgbToLinear(c: Double): Double =
+        if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+
+    /** Real SH basis, Filament/cmgen convention, order Y00 Y1-1 Y10 Y11 Y2-2 Y2-1 Y20 Y21 Y22. */
+    fun basis(x: Double, y: Double, z: Double, out: DoubleArray) {
+        out[0] = 0.282095
+        out[1] = 0.488603 * y
+        out[2] = 0.488603 * z
+        out[3] = 0.488603 * x
+        out[4] = 1.092548 * x * y
+        out[5] = 1.092548 * y * z
+        out[6] = 0.315392 * (3.0 * z * z - 1.0)
+        out[7] = 1.092548 * x * z
+        out[8] = 0.546274 * (x * x - y * y)
+    }
+
+    // One sample's display-space sky radiance (clipped to [0, 1]). The single implementation
+    // of the sky function: [skyRadiance] computes the elevation weights per direction,
+    // [computeSH] passes the precomputed ones.
+    private fun evalSample(
+        zenith: DoubleArray, horizon: DoubleArray, sky: Sky, state: SkyState,
+        x: Double, y: Double, z: Double, tSky: Double, tGround: Double, up: Boolean,
+        outRgb: DoubleArray,
+    ) {
+        var r: Double
+        var g: Double
+        var b: Double
+        if (up) {
+            r = horizon[0] + (zenith[0] - horizon[0]) * tSky
+            g = horizon[1] + (zenith[1] - horizon[1]) * tSky
+            b = horizon[2] + (zenith[2] - horizon[2]) * tSky
+        } else {
+            val g0 = horizon[0] * GROUND_FRACTION
+            val g1 = horizon[1] * GROUND_FRACTION
+            val g2 = horizon[2] * GROUND_FRACTION
+            r = horizon[0] + (g0 - horizon[0]) * tGround
+            g = horizon[1] + (g1 - horizon[1]) * tGround
+            b = horizon[2] + (g2 - horizon[2]) * tGround
+        }
+        if (state.sunUp) {
+            val glow = glowFactor(x, y, z, state.sunDirection)
+            if (glow > 0.0) {
+                val s = SUN_GLOW_SCALE * glow
+                r += sky.sunlightColor[0] * s
+                g += sky.sunlightColor[1] * s
+                b += sky.sunlightColor[2] * s
+            }
+        }
+        if (state.moonUp) {
+            val glow = glowFactor(x, y, z, state.moonDirection)
+            if (glow > 0.0) {
+                val s = SUN_GLOW_SCALE * sky.moonBrightness * glow
+                r += sky.sunlightColor[0] * s
+                g += sky.sunlightColor[1] * s
+                b += sky.sunlightColor[2] * s
+            }
+        }
+        outRgb[0] = r.coerceIn(0.0, 1.0)
+        outRgb[1] = g.coerceIn(0.0, 1.0)
+        outRgb[2] = b.coerceIn(0.0, 1.0)
+    }
+
+    /** Display-space sky radiance at one direction (clipped to [0, 1]). Never throws. */
+    fun skyRadiance(sky: Sky, state: SkyState, x: Double, y: Double, z: Double, outRgb: DoubleArray) {
+        val t = kotlin.math.abs(z)
+        evalSample(
+            sky.blueDensity, sky.blueHorizon, sky, state, x, y, z,
+            t.pow(0.6), t.pow(0.7), z >= 0.0, outRgb,
+        )
+    }
+
+    // Glow falloff for one disc: 1 inside 2deg, 0 outside 8deg, linear between. Returns 0 when
+    // the direction is unusable (zero-length) or outside the disc.
+    private fun glowFactor(x: Double, y: Double, z: Double, dir: DoubleArray): Double {
+        val lenSq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]
+        if (lenSq < 1e-12) return 0.0
+        val len = sqrt(lenSq)
+        val cosang = (x * dir[0] + y * dir[1] + z * dir[2]) / len
+        if (cosang <= COS_8_DEG) return 0.0
+        val glow = (cosang - COS_8_DEG) / (COS_2_DEG - COS_8_DEG)
+        return if (glow > 1.0) 1.0 else glow
+    }
+
+    /**
+     * Projects per-sample linear radiance (three arrays of [SAMPLE_COUNT]) to the pre-scaled
+     * irradiance SH: quadrature + clamped-cosine convolution + A_l^m / pi pre-scale.
+     * Accumulation is in double.
+     */
+    fun projectRadiance(linR: DoubleArray, linG: DoubleArray, linB: DoubleArray): FloatArray {
+        val acc = Array(9) { DoubleArray(3) }
+        val weight = 4.0 * PI / SAMPLE_COUNT
+        for (i in 0 until SAMPLE_COUNT) {
+            val y = sampleBasis[i]
+            val lr = linR[i]
+            val lg = linG[i]
+            val lb = linB[i]
+            for (lm in 0 until 9) {
+                val w = weight * y[lm]
+                acc[lm][0] += w * lr
+                acc[lm][1] += w * lg
+                acc[lm][2] += w * lb
+            }
+        }
+        val sh = FloatArray(SH_COEFFS)
+        for (lm in 0 until 9) {
+            val conv = BAND_FACTOR[BAND_OF[lm]]
+            val pre = PRE_SCALE_A[lm] / PI
+            sh[lm * 3] = (acc[lm][0] * conv * pre).toFloat()
+            sh[lm * 3 + 1] = (acc[lm][1] * conv * pre).toFloat()
+            sh[lm * 3 + 2] = (acc[lm][2] * conv * pre).toFloat()
+        }
+        return sh
+    }
+
+    /**
+     * Derives the pre-scaled irradiance SH for one resolved frame: the sky's gradient +
+     * sun/moon glows, projected, convolved and pre-scaled. Directions come from [state];
+     * colours from [sky]. Never throws. Accumulation is in double; the output is
+     * FloatArray(27) in IndirectLight.Builder.irradiance(3, sh) order.
+     */
+    fun computeSH(sky: Sky, state: SkyState): FloatArray {
+        val linR = DoubleArray(SAMPLE_COUNT)
+        val linG = DoubleArray(SAMPLE_COUNT)
+        val linB = DoubleArray(SAMPLE_COUNT)
+        val disp = DoubleArray(3)
+        for (i in 0 until SAMPLE_COUNT) {
+            val d = sampleDirs[i]
+            evalSample(
+                sky.blueDensity, sky.blueHorizon, sky, state, d[0], d[1], d[2],
+                sampleTSky[i], sampleTGround[i], sampleUp[i], disp,
+            )
+            // Linearise through the LUT (the 8-bit quantization cmgen's PNG imposed); the LUT
+            // index is the rounded 0..255 level.
+            linR[i] = srgbLut[((disp[0] * 255.0 + 0.5).toInt()).coerceIn(0, 255)]
+            linG[i] = srgbLut[((disp[1] * 255.0 + 0.5).toInt()).coerceIn(0, 255)]
+            linB[i] = srgbLut[((disp[2] * 255.0 + 0.5).toInt()).coerceIn(0, 255)]
+        }
+        return projectRadiance(linR, linG, linB)
+    }
+
+    /**
+     * Irradiance in one direction from pre-scaled SH coefficients. The stored coefficients
+     * are pre-scaled by A_l^m / pi, so they are un-scaled first and the standard basis is
+     * then used (the proto's sh_eval; gen_noon_sky.py evaluates the raw SH the same way):
+     * E(n) = sum_lm (sh_lm / (A_lm / pi)) * Y_lm(n). For a uniform radiance-1 field this
+     * returns pi, as the irradiance integral must. Used by the tests to pin the noon
+     * calibration (+Z / -Z) and by the renderer-side change detection later.
+     */
+    fun irradianceAt(sh: FloatArray, dir: DoubleArray): DoubleArray {
+        val y = DoubleArray(9)
+        basis(dir[0], dir[1], dir[2], y)
+        return DoubleArray(3) { c ->
+            var sum = 0.0
+            for (lm in 0 until 9) sum += sh[lm * 3 + c] * PI / PRE_SCALE_A[lm] * y[lm]
+            sum
+        }
+    }
+}
