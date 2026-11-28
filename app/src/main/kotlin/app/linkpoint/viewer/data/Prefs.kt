@@ -40,6 +40,13 @@ class Prefs(context: Context) {
         get() = sp.getFloat("music_volume", 0.6f)
         set(v) = sp.edit().putFloat("music_volume", v.coerceIn(0f, 1f)).apply()
 
+    // Dynamic-sky IBL (Lumiya P3 s31 splice, design §6): the scene's IndirectLight +
+    // reflections cubemap + skybox follow the resolved region sky. Default on; off
+    // restores the flat-colour skybox and the legacy ambient/directional lighting.
+    var dynamicSkyIbl: Boolean
+        get() = sp.getBoolean("dynamic_sky_ibl", true)
+        set(v) = sp.edit().putBoolean("dynamic_sky_ibl", v).apply()
+
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }

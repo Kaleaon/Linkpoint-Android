@@ -96,6 +96,26 @@ class ReflectionsManager(initialSkybox: Skybox?) {
     }
 
     /**
+     * Flag-off path (design §6 "Dynamic sky lighting"): tears the cubemap skybox and
+     * its texture down and installs a fresh flat-colour skybox from [sky]
+     * (Lighting.sky), returning it so the caller can keep calling setColor on it
+     * while the flag is off. Resets the fingerprint, so the next [update] after the
+     * flag comes back on rebuilds from scratch. The manager keeps owning the
+     * returned skybox: a later [update] destroys it when the first cubemap skybox
+     * installs, exactly as it did the WorldRenderer's original flat skybox.
+     */
+    fun uninstall(engine: Engine, scene: Scene, sky: FloatArray): Skybox {
+        texture?.let { engine.destroyTexture(it) }
+        texture = null
+        skybox?.let { engine.destroySkybox(it) }
+        lastFingerprint = null
+        val flat = Skybox.Builder().color(sky[0], sky[1], sky[2], 1f).build(engine)
+        skybox = flat
+        scene.skybox = flat
+        return flat
+    }
+
+    /**
      * Uploads one generated cubemap as a mip-mapped SAMPLER_CUBEMAP texture. The 3D
      * setImage overload is the only cubemap upload path in the Java API (there is no
      * per-face overload — the C++ one is not exposed): zoffset is the face index, depth

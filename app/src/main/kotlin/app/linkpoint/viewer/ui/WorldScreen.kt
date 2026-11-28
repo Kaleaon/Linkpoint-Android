@@ -29,6 +29,10 @@ import kotlin.math.roundToInt
 fun WorldScreen(host: ViewerHost) {
     val ctx = LocalContext.current.applicationContext
     val renderer = remember { WorldRenderer(ctx, host.session, host.meshes, host.textures, host.sculpts) }
+    // Dynamic-sky IBL flag (design §6): Settings → Graphics toggles it; the renderer
+    // applies the transition itself on the render thread (see WorldRenderer).
+    val skyIbl by host.dynamicSkyIbl.collectAsState()
+    LaunchedEffect(skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val owner = LocalLifecycleOwner.current
 
     DisposableEffect(owner) {
@@ -70,6 +74,7 @@ fun WorldScreen(host: ViewerHost) {
             if (stats.meshesPending > 0 || stats.meshesFailed > 0) Text("meshes: ${stats.meshesPending} loading, ${stats.meshesFailed} failed", style = MaterialTheme.typography.labelSmall)
             if (stats.sculptsSkipped > 0) Text("${stats.sculptsSkipped} sculpts failed to load", style = MaterialTheme.typography.labelSmall)
             if (stats.texturesPending > 0) Text("${stats.texturesPending} textures loading", style = MaterialTheme.typography.labelSmall)
+            if (!stats.dynamicSkyIbl) Text("Dynamic sky lighting off — flat sky", style = MaterialTheme.typography.labelSmall)
         }
 
         // Virtual move pad.

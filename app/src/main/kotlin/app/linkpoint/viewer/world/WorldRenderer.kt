@@ -30,6 +30,8 @@ data class WorldStats(
     val iblRebuilds: Int = 0,
     /** Reflections cubemap rebuilds since the renderer started (ReflectionsManager). */
     val reflectionsRebuilds: Int = 0,
+    /** The dynamic-sky IBL flag as the renderer last applied it (design §6). */
+    val dynamicSkyIbl: Boolean = true,
 )
 
 /**
@@ -59,10 +61,12 @@ class WorldRenderer(
     private val gpuTextures = GpuTextures(engine, textureFetcher)
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
-    private val skybox: Skybox = Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine)
+    private var skybox: Skybox = Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine)
     // The flat-colour skybox above is the background until the first cubemap skybox
     // installs; ReflectionsManager owns its destruction from here on (WorldRenderer
-    // only keeps calling setColor on it while reflections.installed is false).
+    // only keeps calling setColor on it while reflections.installed is false). The
+    // var (not val): turning the dynamic-sky flag off replaces it with the fresh
+    // flat skybox ReflectionsManager.uninstall returns.
 
     private class Drawn(val entity: Int, val signature: Int, val faces: List<GpuFace>, val apps: List<FaceAppearance?>) {
         var tx = FloatArray(16)
@@ -89,6 +93,14 @@ class WorldRenderer(
     @Volatile var yaw = 0f          // direction the camera looks, radians, 0 = +X
     @Volatile var pitch = 0.35f     // radians above the horizon the camera sits
     @Volatile var distance = 8f
+    /**
+     * Dynamic-sky IBL flag (design §6; Settings → Graphics, default on). Written from
+     * the UI thread (WorldScreen collects ViewerHost.dynamicSkyIbl); read on the render
+     * thread in [syncEnvironment], which performs the transition itself — off tears the
+     * IndirectLight and the cubemap skybox down, on rebuilds them on the next sync —
+     * so no cross-thread teardown ever happens.
+     */
+    @Volatile var dynamicSkyIbl: Boolean = true
     private var lastVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
@@ -338,17 +350,31 @@ class WorldRenderer(
         val water = session.region.value?.waterHeight ?: 20f
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
         environmentRenderer.update(sample, water, camPos, ((now - envStart) / 1e9).toFloat(), pixelAngle, lighting)
-        // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
-        // cubemap + skybox from the same sample first — the IndirectLight takes the new
-        // texture in the same sync, so SH, reflections and background all change together.
-        // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
-        // nothing here; the flat-colour skybox keeps its setColor only until the first
-        // cubemap skybox installs.
-        if (reflections.update(engine, scene, sample, lighting.ambient)) stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
-        // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
-        // from the sample's SH only when the fingerprint moved; the intensity comes from the
-        // Lighting.ambient the EnvironmentRenderer just updated from the same sample.
-        if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+        // Dynamic-sky IBL flag (design §6; Lumiya P3 s31 splice, step 4): the whole IBL
+        // path — reflections cubemap + skybox, IndirectLight — follows one switch.
+        // Off tears the IBL down (IndirectLight removed, cubemap skybox replaced by a
+        // fresh flat-colour one) and the legacy ambient/directional lighting stands
+        // alone; on rebuilds on the next sync, because both managers reset their
+        // fingerprints on teardown. The transition runs here, on the render thread.
+        if (!dynamicSkyIbl) {
+            if (ibl.installed || reflections.installed) {
+                ibl.destroy(engine, scene)
+                skybox = reflections.uninstall(engine, scene, lighting.sky)
+            }
+        } else {
+            // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
+            // cubemap + skybox from the same sample first — the IndirectLight takes the new
+            // texture in the same sync, so SH, reflections and background all change together.
+            // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
+            // nothing here; the flat-colour skybox keeps its setColor only until the first
+            // cubemap skybox installs.
+            if (reflections.update(engine, scene, sample, lighting.ambient)) stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
+            // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
+            // from the sample's SH only when the fingerprint moved; the intensity comes from the
+            // Lighting.ambient the EnvironmentRenderer just updated from the same sample.
+            if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+        }
+        stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
         if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
     }

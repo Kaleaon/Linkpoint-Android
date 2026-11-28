@@ -159,6 +159,7 @@ private fun share(ctx: Context, name: String, ics: String) {
 @Composable
 private fun SettingsScreen(host: ViewerHost) {
     val current by host.palette.collectAsState()
+    val skyIbl by host.dynamicSkyIbl.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -173,6 +174,26 @@ private fun SettingsScreen(host: ViewerHost) {
                 RadioButton(current == p.key, { host.setPalette(p.key) })
                 for (k in listOf("bg", "surf", "pri", "sec", "sec2")) Box(Modifier.size(18.dp).background(androidx.compose.ui.graphics.Color(p.c.getValue(k))))
                 Column { Text(p.name); Text(p.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+            }
+        }
+        item { HorizontalDivider() }
+        item { Text("Graphics", style = MaterialTheme.typography.titleSmall) }
+        item {
+            // Dynamic-sky IBL flag (design §6; Lumiya P3 s31 splice, step 4): one switch
+            // for the whole IBL path — skybox, reflections cubemap and IndirectLight all
+            // follow the region's day cycle while on; off restores the flat-colour sky
+            // and the legacy lighting. Takes effect immediately, no restart.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(skyIbl, { on -> host.setDynamicSkyIbl(on) })
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Dynamic sky lighting")
+                    Text(
+                        if (skyIbl) "Sky, reflections and light follow the region's day cycle"
+                        else "Off — flat sky, legacy lighting",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

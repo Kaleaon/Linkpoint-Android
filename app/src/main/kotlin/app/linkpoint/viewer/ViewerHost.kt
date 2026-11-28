@@ -54,6 +54,8 @@ class ViewerHost(private val app: Application) {
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
     val contacts = MutableStateFlow(prefs.loadContacts())
     val palette = MutableStateFlow(prefs.paletteKey)
+    /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
+    val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
@@ -100,6 +102,8 @@ class ViewerHost(private val app: Application) {
     }
 
     fun setPalette(key: String) { prefs.paletteKey = key; palette.value = key }
+
+    fun setDynamicSkyIbl(on: Boolean) { prefs.dynamicSkyIbl = on; dynamicSkyIbl.value = on }
 
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c

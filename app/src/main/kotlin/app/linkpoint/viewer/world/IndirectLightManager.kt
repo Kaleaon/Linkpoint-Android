@@ -41,6 +41,9 @@ class IndirectLightManager {
     private var lastFingerprint: Long? = null
     private var lastReflections: Texture? = null
 
+    /** True while a scene IndirectLight is attached (false before the first build / after destroy). */
+    val installed: Boolean get() = indirectLight != null
+
     /** Rebuilds since creation (surfaced as WorldStats.iblRebuilds). */
     var rebuilds: Int = 0
         private set
