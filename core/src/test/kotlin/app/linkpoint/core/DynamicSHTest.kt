@@ -173,6 +173,64 @@ class DynamicSHTest {
         assertEquals(0.6399 * 0.16, out[2], 0.001)
     }
 
+    @Test fun iblIntensityPins() {
+        // Lumiya rule: clamp(luminance(ambient) * 4, 0.05, 4.0), Rec.709 luminance.
+        // Lighting's default ambient (0.35, 0.38, 0.45): lum 0.378676 -> 1.514704.
+        assertEquals(1.5147, DynamicSH.iblIntensity(floatArrayOf(0.35f, 0.38f, 0.45f)).toDouble(), 0.001)
+        assertEquals(0.05, DynamicSH.iblIntensity(floatArrayOf(0f, 0f, 0f)).toDouble(), 1e-9)
+        assertEquals(0.05, DynamicSH.iblIntensity(floatArrayOf(0.01f, 0.01f, 0.01f)).toDouble(), 1e-9)
+        assertEquals(4.0, DynamicSH.iblIntensity(floatArrayOf(1f, 1f, 1f)).toDouble(), 1e-9)
+        // Night ambient is dim: (0.02, 0.02, 0.05) -> lum 0.0222 -> 0.0887, above the floor.
+        assertEquals(0.0887, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f)).toDouble(), 0.001)
+    }
+
+    @Test fun fingerprintStableAndSensitive() {
+        val sky = Env.DEFAULT_SKY
+        val sh = DynamicSH.computeSH(sky, Env.skyState(sky))
+        val intensity = DynamicSH.iblIntensity(floatArrayOf(0.35f, 0.38f, 0.45f))
+        val fp = DynamicSH.fingerprint(sh, intensity)
+        assertEquals(fp, DynamicSH.fingerprint(sh, intensity))
+        // A sub-quantum SH change (0.0005 on L00-R, quantum 0.002) does not move it.
+        val nudged = sh.copyOf().also { it[0] = it[0] + 0.0005f }
+        assertEquals(fp, DynamicSH.fingerprint(nudged, intensity))
+        // A visible SH change (0.01) does.
+        val moved = sh.copyOf().also { it[0] = it[0] + 0.01f }
+        assertNotEquals(fp, DynamicSH.fingerprint(moved, intensity))
+        // Intensity is in the fingerprint (absolute 0.01 step): +0.002 does not move it,
+        // +0.05 does. (Lumiya's relative step collapsed to a constant 100 — see DynamicSH.)
+        // Pinned at intensity 1.0, mid-bucket (1.0/0.01 = 100), so the +0.002 delta stays
+        // in-bucket; the computed noon intensity 1.5147 sits 0.0003 below the 1.515 bucket
+        // edge, so it cannot carry this assertion.
+        val fpOne = DynamicSH.fingerprint(sh, 1.0f)
+        assertEquals(fpOne, DynamicSH.fingerprint(sh, 1.002f))
+        assertNotEquals(fpOne, DynamicSH.fingerprint(sh, 1.05f))
+    }
+
+    @Test fun fingerprintFollowsDayCycle() {
+        // Midnight vs midday on the estimated path must rebuild: the sun is down at one
+        // and up at the other, so the SH — and therefore the fingerprint — differs.
+        val midnight = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(0.0)
+        val midday = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(7200.0)
+        val fpNight = DynamicSH.fingerprint(
+            midnight.shIrradiance,
+            DynamicSH.iblIntensity(midnight.ambientColor.map { it.toFloat() }.toFloatArray()),
+        )
+        val fpDay = DynamicSH.fingerprint(
+            midday.shIrradiance,
+            DynamicSH.iblIntensity(midday.ambientColor.map { it.toFloat() }.toFloatArray()),
+        )
+        assertNotEquals(fpNight, fpDay)
+        // And the same instant twice is stable.
+        val again = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(7200.0)
+        assertEquals(
+            fpDay,
+            DynamicSH.fingerprint(
+                again.shIrradiance,
+                DynamicSH.iblIntensity(again.ambientColor.map { it.toFloat() }.toFloatArray()),
+            ),
+        )
+    }
+
     @Test fun deterministic() {
         val sky = Env.DEFAULT_SKY
         val state = Env.skyState(sky)

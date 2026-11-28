@@ -13,7 +13,8 @@ import kotlin.math.sqrt
  * environment model: the IndirectLight irradiance SH is derived from the resolved sky at
  * runtime (gradient + sun/moon glows) instead of staying a fixed noon constant, so the IBL
  * follows the day cycle. Pure Kotlin, no Filament/Android imports — the core stays pure JVM;
- * the app side rebuilds its IndirectLight from [EnvSample.shIrradiance] (next chunk).
+ * the app side ([IndirectLightManager], app/.../world) rebuilds its IndirectLight from
+ * [EnvSample.shIrradiance] when [fingerprint] moves, with the intensity from [iblIntensity].
  *
  * SKY MODEL — the session-24 cmgen sky, evaluated analytically:
  * zenith ([Sky.blueDensity]) / horizon ([Sky.blueHorizon]) / ground, with the same t^0.6
@@ -238,6 +239,45 @@ object DynamicSH {
         }
         return projectRadiance(linR, linG, linB)
     }
+
+    /**
+     * IBL intensity from the ambient — Lumiya's rule (FilamentEnvironment): the default noon
+     * SH (cmgen) has mean linear luminance ~0.13 while the legacy ambient (linearised) is
+     * ~1.1, so x4 puts the noon IBL within ~2x of the legacy ambient's brightness. First-order
+     * calibration, tune on device; the structure — ambient-driven, so night gets a dim IBL —
+     * is the load-bearing part. [ambient] is the preset's display-space RGB (the same values
+     * EnvironmentRenderer puts into Lighting.ambient).
+     */
+    const val IBL_INTENSITY_FACTOR = 4.0f
+    const val IBL_INTENSITY_MIN = 0.05f
+    const val IBL_INTENSITY_MAX = 4.0f
+
+    fun iblIntensity(ambient: FloatArray): Float {
+        val lum = 0.2126f * ambient[0] + 0.7152f * ambient[1] + 0.0722f * ambient[2]
+        return (lum * IBL_INTENSITY_FACTOR).coerceIn(IBL_INTENSITY_MIN, IBL_INTENSITY_MAX)
+    }
+
+    /**
+     * Change detection for the app-side IndirectLight rebuild (Lumiya's rebuild-on-apply,
+     * FilamentEnvironment.fingerprint): quantized so a rebuild happens only when something
+     * visible moved — SH coefficients at 0.002, intensity at 0.01. One deliberate deviation
+     * from the heritage code: Lumiya quantizes the intensity with a *relative* step
+     * (intensity * 1%), which collapses to round(100) = 100 for every positive intensity —
+     * the intensity term could never move the fingerprint, so an ambient-only change went
+     * stale. The absolute 0.01 step here keeps the intensity in the change detection.
+     */
+    const val SH_FINGERPRINT_QUANTUM = 0.002f
+    const val INTENSITY_FINGERPRINT_QUANTUM = 0.01f
+
+    fun fingerprint(sh: FloatArray, intensity: Float): Long {
+        var fp = 17L
+        for (v in sh) fp = fp * 31 + quantize(v, SH_FINGERPRINT_QUANTUM)
+        fp = fp * 31 + quantize(intensity, INTENSITY_FINGERPRINT_QUANTUM)
+        return fp
+    }
+
+    private fun quantize(value: Float, step: Float): Long =
+        if (step <= 0f) 0L else Math.round(value / step).toLong()
 
     /**
      * Irradiance in one direction from pre-scaled SH coefficients. The stored coefficients

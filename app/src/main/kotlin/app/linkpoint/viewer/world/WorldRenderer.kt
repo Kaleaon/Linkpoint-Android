@@ -26,6 +26,8 @@ data class WorldStats(
     val avatars: Int = 0,
     val particles: Int = 0,
     val fps: Int = 0,
+    /** IndirectLight rebuilds since the renderer started (IndirectLightManager). */
+    val iblRebuilds: Int = 0,
 )
 
 /**
@@ -71,6 +73,7 @@ class WorldRenderer(
     private val rm get() = engine.renderableManager
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials)
+    private val ibl = IndirectLightManager()
     private var viewportHeight = 1
     private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
@@ -329,6 +332,10 @@ class WorldRenderer(
         val water = session.region.value?.waterHeight ?: 20f
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
         environmentRenderer.update(sample, water, camPos, ((now - envStart) / 1e9).toFloat(), pixelAngle, lighting)
+        // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
+        // from the sample's SH only when the fingerprint moved; the intensity comes from the
+        // Lighting.ambient the EnvironmentRenderer just updated from the same sample.
+        if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
         materials.relight(lighting)
         skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
     }
@@ -414,6 +421,7 @@ class WorldRenderer(
         gpuTextures.destroy()
         terrain.destroy()
         environmentRenderer.destroy()
+        ibl.destroy(engine, scene)
         materials.destroy()
         engine.destroySkybox(skybox)
         swapChain?.let { engine.destroySwapChain(it) }
