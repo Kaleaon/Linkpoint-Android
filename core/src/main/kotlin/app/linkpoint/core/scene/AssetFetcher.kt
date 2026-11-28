@@ -58,6 +58,56 @@ class MeshFetcher(
 }
 
 /**
+ * Downloads PBR material assets (AT_MATERIAL = 57) from the region's ViewerAsset
+ * capability (`/?material_id=<uuid>`) and parses the LLSD envelope + glTF JSON
+ * (design §6; spec-capture session 42: RenderMaterials is requested but never
+ * consumed, so it is not the fetch route). Same shape as [MeshFetcher]; results
+ * (including failures) are remembered so an asset is requested once.
+ */
+class MaterialFetcher(
+    private val http: Http,
+    private val scope: CoroutineScope,
+    private val capability: () -> String?,
+    maxConcurrent: Int = 4,
+) {
+    private val gate = Semaphore(maxConcurrent)
+    private val cache = ConcurrentHashMap<UUID, Deferred<Result<GltfMaterial>>>()
+
+    /** The parsed material if it has arrived, null while pending, failed or unavailable. */
+    fun peek(id: UUID): GltfMaterial? {
+        val d = cache[id] ?: return null
+        if (!d.isCompleted) return null
+        return d.getCompleted().getOrNull()
+    }
+
+    /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
+    fun request(id: UUID): Deferred<Result<GltfMaterial>>? {
+        cache[id]?.let { return it }
+        val cap = capability() ?: return null
+        val job = scope.async {
+            gate.withPermit {
+                runCatching {
+                    val sep = if (cap.contains('?')) '&' else '?'
+                    val r = http.get("$cap${sep}material_id=$id", emptyMap(), 60_000)
+                    if (!r.ok) throw java.io.IOException("Material $id: HTTP ${r.status}")
+                    GltfMaterial.parseAsset(r.body)
+                }
+            }
+        }
+        val prior = cache.putIfAbsent(id, job)
+        if (prior != null) { job.cancel(); return prior }
+        return job
+    }
+
+    fun failure(id: UUID): Throwable? {
+        val d = cache[id] ?: return null
+        return if (d.isCompleted) d.getCompleted().exceptionOrNull() else null
+    }
+
+    fun clear() { cache.clear() }
+}
+
+/**
  * Downloads sculpt maps (JPEG 2000 textures) and decodes them at the small size sculpt geometry
  * needs. The decoded image is kept so the same map can be turned into geometry for any sculpt type.
  */

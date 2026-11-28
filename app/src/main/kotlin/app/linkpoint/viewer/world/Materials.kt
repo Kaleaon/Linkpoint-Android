@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.ResolvedPbr
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -102,14 +103,22 @@ class Materials(private val engine: Engine, private val context: Context) {
      * A shared lit material instance for one face appearance. Lit faces need no
      * hand-rolled light parameters — the scene's IndirectLight and the directional sun
      * light them — so [applyLight] is never called on these.
+     *
+     * With no resolved PBR values the pinned sDefault factors apply (roughness/
+     * metallic 1.0, base colour white — design §6, session 182). With [pbr], the
+     * resolved asset + override values drive the instance (Phase 4 end-to-end,
+     * step 2): roughness/metallic from the resolve, and the material base colour
+     * multiplies the face colour. The base-colour texture, when the resolve
+     * carries one, is a later chunk — the face texture still supplies uTexture.
      */
-    fun faceLit(app: FaceAppearance, texture: Texture?): MaterialInstance {
-        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}"
+    fun faceLit(app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null): MaterialInstance {
+        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}"
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
-                mi.setParameter("uRoughness", LitMaterial.ROUGHNESS_DEFAULT)
-                mi.setParameter("uMetallic", LitMaterial.METALLIC_DEFAULT)
+                mi.setParameter("uColor", app.color[0] * resolved.baseColor[0], app.color[1] * resolved.baseColor[1], app.color[2] * resolved.baseColor[2], app.color[3])
+                mi.setParameter("uRoughness", resolved.roughness)
+                mi.setParameter("uMetallic", resolved.metallic)
                 mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)

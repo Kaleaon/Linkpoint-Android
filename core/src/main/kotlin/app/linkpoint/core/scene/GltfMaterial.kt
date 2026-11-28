@@ -1,0 +1,309 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.llsd.LlsdBinary
+import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * PBR material assets and per-face overrides (design §6, Phase 4 PBR end-to-end,
+ * step 2). Grounded in the official viewer at pinned commit cf58687
+ * (cf5868712b8a6cad93f7bdca550206a318f6c7fa): indra/llprimitive/llgltfmaterial.cpp
+ * (.h, _templates.h) and indra/newview/llgltfmateriallist.cpp (spec-captures
+ * sessions 37 + 42). Pure Kotlin, JVM-testable.
+ *
+ * Two shapes, kept apart (the official viewer keeps them apart too):
+ * - A material *asset*: LLSD envelope {version, type, data} fetched over the
+ *   ViewerAsset cap (`/?material_id=<uuid>`, AT_MATERIAL = 57); `data` is a glTF
+ *   JSON string, model index 0 only.
+ * - A per-face *override*: one entry of the `od` array in a GenericStreamingMessage
+ *   method 0x4175 payload, LLSD Notation {id, te, od}.
+ */
+enum class AlphaMode { OPAQUE, BLEND, MASK }
+
+/** Texture slots, in LLGLTFMaterial::TextureInfo order (occlusion shares the metallic-roughness slot). */
+enum class TextureSlot { BASE_COLOR, NORMAL, METALLIC_ROUGHNESS, EMISSIVE }
+
+/** UV transform for one texture slot (KHR_texture_transform; identity when absent). */
+data class TextureTransform(
+    val offsetU: Float = 0f, val offsetV: Float = 0f,
+    val scaleU: Float = 1f, val scaleV: Float = 1f,
+    val rotation: Float = 0f,
+)
+
+/**
+ * A parsed PBR material asset (LLGLTFMaterial). Factors default to the pinned
+ * sDefault values (session 182): metallic/roughness 1.0, base colour (1,1,1,1),
+ * emissive (0,0,0), alpha cutoff 0.5, OPAQUE, single-sided. A null texture id
+ * means the slot has no texture (the official viewer leaves it the null UUID).
+ */
+data class GltfMaterial(
+    val baseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
+    val metallicFactor: Float = 1f,
+    val roughnessFactor: Float = 1f,
+    val emissive: FloatArray = floatArrayOf(0f, 0f, 0f),
+    val alphaMode: AlphaMode = AlphaMode.OPAQUE,
+    val alphaCutoff: Float = 0.5f,
+    val doubleSided: Boolean = false,
+    val textures: Map<TextureSlot, UUID> = emptyMap(),
+    val transforms: Map<TextureSlot, TextureTransform> = emptyMap(),
+) {
+    companion object {
+        const val ASSET_TYPE = "GLTF 2.0"
+        val ACCEPTED_ASSET_VERSIONS = setOf("1.0", "1.1")
+
+        /**
+         * Parse one material asset's raw bytes: LLSD envelope, then the glTF JSON
+         * in `data`, model index 0 only (LLGLTFMaterialList::onAssetLoadComplete
+         * + LLGLTFMaterial::setFromModel(model, 0)). Throws IllegalArgumentException
+         * on a bad envelope, a rejected version/type, or unparseable glTF JSON.
+         * Image data inside the JSON is refused (the official viewer's fromJSON
+         * image loader returns false) — images arrive as UUIDs in the URI.
+         */
+        fun parseAsset(bytes: ByteArray): GltfMaterial {
+            val envelope = LlsdBinary.parse(bytes).value as? Map<*, *>
+                ?: throw IllegalArgumentException("Material asset is not an LLSD map")
+            val version = envelope["version"] as? String
+                ?: throw IllegalArgumentException("Material asset has no version")
+            require(version in ACCEPTED_ASSET_VERSIONS) { "Unaccepted material asset version '$version'" }
+            val type = envelope["type"] as? String
+                ?: throw IllegalArgumentException("Material asset has no type")
+            require(type == ASSET_TYPE) { "Material asset type '$type' is not '$ASSET_TYPE'" }
+            val data = envelope["data"] as? String
+                ?: throw IllegalArgumentException("Material asset has no data string")
+            return parseGltf(data)
+        }
+
+        /** Parse the glTF JSON string of a material asset (model index 0 only). */
+        fun parseGltf(json: String): GltfMaterial {
+            val root = Json.parseToJsonElement(json).jsonObject
+            val materials = root["materials"]?.jsonArray
+                ?: throw IllegalArgumentException("glTF JSON has no materials array")
+            require(materials.isNotEmpty()) { "glTF JSON materials array is empty" }
+            val mat = materials[0].jsonObject
+            val textures = root["textures"]?.jsonArray
+            val images = root["images"]?.jsonArray
+
+            fun textureSlot(slot: TextureSlot, info: JsonObject?): Pair<UUID?, TextureTransform> {
+                if (info == null) return null to TextureTransform()
+                val index = info["index"]?.jsonPrimitive?.intOrNull ?: return null to TextureTransform()
+                val uri = textures?.getOrNull(index)?.jsonObject
+                    ?.get("source")?.jsonPrimitive?.intOrNull
+                    ?.let { images?.getOrNull(it)?.jsonObject?.get("uri")?.jsonPrimitive?.content }
+                val id = uri?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                val ext = info["extensions"]?.jsonObject?.get("KHR_texture_transform")?.jsonObject
+                val transform = if (ext == null) TextureTransform() else TextureTransform(
+                    offsetU = ext["offset"]?.jsonArray?.floatAt(0) ?: 0f,
+                    offsetV = ext["offset"]?.jsonArray?.floatAt(1) ?: 0f,
+                    scaleU = ext["scale"]?.jsonArray?.floatAt(0) ?: 1f,
+                    scaleV = ext["scale"]?.jsonArray?.floatAt(1) ?: 1f,
+                    rotation = ext["rotation"]?.jsonPrimitive?.floatOrNull ?: 0f,
+                )
+                return id to transform
+            }
+
+            val pbr = mat["pbrMetallicRoughness"]?.jsonObject ?: JsonObject(emptyMap())
+            val (baseTex, baseXform) = textureSlot(TextureSlot.BASE_COLOR, pbr["baseColorTexture"]?.jsonObject)
+            val (mrTex, mrXform) = textureSlot(TextureSlot.METALLIC_ROUGHNESS, pbr["metallicRoughnessTexture"]?.jsonObject)
+            val (normalTex, normalXform) = textureSlot(TextureSlot.NORMAL, mat["normalTexture"]?.jsonObject)
+            val (emissiveTex, emissiveXform) = textureSlot(TextureSlot.EMISSIVE, mat["emissiveTexture"]?.jsonObject)
+
+            return GltfMaterial(
+                baseColor = pbr["baseColorFactor"]?.jsonArray?.floatArray(4) ?: floatArrayOf(1f, 1f, 1f, 1f),
+                metallicFactor = pbr["metallicFactor"]?.jsonPrimitive?.floatOrNull?.coerceIn(0f, 1f) ?: 1f,
+                roughnessFactor = pbr["roughnessFactor"]?.jsonPrimitive?.floatOrNull?.coerceIn(0f, 1f) ?: 1f,
+                emissive = mat["emissiveFactor"]?.jsonArray?.floatArray(3) ?: floatArrayOf(0f, 0f, 0f),
+                alphaMode = when (mat["alphaMode"]?.jsonPrimitive?.content) {
+                    "MASK" -> AlphaMode.MASK
+                    "BLEND" -> AlphaMode.BLEND
+                    else -> AlphaMode.OPAQUE
+                },
+                alphaCutoff = mat["alphaCutoff"]?.jsonPrimitive?.floatOrNull?.coerceIn(0f, 1f) ?: 0.5f,
+                doubleSided = mat["doubleSided"]?.jsonPrimitive?.booleanOrNull ?: false,
+                textures = mapOfNotNull(
+                    TextureSlot.BASE_COLOR to baseTex, TextureSlot.NORMAL to normalTex,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTex, TextureSlot.EMISSIVE to emissiveTex,
+                ),
+                transforms = mapOf(
+                    TextureSlot.BASE_COLOR to baseXform, TextureSlot.NORMAL to normalXform,
+                    TextureSlot.METALLIC_ROUGHNESS to mrXform, TextureSlot.EMISSIVE to emissiveXform,
+                ),
+            )
+        }
+
+        private fun JsonArray.floatAt(i: Int): Float? = getOrNull(i)?.jsonPrimitive?.floatOrNull
+
+        private fun JsonArray.floatArray(n: Int): FloatArray? {
+            if (size < n) return null
+            val out = FloatArray(n)
+            for (i in 0 until n) out[i] = floatAt(i) ?: return null
+            return out
+        }
+
+        private fun <K, V> mapOfNotNull(vararg pairs: Pair<K, V?>): Map<K, V> =
+            pairs.mapNotNull { (k, v) -> if (v == null) null else k to v }.toMap()
+    }
+}
+
+/**
+ * One per-face override, as carried in the `od` array of a 0x4175 payload
+ * (LLGLTFMaterial::applyOverrideLLSD, pinned cf58687). Every field is nullable:
+ * absent means "this override does not touch the field" — the trunk tracks
+ * presence, so it does not need the official viewer's epsilon-nudge hack for
+ * default-valued overrides.
+ */
+data class MaterialOverride(
+    val baseColor: FloatArray? = null,
+    val emissive: FloatArray? = null,
+    val metallicFactor: Float? = null,
+    val roughnessFactor: Float? = null,
+    val alphaMode: AlphaMode? = null,
+    val alphaCutoff: Float? = null,
+    val doubleSided: Boolean? = null,
+    /** Texture UUIDs by slot index (GLTF_TEXTURE_INFO order); null entries are untouched. */
+    val textures: List<UUID?> = emptyList(),
+    val transforms: Map<TextureSlot, TextureTransform> = emptyMap(),
+) {
+    companion object {
+        /** Parse one per-face override map (an element of the 0x4175 `od` array). */
+        fun parse(map: Map<*, *>): MaterialOverride {
+            fun numbers(key: String, n: Int): FloatArray? {
+                val list = map[key] as? List<*> ?: return null
+                if (list.size < n) return null
+                val out = FloatArray(n)
+                for (i in 0 until n) out[i] = (list[i] as? Number)?.toFloat() ?: return null
+                return out
+            }
+            fun real(key: String): Float? = (map[key] as? Number)?.toFloat()
+            // "am" is an integer AlphaMode at the pinned commit (0 OPAQUE / 1 BLEND /
+            // 2 MASK); the string form ("MASK"/"BLEND") is accepted too, for tolerance.
+            val alphaMode = when (val am = map["am"]) {
+                is Number -> when (am.toInt()) {
+                    1 -> AlphaMode.BLEND
+                    2 -> AlphaMode.MASK
+                    else -> AlphaMode.OPAQUE
+                }
+                is String -> when (am) {
+                    "MASK" -> AlphaMode.MASK
+                    "BLEND" -> AlphaMode.BLEND
+                    else -> AlphaMode.OPAQUE
+                }
+                else -> null
+            }
+            val texList = (map["tex"] as? List<*>)?.map { el ->
+                when (el) {
+                    is UUID -> el
+                    is String -> runCatching { UUID.fromString(el) }.getOrNull()
+                    else -> null
+                }
+            } ?: emptyList()
+            val transforms = LinkedHashMap<TextureSlot, TextureTransform>()
+            val ti = map["ti"] as? List<*>
+            if (ti != null) {
+                for ((i, slot) in TextureSlot.entries.withIndex()) {
+                    val entry = ti.getOrNull(i) as? Map<*, *> ?: continue
+                    val o = (entry["o"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }
+                    val s = (entry["s"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }
+                    transforms[slot] = TextureTransform(
+                        offsetU = o?.getOrNull(0) ?: 0f, offsetV = o?.getOrNull(1) ?: 0f,
+                        scaleU = s?.getOrNull(0) ?: 1f, scaleV = s?.getOrNull(1) ?: 1f,
+                        rotation = (entry["r"] as? Number)?.toFloat() ?: 0f,
+                    )
+                }
+            }
+            return MaterialOverride(
+                baseColor = numbers("bc", 4),
+                emissive = numbers("ec", 3),
+                metallicFactor = real("mf"),
+                roughnessFactor = real("rf"),
+                alphaMode = alphaMode,
+                alphaCutoff = real("ac"),
+                doubleSided = map["ds"] as? Boolean,
+                textures = texList,
+                transforms = transforms,
+            )
+        }
+    }
+}
+
+/** One 0x4175 payload: the object's local id plus its per-face overrides. */
+data class OverridePayload(val localId: Int, val faces: List<Pair<Int, MaterialOverride>>)
+
+/** The 0x4175 wire ceiling: at most MAX_TES faces per message (llmin(tes.size(), MAX_TES)). */
+const val MAX_TES = 45
+
+/**
+ * Parse a GenericStreamingMessage 0x4175 payload (LLSD Notation, keys `id`/`te`/`od`).
+ * Faces beyond [MAX_TES] are dropped, matching the official viewer's llmin cap.
+ * Faces not listed keep no override — the caller nulls any existing override for
+ * them (LLGLTFMaterialList::applyOverrideMessage). The GenericStreamingMessage
+ * codec arm that delivers this payload to this parser is a later chunk.
+ */
+fun parseOverridePayload(data: ByteArray): OverridePayload {
+    val top = LlsdBinary.parse(data).value as? Map<*, *>
+        ?: throw IllegalArgumentException("0x4175 payload is not an LLSD map")
+    val localId = (top["id"] as? Number)?.toInt()
+        ?: throw IllegalArgumentException("0x4175 payload has no id")
+    val tes = (top["te"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
+        ?: throw IllegalArgumentException("0x4175 payload has no te array")
+    val ods = (top["od"] as? List<*>) ?: emptyList<Any?>()
+    val faces = tes.take(MAX_TES).mapIndexed { i, face ->
+        face to ((ods.getOrNull(i) as? Map<*, *>)?.let { MaterialOverride.parse(it) } ?: MaterialOverride())
+    }
+    return OverridePayload(localId, faces)
+}
+
+/**
+ * The effective PBR values for one face after asset + override resolution:
+ * per field, override → base asset → sDefault. Factors clamp to [0,1]
+ * (setFromModel clamps; applyOverrideLLSD does not, so resolve clamps).
+ * The face colour × texture multiply happens in the renderer; [baseColor] here
+ * is the material factor only.
+ */
+data class ResolvedPbr(
+    val baseColor: FloatArray,
+    val metallic: Float,
+    val roughness: Float,
+    val emissive: FloatArray,
+    val alphaMode: AlphaMode,
+    val alphaCutoff: Float,
+    val doubleSided: Boolean,
+    val textures: Map<TextureSlot, UUID>,
+    val transforms: Map<TextureSlot, TextureTransform>,
+) {
+    companion object {
+        fun resolve(base: GltfMaterial?, override: MaterialOverride?): ResolvedPbr {
+            val o = override
+            val textures = LinkedHashMap<TextureSlot, UUID>()
+            textures.putAll(base?.textures ?: emptyMap())
+            o?.textures?.forEachIndexed { i, id ->
+                val slot = TextureSlot.entries.getOrNull(i) ?: return@forEachIndexed
+                if (id != null) textures[slot] = id
+            }
+            val transforms = LinkedHashMap<TextureSlot, TextureTransform>()
+            transforms.putAll(base?.transforms ?: emptyMap())
+            transforms.putAll(o?.transforms ?: emptyMap())
+            return ResolvedPbr(
+                baseColor = o?.baseColor ?: base?.baseColor ?: floatArrayOf(1f, 1f, 1f, 1f),
+                metallic = (o?.metallicFactor ?: base?.metallicFactor ?: 1f).coerceIn(0f, 1f),
+                roughness = (o?.roughnessFactor ?: base?.roughnessFactor ?: 1f).coerceIn(0f, 1f),
+                emissive = o?.emissive ?: base?.emissive ?: floatArrayOf(0f, 0f, 0f),
+                alphaMode = o?.alphaMode ?: base?.alphaMode ?: AlphaMode.OPAQUE,
+                alphaCutoff = (o?.alphaCutoff ?: base?.alphaCutoff ?: 0.5f).coerceIn(0f, 1f),
+                doubleSided = o?.doubleSided ?: base?.doubleSided ?: false,
+                textures = textures,
+                transforms = transforms,
+            )
+        }
+    }
+}
