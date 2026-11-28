@@ -19,6 +19,26 @@ class Lighting(
     var sky: FloatArray = floatArrayOf(0.36f, 0.56f, 0.86f),
 )
 
+/**
+ * The lit-material selection rule (design §6, Lumiya P3 s31 splice step 5): which faces
+ * the Filament `lit` material serves and which stay on the hand-rolled unlit model.
+ * Pure Kotlin over [FaceAppearance], so it is unit-tested on the JVM (LitMaterialTest).
+ *
+ * A face takes the lit path only when the unlit model has nothing it needs: not
+ * fullbright (lighting must not touch it), no glow (glow is not yet an emissive term),
+ * and opaque (there is no lit blend variant yet). Avatar placeholders are routed to
+ * the unlit path by the caller, not by this rule.
+ */
+object LitMaterial {
+    /** Roughness until a PBR material asset or override supplies a real value (design §6: a chosen starting value, not a verified SL default). */
+    const val ROUGHNESS_DEFAULT = 0.9f
+    /** Metallic until a PBR material asset or override supplies a real value. */
+    const val METALLIC_DEFAULT = 0.0f
+
+    fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean =
+        !app.fullbright && app.glow <= 0f && !blend && app.color[3] >= 0.99f
+}
+
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
 class Materials(private val engine: Engine, private val context: Context) {
     private fun load(name: String): Material {
@@ -29,6 +49,8 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     val prim = load("prim")
     val primBlend = load("prim_blend")
+    /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.53.4 (same flags as prim). */
+    val primLit = load("prim_lit")
     val particle = load("particle")
     val particleAdd = load("particle_add")
     val flat = load("flat")
@@ -47,6 +69,9 @@ class Materials(private val engine: Engine, private val context: Context) {
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
 
     private val instances = HashMap<String, MaterialInstance>()
+    /** Lit instances are cached separately from unlit ones: [relight] must never push the
+     * hand-rolled light parameters into a lit instance (it has no such parameters). */
+    private val litInstances = HashMap<String, MaterialInstance>()
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
     fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
@@ -65,6 +90,26 @@ class Materials(private val engine: Engine, private val context: Context) {
         }
     }
 
+    /**
+     * A shared lit material instance for one face appearance. Lit faces need no
+     * hand-rolled light parameters — the scene's IndirectLight and the directional sun
+     * light them — so [applyLight] is never called on these.
+     */
+    fun faceLit(app: FaceAppearance, texture: Texture?): MaterialInstance {
+        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}"
+        return litInstances.getOrPut(key) {
+            primLit.createInstance().also { mi ->
+                mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
+                mi.setParameter("uRoughness", LitMaterial.ROUGHNESS_DEFAULT)
+                mi.setParameter("uMetallic", LitMaterial.METALLIC_DEFAULT)
+                mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
+                mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+                mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uTexture", texture ?: white, sampler)
+            }
+        }
+    }
+
     fun applyLight(mi: MaterialInstance, l: Lighting) {
         mi.setParameter("uLightDir", l.lightDir[0], l.lightDir[1], l.lightDir[2])
         mi.setParameter("uLightColor", l.lightColor[0], l.lightColor[1], l.lightColor[2])
@@ -77,7 +122,9 @@ class Materials(private val engine: Engine, private val context: Context) {
     fun destroy() {
         for (mi in instances.values) engine.destroyMaterialInstance(mi)
         instances.clear()
+        for (mi in litInstances.values) engine.destroyMaterialInstance(mi)
+        litInstances.clear()
         engine.destroyTexture(white)
-        for (m in listOf(prim, primBlend, particle, particleAdd, flat, terrain, sky, water)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primBlend, primLit, particle, particleAdd, flat, terrain, sky, water)) engine.destroyMaterial(m)
     }
 }

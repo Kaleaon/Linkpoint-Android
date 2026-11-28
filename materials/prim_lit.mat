@@ -1,0 +1,43 @@
+// Second Life prim and mesh faces, LIT (Filament metallic-roughness). The first lit
+// material in the world renderer (design §6, Lumiya P3 s31 splice step 5): the
+// SL-default PBR face — base colour from the face colour x texture (the same UV
+// transform as prim.mat), roughness 0.9 / metallic 0.0 until a PBR material asset or
+// override supplies real values (Phase 4 end-to-end). Lit by the scene's
+// IndirectLight (dynamic-sky SH + reflections cubemap) and the directional sun light
+// WorldRenderer owns; with the dynamic-sky toggle off the IBL is gone and this face
+// is sun-only (known gap, recorded in the design). Fullbright, glowing, blended and
+// avatar-placeholder faces stay on the unlit prim material — see LitMaterial in
+// app/.../world/Materials.kt for the selection rule.
+material {
+    name : prim_lit,
+    shadingModel : lit,
+    blending : opaque,
+    parameters : [
+        { type : float4, name : uColor },
+        { type : float,  name : uRoughness },
+        { type : float,  name : uMetallic },
+        { type : float,  name : uUseTexture },
+        { type : float4, name : uUvXform },
+        { type : float,  name : uRotation },
+        { type : sampler2d, name : uTexture }
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Texture-entry transform: rotate about the face centre, repeat, then offset
+        // (identical to prim.mat, so a face looks the same whichever path serves it).
+        vec2 uv = getUV0() - vec2(0.5);
+        float cs = cos(materialParams.uRotation);
+        float sn = sin(materialParams.uRotation);
+        uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        vec4 tex = texture(materialParams_uTexture, uv);
+        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
+        vec4 c = base * materialParams.uColor;
+        material.baseColor = vec4(c.rgb, c.a);
+        material.roughness = materialParams.uRoughness;
+        material.metallic = materialParams.uMetallic;
+    }
+}

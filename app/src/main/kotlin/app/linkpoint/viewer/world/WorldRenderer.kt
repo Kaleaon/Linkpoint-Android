@@ -84,6 +84,17 @@ class WorldRenderer(
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials)
     private val ibl = IndirectLightManager()
     private val reflections = ReflectionsManager(skybox)
+    /**
+     * The directional sun light for the lit material (design §6, Lumiya P3 s31 splice,
+     * step 5). A lit material with no light in the scene is black, and with the
+     * dynamic-sky toggle off the IndirectLight is gone — so the sun must be a real
+     * scene light, not a shader parameter. Direction and colour follow [lighting],
+     * which EnvironmentRenderer updates from the same sample each sync; the intensity
+     * is a normalized (non-physical) 3.0, in the same family as the noon IBL
+     * intensity (~1.5) — see the design note, not Filament physical lux.
+     */
+    private val sunEntity = EntityManager.get().create()
+    private val lm get() = engine.lightManager
     private var viewportHeight = 1
     private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
@@ -115,6 +126,13 @@ class WorldRenderer(
         view.camera = camera
         view.isPostProcessingEnabled = false // materials already output display-ready colour
         scene.skybox = skybox
+        LightManager.Builder(LightManager.Type.DIRECTIONAL)
+            .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
+            .intensity(SUN_INTENSITY)
+            .direction(-lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
+            .castShadows(false)
+            .build(engine, sunEntity)
+        scene.addEntity(sunEntity)
     }
 
     // ---- surface and frame loop ---------------------------------------------------------------
@@ -294,7 +312,11 @@ class WorldRenderer(
 
     private fun instanceFor(o: SimObject, f: GpuFace, tex: GpuTexture?): MaterialInstance {
         val app = faceApp(o, f) ?: (if (o.isAvatar) AVATAR_APPEARANCE else WHITE_APPEARANCE)
-        return materials.face(app, tex?.texture, app.color[3] < 0.99f || (tex?.hasAlpha == true), lighting)
+        val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
+        // Avatar placeholders stay on the unlit path (design §6); every other plain
+        // opaque face takes the lit material, which the sun + IBL light.
+        return if (!o.isAvatar && LitMaterial.shouldUseLit(app, blend)) materials.faceLit(app, tex?.texture)
+        else materials.face(app, tex?.texture, blend, lighting)
     }
 
     private fun buildDrawn(o: SimObject, sig: Int, faces: List<GpuFace>): Drawn? {
@@ -376,6 +398,11 @@ class WorldRenderer(
         }
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
+        // The sun follows the same Lighting the environment just updated: Filament
+        // takes the direction the light travels, which is the negative of
+        // Lighting.lightDir ("direction towards the light").
+        lm.setDirection(sunEntity, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
+        lm.setColor(sunEntity, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
         if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
     }
 
@@ -462,6 +489,9 @@ class WorldRenderer(
         environmentRenderer.destroy()
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
+        scene.removeEntity(sunEntity)
+        engine.destroyEntity(sunEntity)
+        EntityManager.get().destroy(sunEntity)
         materials.destroy()
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
@@ -477,6 +507,8 @@ class WorldRenderer(
         const val MAX_OBJECTS = 1500
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PARTICLE_BATCHES = 12
+        /** Normalized (non-physical) sun intensity for the directional light (design §6). */
+        const val SUN_INTENSITY = 3.0f
         const val AVATAR_WIDTH = 0.55f
         const val AVATAR_HEIGHT = 1.8f
         val AVATAR_SHAPE = PrimParams(profileCurve = 0)
