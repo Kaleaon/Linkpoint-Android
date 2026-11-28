@@ -10,8 +10,8 @@ class EnvSample(val sky: Sky, val water: Water, val state: SkyState, val estimat
      * Pre-scaled irradiance SH (FloatArray(27), Filament IndirectLight order) derived from the
      * resolved sky by [DynamicSH] — the dynamic-sky splice of Lumiya P3 session 31. Follows
      * the day cycle; the app side rebuilds its IndirectLight from this when it changes.
-     * Computed once per sample (~40k flops); the reflections cubemap and skybox stay the
-     * fixed noon-sky assets until the next dynamic-IBL step regenerates them.
+     * Computed once per sample (~40k flops); the reflections cubemap and skybox are
+     * regenerated from the same sky by [DynamicCubemap] (step 3 of the splice).
      */
     val shIrradiance: FloatArray = DynamicSH.computeSH(sky, state)
 }

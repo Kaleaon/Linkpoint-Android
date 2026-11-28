@@ -28,6 +28,8 @@ data class WorldStats(
     val fps: Int = 0,
     /** IndirectLight rebuilds since the renderer started (IndirectLightManager). */
     val iblRebuilds: Int = 0,
+    /** Reflections cubemap rebuilds since the renderer started (ReflectionsManager). */
+    val reflectionsRebuilds: Int = 0,
 )
 
 /**
@@ -58,6 +60,9 @@ class WorldRenderer(
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
     private val skybox: Skybox = Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine)
+    // The flat-colour skybox above is the background until the first cubemap skybox
+    // installs; ReflectionsManager owns its destruction from here on (WorldRenderer
+    // only keeps calling setColor on it while reflections.installed is false).
 
     private class Drawn(val entity: Int, val signature: Int, val faces: List<GpuFace>, val apps: List<FaceAppearance?>) {
         var tx = FloatArray(16)
@@ -74,6 +79,7 @@ class WorldRenderer(
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials)
     private val ibl = IndirectLightManager()
+    private val reflections = ReflectionsManager(skybox)
     private var viewportHeight = 1
     private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
@@ -332,12 +338,19 @@ class WorldRenderer(
         val water = session.region.value?.waterHeight ?: 20f
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
         environmentRenderer.update(sample, water, camPos, ((now - envStart) / 1e9).toFloat(), pixelAngle, lighting)
+        // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
+        // cubemap + skybox from the same sample first — the IndirectLight takes the new
+        // texture in the same sync, so SH, reflections and background all change together.
+        // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
+        // nothing here; the flat-colour skybox keeps its setColor only until the first
+        // cubemap skybox installs.
+        if (reflections.update(engine, scene, sample, lighting.ambient)) stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
         // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
         // from the sample's SH only when the fingerprint moved; the intensity comes from the
         // Lighting.ambient the EnvironmentRenderer just updated from the same sample.
-        if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+        if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
         materials.relight(lighting)
-        skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+        if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
     }
 
     // ---- particles -----------------------------------------------------------------------------
@@ -422,8 +435,8 @@ class WorldRenderer(
         terrain.destroy()
         environmentRenderer.destroy()
         ibl.destroy(engine, scene)
+        reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         materials.destroy()
-        engine.destroySkybox(skybox)
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
         destroyed = true

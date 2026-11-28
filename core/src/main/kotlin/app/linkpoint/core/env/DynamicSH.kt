@@ -36,9 +36,10 @@ import kotlin.math.sqrt
  * cmgen's PNG imposed).
  *
  * OUTPUT — FloatArray(27), 9 coefficients x 3 channels (RGB), order L00 L1-1 L10 L11 L2-2
- * L2-1 L20 L21 L22, the layout IndirectLight.Builder.irradiance(3, sh) expects. The
- * reflections cubemap and the skybox stay the fixed noon-sky assets — regenerating those from
- * the sky is the next dynamic-IBL step, not this one.
+ * L2-1 L20 L21 L22, the layout IndirectLight.Builder.irradiance(3, sh) expects. Step 3
+ * of the splice regenerates the reflections cubemap and the skybox from the same sky
+ * function ([DynamicCubemap] + ReflectionsManager), so the SH and the cubemap describe
+ * one sky.
  *
  * Cross-checks (Lumiya session 31, measured against cmgen): uniform field -> sh[0] = 1.0;
  * noon analytic vs cmgen max coefficient diff 0.009, L00 within 0.5%, +Z irradiance 1.589 vs
