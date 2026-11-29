@@ -284,6 +284,8 @@ class ObjectSpec(
     val params: PrimParams = PrimParams(),
     val textureEntry: ByteArray? = null,
     val sculpt: Pair<UUID, Int>? = null,
+    /** Per-face base glTF material UUIDs (ExtraParams PARAMS_RENDER_MATERIAL 0x80). */
+    val materialIds: List<UUID> = emptyList(),
     val text: String = "",
     val particles: ByteArray? = null,
     val sound: app.linkpoint.core.scene.ObjectSound? = null,
@@ -293,8 +295,19 @@ object ObjectPackets {
     private fun packRot(q: Quat): Triple<Float, Float, Float> { val s = if (q.w < 0) -1f else 1f; return Triple(q.x * s, q.y * s, q.z * s) }
 
     private fun extra(o: ObjectSpec): ByteArray {
-        val s = o.sculpt ?: return byteArrayOf(0)
-        return WireWriter().u8(1).u16(0x30).u32(17).uuid(s.first).u8(s.second).toByteArray()
+        val params = ArrayList<Pair<Int, ByteArray>>()
+        o.sculpt?.let { s ->
+            params += 0x30 to WireWriter().uuid(s.first).u8(s.second).toByteArray()
+        }
+        if (o.materialIds.isNotEmpty()) {
+            val payload = WireWriter().u32(o.materialIds.size.toLong())
+            for (id in o.materialIds) payload.uuid(id)
+            params += PARAMS_RENDER_MATERIAL to payload.toByteArray()
+        }
+        if (params.isEmpty()) return byteArrayOf(0)
+        val w = WireWriter().u8(params.size)
+        for ((type, data) in params) w.u16(type).u32(data.size.toLong()).bytes(data)
+        return w.toByteArray()
     }
 
     private fun quant(p: PrimParams) = intArrayOf(

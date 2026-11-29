@@ -47,6 +47,7 @@ class WorldRenderer(
     private val meshes: MeshFetcher,
     textureFetcher: app.linkpoint.core.image.TextureFetcher,
     private val sculpts: SculptFetcher,
+    private val materialFetcher: MaterialFetcher,
 ) :
     SurfaceHolder.Callback, Choreographer.FrameCallback {
 
@@ -283,6 +284,9 @@ class WorldRenderer(
         // Per-face PBR overrides (design §6, step 3a): a 0x4175 message bumps the scene
         // version, and the changed override map must rebuild the cached Drawn.
         h = h * 31 + (session.scene.overridesFor(o.localId)?.hashCode() ?: 0)
+        // Per-face base material ids (design §6, step 3b): a Full update replaces the
+        // object with new ids, so the cached Drawn must rebuild to re-resolve them.
+        h = h * 31 + o.materialIds.hashCode()
         return h
     }
 
@@ -323,15 +327,21 @@ class WorldRenderer(
     }
 
     /**
-     * The resolved PBR values for one face (design §6, step 3a): the 0x4175 override
-     * from the scene store, resolved against the base material asset. The base asset
-     * is null until the per-face base material id's arrival route is pinned (open spec
-     * item) — until then the resolve falls back to sDefault under the override, and a
-     * face with no override at all resolves to sDefault via faceLit's null path.
+     * The resolved PBR values for one face (design §6, steps 3a–3b): the base material
+     * asset for the face's id from the ObjectUpdate ExtraParams PARAMS_RENDER_MATERIAL
+     * (0x80) block, resolved against the 0x4175 override from the scene store —
+     * override → fetched base asset → sDefault, per the step-2 rule. A null UUID id
+     * (or a face past the ids list) means no material: the resolve falls back to
+     * sDefault under the override. Visible faces' assets are requested every frame;
+     * MaterialFetcher.request is cheap once started. A face with neither id nor
+     * override returns null and faceLit applies sDefault itself.
      */
     private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? {
-        val override = session.scene.overridesFor(o.localId)?.get(f.faceIndex) ?: return null
-        return ResolvedPbr.resolve(null, override)
+        val id = o.materialIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = session.scene.overridesFor(o.localId)?.get(f.faceIndex)
+        if (id == null && override == null) return null
+        if (id != null) materialFetcher.request(id)
+        return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
     }
 
     private fun buildDrawn(o: SimObject, sig: Int, faces: List<GpuFace>): Drawn? {

@@ -62,6 +62,13 @@ data class SimObject(
     val rotation: Quat = Quat.IDENTITY,
     val params: PrimParams = PrimParams(),
     val textures: TextureEntry? = null,
+    /**
+     * Per-face base glTF material UUIDs, in face order, from the ObjectUpdate
+     * ExtraParams PARAMS_RENDER_MATERIAL (0x80) block (design §6, step 3b).
+     * A null UUID (0,0) means that face has no material; faces past the end of
+     * the list have none either. Empty when the simulator sent no such block.
+     */
+    val materialIds: List<UUID> = emptyList(),
     val sculpt: SculptInfo? = null,
     val hasFlexible: Boolean = false,
     val text: String? = null,

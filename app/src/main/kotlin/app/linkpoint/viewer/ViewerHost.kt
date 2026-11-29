@@ -44,6 +44,8 @@ class ViewerHost(private val app: Application) {
     val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } })
+    /** PBR material assets (design §6, step 3b): fetched by UUID over ViewerAsset, like meshes. */
+    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] })
     /** Sound assets come from the region's ViewerAsset capability. */
     val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] })
     val audioSettings = MutableStateFlow(AudioSettings.load(prefs))

@@ -242,6 +242,38 @@ data class OverridePayload(val localId: Int, val faces: List<Pair<Int, MaterialO
 /** The 0x4175 wire ceiling: at most MAX_TES faces per message (llmin(tes.size(), MAX_TES)). */
 const val MAX_TES = 45
 
+/**
+ * ExtraParams type for the per-face base glTF material UUIDs (design §6, step 3b;
+ * pinned official viewer cf58687, indra/llprimitive/llprimitive.h:100–113,
+ * anonymous enum in LLNetworkData). 0x50 is PARAMS_RESERVED (server-side), NOT
+ * the render-material type — an earlier 0x50 guess was wrong and is withdrawn.
+ */
+const val PARAMS_RENDER_MATERIAL = 0x80
+
+/**
+ * Parse an LLRenderMaterialParams payload (the ParamData of a PARAMS_RENDER_MATERIAL
+ * extra parameter in an ObjectUpdate): a little-endian U32 face count followed by
+ * one UUID per face, in face order (LLRenderMaterialParams::unpack,
+ * llprimitive.cpp:2350). A null UUID means that face has no material. Throws
+ * IllegalArgumentException when the bytes are too short for the claimed count.
+ */
+fun parseRenderMaterialParams(data: ByteArray): List<java.util.UUID> {
+    if (data.size < 4) throw IllegalArgumentException("RenderMaterialParams: fewer than 4 bytes")
+    val count = ((data[0].toLong() and 0xFF) or ((data[1].toLong() and 0xFF) shl 8) or
+        ((data[2].toLong() and 0xFF) shl 16) or ((data[3].toLong() and 0xFF) shl 24))
+    require(4 + count * 16 <= data.size.toLong()) { "RenderMaterialParams: count $count exceeds payload" }
+    val out = ArrayList<java.util.UUID>(count.toInt())
+    var p = 4
+    repeat(count.toInt()) {
+        var msb = 0L; var lsb = 0L
+        for (i in 0 until 8) msb = (msb shl 8) or (data[p + i].toLong() and 0xFF)
+        for (i in 8 until 16) lsb = (lsb shl 8) or (data[p + i].toLong() and 0xFF)
+        out += java.util.UUID(msb, lsb)
+        p += 16
+    }
+    return out
+}
+
 /** GenericStreamingMessage method for GLTF material overrides (llgenericstreamingmessage.h L37–40). */
 const val METHOD_GLTF_MATERIAL_OVERRIDE = 0x4175
 
