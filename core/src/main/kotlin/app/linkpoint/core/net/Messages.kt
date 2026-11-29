@@ -134,6 +134,90 @@ object Messages {
         return Outgoing(Msg.RequestMultipleObjects, w.toByteArray(), true)
     }
 
+    /**
+     * Create a new prim in the world (message_template.msg: ObjectAdd, Medium 1, Zerocoded).
+     * The defaults describe the build floater's default box: a wood prim, straight path /
+     * square profile, full path and profile (begin 0, end 100 in 0.01 quanta), scale 1.0
+     * (100), one revolution (67 in 0.015 quanta). [bypassRaycast] places the prim at
+     * [rayEnd] without a raycast; with it false the simulator raycasts from [rayStart]
+     * to [rayEnd] and creates the prim where the ray lands. The simulator assigns the
+     * local id and announces the new object with a full ObjectUpdate.
+     */
+    fun objectAdd(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID = UUID(0, 0),
+        pcode: Int = 9,
+        material: Int = 3,
+        addFlags: Long = 0,
+        pathCurve: Int = 16,
+        profileCurve: Int = 0,
+        pathBegin: Int = 0,
+        pathEnd: Int = 100,
+        pathScaleX: Int = 100,
+        pathScaleY: Int = 100,
+        pathShearX: Int = 0,
+        pathShearY: Int = 0,
+        pathTwist: Int = 0,
+        pathTwistBegin: Int = 0,
+        pathRadiusOffset: Int = 0,
+        pathTaperX: Int = 0,
+        pathTaperY: Int = 0,
+        pathRevolutions: Int = 67,
+        pathSkew: Int = 0,
+        profileBegin: Int = 0,
+        profileEnd: Int = 100,
+        profileHollow: Int = 0,
+        bypassRaycast: Boolean = true,
+        rayStartX: Float = 0f, rayStartY: Float = 0f, rayStartZ: Float = 0f,
+        rayEndX: Float = 0f, rayEndY: Float = 0f, rayEndZ: Float = 0f,
+        rayTargetId: UUID = UUID(0, 0),
+        rayEndIsIntersection: Boolean = false,
+        scaleX: Float = 0.5f, scaleY: Float = 0.5f, scaleZ: Float = 0.5f,
+        rotX: Float = 0f, rotY: Float = 0f, rotZ: Float = 0f,
+        state: Int = 0,
+    ): Outgoing {
+        val w = agentData(agentId, sessionId).uuid(groupId)
+            .u8(pcode).u8(material).u32(addFlags)
+            .u8(pathCurve).u8(profileCurve)
+            .u16(pathBegin).u16(pathEnd)
+            .u8(pathScaleX).u8(pathScaleY)
+            .u8(pathShearX).u8(pathShearY)
+            .u8(pathTwist).u8(pathTwistBegin).u8(pathRadiusOffset)
+            .u8(pathTaperX).u8(pathTaperY)
+            .u8(pathRevolutions).u8(pathSkew)
+            .u16(profileBegin).u16(profileEnd).u16(profileHollow)
+            .u8(if (bypassRaycast) 1 else 0)
+            .vec3(rayStartX, rayStartY, rayStartZ).vec3(rayEndX, rayEndY, rayEndZ)
+            .uuid(rayTargetId).u8(if (rayEndIsIntersection) 1 else 0)
+            .vec3(scaleX, scaleY, scaleZ).quat(rotX, rotY, rotZ)
+            .u8(state)
+        return Outgoing(Msg.ObjectAdd, w.toByteArray(), true)
+    }
+
+    /**
+     * Set (or clear) one ExtraParams entry on an object (message_template.msg:
+     * ObjectExtraParams, Low 99, Zerocoded) — the viewer-to-simulator half of the
+     * ExtraParams block the simulator echoes in ObjectUpdate. [paramType] is the
+     * LLNetworkData extra-parameter type (0x80 PARAMS_RENDER_MATERIAL carries an
+     * LLRenderMaterialParams payload: U32 face count + one UUID per face);
+     * [paramData] is the raw ParamData bytes (Variable 1, at most 255 bytes).
+     * [paramInUse] false clears the parameter.
+     */
+    fun objectExtraParams(agentId: UUID, sessionId: UUID, localId: Long, paramType: Int, paramInUse: Boolean, paramData: ByteArray): Outgoing {
+        val w = agentData(agentId, sessionId)
+            .u8(1).u32(localId).u16(paramType).bool(paramInUse).u32(paramData.size.toLong()).bin1(paramData)
+        return Outgoing(Msg.ObjectExtraParams, w.toByteArray(), true)
+    }
+
+    /** Delete objects by local id (message_template.msg: ObjectDelete, Low 89, Zerocoded). */
+    fun objectDelete(agentId: UUID, sessionId: UUID, localIds: List<Long>, force: Boolean = false): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).bool(force).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDelete, w.toByteArray(), true)
+    }
+
     fun avatarPropertiesRequest(agentId: UUID, sessionId: UUID, avatarId: UUID) =
         Outgoing(Msg.AvatarPropertiesRequest, agentData(agentId, sessionId).uuid(avatarId).toByteArray(), true)
 

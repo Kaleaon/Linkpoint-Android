@@ -274,6 +274,26 @@ fun parseRenderMaterialParams(data: ByteArray): List<java.util.UUID> {
     return out
 }
 
+/**
+ * Encode an LLRenderMaterialParams payload: a little-endian U32 face count
+ * followed by one UUID per face, most-significant byte first — the inverse of
+ * [parseRenderMaterialParams] and the ParamData the viewer sends in
+ * ObjectExtraParams for type 0x80. Used by the live 0x80 probe (and any future
+ * material edit path); the simulator is the authority on whether it stores it.
+ */
+fun renderMaterialPayload(ids: List<java.util.UUID>): ByteArray {
+    val out = ByteArray(4 + ids.size * 16)
+    val n = ids.size
+    out[0] = (n and 0xFF).toByte(); out[1] = ((n ushr 8) and 0xFF).toByte()
+    out[2] = ((n ushr 16) and 0xFF).toByte(); out[3] = ((n ushr 24) and 0xFF).toByte()
+    var p = 4
+    for (id in ids) {
+        for (s in 56 downTo 0 step 8) out[p++] = ((id.mostSignificantBits ushr s) and 0xFF).toByte()
+        for (s in 56 downTo 0 step 8) out[p++] = ((id.leastSignificantBits ushr s) and 0xFF).toByte()
+    }
+    return out
+}
+
 /** GenericStreamingMessage method for GLTF material overrides (llgenericstreamingmessage.h L37–40). */
 const val METHOD_GLTF_MATERIAL_OVERRIDE = 0x4175
 
