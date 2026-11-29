@@ -69,6 +69,18 @@ data class SimObject(
      * the list have none either. Empty when the simulator sent no such block.
      */
     val materialIds: List<UUID> = emptyList(),
+    /**
+     * Per-face media texture UUIDs, in face order (design §6, media rule; pinned
+     * official viewer cf58687, llvovolume.cpp rebuildGeom :5851–5867 + registerFace
+     * :5440–5446): the texture id of the media playing on that face, or the null
+     * UUID (0,0) when the face has no media. Faces past the end of the list have
+     * none either. Empty until the Phase 5 media subsystem (ObjectMedia) populates
+     * it — the override rule in [effectiveBaseColorTexture] / [effectiveSlotTexture]
+     * and the refreshTextures plumbing are built now; the producer is the gap.
+     * How Phase 5 obtains the per-face media texture id (ObjectMedia data) is
+     * that phase's design task, not settled here.
+     */
+    val mediaTextureIds: List<UUID> = emptyList(),
     val sculpt: SculptInfo? = null,
     val hasFlexible: Boolean = false,
     val text: String? = null,

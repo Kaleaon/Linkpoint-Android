@@ -388,13 +388,17 @@ data class ResolvedPbr(
  * cf58687, llvovolume.cpp rebuildGeom + llfetchedgltfmaterial.cpp bind): the resolved
  * material's BASE_COLOR texture replaces the face (TextureEntry) texture for
  * rendering — the TE texture stays stored in the TE, the material texture goes in the
- * BASECOLOR_MAP channel. A media texture would win over both (viewer bind: media_tex
- * ? media : base colour) — the trunk has no media-on-face yet, so that case is an
- * open gap, not built. [faceTextureId] is null when the face has no texture
+ * BASECOLOR_MAP channel. A media texture wins over both (`bind`, :84–86:
+ * `baseColorTex = media_tex ? media_tex : render_texture(BASE_COLOR, ...)`):
+ * with a material it is swapped in by bind; without one the media texture already
+ * sits on the face's DIFFUSE_MAP slot (rebuildGeom :5851–5867 skips the whole block
+ * when there is no material, so DIFFUSE_MAP is left untouched) and the legacy path
+ * samples it as the diffuse texture — either way the sampled base colour is the
+ * media texture. [faceTextureId] is null when the face has no texture
  * (null/blank id); the result is null when neither supplies one.
  */
-fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?): java.util.UUID? =
-    pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
+fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?, mediaTextureId: java.util.UUID? = null): java.util.UUID? =
+    mediaTextureId ?: pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
 
 /**
  * The texture id a face samples for one of the other three PBR channels (design §6,
@@ -404,8 +408,13 @@ fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?)
  * legacy NORMAL/SPECULAR channels when a material is present, so a face with no
  * material texture for the slot samples nothing there (the renderer binds white and
  * skips sampling, which is the viewer's always-bound fallback reduced to the factors
- * alone — see the design). A media texture would replace the EMISSIVE texture only,
- * like base colour; the trunk has no media-on-face yet, so that half is an open gap.
+ * alone — see the design). A media texture replaces the EMISSIVE texture only
+ * (`bind`, :84–86: `emissiveTex = media_tex ? media_tex : render_texture(EMISSIVE,
+ * ...)`), and only inside bind — which runs solely on a bound material — so with no
+ * material there is no emissive slot for media to take, and the result stays null.
+ * NORMAL and METALLIC_ROUGHNESS are never overridden by media (bind :81–82 resolve
+ * them from the material alone, with no media branch); [mediaTextureId] is ignored
+ * for those slots.
  */
-fun effectiveSlotTexture(pbr: ResolvedPbr?, slot: TextureSlot): java.util.UUID? =
-    pbr?.textures?.get(slot)
+fun effectiveSlotTexture(pbr: ResolvedPbr?, slot: TextureSlot, mediaTextureId: java.util.UUID? = null): java.util.UUID? =
+    if (slot == TextureSlot.EMISSIVE && pbr != null) mediaTextureId ?: pbr.textures[slot] else pbr?.textures?.get(slot)

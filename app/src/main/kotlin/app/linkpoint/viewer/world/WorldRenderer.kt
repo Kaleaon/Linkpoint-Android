@@ -442,7 +442,9 @@ class WorldRenderer(
      * stricter rule: while it is still downloading the whole face waits, as
      * before.) A failed channel texture retries every sync, like a failed base
      * texture — [GpuTextures.get] returns null for both; a failure back-off is
-     * not built.
+     * not built. A media texture on the face (design §6, media rule) rides the
+     * same fetch: it is the effective base-colour / emissive id when present, so
+     * it waits and retries exactly like the texture it replaces.
      */
     private fun refreshTextures(d: Drawn, o: SimObject) {
         val inst = rm.getInstance(d.entity)
@@ -450,10 +452,20 @@ class WorldRenderer(
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
-            val effectiveId = effectiveBaseColorTexture(pbr, faceTexId)
-            val normalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL)
-            val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS)
-            val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE)
+            // Media override (design §6, media rule; pinned official viewer cf58687,
+            // bind :84–86): a media texture on this face wins over the material's
+            // base-colour and emissive textures. It is read fresh from the object
+            // every sync, like the resolve — a media texture starting, changing or
+            // stopping moves the effective id, and the applied-id comparison below
+            // re-applies the face. The KHR transforms stay the material's own
+            // (instanceFor keys them on the material texture existing, not on which
+            // texture was sampled), matching the viewer's unchanged transform
+            // uniforms. A face past the media list, or a null id, has no media.
+            val mediaId = o.mediaTextureIds.getOrNull(i)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val effectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
+            val normalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
+            val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
+            val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
             val fp = pbr?.fingerprint() ?: 0
             if (d.applied[i] == effectiveId && d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp) continue
