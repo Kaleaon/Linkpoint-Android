@@ -341,4 +341,37 @@ data class ResolvedPbr(
             )
         }
     }
+
+    /**
+     * Stable fingerprint of the resolved values (design §6, step 4): the renderer
+     * re-applies a face's material instance when this moves, so a material asset
+     * that arrives after the face was built still lands its factors, texture and
+     * transform. Null-pbr faces fingerprint as 0 (the sDefault resolve).
+     */
+    fun fingerprint(): Int {
+        var h = 7
+        h = 31 * h + baseColor.contentHashCode()
+        h = 31 * h + metallic.hashCode()
+        h = 31 * h + roughness.hashCode()
+        h = 31 * h + emissive.contentHashCode()
+        h = 31 * h + alphaMode.hashCode()
+        h = 31 * h + alphaCutoff.hashCode()
+        h = 31 * h + doubleSided.hashCode()
+        h = 31 * h + textures.hashCode()
+        h = 31 * h + transforms.hashCode()
+        return h
+    }
 }
+
+/**
+ * The texture id a face actually samples (design §6, step 4; pinned official viewer
+ * cf58687, llvovolume.cpp rebuildGeom + llfetchedgltfmaterial.cpp bind): the resolved
+ * material's BASE_COLOR texture replaces the face (TextureEntry) texture for
+ * rendering — the TE texture stays stored in the TE, the material texture goes in the
+ * BASECOLOR_MAP channel. A media texture would win over both (viewer bind: media_tex
+ * ? media : base colour) — the trunk has no media-on-face yet, so that case is an
+ * open gap, not built. [faceTextureId] is null when the face has no texture
+ * (null/blank id); the result is null when neither supplies one.
+ */
+fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?): java.util.UUID? =
+    pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId

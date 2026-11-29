@@ -23,6 +23,13 @@ material {
         { type : float,  name : uUseTexture },
         { type : float4, name : uUvXform },
         { type : float,  name : uRotation },
+        // KHR_texture_transform for the material's base-colour texture (design §6,
+        // step 4; pinned textureUtilV.glsl:51-73 — the TE matrix applies first, the
+        // KHR transform second). Identity by default (offset 0,0 / scale 1,1 /
+        // rotation 0), so faces without a material texture are unaffected. The
+        // glTF KHR convention: scale, then rotate, then offset.
+        { type : float4, name : uKhrXform },
+        { type : float,  name : uKhrRotation },
         { type : sampler2d, name : uTexture }
     ],
     requires : [ uv0, tangents ]
@@ -37,6 +44,13 @@ fragment {
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        // Material KHR_texture_transform, applied after the TE transform (design §6,
+        // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
+        // when no material texture supplies one.
+        vec2 kuv = uv * materialParams.uKhrXform.zw;
+        float kcs = cos(materialParams.uKhrRotation);
+        float ksn = sin(materialParams.uKhrRotation);
+        uv = vec2(kuv.x * kcs - kuv.y * ksn, kuv.x * ksn + kuv.y * kcs) + materialParams.uKhrXform.xy;
         vec4 tex = texture(materialParams_uTexture, uv);
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.uColor;

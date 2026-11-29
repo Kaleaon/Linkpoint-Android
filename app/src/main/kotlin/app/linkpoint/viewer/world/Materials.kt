@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world
 import android.content.Context
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -108,12 +110,21 @@ class Materials(private val engine: Engine, private val context: Context) {
      * metallic 1.0, base colour white — design §6, session 182). With [pbr], the
      * resolved asset + override values drive the instance (Phase 4 end-to-end,
      * step 2): roughness/metallic from the resolve, and the material base colour
-     * multiplies the face colour. The base-colour texture, when the resolve
-     * carries one, is a later chunk — the face texture still supplies uTexture.
+     * multiplies the face colour.
+     *
+     * [texture] is the texture the face actually samples — the caller passes the
+     * effective base-colour texture (design §6, step 4): the resolved material's
+     * BASE_COLOR texture when it supplies one, else the face (TE) texture.
+     * [khr] is that material texture's KHR_texture_transform, applied in the shader
+     * after the TE transform (pinned textureUtilV.glsl order); null means identity.
+     * The transform is only honoured when the material supplies the texture — the
+     * caller passes null otherwise, so a face texture never picks up a stray
+     * material transform.
      */
-    fun faceLit(app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null): MaterialInstance {
+    fun faceLit(app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null, khr: TextureTransform? = null): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
-        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}"
+        val k = khr ?: TextureTransform()
+        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}"
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0] * resolved.baseColor[0], app.color[1] * resolved.baseColor[1], app.color[2] * resolved.baseColor[2], app.color[3])
@@ -122,6 +133,8 @@ class Materials(private val engine: Engine, private val context: Context) {
                 mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
+                mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uTexture", texture ?: white, sampler)
             }
         }

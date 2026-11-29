@@ -72,6 +72,13 @@ class WorldRenderer(
     private class Drawn(val entity: Int, val signature: Int, val faces: List<GpuFace>, val apps: List<FaceAppearance?>) {
         var tx = FloatArray(16)
         val applied = arrayOfNulls<UUID>(faces.size)
+        /** Resolved-PBR fingerprint per face (design §6, step 4): refreshTextures
+         * re-applies the instance when this moves, so a material asset that arrives
+         * after the face was built still lands its factors/texture/transform.
+         * MIN_VALUE is the never-applied sentinel — a real fingerprint can be any
+         * Int, but the first refresh always applies anyway (buildDrawn's instance
+         * already carries the same resolve), so a collision costs nothing. */
+        val pbrFp = IntArray(faces.size) { Int.MIN_VALUE }
     }
 
     private val drawn = HashMap<Long, Drawn>()
@@ -317,13 +324,21 @@ class WorldRenderer(
 
     private fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = if (o.isAvatar) null else o.textures?.face(f.faceIndex)
 
-    private fun instanceFor(o: SimObject, f: GpuFace, tex: GpuTexture?): MaterialInstance {
+    private fun instanceFor(o: SimObject, f: GpuFace, tex: GpuTexture?, pbr: ResolvedPbr? = null): MaterialInstance {
         val app = faceApp(o, f) ?: (if (o.isAvatar) AVATAR_APPEARANCE else WHITE_APPEARANCE)
         val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
         // Avatar placeholders stay on the unlit path (design §6); every other plain
         // opaque face takes the lit material, which the sun + IBL light.
-        return if (!o.isAvatar && LitMaterial.shouldUseLit(app, blend)) materials.faceLit(app, tex?.texture, resolvePbr(o, f))
-        else materials.face(app, tex?.texture, blend, lighting)
+        if (!o.isAvatar && LitMaterial.shouldUseLit(app, blend)) {
+            val resolved = pbr ?: resolvePbr(o, f)
+            // The material's KHR transform is honoured only when the material texture
+            // is the sampled one (design §6, step 4); a face texture never picks up a
+            // stray material transform.
+            val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
+                ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
+            return materials.faceLit(app, tex?.texture, resolved, khr)
+        }
+        return materials.face(app, tex?.texture, blend, lighting)
     }
 
     /**
@@ -355,7 +370,7 @@ class WorldRenderer(
         for ((i, f) in faces.withIndex()) {
             apps += faceApp(o, f)
             b.geometry(i, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
-            b.material(i, instanceFor(o, f, null))
+            b.material(i, instanceFor(o, f, null, resolvePbr(o, f)))
             val bx = f.bounds
             val ctr = bx.center; val h = bx.halfExtent
             minX = minOf(minX, ctr[0] - h[0]); minY = minOf(minY, ctr[1] - h[1]); minZ = minOf(minZ, ctr[2] - h[2])
@@ -368,14 +383,33 @@ class WorldRenderer(
         return Drawn(entity, sig, faces, apps)
     }
 
-    /** Swap in textured material instances as textures finish downloading. */
+    /**
+     * Swap in textured material instances as textures finish downloading — and
+     * re-apply the instance when a late-arriving material asset changes what a
+     * face resolves to (design §6, step 4). The sampled texture is the effective
+     * base-colour texture: the resolved material's BASE_COLOR texture when it
+     * supplies one, else the face (TE) texture. A face is re-applied when the
+     * effective texture id moves, or when the resolved fingerprint moves (the
+     * material asset arrived after the face was built — its factors/texture/
+     * transform must land too); a face whose texture is still downloading keeps
+     * its old instance and retries next sync. Faces with no texture at all are
+     * covered too — they re-apply on a fingerprint move, so a material asset
+     * arriving on a texture-less face still updates its factors.
+     */
     private fun refreshTextures(d: Drawn, o: SimObject) {
         val inst = rm.getInstance(d.entity)
         for ((i, app) in d.apps.withIndex()) {
-            if (app == null || !app.hasTexture || d.applied[i] == app.textureId) continue
-            val tex = gpuTextures.get(app.textureId) ?: continue
-            rm.setMaterialInstanceAt(inst, i, instanceFor(o, d.faces[i], tex))
-            d.applied[i] = app.textureId
+            val f = d.faces[i]
+            val pbr = resolvePbr(o, f)
+            val faceTexId = if (app?.hasTexture == true) app.textureId else null
+            val effectiveId = effectiveBaseColorTexture(pbr, faceTexId)
+            val fp = pbr?.fingerprint() ?: 0
+            if (d.applied[i] == effectiveId && d.pbrFp[i] == fp) continue
+            val tex = effectiveId?.let { gpuTextures.get(it) }
+            if (effectiveId != null && tex == null) continue // still downloading; retry next sync
+            rm.setMaterialInstanceAt(inst, i, instanceFor(o, f, tex, pbr))
+            d.applied[i] = effectiveId
+            d.pbrFp[i] = fp
         }
     }
 
