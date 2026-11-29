@@ -1,7 +1,17 @@
 package app.linkpoint.core.env
 
 /** Sky, water and derived light at one moment. */
-class EnvSample(val sky: Sky, val water: Water, val state: SkyState, val estimated: Boolean) {
+class EnvSample(
+    val sky: Sky, val water: Water, val state: SkyState, val estimated: Boolean,
+    /**
+     * The next water frame and the blend factor between it and [water]: texture fields cannot
+     * lerp, so the water shader samples the current normal map ([water].normalMap) and the next
+     * ([waterNext].normalMap) and mixes by [waterBlend] — the viewer's BUMP_MAP / BUMP_MAP2 +
+     * blend_factor pairing. [waterNext] is [water] and [waterBlend] is 0 when there is no day
+     * cycle or no bracket (single frame).
+     */
+    val waterNext: Water = water, val waterBlend: Double = 0.0,
+) {
     /** Direction towards the light that lights surfaces (sun by day, moon at night). */
     val lightDirection get() = state.lightDirection
     val lightColor get() = if (state.sunUp) state.sunDiffuse else state.moonDiffuse
@@ -32,7 +42,8 @@ class RegionEnvironment(private val cycle: Map<String, Any?>?, private val dayLe
         }
         val f = Env.dayFraction(nowSeconds, dayLength, dayOffset)
         val sky = Env.skyAt(cycle, f)
-        return EnvSample(sky, Env.waterAt(cycle, f), Env.skyState(sky), false)
+        val (water, waterNext, blend) = Env.waterPair(cycle, f)
+        return EnvSample(sky, Env.waterAt(cycle, f), Env.skyState(sky), false, waterNext, blend)
     }
 
     companion object {

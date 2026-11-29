@@ -39,6 +39,13 @@ class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, 
         waterMi.setParameter("uDirection23", -0.5f, 0.7f, 0.63f, -0.3f)
         waterMi.setParameter("uNormalScale", 0.06f)
         waterMi.setParameter("uSunUp", 1f)
+        // Normal-map path (design §6, water normal maps): bound white until the
+        // fetch lands (next chunk); uUseNormalMap stays 0 until then and the
+        // analytic waves remain the fallback.
+        waterMi.setParameter("uNormalMap", materials.white, materials.sampler)
+        waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
+        waterMi.setParameter("uUseNormalMap", 0f)
+        waterMi.setParameter("uWaterBlend", 0f)
     }
 
     private fun buildSky() {
@@ -111,6 +118,13 @@ class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, 
         waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", timeSeconds); waterMi.setParameter("uPixelAngle", pixelAngle)
         waterMi.setParameter("uWaterHeight", waterHeight)
+        // Normal-map path uniforms (design §6, water normal maps): the wave
+        // directions and normal scale come from the EEP water settings, the
+        // blend factor from the day-cycle bracket (EnvSample.waterBlend).
+        waterMi.setParameter("uWaveDir1", w.wave1Direction[0].toFloat(), w.wave1Direction[1].toFloat())
+        waterMi.setParameter("uWaveDir2", w.wave2Direction[0].toFloat(), w.wave2Direction[1].toFloat())
+        val ns = f3(w.normalScale); waterMi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
+        waterMi.setParameter("uWaterBlend", s.waterBlend.toFloat())
 
         // Surfaces are lit by whichever of the sun and moon is up.
         lighting.lightDir = f3(st.lightDirection)

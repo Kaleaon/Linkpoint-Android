@@ -2,6 +2,7 @@ package app.linkpoint.core.env
 
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.exp
@@ -24,6 +25,10 @@ class Water(
     val fogColor: DoubleArray, val fogDensity: Double, val fogMod: Double, val fresnelOffset: Double, val fresnelScale: Double,
     val blurMultiplier: Double, val normalScale: DoubleArray, val scaleAbove: Double, val scaleBelow: Double,
     val wave1Direction: DoubleArray, val wave2Direction: DoubleArray,
+    /** Normal-map texture asset (LLSettingsWater normal_map). Texture fields cannot lerp — see [Env.blendWater]. */
+    val normalMap: UUID,
+    /** Transparent (opaque-water) texture asset (LLSettingsWater transparent_texture). */
+    val transparentTexture: UUID,
 )
 
 class SkyState(
@@ -41,9 +46,17 @@ object Env {
         doubleArrayOf(0.0, -0.7071, 0.0, 0.7071), doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), 0.5, 250.0, 1.0, 1.0, doubleArrayOf(0.4099, 0.4099, 0.4099),
     )
 
+    /** Default water normal map (LLSettingsWater::DEFAULT_WATER_NORMAL, indra/llcommon/indra_constants.cpp). */
+    val DEFAULT_WATER_NORMAL: UUID = UUID.fromString("822ded49-9a6c-f61c-cb89-6df54f42cdf4")
+    /** Default transparent texture (LLSettingsWater transparent_texture default). */
+    val DEFAULT_WATER_TRANSPARENT: UUID = UUID.fromString("2bfd3884-7e27-69b9-ba3a-3e673f680004")
+    /** Default water settings asset (LLSettingsWater::DEFAULT_ASSET_ID). */
+    val DEFAULT_WATER_SETTINGS: UUID = UUID.fromString("59d1a851-47e7-0e5f-1ed7-6b715154f41a")
+
     val DEFAULT_WATER = Water(
         doubleArrayOf(0.0156, 0.149, 0.2509), 2.0, 0.25, 0.5, 0.3999, 0.04, doubleArrayOf(2.0, 2.0, 2.0), 0.0299, 0.2,
         doubleArrayOf(1.04999, -0.42), doubleArrayOf(1.10999, -1.16),
+        DEFAULT_WATER_NORMAL, DEFAULT_WATER_TRANSPARENT,
     )
 
     // ---- reading settings (LLSD maps, snake_case or camelCase) ------------------------------------
@@ -96,6 +109,15 @@ object Env {
             if (l != null && l.size >= 2) { val a = l.take(2).map { d(it) }; if (a.all { it != null && it.isFinite() }) return doubleArrayOf(a[0]!!, a[1]!!) }
             return f.copyOf()
         }
+        fun uuid(v: Any?, fallback: UUID): UUID {
+            val u = when (v) {
+                is UUID -> v
+                is String -> runCatching { UUID.fromString(v) }.getOrNull()
+                else -> null
+            }
+            // A nil UUID means "no map" in the wire format; fall back to the viewer default.
+            return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) fallback else u
+        }
         return Water(
             vec3(pick(frame, "waterFogColor", "water_fog_color"), dflt.fogColor), num(pick(frame, "waterFogDensity", "water_fog_density"), dflt.fogDensity),
             num(pick(frame, "underwaterFogMod", "underwater_fog_mod"), dflt.fogMod), num(pick(frame, "fresnelOffset", "fresnel_offset"), dflt.fresnelOffset),
@@ -103,6 +125,7 @@ object Env {
             vec3(pick(frame, "normalScale", "normal_scale"), dflt.normalScale), num(pick(frame, "scaleAbove", "scale_above"), dflt.scaleAbove),
             num(pick(frame, "scaleBelow", "scale_below"), dflt.scaleBelow),
             dir(pick(frame, "wave1Direction", "wave1_direction"), dflt.wave1Direction), dir(pick(frame, "wave2Direction", "wave2_direction"), dflt.wave2Direction),
+            uuid(pick(frame, "normalMap", "normal_map"), dflt.normalMap), uuid(pick(frame, "transparentTexture", "transparent_texture"), dflt.transparentTexture),
         )
     }
 
@@ -139,6 +162,10 @@ object Env {
             lerp3(a.fogColor, b.fogColor, t), lerp(a.fogDensity, b.fogDensity, t), lerp(a.fogMod, b.fogMod, t), lerp(a.fresnelOffset, b.fresnelOffset, t),
             lerp(a.fresnelScale, b.fresnelScale, t), lerp(a.blurMultiplier, b.blurMultiplier, t), lerp3(a.normalScale, b.normalScale, t),
             lerp(a.scaleAbove, b.scaleAbove, t), lerp(a.scaleBelow, b.scaleBelow, t), l2(a.wave1Direction, b.wave1Direction), l2(a.wave2Direction, b.wave2Direction),
+            // Texture fields cannot lerp (LLSettingsWater::blend): the blend keeps the current
+            // map; the draw pool binds the next map alongside it and mixes by the blend factor
+            // (see waterPair) instead of interpolating an asset id.
+            a.normalMap, a.transparentTexture,
         )
     }
 
@@ -193,11 +220,30 @@ object Env {
     fun waterAt(cycle: Map<String, Any?>?, fraction: Double): Water {
         if (cycle != null) {
             bracket(cycle, 0, fraction)?.let { return blendWater(normalizeWater(it.a), normalizeWater(it.b), it.t) }
-            val frames = cycle["frames"].asLlsdMap()?.values.orEmpty()
-            val w = frames.firstNotNullOfOrNull { f -> f.asLlsdMap()?.takeIf { pick(it, "type") == "water" || pick(it, "waterFogColor", "water_fog_color") != null } }
-            if (w != null) return normalizeWater(w)
+            findWaterFrame(cycle)?.let { return normalizeWater(it) }
         }
         return DEFAULT_WATER
+    }
+
+    /** The single water frame on a cycle with no track-0 keys, if any. */
+    private fun findWaterFrame(cycle: Map<String, Any?>): Map<String, Any?>? {
+        val frames = cycle["frames"].asLlsdMap()?.values.orEmpty()
+        return frames.firstNotNullOfOrNull { f -> f.asLlsdMap()?.takeIf { pick(it, "type") == "water" || pick(it, "waterFogColor", "water_fog_color") != null } }
+    }
+
+    /**
+     * The two water frames either side of [fraction] on track 0 and the blend between them:
+     * (current, next, t). The draw pool binds the current normal map and the next one and mixes
+     * the two sampled wave fields by t (LLDrawPoolWater binds BUMP_MAP / BUMP_MAP2 with
+     * blend_factor); the scalars come from [waterAt]. With no bracket the same frame is both
+     * sides and t is 0.
+     */
+    fun waterPair(cycle: Map<String, Any?>?, fraction: Double): Triple<Water, Water, Double> {
+        if (cycle != null) {
+            bracket(cycle, 0, fraction)?.let { return Triple(normalizeWater(it.a), normalizeWater(it.b), it.t) }
+            findWaterFrame(cycle)?.let { val w = normalizeWater(it); return Triple(w, w, 0.0) }
+        }
+        return Triple(DEFAULT_WATER, DEFAULT_WATER, 0.0)
     }
 
     // ---- derived values -------------------------------------------------------------------------------
