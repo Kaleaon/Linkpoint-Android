@@ -46,7 +46,10 @@ class RegionEnvironment(private val cycle: Map<String, Any?>?, private val dayLe
             @Suppress("UNCHECKED_CAST")
             val cycle = env["day_cycle"] as? Map<String, Any?> ?: return null
             val length = (env["day_length"] as? Number)?.toDouble() ?: 14400.0
-            val offset = (env["day_offset"] as? Number)?.toDouble() ?: 0.0
+            // The viewer's default day offset (LLSettingsDayCycle DEFAULT_DAYOFFSET,
+            // llsettingsdaycycle.cpp:107-113) is 57600 s (+16 h == -8 h SLT); no effect at the
+            // 14400 s default day length, since 57600 is an exact multiple of it.
+            val offset = (env["day_offset"] as? Number)?.toDouble() ?: 57600.0
             return RegionEnvironment(cycle, length, offset)
         }
     }

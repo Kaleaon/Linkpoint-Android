@@ -76,6 +76,8 @@ object Msg {
     val ChatFromSimulator = low(139)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)
+    /** SimulatorViewerTimeMessage: Low 150, Trusted, Unencoded (scripts/messages/message_template.msg:3440-3453, pinned cf58687). A single TimeInfo block, no AgentData. */
+    val SimulatorViewerTime = low(150)
     val RequestPayPrice = low(161)
     val PayPriceReply = low(162)
     val KickUser = low(163)

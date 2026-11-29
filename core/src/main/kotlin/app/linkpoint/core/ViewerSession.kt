@@ -39,6 +39,32 @@ private const val STALE_FAILURE_WINDOW_MS = 45_000L
 /** How long to wait for a teleport destination to accept us when the teleport can still be re-requested. */
 private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 
+/**
+ * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
+ * is the message's only effective payload: the official viewer stores it
+ * (LLWorld::setSpaceTimeUSec) and dead-reckons it by real elapsed time between messages
+ * (llappviewer idle). SunPhase (radians, 0 = 06:00 sunrise) and SunDirection are kept for
+ * diagnostics only — the viewer explicitly ignores them; the EEP day cycle comes from
+ * wall-clock + day offset, never from this message.
+ */
+data class ViewerTime(
+    val usecSinceStart: Long, val secPerDay: Long, val secPerYear: Long,
+    val sunDirection: FloatArray, val sunPhase: Float, val sunAngVelocity: FloatArray,
+    /** Wall-clock ms when the message arrived, the dead-reckoning anchor. */
+    val receivedAtMs: Long,
+) {
+    /** The space-time counter at [nowMs], dead-reckoned from the last message. */
+    fun spaceTimeUsecAt(nowMs: Long): Long = usecSinceStart + (nowMs - receivedAtMs) * 1000
+
+    companion object {
+        /** Sun phase (radians) as a clock hour, from the viewer's debug formula (llviewermessage.cpp:3751): 0 rad = 06:00, pi/2 = 12:00, pi = 18:00, 3pi/2 = 00:00. */
+        fun sunPhaseToHours(phase: Float): Double {
+            val twoPi = 2.0 * Math.PI
+            return (((phase / twoPi + 0.25) % 1.0 + 1.0) % 1.0) * 24.0
+        }
+    }
+}
+
 
 class ViewerSession(
     private val http: Http,
@@ -81,6 +107,11 @@ class ViewerSession(
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or an estimated Windlight sky until the region answers. */
     val environment: StateFlow<RegionEnvironment> = _environment
+    private val _viewerTime = MutableStateFlow<ViewerTime?>(null)
+    /** The simulator's time from the last SimulatorViewerTimeMessage, or null before the first one. */
+    val viewerTime: StateFlow<ViewerTime?> = _viewerTime
+    /** The simulator's space-time counter now, dead-reckoned from the last message; null before the first message. */
+    fun spaceTimeUsecNow(): Long? = _viewerTime.value?.spaceTimeUsecAt(clock())
     private val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
     val soundEvents: SharedFlow<app.linkpoint.core.audio.SoundEvent> = _soundEvents
@@ -587,6 +618,9 @@ class ViewerSession(
                 sendAgentUpdate()
                 completeTeleportSession(_region.value?.name)
             }
+            is Incoming.SimulatorViewerTime -> _viewerTime.value = ViewerTime(
+                m.usecSinceStart, m.secPerDay, m.secPerYear, m.sunDirection, m.sunPhase, m.sunAngVelocity, clock(),
+            )
             is Incoming.OnlineStatus -> _friends.update { list ->
                 list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
             }

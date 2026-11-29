@@ -52,6 +52,16 @@ sealed class Incoming {
         val type: String, val description: String, val width: Int, val height: Int, val loop: Boolean,
     ) : Incoming()
     data class ParcelMediaCommand(val flags: Long, val command: Long, val time: Float) : Incoming()
+    /**
+     * SimulatorViewerTimeMessage (Low 150): the simulator's space-time counter plus the sun's
+     * direction, phase and angular velocity. The official viewer (design §6) keeps only
+     * UsecSinceStart — SunPhase (radians, 0 = 06:00 sunrise) and SunDirection are decoded and
+     * explicitly ignored; the EEP day cycle comes from wall-clock + day offset instead.
+     */
+    data class SimulatorViewerTime(
+        val usecSinceStart: Long, val secPerDay: Long, val secPerYear: Long,
+        val sunDirection: FloatArray, val sunPhase: Float, val sunAngVelocity: FloatArray,
+    ) : Incoming()
     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
     data class KickUser(val reason: String) : Incoming()
     data object LogoutReply : Incoming()
@@ -353,6 +363,10 @@ object Messages {
                 else Incoming.ParcelMediaUpdate(url, id, auto, "", "", 0, 0, false)
             }
             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
+            Msg.SimulatorViewerTime -> Incoming.SimulatorViewerTime(
+                // Single TimeInfo block, no AgentData (message_template.msg:3440-3453).
+                r.u64(), r.u32(), r.u32(), r.vec3(), r.f32(), r.vec3(),
+            )
             Msg.MapBlockReply -> {
                 r.uuid(); r.u32()
                 val n = r.u8()
