@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.resolveWaterNormalBind
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -12,13 +13,17 @@ import com.google.android.filament.Scene
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 import kotlin.math.sqrt
 
 /**
  * The sky dome (atmospheric scattering with sun and moon discs) and the animated water surface,
  * driven by the region's environment. Parameters are named as in materials/sky.mat and water.mat.
  */
-class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, materials: Materials) {
+class EnvironmentRenderer(
+    private val engine: Engine, private val scene: Scene, private val materials: Materials,
+    private val gpuTextures: GpuTextures,
+) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterMi: MaterialInstance = materials.water.createInstance()
     private var skyEntity = 0
@@ -27,6 +32,12 @@ class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, 
     private var waterEntity = 0
     private var waterVb: VertexBuffer? = null
     private var waterIb: IndexBuffer? = null
+    /** Normal-map ids currently bound to uNormalMap / uNormalMap2, so the bind
+     * only re-issues when the bound id moves (same applied-id pattern as
+     * WorldRenderer.refreshTextures). Null while the map path is off. */
+    private var appliedNormalMap: UUID? = null
+    private var appliedNormalMap2: UUID? = null
+    private var normalMapEnabled = false
 
     init {
         buildSky()
@@ -40,8 +51,9 @@ class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, 
         waterMi.setParameter("uNormalScale", 0.06f)
         waterMi.setParameter("uSunUp", 1f)
         // Normal-map path (design §6, water normal maps): bound white until the
-        // fetch lands (next chunk); uUseNormalMap stays 0 until then and the
-        // analytic waves remain the fallback.
+        // first fetch lands; uUseNormalMap flips to 1 in update() once the
+        // current map has uploaded, and the analytic waves remain the fallback
+        // until then. See bindWaterNormalMaps() for the bind policy.
         waterMi.setParameter("uNormalMap", materials.white, materials.sampler)
         waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
         waterMi.setParameter("uUseNormalMap", 0f)
@@ -125,6 +137,7 @@ class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, 
         waterMi.setParameter("uWaveDir2", w.wave2Direction[0].toFloat(), w.wave2Direction[1].toFloat())
         val ns = f3(w.normalScale); waterMi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
         waterMi.setParameter("uWaterBlend", s.waterBlend.toFloat())
+        bindWaterNormalMaps(s)
 
         // Surfaces are lit by whichever of the sun and moon is up.
         lighting.lightDir = f3(st.lightDirection)
@@ -133,6 +146,38 @@ class EnvironmentRenderer(private val engine: Engine, private val scene: Scene, 
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.
         val horizon = Env.toneMapSky(Env.atmosphereColor(sky, st, doubleArrayOf(1.0, 0.0, 0.05)))
         lighting.sky = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat())
+    }
+
+    /**
+     * Fetch + bind the water normal maps (design §6, water normal maps — fetch
+     * + bind, session 202). Runs at most once per second (syncEnvironment's
+     * throttle); [GpuTextures.get] returns null while a map is still
+     * downloading or has failed, and retries on the next sync, like the
+     * refreshTextures pattern — a failed map retries every sync, no back-off
+     * built. The bind itself follows [resolveWaterNormalBind]: the current map
+     * must be uploaded before the map path turns on, and while the next map is
+     * still downloading the current map is bound to both slots. Applied ids are
+     * tracked so a bind re-issues only when the bound id moves; a move to a
+     * not-yet-downloaded current map turns the path back off until it lands.
+     */
+    private fun bindWaterNormalMaps(s: EnvSample) {
+        val cur = gpuTextures.get(s.water.normalMap)
+        val nxt = if (s.waterNext.normalMap != s.water.normalMap) gpuTextures.get(s.waterNext.normalMap) else cur
+        val bind = resolveWaterNormalBind(s.water.normalMap, s.waterNext.normalMap, cur != null, nxt != null)
+        if (bind.useNormalMap) {
+            if (appliedNormalMap != bind.currentId) {
+                waterMi.setParameter("uNormalMap", cur!!.texture, materials.sampler)
+                appliedNormalMap = bind.currentId
+            }
+            if (appliedNormalMap2 != bind.nextId) {
+                waterMi.setParameter("uNormalMap2", (nxt ?: cur!!).texture, materials.sampler)
+                appliedNormalMap2 = bind.nextId
+            }
+            if (!normalMapEnabled) { waterMi.setParameter("uUseNormalMap", 1f); normalMapEnabled = true }
+        } else if (normalMapEnabled) {
+            waterMi.setParameter("uUseNormalMap", 0f)
+            normalMapEnabled = false; appliedNormalMap = null; appliedNormalMap2 = null
+        }
     }
 
     fun destroy() {

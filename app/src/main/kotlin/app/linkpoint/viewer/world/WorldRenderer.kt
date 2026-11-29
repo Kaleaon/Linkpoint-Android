@@ -98,7 +98,7 @@ class WorldRenderer(
     private val tm get() = engine.transformManager
     private val rm get() = engine.renderableManager
 
-    private val environmentRenderer = EnvironmentRenderer(engine, scene, materials)
+    private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
     private val ibl = IndirectLightManager()
     private val reflections = ReflectionsManager(skybox)
     /**
