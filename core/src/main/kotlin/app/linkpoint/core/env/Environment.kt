@@ -19,6 +19,16 @@ class Sky(
     val glow: DoubleArray, val cloudShadow: Double, val gamma: Double,
     val sunRotation: DoubleArray, val moonRotation: DoubleArray,
     val moonBrightness: Double, val starBrightness: Double, val sunScale: Double, val moonScale: Double, val cloudColor: DoubleArray,
+    /** Cloud position/density pairs (LLSettingsSky cloud_pos_density1/2, vec4; only .x/.y/.z reach the shader). */
+    val cloudPosDensity1: DoubleArray, val cloudPosDensity2: DoubleArray,
+    /** Cloud noise UV scale (LLSettingsSky cloud_scale). */
+    val cloudScale: Double,
+    /** Cloud scroll rate in UV units (LLSettingsSky cloud_scroll_rate, vec2). */
+    val cloudScrollRate: DoubleArray,
+    /** Cloud noise variance (LLSettingsSky cloud_variance). */
+    val cloudVariance: Double,
+    /** Cloud noise texture asset (LLSettingsSky cloud_id). Texture fields cannot lerp — see [Env.blendSky]. */
+    val cloudId: UUID,
 )
 
 class Water(
@@ -40,10 +50,16 @@ class SkyState(
 )
 
 object Env {
+    /** Dome clamp for the cloud shader (DOME_OFFSET 0.96 * DOME_RADIUS 15000, llsettingssky.cpp:151-152). */
+    const val CLOUD_DOME_MAX_Y = 14400.0
+    /** Default cloud noise texture (LLSettingsSky::DEFAULT_CLOUD_ID, llsettingssky.cpp:147). */
+    val DEFAULT_CLOUD_NOISE: UUID = UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b")
+
     val DEFAULT_SKY = Sky(
         doubleArrayOf(0.7342, 0.7815, 0.8999), doubleArrayOf(0.25, 0.25, 0.25), doubleArrayOf(0.4954, 0.4954, 0.6399), doubleArrayOf(0.2447, 0.4487, 0.7599),
         0.19, 0.7, 0.0001, 0.8, 1605.0, doubleArrayOf(5.0, 0.001, -0.4799), 0.2699, 1.0,
         doubleArrayOf(0.0, -0.7071, 0.0, 0.7071), doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), 0.5, 250.0, 1.0, 1.0, doubleArrayOf(0.4099, 0.4099, 0.4099),
+        doubleArrayOf(1.0, 0.526, 1.0, 0.0), doubleArrayOf(1.0, 0.526, 1.0, 0.0), 0.4199, doubleArrayOf(0.2, 0.01), 0.0, DEFAULT_CLOUD_NOISE,
     )
 
     /** Default water normal map (LLSettingsWater::DEFAULT_WATER_NORMAL, indra/llcommon/indra_constants.cpp). */
@@ -67,6 +83,25 @@ object Env {
         val l = v.asLlsdList()
         if (l != null && l.size >= 3) { val a = l.take(3).map { d(it) }; if (a.all { it != null && it.isFinite() }) return DoubleArray(3) { a[it]!! } }
         return fallback.copyOf()
+    }
+    private fun vec2(v: Any?, fallback: DoubleArray): DoubleArray {
+        val l = v.asLlsdList()
+        if (l != null && l.size >= 2) { val a = l.take(2).map { d(it) }; if (a.all { it != null && it.isFinite() }) return DoubleArray(2) { a[it]!! } }
+        return fallback.copyOf()
+    }
+    private fun vec4(v: Any?, fallback: DoubleArray): DoubleArray {
+        val l = v.asLlsdList()
+        if (l != null && l.size >= 4) { val a = l.take(4).map { d(it) }; if (a.all { it != null && it.isFinite() }) return DoubleArray(4) { a[it]!! } }
+        return fallback.copyOf()
+    }
+    private fun uuidVal(v: Any?, fallback: UUID): UUID {
+        val u = when (v) {
+            is UUID -> v
+            is String -> runCatching { UUID.fromString(v) }.getOrNull()
+            else -> null
+        }
+        // A nil UUID means "no map" in the wire format; fall back to the viewer default.
+        return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) fallback else u
     }
     private fun num(v: Any?, fallback: Double): Double {
         val x = if (v is List<*>) d(v.firstOrNull()) else d(v)
@@ -99,6 +134,12 @@ object Env {
             num(pick(frame, "moonBrightness", "moon_brightness"), dflt.moonBrightness), num(pick(frame, "starBrightness", "star_brightness"), dflt.starBrightness),
             num(pick(frame, "sunScale", "sun_scale"), dflt.sunScale), num(pick(frame, "moonScale", "moon_scale"), dflt.moonScale),
             vec3(pick(frame, "cloudColor", "cloud_color"), dflt.cloudColor),
+            vec4(pick(frame, "cloudPosDensity1", "cloud_pos_density1"), dflt.cloudPosDensity1),
+            vec4(pick(frame, "cloudPosDensity2", "cloud_pos_density2"), dflt.cloudPosDensity2),
+            num(pick(frame, "cloudScale", "cloud_scale"), dflt.cloudScale),
+            vec2(pick(frame, "cloudScrollRate", "cloud_scroll_rate"), dflt.cloudScrollRate),
+            num(pick(frame, "cloudVariance", "cloud_variance"), dflt.cloudVariance),
+            uuidVal(pick(frame, "cloudId", "cloud_id"), dflt.cloudId),
         )
     }
 
@@ -109,15 +150,7 @@ object Env {
             if (l != null && l.size >= 2) { val a = l.take(2).map { d(it) }; if (a.all { it != null && it.isFinite() }) return doubleArrayOf(a[0]!!, a[1]!!) }
             return f.copyOf()
         }
-        fun uuid(v: Any?, fallback: UUID): UUID {
-            val u = when (v) {
-                is UUID -> v
-                is String -> runCatching { UUID.fromString(v) }.getOrNull()
-                else -> null
-            }
-            // A nil UUID means "no map" in the wire format; fall back to the viewer default.
-            return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) fallback else u
-        }
+        fun uuid(v: Any?, fallback: UUID): UUID = uuidVal(v, fallback)
         return Water(
             vec3(pick(frame, "waterFogColor", "water_fog_color"), dflt.fogColor), num(pick(frame, "waterFogDensity", "water_fog_density"), dflt.fogDensity),
             num(pick(frame, "underwaterFogMod", "underwater_fog_mod"), dflt.fogMod), num(pick(frame, "fresnelOffset", "fresnel_offset"), dflt.fresnelOffset),
@@ -132,7 +165,9 @@ object Env {
     // ---- blending ---------------------------------------------------------------------------------
 
     private fun lerp(a: Double, b: Double, t: Double) = a + (b - a) * t
+    private fun lerp2(a: DoubleArray, b: DoubleArray, t: Double) = DoubleArray(2) { lerp(a[it], b[it], t) }
     private fun lerp3(a: DoubleArray, b: DoubleArray, t: Double) = DoubleArray(3) { lerp(a[it], b[it], t) }
+    private fun lerp4(a: DoubleArray, b: DoubleArray, t: Double) = DoubleArray(4) { lerp(a[it], b[it], t) }
 
     fun slerp(a: DoubleArray, b: DoubleArray, t: Double): DoubleArray {
         var dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
@@ -154,6 +189,12 @@ object Env {
         lerp(a.distanceMultiplier, b.distanceMultiplier, t), lerp(a.maxY, b.maxY, t), lerp3(a.glow, b.glow, t), lerp(a.cloudShadow, b.cloudShadow, t), lerp(a.gamma, b.gamma, t),
         slerp(a.sunRotation, b.sunRotation, t), slerp(a.moonRotation, b.moonRotation, t), lerp(a.moonBrightness, b.moonBrightness, t),
         lerp(a.starBrightness, b.starBrightness, t), lerp(a.sunScale, b.sunScale, t), lerp(a.moonScale, b.moonScale, t), lerp3(a.cloudColor, b.cloudColor, t),
+        lerp4(a.cloudPosDensity1, b.cloudPosDensity1, t), lerp4(a.cloudPosDensity2, b.cloudPosDensity2, t), lerp(a.cloudScale, b.cloudScale, t),
+        lerp2(a.cloudScrollRate, b.cloudScrollRate, t), lerp(a.cloudVariance, b.cloudVariance, t),
+        // Texture fields cannot lerp (LLSettingsSky::blend): the blend keeps the current
+        // noise texture; the draw pool binds the next one alongside it and mixes by the
+        // blend factor instead of interpolating an asset id.
+        a.cloudId,
     )
 
     fun blendWater(a: Water, b: Water, t: Double): Water {
@@ -167,6 +208,51 @@ object Env {
             // (see waterPair) instead of interpolating an asset id.
             a.normalMap, a.transparentTexture,
         )
+    }
+
+    // ---- clouds (class1/deferred/cloudsF.glsl, cf58687) -----------------------------------------
+
+    /** Cloud coverage density from cloud_shadow (cloudsF.glsl:323). */
+    fun cloudDensity(cloudShadow: Double) = 2.0 * (cloudShadow - 0.25)
+
+    /** Altitude fade (cloudsF.glsl:171): 0 below the horizon, 1 at/above the dome clamp. */
+    fun cloudAltitudeBlend(relUp: Double, maxY: Double = CLOUD_DOME_MAX_Y): Double =
+        min(1.0, max(0.0, (relUp + 512.0) / maxY))
+
+    /**
+     * Cloud scroll delta (LLEnvironment::updateCloudScroll, llenvironment.cpp:1668-1686):
+     * the delta accumulates `dt * rate / 100` and persists across sky transitions so clouds
+     * do not jump when the sky changes; an exactly-zero rate resets it. Returns the new delta.
+     */
+    fun accumulateCloudScroll(delta: DoubleArray, rate: DoubleArray, dtSeconds: Double): DoubleArray {
+        if (rate.size < 2) return delta.copyOf()
+        if (rate[0] == 0.0 && rate[1] == 0.0) return doubleArrayOf(0.0, 0.0)
+        val dt = if (dtSeconds.isFinite() && dtSeconds > 0) dtSeconds else 0.0
+        return doubleArrayOf(delta[0] + dt * rate[0] / 100.0, delta[1] + dt * rate[1] / 100.0)
+    }
+
+    /**
+     * Main + self-shadow cloud opacity (cloudsF.glsl:358-388), given the three noise samples
+     * ([n1] large layer, [n2] large self-shadow layer, [n3] small layer), the coverage density
+     * from [cloudDensity], the .z of the two position/density pairs, and the altitude blend.
+     * Returns `[alpha1, alpha2]`; the caller multiplies the colour by `(1 - alpha2)`.
+     * The disturbance / density-variance modulation (cloudsF.glsl:333-352) needs the noise
+     * texture, so it lives in the shader — this function takes the final density.
+     */
+    fun cloudAlphas(
+        n1: Double, n2: Double, n3: Double, density: Double,
+        posDensity1Z: Double, posDensity2Z: Double, altitudeBlend: Double,
+    ): DoubleArray {
+        var a1 = (n1 - 0.5) + (n3 - 0.5) * posDensity2Z
+        a1 = min(max(a1 + density, 0.0) * 10.0 * posDensity1Z, 1.0)
+        a1 = 1.0 - a1 * a1
+        a1 = 1.0 - a1 * a1
+        a1 *= altitudeBlend
+        var a2 = n2 - 0.5
+        a2 = min(max(a2 + density, 0.0) * 2.5 * posDensity1Z, 1.0)
+        a2 = 1.0 - a2
+        a2 = 1.0 - a2 * a2
+        return doubleArrayOf(min(1.0, max(0.0, a1)), min(1.0, max(0.0, a2)))
     }
 
     // ---- day cycle ----------------------------------------------------------------------------------

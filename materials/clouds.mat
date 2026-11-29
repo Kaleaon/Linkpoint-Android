@@ -1,0 +1,179 @@
+// Procedural cloud layer on the sky dome: a port of class1/deferred/cloudsV.glsl +
+// cloudsF.glsl (official viewer cf58687; design §6, clouds). The viewer has no
+// billboard-puff cloud system at this commit — clouds are noise sampled on the same
+// dome the sky uses, drawn after the sky haze and heavenly bodies.
+//
+// Draw the same unit icosphere as the sky dome (createSkyDome) with an identity
+// transform at renderable priority 1, so this transparent layer blends over the sky.
+// The dome follows the camera and is pinned to the far plane, so any radius works.
+// The fragment output is tone-mapped with toneMapSky like sky.mat, so the layer blends
+// over the display-referred dome. World space is Z up: the viewer's rel_pos.y is our
+// .z, the same translation atmosphere.glsl already makes for the sky.
+//
+// The noise texture is bound by EnvironmentRenderer (next chunk); until the first fetch
+// lands there is no clouds renderable at all — the material on its own renders nothing.
+material {
+    name : clouds,
+    shadingModel : unlit,
+    blending : transparent,
+    culling : none,
+    depthWrite : false,
+    depthCulling : false,
+    vertexDomain : device,
+    variables : [
+        direction
+    ],
+    parameters : [
+        { type : float3, name : uBlueHorizon },
+        { type : float3, name : uBlueDensity },
+        { type : float3, name : uAmbient },
+        { type : float3, name : uSunlight },
+        { type : float3, name : uGlow },
+        { type : float3, name : uLightNorm },
+        { type : float,  name : uHazeHorizon },
+        { type : float,  name : uHazeDensity },
+        { type : float,  name : uDensityMultiplier },
+        // Declared for the atmosphere.glsl include (atmosphereColor reads it); the cloud
+        // shader itself uses the fixed dome clamp 14400, not this setting.
+        { type : float,  name : uMaxY },
+        { type : float,  name : uCloudShadow },
+        { type : float,  name : uSunUp },
+        { type : float,  name : uSunMoonGlow },
+        { type : float3, name : uCloudColor },
+        { type : float3, name : uCloudPosDensity1 },
+        { type : float3, name : uCloudPosDensity2 },
+        { type : float,  name : uCloudScale },
+        { type : float,  name : uCloudVariance },
+        { type : float2, name : uCloudScroll },
+        { type : float,  name : uBlendFactor },
+        { type : sampler2d, name : uCloudNoise },
+        { type : sampler2d, name : uCloudNoiseNext }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.direction = vec4(getPosition().xyz, 0.0);
+        // follow the camera, then pin to the far plane (z = w) so the dome only fills untouched pixels
+        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz, 1.0);
+        material.worldPosition = clip.xyww;
+    }
+}
+
+fragment {
+//!include atmosphere.glsl
+
+    vec4 cloudNoise(vec2 uv) {
+        vec4 a = texture(materialParams_uCloudNoise, uv);
+        vec4 b = texture(materialParams_uCloudNoiseNext, uv);
+        return mix(a, b, materialParams.uBlendFactor);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // cloudsF.glsl:146 — no cloud layer at all below this scale.
+        if (materialParams.uCloudScale < 0.001) {
+            discard;
+        }
+        vec3 dir = normalize(variable_direction.xyz);
+
+        // Dome UVs, as the viewer builds them: planar ((-z+1)/2, (-x+1)/2), flipped
+        // horizontally (SL-13084) and scaled about 0.5 by cloud_scale (cloudsV.glsl).
+        vec2 uv = vec2((-dir.z + 1.0) * 0.5, (-dir.x + 1.0) * 0.5);
+        vec2 uv1 = vec2(-uv.x, uv.y);
+        uv1 = (uv1 - 0.5) / materialParams.uCloudScale + 0.5;
+        // Translation choice (design §6): the pinned class1 cloudsV.glsl carries no scroll
+        // term, so the accumulated scroll delta (Env.accumulateCloudScroll) is applied to
+        // the base UV here instead of a dedicated varying.
+        uv1 += materialParams.uCloudScroll;
+        vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.z) * 0.0125;
+        vec2 uv3 = uv1 * 16.0;
+        vec2 uv4 = uv2 * 16.0;
+
+        // Relative position on the dome (cloudsF.glsl:168-199), z-up as in atmosphere.glsl.
+        // Dome radius 15000, dome clamp 14400 (DOME_OFFSET 0.96 * DOME_RADIUS 15000).
+        vec3 relPos = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
+        float altitudeBlend = clamp((relPos.z + 512.0) / 14400.0, 0.0, 1.0);
+        if (relPos.z > 0.0) {
+            relPos *= 14400.0 / relPos.z;
+        }
+        if (relPos.z < 0.0) {
+            altitudeBlend = 0.0; // SL-11589: clouds drooping below the horizon
+            relPos *= -32000.0 / relPos.z;
+        }
+        vec3 relNorm = normalize(relPos);
+        float relLen = length(relPos);
+
+        // Sunlight through the atmosphere (cloudsF.glsl:204-229). The moon term follows
+        // the trunk's atmosphere.glsl approximation: the same sunlight uniform, dimmed 0.7.
+        vec3 sunlight = materialParams.uSunUp > 0.5 ? materialParams.uSunlight : materialParams.uSunlight * 0.7;
+        vec3 lightAtten = (materialParams.uBlueDensity + vec3(materialParams.uHazeDensity * 0.25))
+            * (materialParams.uDensityMultiplier * 14400.0);
+        // The 1e-6 floor is atmosphere.glsl's guard, not the viewer's: a degenerate sky
+        // (blue + haze density both zero) would otherwise divide by zero here.
+        vec3 combinedHaze = max(abs(materialParams.uBlueDensity) + vec3(abs(materialParams.uHazeDensity)), vec3(1e-6));
+        vec3 blueWeight = materialParams.uBlueDensity / combinedHaze;
+        vec3 hazeWeight = vec3(materialParams.uHazeDensity) / combinedHaze;
+        float offAxis = 1.0 / max(1e-6, max(0.0, relNorm.z) + materialParams.uLightNorm.z);
+        sunlight *= exp(-lightAtten * offAxis);
+        float densityDist = relLen * materialParams.uDensityMultiplier;
+        combinedHaze = exp(-combinedHaze * densityDist);
+
+        float hazeGlow = 1.0 - dot(relNorm, materialParams.uLightNorm);
+        hazeGlow = max(hazeGlow, 0.001);
+        hazeGlow *= materialParams.uGlow.x;
+        hazeGlow = pow(hazeGlow, materialParams.uGlow.z);
+        hazeGlow *= materialParams.uSunMoonGlow;
+        hazeGlow = (materialParams.uSunMoonGlow < 1.0) ? 0.0 : (hazeGlow + 0.25);
+
+        vec3 tmpAmbient = materialParams.uAmbient;
+        tmpAmbient += (1.0 - tmpAmbient) * materialParams.uCloudShadow * 0.5;
+        sunlight *= (1.0 - materialParams.uCloudShadow);
+
+        vec3 additiveBelowCloud = (materialParams.uBlueHorizon * blueWeight * (sunlight + tmpAmbient)
+            + (materialParams.uHazeHorizon * hazeWeight) * (sunlight * hazeGlow + tmpAmbient));
+
+        // Clouds (cloudsF.glsl:296-318): sunlight re-derived with the flat off-axis term.
+        sunlight = materialParams.uSunUp > 0.5 ? materialParams.uSunlight : materialParams.uSunlight * 0.7;
+        offAxis = 1.0 / max(1e-6, materialParams.uLightNorm.z * 2.0);
+        sunlight *= exp(-lightAtten * offAxis);
+
+        vec3 cloudColorSun = (sunlight * hazeGlow) * materialParams.uCloudColor;
+        vec3 cloudColorAmbient = tmpAmbient * materialParams.uCloudColor;
+        combinedHaze = sqrt(combinedHaze);
+        cloudColorSun *= combinedHaze;
+        cloudColorAmbient *= combinedHaze;
+        cloudColorAmbient += additiveBelowCloud * (1.0 - combinedHaze);
+
+        // Disturbance + density variance (cloudsF.glsl:333-352).
+        vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
+            * materialParams.uCloudVariance * (1.0 - materialParams.uCloudScale * 0.25);
+        vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
+            * materialParams.uCloudVariance * (1.0 - materialParams.uCloudScale * 0.25);
+        uv1 += materialParams.uCloudPosDensity1.xy + disturbance * 0.2;
+        uv2 += materialParams.uCloudPosDensity1.xy;
+        uv3 += materialParams.uCloudPosDensity2.xy;
+        uv4 += materialParams.uCloudPosDensity2.xy;
+        float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);
+        float cloudDensity = 2.0 * (materialParams.uCloudShadow - 0.25);
+        cloudDensity *= 1.0 - densityVariance * densityVariance;
+
+        // Main opacity, then the self-shadowed opacity (cloudsF.glsl:358-388).
+        float alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * materialParams.uCloudPosDensity2.z;
+        alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * materialParams.uCloudPosDensity1.z, 1.0);
+        alpha1 = 1.0 - alpha1 * alpha1;
+        alpha1 = 1.0 - alpha1 * alpha1;
+        alpha1 *= altitudeBlend;
+        alpha1 = clamp(alpha1, 0.0, 1.0);
+
+        float alpha2 = cloudNoise(uv2).x - 0.5;
+        alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * materialParams.uCloudPosDensity1.z, 1.0);
+        alpha2 = 1.0 - alpha2;
+        alpha2 = 1.0 - alpha2 * alpha2;
+
+        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+        color = clamp(color, vec3(0.0), vec3(1.0));
+        color *= 2.0;
+        material.baseColor = vec4(toneMapSky(color), alpha1);
+    }
+}
