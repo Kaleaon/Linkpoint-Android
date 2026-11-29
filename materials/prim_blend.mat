@@ -38,6 +38,12 @@ fragment {
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        // No sRGB decode on this sample (design §6, sRGB bullet; session 198):
+        // the viewer's simple path samples the diffuse texture as-is — every
+        // default_lighting() variant (pinned cf58687) multiplies by vertex
+        // colour with no srgb_to_linear on the sample — so neither does this
+        // material. The lit materials decode; the unlit path deliberately
+        // does not.
         vec4 tex = texture(materialParams_uTexture, uv);
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.uColor;
