@@ -7,6 +7,8 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.SceneStore
@@ -90,6 +92,13 @@ class ViewerSession(
     val mediaPlayback: StateFlow<MediaPlayback> = _mediaPlayback
     private val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val capabilities: StateFlow<Map<String, String>> = _capabilities
+
+    /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */
+    private val materialWriter = MaterialWriter(http, { _capabilities.value["ModifyMaterialParams"] })
+    /** Queued material updates not yet flushed. */
+    val materialUpdatesPending: Int get() = materialWriter.pendingCount
+    /** True once 255 updates are pending (the official viewer's MAX_TASK_UPDATES trigger) — the shell should flush. */
+    val materialFlushNeeded: Boolean get() = materialWriter.flushNeeded
 
     /** Objects of the current region, kept up to date from the simulator's object messages. */
     val scene = SceneStore()
@@ -744,6 +753,40 @@ class ViewerSession(
         val t = text.trim()
         if (t.isEmpty()) return
         circuit!!.send(Messages.chatFromViewer(agentId, sessionId, t, chatType, channel))
+    }
+
+    /**
+     * Queue a PBR material modification for one face (the `gltf_json` form —
+     * the official viewer's queueModify). False when the update is invalid
+     * (null object id, negative side, empty JSON) — nothing is queued. The
+     * server echoes the change back through the inbound 0x4175 / 0x80 paths.
+     */
+    fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+        requireConnected()
+        return materialWriter.queueModify(objectId, side, material.toGltfJson())
+    }
+
+    /**
+     * Queue applying a base material asset to one face (the `asset_id` form —
+     * the official viewer's queueApply). A null UUID blanks the override (the
+     * viewer's blank form). False when the update is invalid — nothing is queued.
+     */
+    fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
+        requireConnected()
+        return materialWriter.queueApply(objectId, side, assetId)
+    }
+
+    /**
+     * Flush queued material updates to the region's ModifyMaterialParams cap
+     * (explicit flush — the core has no per-frame idle hook; the shell calls
+     * this, and [materialFlushNeeded] marks the 255-update trigger). False
+     * when the cap is absent, the transport fails, or the reply's `success`
+     * is not true; the queue is cleared either way — no retry, no re-queue
+     * (the official viewer's rule).
+     */
+    suspend fun flushMaterialUpdates(): Boolean {
+        requireConnected()
+        return materialWriter.flush()
     }
 
     fun sendInstantMessage(toId: UUID, text: String) {

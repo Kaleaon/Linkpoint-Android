@@ -6,14 +6,20 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * PBR material assets and per-face overrides (design §6, Phase 4 PBR end-to-end,
@@ -58,6 +64,72 @@ data class GltfMaterial(
     val textures: Map<TextureSlot, UUID> = emptyMap(),
     val transforms: Map<TextureSlot, TextureTransform> = emptyMap(),
 ) {
+    /**
+     * Serialize this material as a glTF 2.0 JSON string with the material at index 0 —
+     * the inverse of [parseGltf], and the `gltf_json` payload `queueModify` sends
+     * (the official viewer's `LLGLTFMaterial::asJSON`, used by
+     * `LLGLTFMaterialList::queueModify`, llgltfmateriallist.cpp:325-338). Texture
+     * slots become `textures[]`/`images[]` entries with the UUID as the image URI
+     * (the form [parseGltf] reads back); a non-identity transform is emitted as
+     * `KHR_texture_transform` on that slot's texture info. Defaults that match
+     * glTF's own defaults (OPAQUE, single-sided, cutoff 0.5) are omitted, so a
+     * default material serializes as a bare material object — parseGltf restores
+     * the same values either way.
+     */
+    fun toGltfJson(): String {
+        val textureIndex = LinkedHashMap<TextureSlot, Int>()
+        val images = ArrayList<java.util.UUID>()
+        val texturesJson = buildJsonArray {
+            var idx = 0
+            for (slot in TextureSlot.entries) {
+                val id = textures[slot] ?: continue
+                textureIndex[slot] = idx++
+                addJsonObject { put("source", JsonPrimitive(images.size)) }
+                images += id
+            }
+        }
+        fun JsonObjectBuilder.textureInfo(slot: TextureSlot, key: String) {
+            val idx = textureIndex[slot] ?: return
+            putJsonObject(key) {
+                put("index", JsonPrimitive(idx))
+                val xf = transforms[slot] ?: TextureTransform()
+                if (xf != TextureTransform()) {
+                    putJsonObject("extensions") {
+                        putJsonObject("KHR_texture_transform") {
+                            putJsonArray("offset") { add(JsonPrimitive(xf.offsetU)); add(JsonPrimitive(xf.offsetV)) }
+                            putJsonArray("scale") { add(JsonPrimitive(xf.scaleU)); add(JsonPrimitive(xf.scaleV)) }
+                            if (xf.rotation != 0f) put("rotation", JsonPrimitive(xf.rotation))
+                        }
+                    }
+                }
+            }
+        }
+        return buildJsonObject {
+            putJsonObject("asset") { put("version", JsonPrimitive("2.0")); put("generator", JsonPrimitive("Linkpoint")) }
+            putJsonArray("materials") {
+                addJsonObject {
+                    putJsonObject("pbrMetallicRoughness") {
+                        putJsonArray("baseColorFactor") { for (f in baseColor) add(JsonPrimitive(f)) }
+                        put("metallicFactor", JsonPrimitive(metallicFactor))
+                        put("roughnessFactor", JsonPrimitive(roughnessFactor))
+                        textureInfo(TextureSlot.BASE_COLOR, "baseColorTexture")
+                        textureInfo(TextureSlot.METALLIC_ROUGHNESS, "metallicRoughnessTexture")
+                    }
+                    textureInfo(TextureSlot.NORMAL, "normalTexture")
+                    textureInfo(TextureSlot.EMISSIVE, "emissiveTexture")
+                    putJsonArray("emissiveFactor") { for (f in emissive) add(JsonPrimitive(f)) }
+                    if (alphaMode != AlphaMode.OPAQUE) put("alphaMode", JsonPrimitive(alphaMode.name))
+                    if (alphaCutoff != 0.5f) put("alphaCutoff", JsonPrimitive(alphaCutoff))
+                    if (doubleSided) put("doubleSided", JsonPrimitive(true))
+                }
+            }
+            if (texturesJson.isNotEmpty()) put("textures", texturesJson)
+            if (images.isNotEmpty()) putJsonArray("images") {
+                for (id in images) addJsonObject { put("uri", JsonPrimitive(id.toString())) }
+            }
+        }.toString()
+    }
+
     companion object {
         const val ASSET_TYPE = "GLTF 2.0"
         val ACCEPTED_ASSET_VERSIONS = setOf("1.0", "1.1")
