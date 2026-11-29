@@ -280,6 +280,9 @@ class WorldRenderer(
             h = h * 31 + te.default.hashCode()
             for (f in te.explicitFaces.sorted()) h = h * 31 + f * 7 + te.face(f).hashCode()
         }
+        // Per-face PBR overrides (design §6, step 3a): a 0x4175 message bumps the scene
+        // version, and the changed override map must rebuild the cached Drawn.
+        h = h * 31 + (session.scene.overridesFor(o.localId)?.hashCode() ?: 0)
         return h
     }
 
@@ -315,8 +318,20 @@ class WorldRenderer(
         val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
         // Avatar placeholders stay on the unlit path (design §6); every other plain
         // opaque face takes the lit material, which the sun + IBL light.
-        return if (!o.isAvatar && LitMaterial.shouldUseLit(app, blend)) materials.faceLit(app, tex?.texture)
+        return if (!o.isAvatar && LitMaterial.shouldUseLit(app, blend)) materials.faceLit(app, tex?.texture, resolvePbr(o, f))
         else materials.face(app, tex?.texture, blend, lighting)
+    }
+
+    /**
+     * The resolved PBR values for one face (design §6, step 3a): the 0x4175 override
+     * from the scene store, resolved against the base material asset. The base asset
+     * is null until the per-face base material id's arrival route is pinned (open spec
+     * item) — until then the resolve falls back to sDefault under the override, and a
+     * face with no override at all resolves to sDefault via faceLit's null path.
+     */
+    private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? {
+        val override = session.scene.overridesFor(o.localId)?.get(f.faceIndex) ?: return null
+        return ResolvedPbr.resolve(null, override)
     }
 
     private fun buildDrawn(o: SimObject, sig: Int, faces: List<GpuFace>): Drawn? {

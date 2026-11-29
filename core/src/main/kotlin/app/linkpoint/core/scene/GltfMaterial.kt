@@ -242,6 +242,9 @@ data class OverridePayload(val localId: Int, val faces: List<Pair<Int, MaterialO
 /** The 0x4175 wire ceiling: at most MAX_TES faces per message (llmin(tes.size(), MAX_TES)). */
 const val MAX_TES = 45
 
+/** GenericStreamingMessage method for GLTF material overrides (llgenericstreamingmessage.h L37–40). */
+const val METHOD_GLTF_MATERIAL_OVERRIDE = 0x4175
+
 /**
  * Parse a GenericStreamingMessage 0x4175 payload (LLSD Notation, keys `id`/`te`/`od`).
  * Faces beyond [MAX_TES] are dropped, matching the official viewer's llmin cap.

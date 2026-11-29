@@ -55,6 +55,12 @@ sealed class Incoming {
     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
     data class KickUser(val reason: String) : Incoming()
     data object LogoutReply : Incoming()
+    /**
+     * A GenericStreamingMessage (High 31): an experimental streaming method plus its
+     * payload. The only method the viewer handles is 0x4175 (GLTF material override,
+     * LLSD Notation); anything else gets a once-only warning at the dispatch site.
+     */
+    data class GenericStreaming(val method: Int, val data: ByteArray) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -278,6 +284,7 @@ object Messages {
                 Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32())
             }
             Msg.LayerData -> { val t = r.u8(); Incoming.TerrainLayer(t, r.bin2()) }
+            Msg.GenericStreamingMessage -> Incoming.GenericStreaming(r.u16(), r.bin2())
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)
         }

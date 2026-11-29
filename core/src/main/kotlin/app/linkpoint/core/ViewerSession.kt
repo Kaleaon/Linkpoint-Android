@@ -8,7 +8,9 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
 import java.net.InetSocketAddress
@@ -646,7 +648,32 @@ class ViewerSession(
                 _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
             }
             is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
+            is Incoming.GenericStreaming -> onGenericStreaming(m)
             is Incoming.Unhandled -> Unit
+        }
+    }
+
+    /**
+     * GenericStreamingMessage dispatch (design §6, step 3a; llviewergenericmessage.cpp
+     * L97–111): only method 0x4175 is handled — its LLSD Notation payload applies
+     * per-face material overrides into the scene store. Any other method gets a
+     * once-only warning, recorded in [unknownStreamingMethods] (core has no log sink,
+     * so the set is the record). A malformed 0x4175 payload is dropped and nothing
+     * is applied, matching the viewer's malformed handling.
+     */
+    private val unknownStreamingMethods = mutableSetOf<Int>()
+    /** Unknown GenericStreamingMessage methods seen so far, each recorded once. */
+    val unknownStreamingMethodsSeen: Set<Int> get() = unknownStreamingMethods.toSet()
+
+    private fun onGenericStreaming(m: Incoming.GenericStreaming) {
+        if (m.method != METHOD_GLTF_MATERIAL_OVERRIDE) {
+            unknownStreamingMethods += m.method
+            return
+        }
+        try {
+            scene.applyOverride(parseOverridePayload(m.data))
+        } catch (_: IllegalArgumentException) {
+            // Malformed override payload: drop it, apply nothing.
         }
     }
 

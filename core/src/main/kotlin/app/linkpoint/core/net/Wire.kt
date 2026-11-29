@@ -27,6 +27,8 @@ object Msg {
     val OpenCircuit = fixed(0xFC)
     val StartPingCheck = high(1)
     val CompletePingCheck = high(2)
+    /** GenericStreamingMessage: High 31, Trusted, Unencoded (message_template.msg L5860–5877, pinned cf58687). Method U16 + Data Variable 2; only method 0x4175 (GLTF material override) is handled. */
+    val GenericStreamingMessage = high(31)
     val AgentUpdate = high(4)
     val AgentAnimation = high(5)
     val AgentRequestSit = high(6)

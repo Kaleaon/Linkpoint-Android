@@ -19,7 +19,29 @@ class SceneStore {
     /** The object with this full id (e.g. our own avatar), without copying the whole scene. */
     fun findByFullId(id: java.util.UUID): SimObject? = objects.values.firstOrNull { it.fullId == id }
 
-    fun clear() { objects.clear(); version++ }
+    fun clear() { objects.clear(); overrides.clear(); version++ }
+
+    /**
+     * Per-face PBR material overrides, keyed by object local id (design §6, step 3a).
+     * Cached even when the object itself is not yet known — the official viewer's
+     * LLGLTFOverrideCacheEntry behaviour (applyOverrideMessage caches the entry
+     * before the object is found).
+     */
+    private val overrides = ConcurrentHashMap<Long, Map<Int, MaterialOverride>>()
+
+    /** The per-face overrides for one object, or null when none have arrived. */
+    fun overridesFor(localId: Long): Map<Int, MaterialOverride>? = overrides[localId]
+
+    /**
+     * Apply one 0x4175 override payload (LLGLTFMaterialList::applyOverrideMessage):
+     * the object's face map is replaced wholesale — faces listed get their override,
+     * faces not listed have any existing override nulled. Bumps [version] so the
+     * renderer re-syncs and rebuilds the affected instances.
+     */
+    fun applyOverride(payload: OverridePayload) {
+        overrides[payload.localId.toLong()] = payload.faces.toMap()
+        version++
+    }
 
     /** Apply a raw simulator message. Returns local ids the viewer should request in full. */
     fun process(rx: Received): List<Long> {
