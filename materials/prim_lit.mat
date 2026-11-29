@@ -9,7 +9,9 @@
 // end-to-end). The other three PBR channels (design §6, step 5; pinned
 // llfetchedgltfmaterial.cpp bind): a normal map perturbs material.normal, a
 // metallic-roughness map multiplies the resolved factors (G = roughness,
-// B = metallic), and an emissive map multiplies the resolved emissive factor —
+// B = metallic) and feeds the R channel to Filament's material.ambientOcclusion (design §6,
+// occlusion bullet; pinned llgltfmaterial.h — no occlusion factor exists),
+// and an emissive map multiplies the resolved emissive factor — each with
 // each with its own KHR_texture_transform, applied after the TE transform, one
 // varying per channel (pinned pbropaqueV.glsl). Lit by the scene's
 // IndirectLight (dynamic-sky SH + reflections cubemap) and the directional sun light
@@ -88,19 +90,29 @@ fragment {
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.uColor;
         material.baseColor = vec4(c.rgb, c.a);
-        // Metallic-roughness map (design §6, step 5; pinned pbropaqueF.glsl:99-101):
+        // Metallic-roughness map (design §6, step 5; pinned pbropaqueF.glsl:93-101):
         // G is roughness, B is metallic, each MULTIPLIED by its resolved factor;
-        // R is occlusion and is not consumed (no ambient-occlusion input yet).
-        // Without the map the resolved factors stand alone — the same result the
-        // viewer's white fallback gives.
+        // R is occlusion, carried through unmultiplied — the viewer's deferred
+        // shader packs it verbatim into the G-buffer (frag_data[1], :116) and
+        // LLGLTFMaterial has NO occlusion factor at all (pinned llgltfmaterial.h:
+        // 100-106, GLTF_TEXTURE_INFO_OCCLUSION is an alias of
+        // METALLIC_ROUGHNESS — "only ORM materials are supported" — and
+        // llgltfmaterial.cpp has no mOcclusionFactor / occlusionStrength, and
+        // bind() uploads no occlusion uniform). The trunk's forward equivalent
+        // is Filament's material.ambientOcclusion, which scales the indirect
+        // diffuse/specular (IBL) term. Without the map occlusion stays 1.0 —
+        // the same result the viewer's white fallback gives (default ORM
+        // occlusion 1.0, pbropaqueF.glsl:95).
         if (materialParams.uUseMetallicRoughnessMap > 0.5) {
             vec2 mruv = khrUv(uv, materialParams.uKhrMrXform, materialParams.uKhrMrRotation);
             vec4 mr = texture(materialParams_uMetallicRoughnessMap, mruv);
             material.roughness = mr.g * materialParams.uRoughness;
             material.metallic = mr.b * materialParams.uMetallic;
+            material.ambientOcclusion = mr.r;
         } else {
             material.roughness = materialParams.uRoughness;
             material.metallic = materialParams.uMetallic;
+            material.ambientOcclusion = 1.0;
         }
         // Emissive (design §6, step 5; pinned pbropaqueF.glsl:103-104): the
         // resolved emissive factor times the sampled emissive texture; without

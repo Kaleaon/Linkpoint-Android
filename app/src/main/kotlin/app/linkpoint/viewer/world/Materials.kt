@@ -173,9 +173,11 @@ class Materials(private val engine: Engine, private val context: Context) {
      * four separate transform uniforms (pbropaqueV.glsl: one varying per channel).
      * The resolved emissive factor multiplies the sampled emissive texture
      * (pbropaqueF.glsl:103–104); the MR texture's G channel multiplies roughness
-     * and its B channel multiplies metallic (pbropaqueF.glsl:99–101), and the R
-     * (occlusion) channel is not consumed — the trunk has no ambient-occlusion
-     * input yet. A missing channel texture binds [white] and its use-flag stays
+     * and its B channel multiplies metallic (pbropaqueF.glsl:99–101), and its R
+     * (occlusion) channel feeds Filament's `material.ambientOcclusion` in both lit
+     * materials (design §6, occlusion bullet; the viewer carries R
+     * unmultiplied into the G-buffer and has no occlusion factor at all).
+     * A missing channel texture binds [white] and its use-flag stays
      * 0, which is the viewer's always-bound fallback (flat normal / white)
      * reduced to the factors alone: no normal map leaves material.normal at the
      * geometric normal, no MR/emissive map leaves the resolved factors.
