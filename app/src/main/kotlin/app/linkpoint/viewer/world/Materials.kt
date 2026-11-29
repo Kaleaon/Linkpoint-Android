@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
@@ -23,14 +24,21 @@ class Lighting(
 )
 
 /**
- * The lit-material selection rule (design §6, Lumiya P3 s31 splice step 5): which faces
- * the Filament `lit` material serves and which stay on the hand-rolled unlit model.
- * Pure Kotlin over [FaceAppearance], so it is unit-tested on the JVM (LitMaterialTest).
+ * The lit-material selection rule (design §6, Lumiya P3 s31 splice step 5, step 6):
+ * which faces the Filament `lit` material serves and which stay on the hand-rolled
+ * unlit model. Pure Kotlin over [FaceAppearance] + the resolved alpha mode, so it is
+ * unit-tested on the JVM (LitMaterialTest).
  *
  * A face takes the lit path only when the unlit model has nothing it needs: not
- * fullbright (lighting must not touch it), no glow (glow is not yet an emissive term),
- * and opaque (there is no lit blend variant yet). Avatar placeholders are routed to
- * the unlit path by the caller, not by this rule.
+ * fullbright (lighting must not touch it), no glow (glow is not yet an emissive term).
+ * The alpha mode then picks the variant (design §6, step 6; pinned official viewer
+ * cf58687, llvovolume.cpp:5932–5935 forces OPAQUE and MASK into the opaque PBR pool,
+ * BLEND keeps the alpha pool): MASK takes the masked lit variant regardless of the
+ * TE alpha (the viewer's pool forcing); BLEND stays unlit (no lit blend variant —
+ * the viewer's own BLEND shader, pbralphaF.glsl, is a magenta debug stub at this
+ * commit); OPAQUE takes the opaque lit variant only when the face is actually opaque
+ * (the old rule). Avatar placeholders are routed to the unlit path by the caller,
+ * not by this rule.
  */
 object LitMaterial {
     /**
@@ -46,8 +54,31 @@ object LitMaterial {
     /** Metallic until a PBR material asset or override supplies a real value (same pinned source as [ROUGHNESS_DEFAULT]). */
     const val METALLIC_DEFAULT = 1.0f
 
+    /** Which material serves a face: the unlit hand-rolled model, the opaque lit material, or the masked lit variant. */
+    enum class LitVariant { UNLIT, OPAQUE, MASKED }
+
+    fun litVariant(app: FaceAppearance, blend: Boolean, alphaMode: AlphaMode = AlphaMode.OPAQUE): LitVariant {
+        if (app.fullbright || app.glow > 0f) return LitVariant.UNLIT
+        return when (alphaMode) {
+            AlphaMode.MASK -> LitVariant.MASKED
+            AlphaMode.BLEND -> LitVariant.UNLIT
+            AlphaMode.OPAQUE -> if (!blend && app.color[3] >= 0.99f) LitVariant.OPAQUE else LitVariant.UNLIT
+        }
+    }
+
+    /**
+     * The viewer's `minimum_alpha` uniform for a resolved material (design §6,
+     * step 6; pinned llfetchedgltfmaterial.cpp bind, :88–94): the cutoff, but
+     * ONLY for MASK — OPAQUE and BLEND get −1.0, which can never discard (alpha
+     * ≥ 0). The trunk's masked variant does the discard with Filament's own
+     * masked blending instead of a uniform, so this is the documented mapping
+     * (and the JVM-tested pin of it), not a shader input.
+     */
+    fun minimumAlpha(alphaMode: AlphaMode, alphaCutoff: Float): Float =
+        if (alphaMode == AlphaMode.MASK) alphaCutoff else -1.0f
+
     fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean =
-        !app.fullbright && app.glow <= 0f && !blend && app.color[3] >= 0.99f
+        litVariant(app, blend) != LitVariant.UNLIT
 }
 
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
@@ -62,6 +93,15 @@ class Materials(private val engine: Engine, private val context: Context) {
     val primBlend = load("prim_blend")
     /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.53.4 (same flags as prim). */
     val primLit = load("prim_lit")
+    /**
+     * Masked lit variant (design §6, step 6): the same shader as [primLit] with
+     * `blending : masked`, compiled from materials/prim_lit_mask.mat — the MASK
+     * alpha-mode faces. The discard threshold is set per instance
+     * ([faceLitMasked]) from the resolved cutoff; the viewer's `minimum_alpha`
+     * for OPAQUE/BLEND is −1.0 (never discards), which is the opaque [primLit]
+     * having no discard at all.
+     */
+    val primLitMask = load("prim_lit_mask")
     val particle = load("particle")
     val particleAdd = load("particle_add")
     val flat = load("flat")
@@ -83,6 +123,9 @@ class Materials(private val engine: Engine, private val context: Context) {
     /** Lit instances are cached separately from unlit ones: [relight] must never push the
      * hand-rolled light parameters into a lit instance (it has no such parameters). */
     private val litInstances = HashMap<String, MaterialInstance>()
+    /** Masked lit instances are cached separately from opaque lit ones: a masked
+     * instance carries its own threshold and must never be shared with an opaque face. */
+    private val litMaskedInstances = HashMap<String, MaterialInstance>()
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
     fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
@@ -148,33 +191,86 @@ class Materials(private val engine: Engine, private val context: Context) {
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
-        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}"
+        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}|${resolved.doubleSided}"
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                mi.setParameter("uColor", app.color[0] * resolved.baseColor[0], app.color[1] * resolved.baseColor[1], app.color[2] * resolved.baseColor[2], app.color[3])
-                mi.setParameter("uRoughness", resolved.roughness)
-                mi.setParameter("uMetallic", resolved.metallic)
-                mi.setParameter("uEmissive", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
-                mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
-                mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-                mi.setParameter("uRotation", app.rotation)
-                mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
-                mi.setParameter("uKhrRotation", k.rotation)
-                mi.setParameter("uTexture", texture ?: white, sampler)
-                mi.setParameter("uUseNormalMap", if (normalTexture != null) 1f else 0f)
-                mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
-                mi.setParameter("uKhrNormalRotation", kn.rotation)
-                mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
-                mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
-                mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
-                mi.setParameter("uKhrMrRotation", km.rotation)
-                mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
-                mi.setParameter("uUseEmissiveMap", if (emissiveTexture != null) 1f else 0f)
-                mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
-                mi.setParameter("uKhrEmissiveRotation", ke.rotation)
-                mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
+                applyLitParams(mi, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
             }
         }
+    }
+
+    /**
+     * A shared MASKED lit material instance (design §6, step 6): the same
+     * parameters as [faceLit] on the `blending : masked` material, with the
+     * discard threshold set from the resolved alpha cutoff ([cutoff], the
+     * viewer's `minimum_alpha` for MASK — pinned llfetchedgltfmaterial.cpp
+     * bind; Filament discards fragments below the threshold, matching the
+     * viewer's strict `<` in pbropaqueF.glsl). The caller passes the resolved
+     * cutoff; the value is clamped to [0,1] by the resolve, like the viewer's
+     * `setAlphaCutoff`. The threshold is part of the cache key, so faces with
+     * different cutoffs never share an instance.
+     */
+    fun faceLitMasked(
+        app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null, khr: TextureTransform? = null,
+        normalTexture: Texture? = null, normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null, mrKhr: TextureTransform? = null,
+        emissiveTexture: Texture? = null, emissiveKhr: TextureTransform? = null,
+        cutoff: Float = 0.5f,
+    ): MaterialInstance {
+        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
+        val key = "litMasked|$cutoff|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}|${resolved.doubleSided}"
+        return litMaskedInstances.getOrPut(key) {
+            primLitMask.createInstance().also { mi ->
+                applyLitParams(mi, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
+                mi.setMaskThreshold(cutoff)
+            }
+        }
+    }
+
+    /**
+     * The shared lit-instance parameters (design §6, steps 2–6): the resolved
+     * factors/textures/transforms, applied identically by [faceLit] and
+     * [faceLitMasked]. Double-sided is per instance here (design §6, step 6;
+     * pinned official viewer cf58687 — the viewer's pools disable GL_CULL_FACE
+     * per batch when the material's `mDoubleSided` field is set, and Filament's
+     * `setDoubleSided` is the same per-instance cull switch; Filament flips
+     * back-face normals internally when it is on). The caller must fold
+     * `resolved.doubleSided` into the cache key — a single-sided and a
+     * double-sided face with otherwise identical parameters must not share an
+     * instance.
+     */
+    private fun applyLitParams(
+        mi: MaterialInstance, app: FaceAppearance, texture: Texture?, resolved: ResolvedPbr,
+        khr: TextureTransform, kn: TextureTransform, km: TextureTransform, ke: TextureTransform,
+        normalTexture: Texture?, mrTexture: Texture?, emissiveTexture: Texture?,
+    ) {
+        mi.setParameter("uColor", app.color[0] * resolved.baseColor[0], app.color[1] * resolved.baseColor[1], app.color[2] * resolved.baseColor[2], app.color[3])
+        mi.setParameter("uRoughness", resolved.roughness)
+        mi.setParameter("uMetallic", resolved.metallic)
+        mi.setParameter("uEmissive", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
+        mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
+        mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+        mi.setParameter("uRotation", app.rotation)
+        mi.setParameter("uKhrXform", khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
+        mi.setParameter("uKhrRotation", khr.rotation)
+        mi.setParameter("uTexture", texture ?: white, sampler)
+        mi.setParameter("uUseNormalMap", if (normalTexture != null) 1f else 0f)
+        mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
+        mi.setParameter("uKhrNormalRotation", kn.rotation)
+        mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
+        mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
+        mi.setParameter("uKhrMrRotation", km.rotation)
+        mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
+        mi.setParameter("uUseEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+        mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
+        mi.setParameter("uKhrEmissiveRotation", ke.rotation)
+        mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
+        mi.setDoubleSided(resolved.doubleSided)
     }
 
     fun applyLight(mi: MaterialInstance, l: Lighting) {
@@ -191,7 +287,9 @@ class Materials(private val engine: Engine, private val context: Context) {
         instances.clear()
         for (mi in litInstances.values) engine.destroyMaterialInstance(mi)
         litInstances.clear()
+        for (mi in litMaskedInstances.values) engine.destroyMaterialInstance(mi)
+        litMaskedInstances.clear()
         engine.destroyTexture(white)
-        for (m in listOf(prim, primBlend, primLit, particle, particleAdd, flat, terrain, sky, water)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water)) engine.destroyMaterial(m)
     }
 }

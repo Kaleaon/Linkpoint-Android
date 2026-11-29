@@ -16,7 +16,8 @@
 // WorldRenderer owns; with the dynamic-sky toggle off the IBL is gone and this face
 // is sun-only (known gap, recorded in the design). Fullbright, glowing, blended and
 // avatar-placeholder faces stay on the unlit prim material — see LitMaterial in
-// app/.../world/Materials.kt for the selection rule.
+// app/.../world/Materials.kt for the selection rule. MASK alpha-mode faces use the
+// masked sibling prim_lit_mask.mat instead (design §6, step 6).
 material {
     name : prim_lit,
     shadingModel : lit,

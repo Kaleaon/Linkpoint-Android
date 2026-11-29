@@ -339,9 +339,14 @@ class WorldRenderer(
     ): MaterialInstance {
         val app = faceApp(o, f) ?: (if (o.isAvatar) AVATAR_APPEARANCE else WHITE_APPEARANCE)
         val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
-        // Avatar placeholders stay on the unlit path (design §6); every other plain
-        // opaque face takes the lit material, which the sun + IBL light.
-        if (!o.isAvatar && LitMaterial.shouldUseLit(app, blend)) {
+        // Avatar placeholders stay on the unlit path (design §6). Every other face
+        // is routed by the lit-variant rule (design §6, step 6): MASK takes the
+        // masked lit variant regardless of TE alpha, OPAQUE takes the opaque lit
+        // material when actually opaque, BLEND/fullbright/glow stay unlit.
+        // The resolve runs for every non-avatar face now (it used to run only
+        // inside the lit branch): the variant decision needs the alpha mode, and
+        // resolvePbr is cheap once started (request + peek).
+        if (!o.isAvatar) {
             val resolved = pbr ?: resolvePbr(o, f)
             // The material's KHR transform is honoured only when the material texture
             // is the sampled one (design §6, step 4); a face texture never picks up a
@@ -353,12 +358,22 @@ class WorldRenderer(
             val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
             val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
             val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
-            return materials.faceLit(
-                app, tex?.texture, resolved, khr,
-                normalTex?.texture, normalKhr,
-                mrTex?.texture, mrKhr,
-                emissiveTex?.texture, emissiveKhr,
-            )
+            when (LitMaterial.litVariant(app, blend, resolved?.alphaMode ?: AlphaMode.OPAQUE)) {
+                LitMaterial.LitVariant.MASKED -> return materials.faceLitMasked(
+                    app, tex?.texture, resolved, khr,
+                    normalTex?.texture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                    resolved?.alphaCutoff ?: 0.5f,
+                )
+                LitMaterial.LitVariant.OPAQUE -> return materials.faceLit(
+                    app, tex?.texture, resolved, khr,
+                    normalTex?.texture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                )
+                LitMaterial.LitVariant.UNLIT -> { /* falls through to the unlit path below */ }
+            }
         }
         return materials.face(app, tex?.texture, blend, lighting)
     }

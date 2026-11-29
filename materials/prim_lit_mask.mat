@@ -1,0 +1,121 @@
+// Second Life prim and mesh faces, LIT, MASKED (Filament metallic-roughness).
+// The MASK alpha-mode variant of prim_lit.mat (design §6, step 6; pinned
+// official viewer cf58687): the same shader, with `blending : masked` —
+// Filament discards fragments whose base-colour alpha is below the
+// per-instance maskThreshold (set from the resolved alpha cutoff by
+// Materials.faceLitMasked), matching the viewer's `if (basecolor.a <
+// minimum_alpha) discard;` (pbropaqueF.glsl, strict `<`). The material-level
+// maskThreshold below is the glTF default 0.5; every instance overrides it
+// with its resolved cutoff. MASK faces take this variant regardless of the
+// TE alpha (the viewer's pool forcing: OPAQUE and MASK both land in the
+// opaque PBR pool); OPAQUE faces use prim_lit (no discard — the viewer's
+// minimum_alpha −1.0); BLEND faces stay on the unlit alpha path (no lit
+// blend variant — the viewer's own BLEND shader is a magenta stub at this
+// commit). Double-sided is per instance (setDoubleSided), not a material
+// property — see Materials.applyLitParams.
+material {
+    name : prim_lit_mask,
+    shadingModel : lit,
+    blending : masked,
+    maskThreshold : 0.5,
+    parameters : [
+        { type : float4, name : uColor },
+        { type : float,  name : uRoughness },
+        { type : float,  name : uMetallic },
+        { type : float3, name : uEmissive },
+        { type : float,  name : uUseTexture },
+        { type : float4, name : uUvXform },
+        { type : float,  name : uRotation },
+        // KHR_texture_transform for the material's base-colour texture (design §6,
+        // step 4; pinned textureUtilV.glsl:51-73 — the TE matrix applies first, the
+        // KHR transform second). Identity by default (offset 0,0 / scale 1,1 /
+        // rotation 0), so faces without a material texture are unaffected. The
+        // glTF KHR convention: scale, then rotate, then offset.
+        { type : float4, name : uKhrXform },
+        { type : float,  name : uKhrRotation },
+        { type : sampler2d, name : uTexture },
+        // The other three PBR channels (design §6, step 5; pinned
+        // llfetchedgltfmaterial.cpp bind + pbropaqueV.glsl: one KHR transform
+        // uniform per channel, applied after the TE transform like the base
+        // colour). Each sampler binds white when the material supplies no
+        // texture for the slot, and its use-flag stays 0 — the viewer's
+        // always-bound fallbacks (flat normal / white) reduced to the resolved
+        // factors alone.
+        { type : float,  name : uUseNormalMap },
+        { type : float4, name : uKhrNormalXform },
+        { type : float,  name : uKhrNormalRotation },
+        { type : sampler2d, name : uNormalMap },
+        { type : float,  name : uUseMetallicRoughnessMap },
+        { type : float4, name : uKhrMrXform },
+        { type : float,  name : uKhrMrRotation },
+        { type : sampler2d, name : uMetallicRoughnessMap },
+        { type : float,  name : uUseEmissiveMap },
+        { type : float4, name : uKhrEmissiveXform },
+        { type : float,  name : uKhrEmissiveRotation },
+        { type : sampler2d, name : uEmissiveMap }
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+    // One slot's KHR_texture_transform (glTF convention: scale, then rotate,
+    // then offset), applied after the TE transform — the same stage the
+    // base-colour KHR transform uses, factored out so all four channels share it.
+    vec2 khrUv(vec2 uv, vec4 xform, float rotation) {
+        vec2 kuv = uv * xform.zw;
+        float kcs = cos(rotation);
+        float ksn = sin(rotation);
+        return vec2(kuv.x * kcs - kuv.y * ksn, kuv.x * ksn + kuv.y * kcs) + xform.xy;
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Texture-entry transform: rotate about the face centre, repeat, then offset
+        // (identical to prim.mat, so a face looks the same whichever path serves it).
+        vec2 uv = getUV0() - vec2(0.5);
+        float cs = cos(materialParams.uRotation);
+        float sn = sin(materialParams.uRotation);
+        uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        // Material KHR_texture_transform, applied after the TE transform (design §6,
+        // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
+        // when no material texture supplies one.
+        uv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+        vec4 tex = texture(materialParams_uTexture, uv);
+        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
+        vec4 c = base * materialParams.uColor;
+        material.baseColor = vec4(c.rgb, c.a);
+        // Metallic-roughness map (design §6, step 5; pinned pbropaqueF.glsl:99-101):
+        // G is roughness, B is metallic, each MULTIPLIED by its resolved factor;
+        // R is occlusion and is not consumed (no ambient-occlusion input yet).
+        // Without the map the resolved factors stand alone — the same result the
+        // viewer's white fallback gives.
+        if (materialParams.uUseMetallicRoughnessMap > 0.5) {
+            vec2 mruv = khrUv(uv, materialParams.uKhrMrXform, materialParams.uKhrMrRotation);
+            vec4 mr = texture(materialParams_uMetallicRoughnessMap, mruv);
+            material.roughness = mr.g * materialParams.uRoughness;
+            material.metallic = mr.b * materialParams.uMetallic;
+        } else {
+            material.roughness = materialParams.uRoughness;
+            material.metallic = materialParams.uMetallic;
+        }
+        // Emissive (design §6, step 5; pinned pbropaqueF.glsl:103-104): the
+        // resolved emissive factor times the sampled emissive texture; without
+        // the map the factor stands alone. (The viewer's sRGB-to-linear decode
+        // of the emissive texture is not reproduced — the texture is sampled as
+        // linear, the same standing caveat as the base-colour texture.)
+        vec3 emissive = materialParams.uEmissive;
+        if (materialParams.uUseEmissiveMap > 0.5) {
+            vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);
+            emissive *= texture(materialParams_uEmissiveMap, euv).rgb;
+        }
+        material.emissive = vec4(emissive, 1.0);
+        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
+        // * 2.0 - 1.0, tangent space). Without the map material.normal stays at
+        // the geometric normal, which is what the viewer's flat-normal fallback
+        // decodes to.
+        if (materialParams.uUseNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+        }
+    }
+}
