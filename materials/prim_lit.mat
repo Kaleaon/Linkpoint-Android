@@ -74,6 +74,17 @@ fragment {
         return vec2(kuv.x * kcs - kuv.y * ksn, kuv.x * ksn + kuv.y * kcs) + xform.xy;
     }
 
+    // sRGB→linear EOTF (design §6, sRGB bullet; pinned srgbF.glsl:26-42,
+    // the standard sRGB curve: /12.92 below 0.04045, pow((c+0.055)/1.055, 2.4)
+    // above). Applied to the base-colour and emissive samples only — the
+    // viewer decodes those two in-shader (pbropaqueF.glsl:72-73, :103-104)
+    // and uploads every PBR texture linear.
+    vec3 srgbToLinear(vec3 c) {
+        vec3 low = c / vec3(12.92);
+        vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
+        return mix(high, low, lessThanEqual(c, vec3(0.04045)));
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         // Texture-entry transform: rotate about the face centre, repeat, then offset
@@ -87,6 +98,13 @@ fragment {
         // when no material texture supplies one.
         uv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
         vec4 tex = texture(materialParams_uTexture, uv);
+        // sRGB decode (design §6, sRGB bullet; pinned pbropaqueF.glsl:72-73):
+        // the diffuse texture is uploaded linear (LLViewerTexture never sets
+        // an sRGB format — llviewertexture.cpp contains no sRGB at all) and
+        // the shader decodes RGB only; alpha stays as-is (the viewer's discard
+        // tests basecolor.a after the decode, :75-77). Decoded here — not via
+        // a Filament SRGB8_ALPHA8 upload — so the value is never decoded twice.
+        tex.rgb = srgbToLinear(tex.rgb);
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.uColor;
         material.baseColor = vec4(c.rgb, c.a);
@@ -115,14 +133,16 @@ fragment {
             material.ambientOcclusion = 1.0;
         }
         // Emissive (design §6, step 5; pinned pbropaqueF.glsl:103-104): the
-        // resolved emissive factor times the sampled emissive texture; without
-        // the map the factor stands alone. (The viewer's sRGB-to-linear decode
-        // of the emissive texture is not reproduced — the texture is sampled as
-        // linear, the same standing caveat as the base-colour texture.)
+        // resolved emissive factor times the sampled emissive texture, decoded
+        // sRGB→linear in-shader like the base colour (the viewer's bind
+        // uploads the emissive texture linear, and pbropaqueF.glsl:104 does
+        // srgb_to_linear on the sample); without the map the factor stands
+        // alone. Normal and metallic-roughness samples are never decoded —
+        // the viewer samples them as-is (:85, :98-101).
         vec3 emissive = materialParams.uEmissive;
         if (materialParams.uUseEmissiveMap > 0.5) {
             vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);
-            emissive *= texture(materialParams_uEmissiveMap, euv).rgb;
+            emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);
         }
         material.emissive = vec4(emissive, 1.0);
         // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
