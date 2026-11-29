@@ -395,3 +395,17 @@ data class ResolvedPbr(
  */
 fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?): java.util.UUID? =
     pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
+
+/**
+ * The texture id a face samples for one of the other three PBR channels (design §6,
+ * step 5; pinned official viewer cf58687, llfetchedgltfmaterial.cpp bind): the
+ * resolved material's texture for [slot], or null. There is NO face-texture fallback
+ * for these slots — the TE texture feeds base colour only, and rebuildGeom nulls the
+ * legacy NORMAL/SPECULAR channels when a material is present, so a face with no
+ * material texture for the slot samples nothing there (the renderer binds white and
+ * skips sampling, which is the viewer's always-bound fallback reduced to the factors
+ * alone — see the design). A media texture would replace the EMISSIVE texture only,
+ * like base colour; the trunk has no media-on-face yet, so that half is an open gap.
+ */
+fun effectiveSlotTexture(pbr: ResolvedPbr?, slot: TextureSlot): java.util.UUID? =
+    pbr?.textures?.get(slot)

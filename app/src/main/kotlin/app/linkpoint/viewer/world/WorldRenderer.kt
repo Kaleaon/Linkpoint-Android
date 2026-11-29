@@ -79,6 +79,15 @@ class WorldRenderer(
          * Int, but the first refresh always applies anyway (buildDrawn's instance
          * already carries the same resolve), so a collision costs nothing. */
         val pbrFp = IntArray(faces.size) { Int.MIN_VALUE }
+        /** The effective texture id per face for the other three PBR channels
+         * (design §6, step 5), tracked separately from [applied] (base colour):
+         * a channel whose texture is still downloading must not block the face's
+         * other channels, and its id stays unrecorded until its texture binds, so
+         * the next sync re-applies the face with it. A null entry means the slot
+         * has no texture (or it has not bound yet). */
+        val appliedNormal = arrayOfNulls<UUID>(faces.size)
+        val appliedMr = arrayOfNulls<UUID>(faces.size)
+        val appliedEmissive = arrayOfNulls<UUID>(faces.size)
     }
 
     private val drawn = HashMap<Long, Drawn>()
@@ -324,7 +333,10 @@ class WorldRenderer(
 
     private fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = if (o.isAvatar) null else o.textures?.face(f.faceIndex)
 
-    private fun instanceFor(o: SimObject, f: GpuFace, tex: GpuTexture?, pbr: ResolvedPbr? = null): MaterialInstance {
+    private fun instanceFor(
+        o: SimObject, f: GpuFace, tex: GpuTexture?, pbr: ResolvedPbr? = null,
+        normalTex: GpuTexture? = null, mrTex: GpuTexture? = null, emissiveTex: GpuTexture? = null,
+    ): MaterialInstance {
         val app = faceApp(o, f) ?: (if (o.isAvatar) AVATAR_APPEARANCE else WHITE_APPEARANCE)
         val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
         // Avatar placeholders stay on the unlit path (design §6); every other plain
@@ -333,10 +345,20 @@ class WorldRenderer(
             val resolved = pbr ?: resolvePbr(o, f)
             // The material's KHR transform is honoured only when the material texture
             // is the sampled one (design §6, step 4); a face texture never picks up a
-            // stray material transform.
+            // stray material transform. The same rule holds per channel for the other
+            // three slots (design §6, step 5): each slot's transform is passed only
+            // when that slot's material texture was bound.
             val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
                 ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
-            return materials.faceLit(app, tex?.texture, resolved, khr)
+            val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
+            val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
+            val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
+            return materials.faceLit(
+                app, tex?.texture, resolved, khr,
+                normalTex?.texture, normalKhr,
+                mrTex?.texture, mrKhr,
+                emissiveTex?.texture, emissiveKhr,
+            )
         }
         return materials.face(app, tex?.texture, blend, lighting)
     }
@@ -395,6 +417,17 @@ class WorldRenderer(
      * its old instance and retries next sync. Faces with no texture at all are
      * covered too — they re-apply on a fingerprint move, so a material asset
      * arriving on a texture-less face still updates its factors.
+     *
+     * The other three PBR channels (design §6, step 5) ride the same refresh: each
+     * slot's effective texture is fetched through [GpuTextures] and passed to
+     * [instanceFor] with its own KHR transform. A channel whose texture is still
+     * downloading does NOT hold the face up — the face applies now with the
+     * channels that have bound, and that channel's id stays unrecorded, so the
+     * next sync re-applies the face with it. (The base-colour texture keeps the
+     * stricter rule: while it is still downloading the whole face waits, as
+     * before.) A failed channel texture retries every sync, like a failed base
+     * texture — [GpuTextures.get] returns null for both; a failure back-off is
+     * not built.
      */
     private fun refreshTextures(d: Drawn, o: SimObject) {
         val inst = rm.getInstance(d.entity)
@@ -403,12 +436,22 @@ class WorldRenderer(
             val pbr = resolvePbr(o, f)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val effectiveId = effectiveBaseColorTexture(pbr, faceTexId)
+            val normalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL)
+            val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS)
+            val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE)
             val fp = pbr?.fingerprint() ?: 0
-            if (d.applied[i] == effectiveId && d.pbrFp[i] == fp) continue
+            if (d.applied[i] == effectiveId && d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp) continue
             val tex = effectiveId?.let { gpuTextures.get(it) }
             if (effectiveId != null && tex == null) continue // still downloading; retry next sync
-            rm.setMaterialInstanceAt(inst, i, instanceFor(o, f, tex, pbr))
+            val normalTex = normalId?.let { gpuTextures.get(it) }
+            val mrTex = mrId?.let { gpuTextures.get(it) }
+            val emissiveTex = emissiveId?.let { gpuTextures.get(it) }
+            rm.setMaterialInstanceAt(inst, i, instanceFor(o, f, tex, pbr, normalTex, mrTex, emissiveTex))
             d.applied[i] = effectiveId
+            if (normalId == null || normalTex != null) d.appliedNormal[i] = normalId
+            if (mrId == null || mrTex != null) d.appliedMr[i] = mrId
+            if (emissiveId == null || emissiveTex != null) d.appliedEmissive[i] = emissiveId
             d.pbrFp[i] = fp
         }
     }

@@ -120,22 +120,59 @@ class Materials(private val engine: Engine, private val context: Context) {
      * The transform is only honoured when the material supplies the texture — the
      * caller passes null otherwise, so a face texture never picks up a stray
      * material transform.
+     *
+     * The other three PBR channels (design §6, step 5; pinned official viewer
+     * cf58687, llfetchedgltfmaterial.cpp bind): [normalTexture] /
+     * [mrTexture] / [emissiveTexture] are the resolved material's textures for
+     * those slots, or null — there is no face-texture fallback for them. Each has
+     * its own KHR transform ([normalKhr] / [mrKhr] / [emissiveKhr]), honoured only
+     * when that slot's material texture is the sampled one, matching the viewer's
+     * four separate transform uniforms (pbropaqueV.glsl: one varying per channel).
+     * The resolved emissive factor multiplies the sampled emissive texture
+     * (pbropaqueF.glsl:103–104); the MR texture's G channel multiplies roughness
+     * and its B channel multiplies metallic (pbropaqueF.glsl:99–101), and the R
+     * (occlusion) channel is not consumed — the trunk has no ambient-occlusion
+     * input yet. A missing channel texture binds [white] and its use-flag stays
+     * 0, which is the viewer's always-bound fallback (flat normal / white)
+     * reduced to the factors alone: no normal map leaves material.normal at the
+     * geometric normal, no MR/emissive map leaves the resolved factors.
      */
-    fun faceLit(app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null, khr: TextureTransform? = null): MaterialInstance {
+    fun faceLit(
+        app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null, khr: TextureTransform? = null,
+        normalTexture: Texture? = null, normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null, mrKhr: TextureTransform? = null,
+        emissiveTexture: Texture? = null, emissiveKhr: TextureTransform? = null,
+    ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val k = khr ?: TextureTransform()
-        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}"
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
+        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}"
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0] * resolved.baseColor[0], app.color[1] * resolved.baseColor[1], app.color[2] * resolved.baseColor[2], app.color[3])
                 mi.setParameter("uRoughness", resolved.roughness)
                 mi.setParameter("uMetallic", resolved.metallic)
+                mi.setParameter("uEmissive", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
                 mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
                 mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
                 mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uTexture", texture ?: white, sampler)
+                mi.setParameter("uUseNormalMap", if (normalTexture != null) 1f else 0f)
+                mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
+                mi.setParameter("uKhrNormalRotation", kn.rotation)
+                mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
+                mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+                mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
+                mi.setParameter("uKhrMrRotation", km.rotation)
+                mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
+                mi.setParameter("uUseEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+                mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
+                mi.setParameter("uKhrEmissiveRotation", ke.rotation)
+                mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
             }
         }
     }
