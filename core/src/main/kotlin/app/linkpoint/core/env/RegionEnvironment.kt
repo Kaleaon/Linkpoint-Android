@@ -1,5 +1,7 @@
 package app.linkpoint.core.env
 
+import java.util.UUID
+
 /** Sky, water and derived light at one moment. */
 class EnvSample(
     val sky: Sky, val water: Water, val state: SkyState, val estimated: Boolean,
@@ -37,12 +39,31 @@ class EnvSample(
 
 /**
  * The region's environment: the day cycle the simulator sent (EEP), or, until it has, the
- * bundled Windlight presets at an estimated time of day ([estimated] is true then).
+ * bundled Windlight presets at an estimated time of day ([estimated] is true then) — or a
+ * fixed sky/water pair (W-5, [isFixed]), which [sample] returns at any time with no animation.
  */
-class RegionEnvironment(private val cycle: Map<String, Any?>?, private val dayLength: Double, private val dayOffset: Double) {
-    val estimated: Boolean get() = cycle == null
+class RegionEnvironment(
+    private val cycle: Map<String, Any?>?,
+    private val dayLength: Double,
+    private val dayOffset: Double,
+    /**
+     * A fixed sky/water pair (W-5): when set, [sample] returns it regardless of time — the
+     * trunk form of the viewer's NO_ANIMATE_SKY / NO_ANIMATE_WATER flags, under which a fixed
+     * track has no blender at all (DayInstance::animate, llenvironment.cpp:2774-2835).
+     */
+    private val fixed: EnvSample? = null,
+    /** The settings asset this fixed pair came from, if any (the menu check-marks compare it against the known skies). */
+    val fixedAssetId: UUID? = null,
+) {
+    val estimated: Boolean get() = cycle == null && fixed == null
+    /** True for a fixed sky/water pair (W-5) — sampling ignores the clock. */
+    val isFixed: Boolean get() = fixed != null
 
     fun sample(nowSeconds: Double): EnvSample {
+        // A fixed environment has no blender: the same sky/water at any time (the viewer's
+        // single-keyframe cycle shape — one sky keyframe at 0.0 on track 1, one water keyframe
+        // at 0.0 on track 0 — renders the same pair for the whole loop).
+        fixed?.let { return it }
         if (cycle == null) {
             val hour = Windlight.estimatedSunHour((nowSeconds * 1000).toLong())
             val (sky, sun) = Windlight.sky(hour)
@@ -62,6 +83,17 @@ class RegionEnvironment(private val cycle: Map<String, Any?>?, private val dayLe
     companion object {
         /** Used before the region has answered. */
         val FALLBACK = RegionEnvironment(null, 14400.0, 0.0)
+
+        /**
+         * A fixed sky/water pair (W-5): the viewer's `setEnvironment(ENV_LOCAL, fixed)` with no
+         * day-cycle animation. [sourceAssetId] is the settings asset the pair came from, if
+         * any — the shell compares it against [KnownSkies] for the menu check-marks. The sample
+         * carries no cross-fade (skyBlend/waterBlend 0): a fixed pair has no next frame.
+         */
+        fun fixed(sky: Sky, water: Water, sourceAssetId: UUID? = null): RegionEnvironment {
+            val sample = EnvSample(sky, water, Env.skyState(sky), false)
+            return RegionEnvironment(null, 14400.0, 57600.0, sample, sourceAssetId)
+        }
 
         /** Parse an ExtEnvironment capability response. Returns null if it carries no day cycle. */
         fun fromLlsd(root: Map<String, Any?>?): RegionEnvironment? {

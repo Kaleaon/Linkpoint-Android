@@ -1,8 +1,11 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.env.Sky
+import app.linkpoint.core.env.Water
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -109,6 +112,40 @@ class ViewerSession(
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or an estimated Windlight sky until the region answers. */
     val environment: StateFlow<RegionEnvironment> = _environment
+    /** The region/parcel environment from the ExtEnvironment cap (the REGION slot); the effective environment is this unless a fixed one is installed. */
+    private var regionEnvironment: RegionEnvironment = RegionEnvironment.FALLBACK
+    /** The viewer-local fixed environment (the LOCAL slot), or null when none is installed. */
+    private var localEnvironment: RegionEnvironment? = null
+    private val _environmentSelection = MutableStateFlow(EnvironmentSelection.REGION)
+    /** The selected environment slot (REGION by default; LOCAL while a fixed sky is installed). */
+    val environmentSelection: StateFlow<EnvironmentSelection> = _environmentSelection
+    private val _fixedSkyAssetId = MutableStateFlow<UUID?>(null)
+    /** The settings asset the installed fixed sky came from, if any — the shell compares it against the known skies for the menu check-marks. */
+    val fixedSkyAssetId: StateFlow<UUID?> = _fixedSkyAssetId
+
+    /**
+     * Install a fixed sky/water pair as the viewer-local environment (W-5: the viewer's
+     * `setEnvironment(ENV_LOCAL, fixed)` + `setSelectedEnvironment(ENV_LOCAL)`). The fixed sky
+     * sticks across region changes and teleports; region/parcel fetches no longer reach the
+     * effective environment until [clearFixedEnvironment] is called. [sourceAssetId] is the
+     * settings asset the pair came from, if any (a known sky, or an edited pair saved to
+     * inventory — null for the latter).
+     */
+    fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null) {
+        val fixed = RegionEnvironment.fixed(sky, water, sourceAssetId)
+        localEnvironment = fixed
+        _environmentSelection.value = EnvironmentSelection.LOCAL
+        _fixedSkyAssetId.value = sourceAssetId
+        _environment.value = fixed
+    }
+
+    /** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). */
+    fun clearFixedEnvironment() {
+        localEnvironment = null
+        _environmentSelection.value = EnvironmentSelection.REGION
+        _fixedSkyAssetId.value = null
+        _environment.value = regionEnvironment
+    }
     /** The ExtEnvironment cap URL of the current region, or null before caps arrive. */
     private var environmentBaseUrl: String? = null
     /** One ExtEnvironment fetch per parcel id (plus one region fetch); reset on region change. */
@@ -128,7 +165,12 @@ class ViewerSession(
             try {
                 val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
                 if (r.ok && generation == environmentGeneration)
-                    RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let { _environment.value = it }
+                    RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
+                        regionEnvironment = it
+                        // A fixed sky sticks: region/parcel fetches update the REGION slot
+                        // but do not reach the effective environment while one is installed.
+                        if (localEnvironment == null) _environment.value = it
+                    }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the estimated sky */ }
         }
     }
@@ -479,10 +521,13 @@ class ViewerSession(
         capsJob?.cancel()
         // A new region means a new environment: forget the old parcel, cancel
         // any in-flight fetch, and bump the generation so a late response from
-        // the old region cannot overwrite the new one.
+        // the old region cannot overwrite the new one. The REGION slot resets
+        // to the fallback; a fixed (LOCAL) environment is untouched — the
+        // viewer's fixed sky sticks across region changes.
         environmentJob?.cancel()
         environmentTracker.reset()
         environmentGeneration++
+        regionEnvironment = RegionEnvironment.FALLBACK
         environmentBaseUrl = null
         if (seed.isBlank()) return
         capsJob = scope.launch {
