@@ -58,7 +58,7 @@ class CloudMaterialTest {
     }
 
     @Test fun discardsBelowMinimumCloudScale() {
-        // cloudsF.glsl:146 — no cloud layer at all below this scale.
+        // cloudsF.glsl:147 — no cloud layer at all below this scale.
         assertTrue("discard threshold", src.contains("if (materialParams.uCloudScale < 0.001)"))
         assertTrue("discard", src.contains("discard;"))
     }
@@ -75,7 +75,7 @@ class CloudMaterialTest {
     }
 
     @Test fun altitudeBlendAndRelPosClamps() {
-        // cloudsF.glsl:171-192, z-up as in atmosphere.glsl.
+        // cloudsF.glsl:169-191, z-up as in atmosphere.glsl.
         assertTrue("altitude blend", src.contains("float altitudeBlend = clamp((relPos.z + 512.0) / 14400.0, 0.0, 1.0);"))
         assertTrue("dome clamp", src.contains("relPos *= 14400.0 / relPos.z;"))
         assertTrue("below-horizon clamp", src.contains("relPos *= -32000.0 / relPos.z;"))
@@ -83,7 +83,7 @@ class CloudMaterialTest {
     }
 
     @Test fun alphaFormulasMatchTheViewer() {
-        // cloudsF.glsl:323, :358-388.
+        // cloudsF.glsl:324, :359-389.
         assertTrue("cloud density", src.contains("float cloudDensity = 2.0 * (materialParams.uCloudShadow - 0.25);"))
         assertTrue("alpha1 noise terms",
             src.contains("float alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * materialParams.uCloudPosDensity2.z;"))
@@ -97,7 +97,7 @@ class CloudMaterialTest {
     }
 
     @Test fun colourAndOutputMatchTheViewer() {
-        // cloudsF.glsl:395-399 — sun-lit where unshadowed, ambient elsewhere, *2.0.
+        // cloudsF.glsl:396-400 — sun-lit where unshadowed, ambient elsewhere, *2.0.
         assertTrue("sun/ambient mix",
             src.contains("vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;"))
         assertTrue("colour clamped", src.contains("color = clamp(color, vec3(0.0), vec3(1.0));"))
@@ -107,7 +107,7 @@ class CloudMaterialTest {
     }
 
     @Test fun noiseTexturesMixByBlendFactor() {
-        // cloudsF.glsl cloudNoise:127-139.
+        // cloudsF.glsl cloudNoise:128-140.
         val fetches = Regex("texture\\(materialParams_uCloudNoise2?, ").findAll(src).count()
         assertTrue("expected 1 current-noise fetch in cloudNoise, found $fetches", fetches == 1)
         val nextFetches = Regex("texture\\(materialParams_uCloudNoiseNext, ").findAll(src).count()
@@ -115,9 +115,43 @@ class CloudMaterialTest {
         assertTrue("mix by uBlendFactor", src.contains("return mix(a, b, materialParams.uBlendFactor);"))
     }
 
-    @Test fun moonTermUsesTheTrunkApproximation() {
-        // atmosphere.glsl's rule, not a separate moonlight uniform (design §6).
-        val uses = Regex("materialParams\\.uSunlight \\* 0\\.7").findAll(src).count()
-        assertTrue("sunlight*0.7 must appear twice (below-cloud + cloud sun), found $uses", uses == 2)
+    @Test fun disturbanceAndDensityVarianceMatchTheViewer() {
+        // cloudsF.glsl:334-353 — the *0.2 IS in the viewer, on uv1 only (session 207
+        // spec-capture corrected the s206 gap text, which had it backwards).
+        assertTrue("disturbance definition",
+            src.contains("vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)"))
+        assertTrue("disturbance2 definition",
+            src.contains("vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)"))
+        assertTrue("variance scale tail",
+            src.contains("* materialParams.uCloudVariance * (1.0 - materialParams.uCloudScale * 0.25);"))
+        assertTrue("uv1 takes d1.xy + disturbance * 0.2",
+            src.contains("uv1 += materialParams.uCloudPosDensity1.xy + disturbance * 0.2;"))
+        assertTrue("uv2 takes d1.xy only, no disturbance",
+            src.contains("uv2 += materialParams.uCloudPosDensity1.xy;"))
+        assertTrue("uv3 takes d2.xy only, no disturbance",
+            src.contains("uv3 += materialParams.uCloudPosDensity2.xy;"))
+        assertTrue("uv4 takes d2.xy only, no disturbance",
+            src.contains("uv4 += materialParams.uCloudPosDensity2.xy;"))
+        // disturbance2 displaces no uv: it is used only in the density variance.
+        // (The uv2/uv3/uv4 offset lines, between the uv1 offset and the density variance.)
+        val offsets = src.substringAfter("uv1 += materialParams.uCloudPosDensity1.xy + disturbance * 0.2;")
+            .substringBefore("float densityVariance")
+        assertTrue("disturbance2 must not appear in any uv offset", !offsets.contains("disturbance2"))
+        assertTrue("density variance from the disturbance components, no fresh fetch",
+            src.contains("float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);"))
+        assertTrue("density variance modulates cloudDensity",
+            src.contains("cloudDensity *= 1.0 - densityVariance * densityVariance;"))
+    }
+
+    @Test fun moonTermUsesTheViewerRuleNoDimming() {
+        // cloudsF.glsl:205/:297 — sunlight is the full sunlight colour in both places;
+        // getSunlightColor() returns mSunlightColor unscaled (llsettingssky.cpp:2169-2172)
+        // and llsettingsvo.cpp:782-786 binds it straight. There is no *0.7 anywhere in
+        // the cloud path; night kills the sun term via haze_glow = 0 (uSunMoonGlow < 1.0).
+        assertTrue("no 0.7 moon dimming anywhere in the cloud shader", !src.contains("* 0.7"))
+        assertTrue("sunlight taken straight from the uniform (below-cloud)",
+            src.contains("vec3 sunlight = materialParams.uSunlight;"))
+        assertTrue("sunlight reset straight from the uniform (cloud section)",
+            src.contains("sunlight = materialParams.uSunlight;"))
     }
 }

@@ -11,6 +11,15 @@ class EnvSample(
      * cycle or no bracket (single frame).
      */
     val waterNext: Water = water, val waterBlend: Double = 0.0,
+    /**
+     * The next sky frame and the blend factor between it and [sky]: texture
+     * fields cannot lerp, so the cloud shader samples the current noise
+     * texture ([sky].cloudId) and the next ([skyNext].cloudId) and mixes by
+     * [skyBlend] — the viewer's two-noise-texture + blend_factor pairing
+     * (LLDrawPoolWLSky, cf58687). [skyNext] is [sky] and [skyBlend] is 0 when
+     * there is no day cycle or no bracket (single frame).
+     */
+    val skyNext: Sky = sky, val skyBlend: Double = 0.0,
 ) {
     /** Direction towards the light that lights surfaces (sun by day, moon at night). */
     val lightDirection get() = state.lightDirection
@@ -42,8 +51,12 @@ class RegionEnvironment(private val cycle: Map<String, Any?>?, private val dayLe
         }
         val f = Env.dayFraction(nowSeconds, dayLength, dayOffset)
         val sky = Env.skyAt(cycle, f)
+        // The pair is the same bracket skyAt blends — but skyAt returns the BLENDED
+        // sky, while the pair carries the two raw frames (the next frame's cloud id
+        // is what the bind needs; the scalars always come from the blended sky).
+        val (_, skyNext, skyBlend) = Env.skyPair(cycle, f)
         val (water, waterNext, blend) = Env.waterPair(cycle, f)
-        return EnvSample(sky, Env.waterAt(cycle, f), Env.skyState(sky), false, waterNext, blend)
+        return EnvSample(sky, Env.waterAt(cycle, f), Env.skyState(sky), false, waterNext, blend, skyNext, skyBlend)
     }
 
     companion object {

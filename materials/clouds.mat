@@ -1,5 +1,7 @@
 // Procedural cloud layer on the sky dome: a port of class1/deferred/cloudsV.glsl +
-// cloudsF.glsl (official viewer cf58687; design §6, clouds). The viewer has no
+// cloudsF.glsl (official viewer cf58687, indra/newview/app_settings/shaders/class1/
+// deferred/cloudsF.glsl; design §6, clouds). Line numbers in the comments below are
+// 1-indexed lines of that raw file. The viewer has no
 // billboard-puff cloud system at this commit — clouds are noise sampled on the same
 // dome the sky uses, drawn after the sky haze and heavenly bodies.
 //
@@ -10,8 +12,10 @@
 // over the display-referred dome. World space is Z up: the viewer's rel_pos.y is our
 // .z, the same translation atmosphere.glsl already makes for the sky.
 //
-// The noise texture is bound by EnvironmentRenderer (next chunk); until the first fetch
-// lands there is no clouds renderable at all — the material on its own renders nothing.
+// The noise texture is bound by EnvironmentRenderer.bindCloudNoise (fetch + bind,
+// session 207); until the first fetch lands the cloud renderable is not in the scene
+// at all — the material on its own renders nothing, matching the viewer drawing
+// nothing with a null noise texture (design §6, clouds).
 material {
     name : clouds,
     shadingModel : unlit,
@@ -44,7 +48,6 @@ material {
         { type : float3, name : uCloudPosDensity2 },
         { type : float,  name : uCloudScale },
         { type : float,  name : uCloudVariance },
-        { type : float2, name : uCloudScroll },
         { type : float,  name : uBlendFactor },
         { type : sampler2d, name : uCloudNoise },
         { type : sampler2d, name : uCloudNoiseNext }
@@ -71,7 +74,7 @@ fragment {
 
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        // cloudsF.glsl:146 — no cloud layer at all below this scale.
+        // cloudsF.glsl:147 — no cloud layer at all below this scale.
         if (materialParams.uCloudScale < 0.001) {
             discard;
         }
@@ -82,15 +85,16 @@ fragment {
         vec2 uv = vec2((-dir.z + 1.0) * 0.5, (-dir.x + 1.0) * 0.5);
         vec2 uv1 = vec2(-uv.x, uv.y);
         uv1 = (uv1 - 0.5) / materialParams.uCloudScale + 0.5;
-        // Translation choice (design §6): the pinned class1 cloudsV.glsl carries no scroll
-        // term, so the accumulated scroll delta (Env.accumulateCloudScroll) is applied to
-        // the base UV here instead of a dedicated varying.
-        uv1 += materialParams.uCloudScroll;
+        // No scroll term here: the accumulated scroll delta is folded into the
+        // bound uCloudPosDensity1.xy (x negated) by EnvironmentRenderer — the
+        // viewer has no scroll uniform (design §6, CLOUD_SCROLL resolved), and
+        // the `uv1 += d1.xy` below is the only consumer. A separate uniform
+        // would leak the scroll into uv3/uv4, where the viewer applies only d2.xy.
         vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.z) * 0.0125;
         vec2 uv3 = uv1 * 16.0;
         vec2 uv4 = uv2 * 16.0;
 
-        // Relative position on the dome (cloudsF.glsl:168-199), z-up as in atmosphere.glsl.
+        // Relative position on the dome (cloudsF.glsl:169-191), z-up as in atmosphere.glsl.
         // Dome radius 15000, dome clamp 14400 (DOME_OFFSET 0.96 * DOME_RADIUS 15000).
         vec3 relPos = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
         float altitudeBlend = clamp((relPos.z + 512.0) / 14400.0, 0.0, 1.0);
@@ -104,9 +108,12 @@ fragment {
         vec3 relNorm = normalize(relPos);
         float relLen = length(relPos);
 
-        // Sunlight through the atmosphere (cloudsF.glsl:204-229). The moon term follows
-        // the trunk's atmosphere.glsl approximation: the same sunlight uniform, dimmed 0.7.
-        vec3 sunlight = materialParams.uSunUp > 0.5 ? materialParams.uSunlight : materialParams.uSunlight * 0.7;
+        // Sunlight through the atmosphere (cloudsF.glsl:205-230). The viewer binds the
+        // FULL sunlight colour at night too — getSunlightColor() returns mSunlightColor
+        // unscaled (llsettingssky.cpp:2169-2172), bound straight into SUNLIGHT_COLOR
+        // (llsettingsvo.cpp:782-786) — so there is no moon dimming here: the sun term
+        // dies at night because haze_glow is forced to 0 when uSunMoonGlow < 1.0.
+        vec3 sunlight = materialParams.uSunlight;
         vec3 lightAtten = (materialParams.uBlueDensity + vec3(materialParams.uHazeDensity * 0.25))
             * (materialParams.uDensityMultiplier * 14400.0);
         // The 1e-6 floor is atmosphere.glsl's guard, not the viewer's: a degenerate sky
@@ -133,8 +140,9 @@ fragment {
         vec3 additiveBelowCloud = (materialParams.uBlueHorizon * blueWeight * (sunlight + tmpAmbient)
             + (materialParams.uHazeHorizon * hazeWeight) * (sunlight * hazeGlow + tmpAmbient));
 
-        // Clouds (cloudsF.glsl:296-318): sunlight re-derived with the flat off-axis term.
-        sunlight = materialParams.uSunUp > 0.5 ? materialParams.uSunlight : materialParams.uSunlight * 0.7;
+        // Clouds (cloudsF.glsl:297-329): sunlight re-derived with the flat off-axis term.
+        // Same viewer rule as above — the full sunlight colour, no moon dimming.
+        sunlight = materialParams.uSunlight;
         offAxis = 1.0 / max(1e-6, materialParams.uLightNorm.z * 2.0);
         sunlight *= exp(-lightAtten * offAxis);
 
@@ -145,7 +153,7 @@ fragment {
         cloudColorAmbient *= combinedHaze;
         cloudColorAmbient += additiveBelowCloud * (1.0 - combinedHaze);
 
-        // Disturbance + density variance (cloudsF.glsl:333-352).
+        // Disturbance + density variance (cloudsF.glsl:334-353).
         vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
             * materialParams.uCloudVariance * (1.0 - materialParams.uCloudScale * 0.25);
         vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
@@ -158,7 +166,7 @@ fragment {
         float cloudDensity = 2.0 * (materialParams.uCloudShadow - 0.25);
         cloudDensity *= 1.0 - densityVariance * densityVariance;
 
-        // Main opacity, then the self-shadowed opacity (cloudsF.glsl:358-388).
+        // Main opacity, then the self-shadowed opacity (cloudsF.glsl:359-389).
         float alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * materialParams.uCloudPosDensity2.z;
         alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * materialParams.uCloudPosDensity1.z, 1.0);
         alpha1 = 1.0 - alpha1 * alpha1;

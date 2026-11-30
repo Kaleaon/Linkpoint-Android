@@ -110,6 +110,8 @@ class Materials(private val engine: Engine, private val context: Context) {
     /** Atmospheric sky dome and animated water, compiled from materials/sky.mat and water.mat (shared with the web renderer). */
     val sky = load("sky")
     val water = load("water")
+    /** Procedural cloud layer on the sky dome, compiled from materials/clouds.mat (design §6, clouds). */
+    val clouds = load("clouds")
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
@@ -292,6 +294,6 @@ class Materials(private val engine: Engine, private val context: Context) {
         for (mi in litMaskedInstances.values) engine.destroyMaterialInstance(mi)
         litMaskedInstances.clear()
         engine.destroyTexture(white)
-        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, clouds)) engine.destroyMaterial(m)
     }
 }

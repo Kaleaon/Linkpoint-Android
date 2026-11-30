@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.resolveCloudBind
 import app.linkpoint.core.env.resolveWaterNormalBind
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -17,8 +18,9 @@ import java.util.UUID
 import kotlin.math.sqrt
 
 /**
- * The sky dome (atmospheric scattering with sun and moon discs) and the animated water surface,
- * driven by the region's environment. Parameters are named as in materials/sky.mat and water.mat.
+ * The sky dome (atmospheric scattering with sun and moon discs), the procedural cloud layer on
+ * that dome, and the animated water surface, driven by the region's environment. Parameters are
+ * named as in materials/sky.mat, clouds.mat and water.mat.
  */
 class EnvironmentRenderer(
     private val engine: Engine, private val scene: Scene, private val materials: Materials,
@@ -26,12 +28,36 @@ class EnvironmentRenderer(
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterMi: MaterialInstance = materials.water.createInstance()
+    private val cloudMi: MaterialInstance = materials.clouds.createInstance()
     private var skyEntity = 0
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
     private var waterEntity = 0
     private var waterVb: VertexBuffer? = null
     private var waterIb: IndexBuffer? = null
+    private var cloudEntity = 0
+    private var cloudVb: VertexBuffer? = null
+    private var cloudIb: IndexBuffer? = null
+    /** Whether the cloud renderable is currently in the scene: it is added on the first
+     * successful noise-texture bind and removed again if the bound id moves to a map that
+     * has not landed yet — the viewer draws nothing with a null noise texture, no
+     * placeholder (design §6, clouds). */
+    private var cloudInScene = false
+    /** Noise-texture ids currently bound to uCloudNoise / uCloudNoiseNext, so the bind
+     * only re-issues when the bound id moves (same applied-id pattern as
+     * WorldRenderer.refreshTextures). Null while the cloud layer is off. */
+    private var appliedCloudNoise: UUID? = null
+    private var appliedCloudNoiseNext: UUID? = null
+    private var appliedCloudBlend = -1.0
+    /**
+     * Accumulated cloud scroll delta (LLEnvironment::mCloudScrollDelta, design §6):
+     * it persists across sky transitions so clouds do not jump when the sky changes,
+     * and is folded into the bound cloud_pos_density1.xy (x negated) each sync —
+     * there is no scroll uniform in the viewer. [lastCloudTimeSeconds] is the
+     * timeSeconds of the previous update, so dt is the real frame gap.
+     */
+    private var cloudScrollDelta = doubleArrayOf(0.0, 0.0)
+    private var lastCloudTimeSeconds: Float? = null
     /** Normal-map ids currently bound to uNormalMap / uNormalMap2, so the bind
      * only re-issues when the bound id moves (same applied-id pattern as
      * WorldRenderer.refreshTextures). Null while the map path is off. */
@@ -42,6 +68,7 @@ class EnvironmentRenderer(
     init {
         buildSky()
         buildWater()
+        buildClouds()
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
         waterMi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
@@ -58,6 +85,12 @@ class EnvironmentRenderer(
         waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
         waterMi.setParameter("uUseNormalMap", 0f)
         waterMi.setParameter("uWaterBlend", 0f)
+        // Cloud noise samplers (design §6, clouds): bound white until the first fetch
+        // lands; the renderable is not in the scene until then, so nothing samples
+        // them. See bindCloudNoise() for the bind policy.
+        cloudMi.setParameter("uCloudNoise", materials.white, materials.sampler)
+        cloudMi.setParameter("uCloudNoiseNext", materials.white, materials.sampler)
+        cloudMi.setParameter("uBlendFactor", 0f)
     }
 
     private fun buildSky() {
@@ -75,6 +108,29 @@ class EnvironmentRenderer(
             .culling(false).priority(0).castShadows(false).receiveShadows(false).build(engine, e)
         scene.addEntity(e)
         skyEntity = e; skyVb = vb; skyIb = ib
+    }
+
+    /**
+     * The cloud layer's dome (design §6, clouds): the same unit icosphere as the sky dome,
+     * drawn at renderable priority 1 so this transparent layer blends over the sky. The
+     * entity is built here but NOT added to the scene — bindCloudNoise() adds it on the
+     * first successful noise-texture bind, matching the viewer drawing nothing with a
+     * null noise texture.
+     */
+    private fun buildClouds() {
+        val (verts, idx) = icosphere(2)
+        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(verts.size / 3)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
+        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        vb.setBufferAt(engine, 0, vd)
+        val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+        ib.setBuffer(engine, id)
+        val e = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, cloudMi)
+            .culling(false).priority(1).castShadows(false).receiveShadows(false).build(engine, e)
+        cloudEntity = e; cloudVb = vb; cloudIb = ib
     }
 
     private fun buildWater() {
@@ -117,6 +173,26 @@ class EnvironmentRenderer(
         v("uSunDir", st.sunDirection); v("uMoonDir", st.moonDirection)
         skyMi.setParameter("uSunRadius", (0.0095 * sky.sunScale).toFloat()); skyMi.setParameter("uMoonRadius", (0.0095 * sky.moonScale).toFloat())
         skyMi.setParameter("uMoonBrightness", sky.moonBrightness.toFloat()); skyMi.setParameter("uMoonUp", if (st.moonUp) 1f else 0f)
+
+        atmosphere(cloudMi, s)
+        val c = s.sky
+        val cd = f3(c.cloudColor); cloudMi.setParameter("uCloudColor", cd[0], cd[1], cd[2])
+        // Scroll fold (design §6, CLOUD_SCROLL resolved): the accumulated delta is
+        // folded into the bound d1.xy with x negated — there is no scroll uniform in
+        // the viewer; the shader's `uv1 += d1.xy` is the only consumer. The delta
+        // lives here, in the renderer, because it persists across sky transitions
+        // (LLEnvironment::mCloudScrollDelta), and dt is the real gap between syncs
+        // (syncEnvironment throttles to ~1/s).
+        val dt = lastCloudTimeSeconds?.let { (timeSeconds - it).toDouble() } ?: 0.0
+        cloudScrollDelta = Env.accumulateCloudScroll(cloudScrollDelta, c.cloudScrollRate, dt)
+        lastCloudTimeSeconds = timeSeconds
+        val d1 = f3(c.cloudPosDensity1)
+        cloudMi.setParameter("uCloudPosDensity1", (d1[0] - cloudScrollDelta[0]).toFloat(), (d1[1] + cloudScrollDelta[1]).toFloat(), d1[2])
+        val d2 = f3(c.cloudPosDensity2)
+        cloudMi.setParameter("uCloudPosDensity2", d2[0], d2[1], d2[2])
+        cloudMi.setParameter("uCloudScale", c.cloudScale.toFloat())
+        cloudMi.setParameter("uCloudVariance", c.cloudVariance.toFloat())
+        bindCloudNoise(s)
 
         atmosphere(waterMi, s)
         val w = s.water
@@ -180,11 +256,48 @@ class EnvironmentRenderer(
         }
     }
 
+    /**
+     * Fetch + bind the cloud noise textures (design §6, clouds — fetch + bind,
+     * session 207). Runs at most once per second (syncEnvironment's throttle);
+     * [GpuTextures.get] returns null while a map is still downloading or has
+     * failed, and retries on the next sync, like the refreshTextures pattern —
+     * a failed map retries every sync, no back-off built. The bind itself
+     * follows [resolveCloudBind]: the current map must be uploaded before the
+     * layer turns on, and while the next map is still downloading the current
+     * map is bound to both slots. Applied ids are tracked so a bind re-issues
+     * only when the bound id moves; a move to a not-yet-downloaded current map
+     * takes the renderable back out of the scene until it lands.
+     */
+    private fun bindCloudNoise(s: EnvSample) {
+        val cur = gpuTextures.get(s.sky.cloudId)
+        val nxt = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.get(s.skyNext.cloudId) else cur
+        val bind = resolveCloudBind(s.sky.cloudId, s.skyNext.cloudId, cur != null, nxt != null, s.sky.cloudScrollRate, s.skyBlend)
+        if (bind.bind) {
+            if (!cloudInScene) { scene.addEntity(cloudEntity); cloudInScene = true }
+            if (appliedCloudNoise != bind.currentId) {
+                cloudMi.setParameter("uCloudNoise", cur!!.texture, materials.sampler)
+                appliedCloudNoise = bind.currentId
+            }
+            if (appliedCloudNoiseNext != bind.nextId) {
+                cloudMi.setParameter("uCloudNoiseNext", (nxt ?: cur!!).texture, materials.sampler)
+                appliedCloudNoiseNext = bind.nextId
+            }
+            if (appliedCloudBlend != bind.blendFactor) {
+                cloudMi.setParameter("uBlendFactor", bind.blendFactor.toFloat())
+                appliedCloudBlend = bind.blendFactor
+            }
+        } else if (cloudInScene) {
+            scene.removeEntity(cloudEntity)
+            cloudInScene = false; appliedCloudNoise = null; appliedCloudNoiseNext = null; appliedCloudBlend = -1.0
+        }
+    }
+
     fun destroy() {
-        for (e in listOf(skyEntity, waterEntity)) if (e != 0) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
+        for (e in listOf(skyEntity, waterEntity, cloudEntity)) if (e != 0) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
         skyVb?.let { engine.destroyVertexBuffer(it) }; skyIb?.let { engine.destroyIndexBuffer(it) }
         waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
-        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi)
+        cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }
+        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(cloudMi)
     }
 
     /** Unit icosphere (20 * 4^n faces) with triangles wound inward, as seen from inside the dome. */

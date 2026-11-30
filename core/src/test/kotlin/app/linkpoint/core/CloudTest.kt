@@ -120,4 +120,71 @@ class CloudTest {
         val d4 = Env.accumulateCloudScroll(d2, rate, -1.0)
         near("scroll negative dt", doubleArrayOf(0.3, 0.015), d4)
     }
+
+    private fun twoSkyFrameCycle(): Map<String, Any?> = mapOf(
+        "tracks" to listOf(
+            emptyList<Any?>(),
+            listOf(
+                mapOf("keyKeyframe" to 0.0, "keyName" to "s0"),
+                mapOf("keyKeyframe" to 0.5, "keyName" to "s1"),
+            ),
+        ),
+        "frames" to mapOf(
+            "s0" to mapOf("type" to "sky", "cloud_id" to "9b8c7d6e-1111-2222-3333-444455556666", "cloud_scale" to 0.6),
+            "s1" to mapOf("type" to "sky", "cloud_id" to "1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b", "cloud_scale" to 1.0),
+        ),
+    )
+
+    @Test fun skyPairReturnsCurrentNextAndBlend() {
+        val (current, next, t) = Env.skyPair(twoSkyFrameCycle(), 0.25)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), current.cloudId)
+        assertEquals(UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b"), next.cloudId)
+        assertEquals(0.5, t, 1e-12)
+        // The scalars come from the same bracket as skyAt's blend.
+        assertEquals(0.8, Env.blendSky(current, next, t).cloudScale, 1e-12)
+        // At the first key the blend is 0: the pair is still (first, second),
+        // and a 0 blend means the shader samples only the current texture.
+        val (c0, n0, t0) = Env.skyPair(twoSkyFrameCycle(), 0.0)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), c0.cloudId)
+        assertEquals(UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b"), n0.cloudId)
+        assertEquals(0.0, t0, 1e-12)
+    }
+
+    @Test fun skyPairWithoutABracketIsTheSameFrameTwice() {
+        val single = mapOf<String, Any?>(
+            "frames" to mapOf("s0" to mapOf("type" to "sky", "cloud_id" to "9b8c7d6e-1111-2222-3333-444455556666"))
+        )
+        val (current, next, t) = Env.skyPair(single, 0.3)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), current.cloudId)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), next.cloudId)
+        assertEquals(0.0, t, 1e-12)
+        val (dc, dn, dt) = Env.skyPair(null, 0.3)
+        assertEquals(Env.DEFAULT_CLOUD_NOISE, dc.cloudId)
+        assertEquals(Env.DEFAULT_CLOUD_NOISE, dn.cloudId)
+        assertEquals(0.0, dt, 1e-12)
+    }
+
+    @Test fun skyPairFollowsTheFirstSkyTrackWithKeys() {
+        // skyAt searches tracks 1..4 in order; skyPair must use the same bracket.
+        val cycle = mapOf<String, Any?>(
+            "tracks" to listOf(
+                emptyList<Any?>(),
+                emptyList<Any?>(),
+                listOf(
+                    mapOf("keyKeyframe" to 0.0, "keyName" to "s0"),
+                    mapOf("keyKeyframe" to 1.0, "keyName" to "s1"),
+                ),
+            ),
+            "frames" to mapOf(
+                "s0" to mapOf("type" to "sky", "cloud_id" to "9b8c7d6e-1111-2222-3333-444455556666"),
+                "s1" to mapOf("type" to "sky", "cloud_id" to "1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b"),
+            ),
+        )
+        val (current, next, t) = Env.skyPair(cycle, 0.5)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), current.cloudId)
+        assertEquals(UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b"), next.cloudId)
+        assertEquals(0.5, t, 1e-12)
+        // And skyAt agrees on the scalars from that same track.
+        assertEquals(Env.skyAt(cycle, 0.5).cloudScale, Env.blendSky(current, next, t).cloudScale, 1e-12)
+    }
 }

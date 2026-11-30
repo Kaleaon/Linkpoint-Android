@@ -332,6 +332,25 @@ object Env {
         return Triple(DEFAULT_WATER, DEFAULT_WATER, 0.0)
     }
 
+    /**
+     * The two sky frames either side of [fraction] on the first sky track that
+     * has keys (tracks 1..4, same search as [skyAt]) and the blend between
+     * them: (current, next, t). Texture fields cannot lerp, so the draw pool
+     * binds the current noise texture ([Sky.cloudId]) and the next
+     * ([skyNext].cloudId) and mixes by t (LLDrawPoolWLSky binds the two noise
+     * textures with blend_factor); the scalars come from [skyAt]. With no
+     * bracket the same frame is both sides and t is 0.
+     */
+    fun skyPair(cycle: Map<String, Any?>?, fraction: Double): Triple<Sky, Sky, Double> {
+        if (cycle != null) {
+            for (track in 1..4) bracket(cycle, track, fraction)?.let { return Triple(normalizeSky(it.a), normalizeSky(it.b), it.t) }
+            val frames = cycle["frames"].asLlsdMap()?.values.orEmpty()
+            val sky = frames.firstNotNullOfOrNull { f -> f.asLlsdMap()?.takeIf { pick(it, "type") == "sky" || pick(it, "sunlightColor", "sunlight_color") != null } }
+            if (sky != null) { val s = normalizeSky(sky); return Triple(s, s, 0.0) }
+        }
+        return Triple(DEFAULT_SKY, DEFAULT_SKY, 0.0)
+    }
+
     // ---- derived values -------------------------------------------------------------------------------
 
     /** World direction of the sun/moon: the +X axis rotated by the quaternion (x, y, z, w). */
