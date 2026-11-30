@@ -286,6 +286,10 @@ class ObjectSpec(
     val sculpt: Pair<UUID, Int>? = null,
     /** Per-face base glTF material UUIDs (ExtraParams PARAMS_RENDER_MATERIAL 0x80). */
     val materialIds: List<UUID> = emptyList(),
+    /** Punctual light parameters (ExtraParams PARAMS_LIGHT 0x20). */
+    val light: app.linkpoint.core.scene.LightParams? = null,
+    /** Spot/projection parameters (ExtraParams PARAMS_LIGHT_IMAGE 0x40). */
+    val lightImage: app.linkpoint.core.scene.LightImageParams? = null,
     val text: String = "",
     val particles: ByteArray? = null,
     val sound: app.linkpoint.core.scene.ObjectSound? = null,
@@ -303,6 +307,20 @@ object ObjectPackets {
             val payload = WireWriter().u32(o.materialIds.size.toLong())
             for (id in o.materialIds) payload.uuid(id)
             params += PARAMS_RENDER_MATERIAL to payload.toByteArray()
+        }
+        o.light?.let { lp ->
+            // Wire layout (design §6, E-3): 4xU8 linear colour, then radius,
+            // cutoff, falloff as little-endian F32 — built here by hand so the
+            // decoder test does not go through the production encoder.
+            val payload = WireWriter()
+                .u8((lp.colorR * 255f).toInt()).u8((lp.colorG * 255f).toInt())
+                .u8((lp.colorB * 255f).toInt()).u8((lp.intensity * 255f).toInt())
+                .f32(lp.radius).f32(lp.cutoff).f32(lp.falloff)
+            params += PARAMS_LIGHT to payload.toByteArray()
+        }
+        o.lightImage?.let { li ->
+            val payload = WireWriter().uuid(li.texture).f32(li.fov).f32(li.focus).f32(li.ambiance)
+            params += PARAMS_LIGHT_IMAGE to payload.toByteArray()
         }
         if (params.isEmpty()) return byteArrayOf(0)
         val w = WireWriter().u8(params.size)

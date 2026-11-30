@@ -81,6 +81,18 @@ data class SimObject(
      * that phase's design task, not settled here.
      */
     val mediaTextureIds: List<UUID> = emptyList(),
+    /**
+     * Light parameters from the ObjectUpdate ExtraParams PARAMS_LIGHT (0x20)
+     * block (design §6, E-3). Null when the simulator sent no such block —
+     * the object is not a light.
+     */
+    val light: LightParams? = null,
+    /**
+     * Spot/projection parameters from ExtraParams PARAMS_LIGHT_IMAGE (0x40)
+     * (design §6, E-3). Null when absent; a light is a spot iff this is
+     * present with a non-null texture.
+     */
+    val lightImage: LightImageParams? = null,
     val sculpt: SculptInfo? = null,
     val hasFlexible: Boolean = false,
     val text: String? = null,
@@ -89,6 +101,10 @@ data class SimObject(
     val sound: ObjectSound? = null,
 ) {
     val isAvatar get() = pcode == PCode.AVATAR
+    /** True when the object carries PARAMS_LIGHT (design §6, E-3). */
+    val isLight get() = light != null
+    /** True when the light has a projection texture (design §6, E-3). */
+    val isSpotlight get() = light != null && lightImage?.isSpotlight == true
 }
 
 /** A change reported by a decoded update message. */
