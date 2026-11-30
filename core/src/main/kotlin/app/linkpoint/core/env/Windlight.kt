@@ -8,14 +8,16 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * The eight default Windlight sky presets (text LLSD XML) used when the region sends no
- * environment. The scale factors and gamma follow Lumiya's loading rules: ambient and sunlight
+ * The eight default Windlight sky presets (text LLSD XML) — the legacy WindLight presets.
+ * The scale factors and gamma follow Lumiya's loading rules: ambient and sunlight
  * are divided by 3, blue density/horizon by 2, haze density/horizon by 5; ambient and sunlight are
  * then gamma encoded and scaled by 1.25. The day is eight presets at three hour steps, linearly
  * interpolated with wraparound.
  *
- * The time of day is an ESTIMATE from the clock (the simulator's sun phase is not read), so this
- * sky can disagree with the region's real sun.
+ * These presets are NO LONGER the pre-first-environment fallback (W-6): the viewer shows its
+ * built-in defaults (Env.DEFAULT_SKY/DEFAULT_WATER) until the first ExtEnvironment arrives, never
+ * these presets. They remain for the legacy WindLight XML preset conversion path
+ * (LLSettingsSky::create*FromLegacyPreset — the fixed-sky treatment, design §6).
  */
 object Windlight {
     private val FILES = listOf("A-12AM", "A-3AM", "A-6AM", "A-9AM", "A-12PM", "A-3PM", "A-6PM", "A-9PM")

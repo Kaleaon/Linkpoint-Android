@@ -1,13 +1,16 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Windlight
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * env_ref.json holds the output of the TypeScript implementation (src/linkpoint/eep.ts and
@@ -97,7 +100,7 @@ class EnvTest {
         assertArrayEquals(Env.DEFAULT_SKY.sunlightColor, s.sunlightColor, 0.0)
         assertSame(Env.DEFAULT_SKY, Env.skyAt(null, 0.3))
         assertArrayEquals(Env.DEFAULT_WATER.fogColor, Env.waterAt(null, 0.3).fogColor, 0.0)
-        // Sun overhead by default: a day sky.
+        // Sun up by default: a day sky (10° off the zenith at defaults(0), W-6).
         assertTrue(Env.skyState(Env.DEFAULT_SKY).sunUp)
     }
 
@@ -151,7 +154,45 @@ class EnvTest {
         assertEquals(Env.DEFAULT_MOON, blended.moonId)
     }
 
-    @Test fun windlightFallbackFollowsLumiyaRules() {
+    @Test fun defaultSkyMatchesViewerDefaultsAtPositionZero() {
+        // LLSettingsSky::defaults(0) (indra/llinventory/llsettingssky.cpp:882-948, cf58687):
+        // sun = convert(azimuth 0, altitude 80°), moon = convert(azimuth 22.5°, altitude 102.5°)
+        // via convert_azimuth_and_altitude_to_quat (:47-72) — an axis-angle construction.
+        // The sun quat is (0, -sin 40°, 0, cos 40°): the sun sits 10° off the zenith, not
+        // straight up (the pre-W-6 (0, ∓0.7071, 0, 0.7071) 90° rotations were wrong).
+        val sun = Env.convertAzimuthAltitudeToQuat(0.0, Math.toRadians(80.0))
+        near("sun quat", doubleArrayOf(0.0, -sin(Math.toRadians(40.0)), 0.0, cos(Math.toRadians(40.0))), sun, 1e-9)
+        near("DEFAULT_SKY sun", sun, Env.DEFAULT_SKY.sunRotation, 1e-12)
+        val moon = Env.convertAzimuthAltitudeToQuat(Math.toRadians(22.5), Math.toRadians(102.5))
+        near("DEFAULT_SKY moon", moon, Env.DEFAULT_SKY.moonRotation, 1e-12)
+        // The sun direction the quat encodes: 80° altitude, due +X.
+        near("sun direction", doubleArrayOf(cos(Math.toRadians(80.0)), 0.0, sin(Math.toRadians(80.0))),
+            Env.directionFrom(Env.DEFAULT_SKY.sunRotation), 1e-9)
+        // Degenerate cases of the converter: due +X is the identity; due +Y is 90° about +Z.
+        near("convert identity", doubleArrayOf(0.0, 0.0, 0.0, 1.0),
+            Env.convertAzimuthAltitudeToQuat(0.0, 0.0), 1e-12)
+        near("convert +Y", doubleArrayOf(0.0, 0.0, sin(Math.toRadians(45.0)), cos(Math.toRadians(45.0))),
+            Env.convertAzimuthAltitudeToQuat(Math.toRadians(90.0), 0.0), 1e-9)
+        // LLSettingsWater::defaults(0): normal scale (2 + offset), offset = -0.25 at position 0.
+        assertArrayEquals(doubleArrayOf(1.75, 1.75, 1.75), Env.DEFAULT_WATER.normalScale, 0.0)
+    }
+
+    @Test fun preFirstEnvironmentIsTheBuiltInDefault() {
+        // W-6: before the first ExtEnvironment arrives the viewer shows the static
+        // ENV_DEFAULT pair (defaults(0)), not an estimate — the same sample at any time.
+        val early = RegionEnvironment.FALLBACK.sample(0.0)
+        val late = RegionEnvironment.FALLBACK.sample(7200.0)
+        assertFalse(early.estimated)
+        assertSame(Env.DEFAULT_SKY, early.sky)
+        assertSame(Env.DEFAULT_WATER, early.water)
+        assertSame(Env.DEFAULT_SKY, late.sky)
+        assertSame(Env.DEFAULT_WATER, late.water)
+        assertEquals(0.0, early.skyBlend, 0.0)
+        assertEquals(0.0, early.waterBlend, 0.0)
+        assertTrue(RegionEnvironment.FALLBACK.estimated)
+    }
+
+    @Test fun windlightPresetsFollowLumiyaRules() {
         val noon = Windlight.at(0.5)
         // Ambient: the 12PM preset's 1.05 / 3, gamma 1/2.2, x1.25.
         assertEquals((1.05 / 3).pow(1 / 2.2) * 1.25, noon.ambient[0], 1e-4)

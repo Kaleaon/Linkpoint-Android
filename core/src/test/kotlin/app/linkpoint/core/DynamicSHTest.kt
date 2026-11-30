@@ -91,10 +91,12 @@ class DynamicSHTest {
     @Test fun noonCalibrationMatchesCmgen() {
         val sky = Env.DEFAULT_SKY
         val state = Env.skyState(sky)
-        // The default sun rotation points the sun straight up, the moon straight down.
-        assertEquals(1.0, state.sunDirection[2], 1e-9)
+        // The default sun sits 10° off the zenith toward +X (defaults(0), W-6) — and
+        // the moon is up too, 22.5° from the sun on its own track — so neither body
+        // is straight up/down the way the pre-W-6 90° rotations had it.
+        assertEquals(Math.sin(Math.toRadians(80.0)), state.sunDirection[2], 1e-9)
         assertTrue(state.sunUp)
-        assertTrue(!state.moonUp)
+        assertTrue(state.moonUp)
         val sh = DynamicSH.computeSH(sky, state)
         assertEquals(DynamicSH.SH_COEFFS, sh.size)
         var maxDiff = 0.0
@@ -163,10 +165,17 @@ class DynamicSHTest {
         val sky = Env.DEFAULT_SKY
         val state = Env.skyState(sky)
         val out = DoubleArray(3)
-        // Overhead: zenith + sun glow (sunlight * 0.6), B clipped to 1.
+        // Overhead: the sun sits 10° off the zenith (defaults(0), W-6), outside the
+        // 8° glow disc, so there is no sun glow here — just the zenith colour.
         DynamicSH.skyRadiance(sky, state, 0.0, 0.0, 1.0, out)
-        assertEquals(0.2447 + 0.7342 * 0.6, out[0], 0.001)
-        assertEquals(0.4487 + 0.7815 * 0.6, out[1], 0.001)
+        assertEquals(0.2447, out[0], 0.001)
+        assertEquals(0.4487, out[1], 0.001)
+        assertEquals(0.7599, out[2], 0.001)
+        // Toward the sun: full glow (sunlight * 0.6 over the near-zenith base, B clipped to 1).
+        val sun = state.sunDirection
+        DynamicSH.skyRadiance(sky, state, sun[0], sun[1], sun[2], out)
+        assertEquals(0.68751, out[0], 0.001)
+        assertEquals(0.91803, out[1], 0.001)
         assertEquals(1.0, out[2], 0.001)
         // Nadir: ground = horizon * 0.16.
         DynamicSH.skyRadiance(sky, state, 0.0, 0.0, -1.0, out)
@@ -209,10 +218,38 @@ class DynamicSHTest {
     }
 
     @Test fun fingerprintFollowsDayCycle() {
-        // Midnight vs midday on the estimated path must rebuild: the sun is down at one
+        // Midnight vs midday on a real day cycle must rebuild: the sun is down at one
         // and up at the other, so the SH — and therefore the fingerprint — differs.
-        val midnight = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(0.0)
-        val midday = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(7200.0)
+        // (The pre-W-6 version used FALLBACK.sample; the fallback is now the static
+        // built-in default, so a real cycle is the day/night source here.)
+        val cycle = mapOf<String, Any?>(
+            "tracks" to listOf(
+                emptyList<Any?>(),
+                listOf(
+                    mapOf("keyKeyframe" to 0.0, "keyName" to "night"),
+                    mapOf("keyKeyframe" to 0.5, "keyName" to "day"),
+                ),
+            ),
+            "frames" to mapOf(
+                "night" to mapOf(
+                    "type" to "sky",
+                    "sunlight_color" to listOf(0.1, 0.1, 0.15),
+                    "sun_rotation" to listOf(0.0, 0.7071, 0.0, 0.7071),
+                    "moon_rotation" to listOf(0.0, -0.7071, 0.0, 0.7071),
+                    "ambient" to listOf(0.02, 0.02, 0.05),
+                ),
+                "day" to mapOf(
+                    "type" to "sky",
+                    "sunlight_color" to listOf(0.7342, 0.7815, 0.8999),
+                    "sun_rotation" to listOf(0.0, -0.7071, 0.0, 0.7071),
+                    "moon_rotation" to listOf(0.0, 0.7071, 0.0, 0.7071),
+                    "ambient" to listOf(0.25, 0.25, 0.25),
+                ),
+            ),
+        )
+        val env = app.linkpoint.core.env.RegionEnvironment(cycle, 14400.0, 0.0)
+        val midnight = env.sample(0.0)
+        val midday = env.sample(7200.0)
         val fpNight = DynamicSH.fingerprint(
             midnight.shIrradiance,
             DynamicSH.iblIntensity(midnight.ambientColor.map { it.toFloat() }.toFloatArray()),
@@ -223,7 +260,7 @@ class DynamicSHTest {
         )
         assertNotEquals(fpNight, fpDay)
         // And the same instant twice is stable.
-        val again = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(7200.0)
+        val again = env.sample(7200.0)
         assertEquals(
             fpDay,
             DynamicSH.fingerprint(
@@ -242,7 +279,7 @@ class DynamicSHTest {
     }
 
     @Test fun sampleCarriesSh() {
-        // Day fraction exactly 0.5 (midday on the estimated path).
+        // The built-in default sample (W-6): bright, sun up, finite SH.
         val sample = app.linkpoint.core.env.RegionEnvironment.FALLBACK.sample(7200.0)
         assertEquals(DynamicSH.SH_COEFFS, sample.shIrradiance.size)
         assertTrue(sample.shIrradiance.all { it.isFinite() })

@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -70,7 +71,15 @@ object Env {
     val DEFAULT_SKY = Sky(
         doubleArrayOf(0.7342, 0.7815, 0.8999), doubleArrayOf(0.25, 0.25, 0.25), doubleArrayOf(0.4954, 0.4954, 0.6399), doubleArrayOf(0.2447, 0.4487, 0.7599),
         0.19, 0.7, 0.0001, 0.8, 1605.0, doubleArrayOf(5.0, 0.001, -0.4799), 0.2699, 1.0,
-        doubleArrayOf(0.0, -0.7071, 0.0, 0.7071), doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), 0.5, 250.0, 1.0, 1.0, doubleArrayOf(0.4099, 0.4099, 0.4099),
+        // Sun/moon rotations are LLSettingsSky::defaults(0) (indra/llinventory/llsettingssky.cpp:882-948):
+        // defaults() calls convert_azimuth_and_altitude_to_quat(altitude, azimuth) — note the
+        // swapped argument order — with azimuth = pi*position + 80°, altitude = pi*position, so
+        // at position 0 the sun is convert(azimuth 0, altitude 80°) and the moon is
+        // convert(azimuth 22.5°, altitude 102.5°). The pre-W-6 values (0,∓0.7071,0,0.7071) were
+        // 90° rotations and WRONG; the viewer sun sits 10° off the zenith, not straight up.
+        convertAzimuthAltitudeToQuat(0.0, Math.toRadians(80.0)),
+        convertAzimuthAltitudeToQuat(Math.toRadians(22.5), Math.toRadians(102.5)),
+        0.5, 250.0, 1.0, 1.0, doubleArrayOf(0.4099, 0.4099, 0.4099),
         doubleArrayOf(1.0, 0.526, 1.0, 0.0), doubleArrayOf(1.0, 0.526, 1.0, 0.0), 0.4199, doubleArrayOf(0.2, 0.01), 0.0, DEFAULT_CLOUD_NOISE, DEFAULT_BLOOM,
         // The default sun id is null (GetDefaultSunTextureId returns LLUUID::null) — a
         // default sky draws no sun disc; the moon id is DEFAULT_MOON_ID.
@@ -85,7 +94,12 @@ object Env {
     val DEFAULT_WATER_SETTINGS: UUID = UUID.fromString("59d1a851-47e7-0e5f-1ed7-6b715154f41a")
 
     val DEFAULT_WATER = Water(
-        doubleArrayOf(0.0156, 0.149, 0.2509), 2.0, 0.25, 0.5, 0.3999, 0.04, doubleArrayOf(2.0, 2.0, 2.0), 0.0299, 0.2,
+        doubleArrayOf(0.0156, 0.149, 0.2509), 2.0, 0.25, 0.5, 0.3999, 0.04,
+        // Normal scale is LLSettingsWater::defaults(0) (indra/llinventory/llsettingswater.cpp:87-115):
+        // (2.0 + offset) with offset = position*0.5 - 0.25, i.e. (1.75, 1.75, 1.75) at position 0 —
+        // a PLAIN vector, not cubed (the s201 "(2+offset)³" reading was wrong; the pre-W-6 (2,2,2)
+        // is the position-0.5 value, not the position-0 one).
+        doubleArrayOf(1.75, 1.75, 1.75), 0.0299, 0.2,
         doubleArrayOf(1.04999, -0.42), doubleArrayOf(1.10999, -1.16),
         DEFAULT_WATER_NORMAL, DEFAULT_WATER_TRANSPARENT,
     )
@@ -386,6 +400,25 @@ object Env {
     }
 
     // ---- derived values -------------------------------------------------------------------------------
+
+    /**
+     * Sun/moon rotation quaternion from azimuth/altitude (radians): the viewer's
+     * `convert_azimuth_and_altitude_to_quat` (indra/llinventory/llsettingssky.cpp:47-72, cf58687) —
+     * an axis-angle construction, NOT Euler angles: dir from the two angles, axis = +X × dir,
+     * angle = acos(+X · dir). Returns (x, y, z, w). The degenerate case (dir parallel to +X,
+     * angle 0) is the identity. defaults() calls it with its two arguments SWAPPED
+     * (convert(altitude, azimuth)), so callers must pass the viewer's argument values, not the
+     * parameter names — see DEFAULT_SKY.
+     */
+    fun convertAzimuthAltitudeToQuat(azimuth: Double, altitude: Double): DoubleArray {
+        val dir = doubleArrayOf(cos(azimuth) * cos(altitude), sin(azimuth) * cos(altitude), sin(altitude))
+        val axis = doubleArrayOf(0.0, -dir[2], dir[1])
+        val axisLen = sqrt(axis.sumOf { it * it })
+        val angle = acos(dir[0].coerceIn(-1.0, 1.0))
+        if (axisLen < 1e-9) return doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+        val s = sin(angle / 2) / axisLen
+        return doubleArrayOf(axis[0] * s, axis[1] * s, axis[2] * s, cos(angle / 2))
+    }
 
     /** World direction of the sun/moon: the +X axis rotated by the quaternion (x, y, z, w). */
     fun directionFrom(q: DoubleArray): DoubleArray {

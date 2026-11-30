@@ -26,7 +26,9 @@ class WaterNormalMapTest {
         assertEquals(defaultTransparent, Env.DEFAULT_WATER_TRANSPARENT)
         assertEquals(UUID.fromString("59d1a851-47e7-0e5f-1ed7-6b715154f41a"), Env.DEFAULT_WATER_SETTINGS)
         // The scalar defaults are the viewer ones too (already covered by EnvTest's port check).
-        assertArrayEquals(doubleArrayOf(2.0, 2.0, 2.0), Env.DEFAULT_WATER.normalScale, 0.0)
+        // Normal scale is LLSettingsWater::defaults(0) (W-6): (2 + offset) with
+        // offset = -0.25 at position 0, i.e. (1.75, 1.75, 1.75) — a plain vector, not cubed.
+        assertArrayEquals(doubleArrayOf(1.75, 1.75, 1.75), Env.DEFAULT_WATER.normalScale, 0.0)
         assertArrayEquals(doubleArrayOf(1.04999, -0.42), Env.DEFAULT_WATER.wave1Direction, 0.0)
         assertArrayEquals(doubleArrayOf(1.10999, -1.16), Env.DEFAULT_WATER.wave2Direction, 0.0)
     }
@@ -109,9 +111,9 @@ class WaterNormalMapTest {
         assertEquals(otherNormal, sample.water.normalMap)
         assertEquals(defaultNormal, sample.waterNext.normalMap)
         assertEquals(0.5, sample.waterBlend, 1e-12)
-        // The estimated fallback has no next frame: blend 0, next == current.
+        // The fallback is the built-in default now (W-6), not an estimate: blend 0, next == current.
         val fallback = RegionEnvironment.FALLBACK.sample(3600.0)
-        assertTrue(fallback.estimated)
+        assertFalse(fallback.estimated)
         assertEquals(0.0, fallback.waterBlend, 1e-12)
         assertEquals(fallback.water.normalMap, fallback.waterNext.normalMap)
     }

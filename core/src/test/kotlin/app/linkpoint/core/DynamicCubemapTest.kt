@@ -3,7 +3,9 @@ package app.linkpoint.core
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.env.Sky
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteOrder
@@ -19,7 +21,27 @@ import kotlin.math.sqrt
  */
 class DynamicCubemapTest {
     private fun noonSample() = RegionEnvironment.FALLBACK.sample(7200.0)
-    private fun midnightSample() = RegionEnvironment.FALLBACK.sample(0.0)
+
+    /** A genuinely dark night sky (sun down, moon up, dim blues) — the pre-W-6
+     * FALLBACK.sample(0.0) no longer supplies one, since the fallback is now the
+     * static built-in default at any time. */
+    private fun nightSky(): Sky {
+        val d = Env.DEFAULT_SKY
+        return Sky(
+            doubleArrayOf(0.1, 0.1, 0.15), doubleArrayOf(0.02, 0.02, 0.05),
+            doubleArrayOf(0.05, 0.06, 0.12), doubleArrayOf(0.02, 0.03, 0.08),
+            d.hazeHorizon, d.hazeDensity, d.densityMultiplier, d.distanceMultiplier, d.maxY,
+            d.glow, d.cloudShadow, d.gamma,
+            doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), doubleArrayOf(0.0, -0.7071, 0.0, 0.7071),
+            d.moonBrightness, d.starBrightness, d.sunScale, d.moonScale, d.cloudColor,
+            d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
+            d.sunId, d.moonId,
+        )
+    }
+    private fun midnightSample(): EnvSample {
+        val sky = nightSky()
+        return EnvSample(sky, Env.DEFAULT_WATER, Env.skyState(sky), false)
+    }
 
     private fun assertDirEquals(expected: DoubleArray, actual: DoubleArray, eps: Double = 1e-9) {
         for (i in 0 until 3) assertEquals("dir[$i]", expected[i], actual[i], eps)

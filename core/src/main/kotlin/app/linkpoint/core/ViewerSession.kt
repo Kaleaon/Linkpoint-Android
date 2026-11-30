@@ -110,7 +110,7 @@ class ViewerSession(
     val offers: StateFlow<List<PendingOffer>> = _offers
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
-    /** The region's sky/water settings, or an estimated Windlight sky until the region answers. */
+    /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
     val environment: StateFlow<RegionEnvironment> = _environment
     /** The region/parcel environment from the ExtEnvironment cap (the REGION slot); the effective environment is this unless a fixed one is installed. */
     private var regionEnvironment: RegionEnvironment = RegionEnvironment.FALLBACK
@@ -171,7 +171,7 @@ class ViewerSession(
                         // but do not reach the effective environment while one is installed.
                         if (localEnvironment == null) _environment.value = it
                     }
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the estimated sky */ }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the built-in default */ }
         }
     }
     private val _viewerTime = MutableStateFlow<ViewerTime?>(null)

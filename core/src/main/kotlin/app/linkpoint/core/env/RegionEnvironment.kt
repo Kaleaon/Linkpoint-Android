@@ -39,8 +39,9 @@ class EnvSample(
 
 /**
  * The region's environment: the day cycle the simulator sent (EEP), or, until it has, the
- * bundled Windlight presets at an estimated time of day ([estimated] is true then) — or a
- * fixed sky/water pair (W-5, [isFixed]), which [sample] returns at any time with no animation.
+ * viewer's built-in default (LLSettingsSky/Water::defaults(0), a static pair — W-6; the
+ * pre-W-6 WindLight estimate is gone) — or a fixed sky/water pair (W-5, [isFixed]), which
+ * [sample] returns at any time with no animation.
  */
 class RegionEnvironment(
     private val cycle: Map<String, Any?>?,
@@ -55,6 +56,7 @@ class RegionEnvironment(
     /** The settings asset this fixed pair came from, if any (the menu check-marks compare it against the known skies). */
     val fixedAssetId: UUID? = null,
 ) {
+    /** True while no day cycle or fixed environment has been installed — the "region hasn't answered" signal (the sample itself is the built-in default, not an estimate). */
     val estimated: Boolean get() = cycle == null && fixed == null
     /** True for a fixed sky/water pair (W-5) — sampling ignores the clock. */
     val isFixed: Boolean get() = fixed != null
@@ -65,10 +67,14 @@ class RegionEnvironment(
         // at 0.0 on track 0 — renders the same pair for the whole loop).
         fixed?.let { return it }
         if (cycle == null) {
-            val hour = Windlight.estimatedSunHour((nowSeconds * 1000).toLong())
-            val (sky, sun) = Windlight.sky(hour)
-            val state = Env.skyState(sky, sun, doubleArrayOf(-sun[0], -sun[1], -sun[2]))
-            return EnvSample(sky, Env.DEFAULT_WATER, state, true)
+            // No day cycle yet: the viewer's built-in default (W-6) — the ENV_DEFAULT DayInstance
+            // (llenvironment.cpp:866-875) is a STATIC defaults(0) sky/water pair with no day
+            // cycle and no blenders, so the same sample comes back at any time; only the cloud
+            // scroll moves (LLEnvironment::updateCloudScroll), and the trunk already accumulates
+            // that per frame from the sampled sky's scroll rate. The pre-W-6 WindLight estimate
+            // (wall-clock presets) is gone — the viewer never shows it.
+            val sky = Env.DEFAULT_SKY
+            return EnvSample(sky, Env.DEFAULT_WATER, Env.skyState(sky), false)
         }
         val f = Env.dayFraction(nowSeconds, dayLength, dayOffset)
         val sky = Env.skyAt(cycle, f)
@@ -81,7 +87,7 @@ class RegionEnvironment(
     }
 
     companion object {
-        /** Used before the region has answered. */
+        /** Used before the region has answered: the built-in default (W-6), not an estimate. */
         val FALLBACK = RegionEnvironment(null, 14400.0, 0.0)
 
         /**
