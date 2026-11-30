@@ -29,6 +29,8 @@ class Sky(
     val cloudVariance: Double,
     /** Cloud noise texture asset (LLSettingsSky cloud_id). Texture fields cannot lerp — see [Env.blendSky]. */
     val cloudId: UUID,
+    /** Bloom texture asset (LLSettingsSky bloom_id) — the star sprite texture (LLSettingsSky::getBloomTextureId). Texture fields cannot lerp — see [Env.blendSky]. */
+    val bloomId: UUID,
 )
 
 class Water(
@@ -54,12 +56,14 @@ object Env {
     const val CLOUD_DOME_MAX_Y = 14400.0
     /** Default cloud noise texture (LLSettingsSky::DEFAULT_CLOUD_ID, llsettingssky.cpp:147). */
     val DEFAULT_CLOUD_NOISE: UUID = UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b")
+    /** Default bloom texture (LLSettingsSky::GetDefaultBloomTextureId() == IMG_BLOOM1, indra/llinventory/llsettingssky.cpp:36,1787-1790). */
+    val DEFAULT_BLOOM: UUID = UUID.fromString("3c59f7fe-9dc8-47f9-8aaf-a9dd1fbc3bef")
 
     val DEFAULT_SKY = Sky(
         doubleArrayOf(0.7342, 0.7815, 0.8999), doubleArrayOf(0.25, 0.25, 0.25), doubleArrayOf(0.4954, 0.4954, 0.6399), doubleArrayOf(0.2447, 0.4487, 0.7599),
         0.19, 0.7, 0.0001, 0.8, 1605.0, doubleArrayOf(5.0, 0.001, -0.4799), 0.2699, 1.0,
         doubleArrayOf(0.0, -0.7071, 0.0, 0.7071), doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), 0.5, 250.0, 1.0, 1.0, doubleArrayOf(0.4099, 0.4099, 0.4099),
-        doubleArrayOf(1.0, 0.526, 1.0, 0.0), doubleArrayOf(1.0, 0.526, 1.0, 0.0), 0.4199, doubleArrayOf(0.2, 0.01), 0.0, DEFAULT_CLOUD_NOISE,
+        doubleArrayOf(1.0, 0.526, 1.0, 0.0), doubleArrayOf(1.0, 0.526, 1.0, 0.0), 0.4199, doubleArrayOf(0.2, 0.01), 0.0, DEFAULT_CLOUD_NOISE, DEFAULT_BLOOM,
     )
 
     /** Default water normal map (LLSettingsWater::DEFAULT_WATER_NORMAL, indra/llcommon/indra_constants.cpp). */
@@ -140,6 +144,7 @@ object Env {
             vec2(pick(frame, "cloudScrollRate", "cloud_scroll_rate"), dflt.cloudScrollRate),
             num(pick(frame, "cloudVariance", "cloud_variance"), dflt.cloudVariance),
             uuidVal(pick(frame, "cloudId", "cloud_id"), dflt.cloudId),
+            uuidVal(pick(frame, "bloomId", "bloom_id"), dflt.bloomId),
         )
     }
 
@@ -193,8 +198,10 @@ object Env {
         lerp2(a.cloudScrollRate, b.cloudScrollRate, t), lerp(a.cloudVariance, b.cloudVariance, t),
         // Texture fields cannot lerp (LLSettingsSky::blend): the blend keeps the current
         // noise texture; the draw pool binds the next one alongside it and mixes by the
-        // blend factor instead of interpolating an asset id.
-        a.cloudId,
+        // blend factor instead of interpolating an asset id. The bloom id is the same:
+        // the stars shader binds current + next with blend_factor 0 (renderStarsDeferred
+        // never assigns it — design §6, stars), so the current id is what renders.
+        a.cloudId, a.bloomId,
     )
 
     fun blendWater(a: Water, b: Water, t: Double): Water {

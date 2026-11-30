@@ -112,6 +112,8 @@ class Materials(private val engine: Engine, private val context: Context) {
     val water = load("water")
     /** Procedural cloud layer on the sky dome, compiled from materials/clouds.mat (design §6, clouds). */
     val clouds = load("clouds")
+    /** Star field on the sky dome, compiled from materials/stars.mat (design §6, stars — W-1, session 211). */
+    val stars = load("stars")
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
@@ -309,6 +311,6 @@ class Materials(private val engine: Engine, private val context: Context) {
         litMaskedInstances.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
-        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, clouds)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, clouds, stars)) engine.destroyMaterial(m)
     }
 }

@@ -2,8 +2,11 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.resolveCloudBind
+import app.linkpoint.core.env.resolveStarBind
 import app.linkpoint.core.env.resolveWaterNormalBind
+import app.linkpoint.core.env.starAlpha
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -19,9 +22,9 @@ import java.util.UUID
 import kotlin.math.sqrt
 
 /**
- * The sky dome (atmospheric scattering with sun and moon discs), the procedural cloud layer on
- * that dome, and the animated water surface, driven by the region's environment. Parameters are
- * named as in materials/sky.mat, clouds.mat and water.mat.
+ * The sky dome (atmospheric scattering with sun and moon discs), the star field on that
+ * dome, the procedural cloud layer, and the animated water surface, driven by the region's
+ * environment. Parameters are named as in materials/sky.mat, stars.mat, clouds.mat and water.mat.
  */
 class EnvironmentRenderer(
     private val engine: Engine, private val scene: Scene, private val materials: Materials,
@@ -30,6 +33,7 @@ class EnvironmentRenderer(
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterMi: MaterialInstance = materials.water.createInstance()
     private val cloudMi: MaterialInstance = materials.clouds.createInstance()
+    private val starsMi: MaterialInstance = materials.stars.createInstance()
     private var skyEntity = 0
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
@@ -39,6 +43,20 @@ class EnvironmentRenderer(
     private var cloudEntity = 0
     private var cloudVb: VertexBuffer? = null
     private var cloudIb: IndexBuffer? = null
+    private var starEntity = 0
+    private var starVb: VertexBuffer? = null
+    private var starIb: IndexBuffer? = null
+    /** Whether the star field is currently in the scene: it is added on the
+     * first successful bloom-texture bind and removed again if the bound id
+     * moves to a map that has not landed yet, or while star_alpha is below
+     * 0.001 — the viewer draws nothing with a null bloom texture and returns
+     * early below the threshold (design §6, stars). */
+    private var starInScene = false
+    /** Bloom-texture ids currently bound to uBloom / uBloomNext, so the bind
+     * only re-issues when the bound id moves (same applied-id pattern as
+     * WorldRenderer.refreshTextures). Null while the star field is off. */
+    private var appliedBloom: UUID? = null
+    private var appliedBloomNext: UUID? = null
     /** Whether the cloud renderable is currently in the scene: it is added on the first
      * successful noise-texture bind and removed again if the bound id moves to a map that
      * has not landed yet — the viewer draws nothing with a null noise texture, no
@@ -77,6 +95,7 @@ class EnvironmentRenderer(
         buildSky()
         buildWater()
         buildClouds()
+        buildStars()
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
         waterMi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
@@ -105,6 +124,16 @@ class EnvironmentRenderer(
         cloudMi.setParameter("uCloudNoise", materials.white, materials.sampler)
         cloudMi.setParameter("uCloudNoiseNext", materials.white, materials.sampler)
         cloudMi.setParameter("uBlendFactor", 0f)
+        // Bloom samplers (design §6, stars): bound white until the first fetch
+        // lands; the renderable is not in the scene until then, so nothing samples
+        // them. The blend factor is always 0.0 — renderStarsDeferred never
+        // assigns it anything else. See bindStarBloom() for the bind policy.
+        starsMi.setParameter("uBloom", materials.white, materials.sampler)
+        starsMi.setParameter("uBloomNext", materials.white, materials.sampler)
+        starsMi.setParameter("uBlendFactor", 0f)
+        starsMi.setParameter("uCustomAlpha", 0f)
+        starsMi.setParameter("uStarTime", 0f)
+        starsMi.setParameter("uStarAngle", 0f)
     }
 
     private fun buildSky() {
@@ -126,8 +155,9 @@ class EnvironmentRenderer(
 
     /**
      * The cloud layer's dome (design §6, clouds): the same unit icosphere as the sky dome,
-     * drawn at renderable priority 1 so this transparent layer blends over the sky. The
-     * entity is built here but NOT added to the scene — bindCloudNoise() adds it on the
+     * drawn at renderable priority 2 so this transparent layer blends over the sky (0) and
+     * the stars (1) — the viewer's draw order is haze → heavenly bodies → stars → clouds.
+     * The entity is built here but NOT added to the scene — bindCloudNoise() adds it on the
      * first successful noise-texture bind, matching the viewer drawing nothing with a
      * null noise texture.
      */
@@ -143,8 +173,40 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, cloudMi)
-            .culling(false).priority(1).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(2).castShadows(false).receiveShadows(false).build(engine, e)
         cloudEntity = e; cloudVb = vb; cloudIb = ib
+    }
+
+    /**
+     * The star field (design §6, stars): 1000 camera-facing billboard quads on the unit
+     * dome, built once from the core [StarField] (deterministic seed — the viewer's
+     * unseeded ll_frand is not reproducible). The quads are tangent to the sphere, so
+     * they face the camera exactly — the dome is centred on the camera, so no per-frame
+     * rebuild is needed. Drawn at renderable priority 1, between the sky (0) and the
+     * clouds (2). The entity is built here but NOT added to the scene — bindStarBloom()
+     * adds it on the first successful bloom-texture bind, matching the viewer drawing
+     * nothing with a null bloom texture.
+     */
+    private fun buildStars() {
+        val quads = StarField.buildQuads(StarField.generate())
+        val vb = VertexBuffer.Builder().bufferCount(3).vertexCount(quads.positions.size / 3)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 2, VertexBuffer.AttributeType.FLOAT2, 0, 8).build(engine)
+        fun floatBuf(a: FloatArray) = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder())
+            .also { b -> a.forEach { b.putFloat(it) }; b.flip() }
+        vb.setBufferAt(engine, 0, floatBuf(quads.positions))
+        vb.setBufferAt(engine, 1, floatBuf(quads.colors))
+        vb.setBufferAt(engine, 2, floatBuf(quads.uvs))
+        val ib = IndexBuffer.Builder().indexCount(quads.indices.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        val id = ByteBuffer.allocateDirect(quads.indices.size * 2).order(ByteOrder.nativeOrder())
+            .also { b -> quads.indices.forEach { b.putShort(it.toShort()) }; b.flip() }
+        ib.setBuffer(engine, id)
+        val e = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, quads.indices.size).material(0, starsMi)
+            .culling(false).priority(1).castShadows(false).receiveShadows(false).build(engine, e)
+        starEntity = e; starVb = vb; starIb = ib
     }
 
     private fun buildWater() {
@@ -207,6 +269,7 @@ class EnvironmentRenderer(
         cloudMi.setParameter("uCloudScale", c.cloudScale.toFloat())
         cloudMi.setParameter("uCloudVariance", c.cloudVariance.toFloat())
         bindCloudNoise(s)
+        bindStarBloom(s, timeSeconds)
 
         atmosphere(waterMi, s)
         val w = s.water
@@ -333,12 +396,57 @@ class EnvironmentRenderer(
         }
     }
 
+    /**
+     * Fetch + bind the bloom textures for the star field (design §6, stars —
+     * fetch + bind, session 211). Runs at most once per second
+     * (syncEnvironment's throttle); [GpuTextures.get] returns null while a map
+     * is still downloading or has failed, and retries on the next sync, like
+     * the refreshTextures pattern — a failed map retries every sync, no
+     * back-off built. The bind itself follows [resolveStarBind]: the current
+     * map must be uploaded and `star_alpha` must clear 0.001 before the field
+     * turns on, and while the next map is still downloading the current map is
+     * bound to both slots. Applied ids are tracked so a bind re-issues only
+     * when the bound id moves; a move to a not-yet-downloaded current map, or
+     * a day sky (star_brightness near 0), takes the renderable back out of
+     * the scene until it lands. The per-sync uniforms ride here too:
+     * `uCustomAlpha` is the blended sky's `star_brightness / 500`
+     * (renderStarsDeferred `:230`), `uStarTime` is the elapsed seconds the
+     * twinkle runs on, and `uStarAngle` is the slow Z rotation
+     * (`gFrameTimeSeconds * 0.01`, `:267`) — the trunk's `timeSeconds` is
+     * elapsed since the environment started, so the rate matches and only a
+     * constant rotation offset differs, which is unobservable.
+     */
+    private fun bindStarBloom(s: EnvSample, timeSeconds: Float) {
+        val alpha = starAlpha(s.sky.starBrightness)
+        val cur = gpuTextures.get(s.sky.bloomId)
+        val nxt = if (s.skyNext.bloomId != s.sky.bloomId) gpuTextures.get(s.skyNext.bloomId) else cur
+        val bind = resolveStarBind(s.sky.bloomId, s.skyNext.bloomId, cur != null, nxt != null, alpha)
+        if (bind.bind) {
+            if (!starInScene) { scene.addEntity(starEntity); starInScene = true }
+            if (appliedBloom != bind.currentId) {
+                starsMi.setParameter("uBloom", cur!!.texture, materials.sampler)
+                appliedBloom = bind.currentId
+            }
+            if (appliedBloomNext != bind.nextId) {
+                starsMi.setParameter("uBloomNext", (nxt ?: cur!!).texture, materials.sampler)
+                appliedBloomNext = bind.nextId
+            }
+            starsMi.setParameter("uCustomAlpha", alpha.toFloat())
+            starsMi.setParameter("uStarTime", timeSeconds)
+            starsMi.setParameter("uStarAngle", timeSeconds * 0.01f)
+        } else if (starInScene) {
+            scene.removeEntity(starEntity)
+            starInScene = false; appliedBloom = null; appliedBloomNext = null
+        }
+    }
+
     fun destroy() {
-        for (e in listOf(skyEntity, waterEntity, cloudEntity)) if (e != 0) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
+        for (e in listOf(skyEntity, waterEntity, cloudEntity, starEntity)) if (e != 0) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
         skyVb?.let { engine.destroyVertexBuffer(it) }; skyIb?.let { engine.destroyIndexBuffer(it) }
         waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
         cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }
-        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(cloudMi)
+        starVb?.let { engine.destroyVertexBuffer(it) }; starIb?.let { engine.destroyIndexBuffer(it) }
+        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
     }
 
     /** Unit icosphere (20 * 4^n faces) with triangles wound inward, as seen from inside the dome. */

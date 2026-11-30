@@ -5,6 +5,7 @@ import app.linkpoint.core.env.Windlight
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 
@@ -98,6 +99,25 @@ class EnvTest {
         assertArrayEquals(Env.DEFAULT_WATER.fogColor, Env.waterAt(null, 0.3).fogColor, 0.0)
         // Sun overhead by default: a day sky.
         assertTrue(Env.skyState(Env.DEFAULT_SKY).sunUp)
+    }
+
+    @Test fun bloomIdDefaultsToImgBloom1AndFallsBackOnNilOrGarbage() {
+        // LLSettingsSky::GetDefaultBloomTextureId() == IMG_BLOOM1
+        // (indra/llinventory/llsettingssky.cpp:36,1787-1790); the LLSD key is
+        // "bloom_id" (SETTING_BLOOM_TEXTUREID, :91), not "bloom_texture_id".
+        assertEquals(UUID.fromString("3c59f7fe-9dc8-47f9-8aaf-a9dd1fbc3bef"), Env.DEFAULT_SKY.bloomId)
+        assertEquals(Env.DEFAULT_BLOOM, Env.DEFAULT_SKY.bloomId)
+        val parsed = Env.normalizeSky(mapOf("bloom_id" to "9b8c7d6e-1111-2222-3333-444455556666"))
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), parsed.bloomId)
+        val camel = Env.normalizeSky(mapOf("bloomId" to "9b8c7d6e-1111-2222-3333-444455556666"))
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), camel.bloomId)
+        val nil = Env.normalizeSky(mapOf("bloom_id" to "00000000-0000-0000-0000-000000000000"))
+        assertEquals(Env.DEFAULT_BLOOM, nil.bloomId)
+        val garbage = Env.normalizeSky(mapOf("bloom_id" to "not-a-uuid"))
+        assertEquals(Env.DEFAULT_BLOOM, garbage.bloomId)
+        // The blend keeps the current bloom id (texture fields cannot lerp).
+        val blended = Env.blendSky(Env.DEFAULT_SKY, parsed, 0.5)
+        assertEquals(Env.DEFAULT_BLOOM, blended.bloomId)
     }
 
     @Test fun windlightFallbackFollowsLumiyaRules() {
