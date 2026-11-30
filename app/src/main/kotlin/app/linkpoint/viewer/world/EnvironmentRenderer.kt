@@ -5,6 +5,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.resolveCloudBind
 import app.linkpoint.core.env.resolveStarBind
+import app.linkpoint.core.env.resolveSunMoonBind
 import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.env.starAlpha
 import com.google.android.filament.Box
@@ -57,6 +58,17 @@ class EnvironmentRenderer(
      * WorldRenderer.refreshTextures). Null while the star field is off. */
     private var appliedBloom: UUID? = null
     private var appliedBloomNext: UUID? = null
+    /** Sun/moon disc-texture ids currently bound to uSunTexture / uSunTextureNext /
+     * uMoonTexture, so the bind only re-issues when the bound id moves (same
+     * applied-id pattern as WorldRenderer.refreshTextures). Null while the
+     * disc path is off. The moon binds the current texture only — the viewer
+     * never cross-fades it (design §6, sun/moon discs). */
+    private var appliedSun: UUID? = null
+    private var appliedSunNext: UUID? = null
+    private var appliedSunBlend = -1.0
+    private var appliedMoon: UUID? = null
+    private var sunDiscEnabled = false
+    private var moonDiscEnabled = false
     /** Whether the cloud renderable is currently in the scene: it is added on the first
      * successful noise-texture bind and removed again if the bound id moves to a map that
      * has not landed yet — the viewer draws nothing with a null noise texture, no
@@ -134,6 +146,15 @@ class EnvironmentRenderer(
         starsMi.setParameter("uCustomAlpha", 0f)
         starsMi.setParameter("uStarTime", 0f)
         starsMi.setParameter("uStarAngle", 0f)
+        // Sun/moon disc samplers (design §6, sun/moon discs): bound white until the first fetch
+        // lands; the shader's uUseSunTexture/uUseMoonTexture flags stay 0 until then, so no disc
+        // is ever drawn from the placeholder. See bindSunMoonTextures() for the bind policy.
+        skyMi.setParameter("uSunTexture", materials.white, materials.sampler)
+        skyMi.setParameter("uSunTextureNext", materials.white, materials.sampler)
+        skyMi.setParameter("uMoonTexture", materials.white, materials.sampler)
+        skyMi.setParameter("uSunBlend", 0f)
+        skyMi.setParameter("uUseSunTexture", 0f)
+        skyMi.setParameter("uUseMoonTexture", 0f)
     }
 
     private fun buildSky() {
@@ -247,8 +268,11 @@ class EnvironmentRenderer(
         val sky = s.sky; val st = s.state
         fun v(name: String, a: DoubleArray) { val f = f3(a); skyMi.setParameter(name, f[0], f[1], f[2]) }
         v("uSunDir", st.sunDirection); v("uMoonDir", st.moonDirection)
-        skyMi.setParameter("uSunRadius", (0.0095 * sky.sunScale).toFloat()); skyMi.setParameter("uMoonRadius", (0.0095 * sky.moonScale).toFloat())
+        // The disc size is the sun/moon scale (LLSettingsSky sun_scale/moon_scale); the shader
+        // turns it into the viewer's angular half-size (0.05 / 0.045 × scale, llvosky.cpp:72-73).
+        skyMi.setParameter("uSunScale", sky.sunScale.toFloat()); skyMi.setParameter("uMoonScale", sky.moonScale.toFloat())
         skyMi.setParameter("uMoonBrightness", sky.moonBrightness.toFloat()); skyMi.setParameter("uMoonUp", if (st.moonUp) 1f else 0f)
+        bindSunMoonTextures(s)
 
         atmosphere(cloudMi, s)
         val c = s.sky
@@ -437,6 +461,64 @@ class EnvironmentRenderer(
         } else if (starInScene) {
             scene.removeEntity(starEntity)
             starInScene = false; appliedBloom = null; appliedBloomNext = null
+        }
+    }
+
+    /**
+     * Fetch + bind the sun/moon disc textures for the sky shader (design §6, sun/moon discs —
+     * fetch + bind, session 214). Runs at most once per second (syncEnvironment's throttle);
+     * [GpuTextures.get] returns null while a map is still downloading or has failed, and retries
+     * on the next sync, like the refreshTextures pattern — a failed map retries every sync, no
+     * back-off built. The bind itself follows [resolveSunMoonBind]: the sun cross-fades by the
+     * day-cycle bracket blend (the viewer's `blend_factor`), the moon binds the current texture
+     * only (its blend lines are commented out), and a disc whose body is down or whose texture
+     * has not landed stays off — the viewer draws nothing with a null texture, and the default
+     * sky has no sun texture at all, so the sun flag stays 0 there. Applied ids are tracked so
+     * a bind re-issues only when the bound id moves; a move to a not-yet-downloaded current map
+     * turns that disc back off until it lands.
+     */
+    private fun bindSunMoonTextures(s: EnvSample) {
+        val sunCurTex = s.sky.sunId?.let { gpuTextures.get(it) }
+        val sunNxtTex = if (s.skyNext.sunId != null && s.skyNext.sunId != s.sky.sunId) gpuTextures.get(s.skyNext.sunId!!) else sunCurTex
+        val moonCurTex = gpuTextures.get(s.sky.moonId)
+        val bind = resolveSunMoonBind(
+            s.sky.sunId, s.skyNext.sunId, sunCurTex != null, sunNxtTex != null, s.state.sunUp, s.skyBlend,
+            s.sky.moonId, moonCurTex != null, s.state.moonUp,
+        )
+        // The resolver's ids name the textures to bind: in the tex_b-only branch the "current"
+        // id IS the next sky's id, so the texture is looked up by id, not by slot.
+        fun sunTexFor(id: UUID?) = when (id) {
+            s.sky.sunId -> sunCurTex
+            s.skyNext.sunId -> sunNxtTex
+            else -> null
+        }
+        if (bind.bindSun) {
+            if (appliedSun != bind.sunCurrentId) {
+                skyMi.setParameter("uSunTexture", sunTexFor(bind.sunCurrentId)!!.texture, materials.sampler)
+                appliedSun = bind.sunCurrentId
+            }
+            if (appliedSunNext != bind.sunNextId) {
+                skyMi.setParameter("uSunTextureNext", sunTexFor(bind.sunNextId)!!.texture, materials.sampler)
+                appliedSunNext = bind.sunNextId
+            }
+            if (appliedSunBlend != bind.sunBlend) {
+                skyMi.setParameter("uSunBlend", bind.sunBlend.toFloat())
+                appliedSunBlend = bind.sunBlend
+            }
+            if (!sunDiscEnabled) { skyMi.setParameter("uUseSunTexture", 1f); sunDiscEnabled = true }
+        } else if (sunDiscEnabled) {
+            skyMi.setParameter("uUseSunTexture", 0f)
+            sunDiscEnabled = false; appliedSun = null; appliedSunNext = null; appliedSunBlend = -1.0
+        }
+        if (bind.bindMoon) {
+            if (appliedMoon != bind.moonCurrentId) {
+                skyMi.setParameter("uMoonTexture", moonCurTex!!.texture, materials.sampler)
+                appliedMoon = bind.moonCurrentId
+            }
+            if (!moonDiscEnabled) { skyMi.setParameter("uUseMoonTexture", 1f); moonDiscEnabled = true }
+        } else if (moonDiscEnabled) {
+            skyMi.setParameter("uUseMoonTexture", 0f)
+            moonDiscEnabled = false; appliedMoon = null
         }
     }
 

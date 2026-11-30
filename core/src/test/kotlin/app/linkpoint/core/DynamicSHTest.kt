@@ -41,6 +41,7 @@ class DynamicSHTest {
             sunRotation ?: d.sunRotation, moonRotation ?: d.moonRotation,
             d.moonBrightness, d.starBrightness, d.sunScale, d.moonScale, d.cloudColor,
             d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
+            d.sunId, d.moonId,
         )
     }
 

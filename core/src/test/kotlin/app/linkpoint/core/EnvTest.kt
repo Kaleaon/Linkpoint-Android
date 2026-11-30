@@ -120,6 +120,37 @@ class EnvTest {
         assertEquals(Env.DEFAULT_BLOOM, blended.bloomId)
     }
 
+    @Test fun sunAndMoonIdsFollowViewerDefaults() {
+        // LLSettingsSky::GetDefaultSunTextureId() returns LLUUID::null — a default
+        // sky draws NO sun disc; GetDefaultMoonTextureId() == DEFAULT_MOON_ID ==
+        // IMG_MOON (indra/llinventory/llsettingssky.cpp:145-146,1766-1780);
+        // the LLSD keys are "sun_id"/"moon_id" (SETTING_SUN_TEXTUREID :110,
+        // SETTING_MOON_TEXTUREID :103).
+        assertNull(Env.DEFAULT_SKY.sunId)
+        assertEquals(UUID.fromString("d07f6eed-b96a-47cd-b51d-400ad4a1c428"), Env.DEFAULT_SKY.moonId)
+        assertEquals(Env.DEFAULT_MOON, Env.DEFAULT_SKY.moonId)
+        val parsed = Env.normalizeSky(mapOf("sun_id" to "9b8c7d6e-1111-2222-3333-444455556666", "moon_id" to "8a7b6c5d-1111-2222-3333-444455556666"))
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), parsed.sunId)
+        assertEquals(UUID.fromString("8a7b6c5d-1111-2222-3333-444455556666"), parsed.moonId)
+        val camel = Env.normalizeSky(mapOf("sunId" to "9b8c7d6e-1111-2222-3333-444455556666", "moonId" to "8a7b6c5d-1111-2222-3333-444455556666"))
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), camel.sunId)
+        assertEquals(UUID.fromString("8a7b6c5d-1111-2222-3333-444455556666"), camel.moonId)
+        // A nil/garbage sun id means no sun disc — NOT a fallback texture.
+        val nilSun = Env.normalizeSky(mapOf("sun_id" to "00000000-0000-0000-0000-000000000000"))
+        assertNull(nilSun.sunId)
+        val garbageSun = Env.normalizeSky(mapOf("sun_id" to "not-a-uuid"))
+        assertNull(garbageSun.sunId)
+        // A nil/garbage moon id falls back to the viewer default.
+        val nilMoon = Env.normalizeSky(mapOf("moon_id" to "00000000-0000-0000-0000-000000000000"))
+        assertEquals(Env.DEFAULT_MOON, nilMoon.moonId)
+        val garbageMoon = Env.normalizeSky(mapOf("moon_id" to "not-a-uuid"))
+        assertEquals(Env.DEFAULT_MOON, garbageMoon.moonId)
+        // The blend keeps the current ids (texture fields cannot lerp).
+        val blended = Env.blendSky(Env.DEFAULT_SKY, parsed, 0.5)
+        assertNull(blended.sunId)
+        assertEquals(Env.DEFAULT_MOON, blended.moonId)
+    }
+
     @Test fun windlightFallbackFollowsLumiyaRules() {
         val noon = Windlight.at(0.5)
         // Ambient: the 12PM preset's 1.05 / 3, gamma 1/2.2, x1.25.

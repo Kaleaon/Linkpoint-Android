@@ -31,6 +31,10 @@ class Sky(
     val cloudId: UUID,
     /** Bloom texture asset (LLSettingsSky bloom_id) — the star sprite texture (LLSettingsSky::getBloomTextureId). Texture fields cannot lerp — see [Env.blendSky]. */
     val bloomId: UUID,
+    /** Sun disc texture asset (LLSettingsSky sun_id) — NULL means no sun disc (GetDefaultSunTextureId returns LLUUID::null). Texture fields cannot lerp — see [Env.blendSky]. */
+    val sunId: UUID?,
+    /** Moon disc texture asset (LLSettingsSky moon_id). Texture fields cannot lerp — see [Env.blendSky]. */
+    val moonId: UUID,
 )
 
 class Water(
@@ -58,12 +62,19 @@ object Env {
     val DEFAULT_CLOUD_NOISE: UUID = UUID.fromString("1dc1368f-e8fe-f02d-a08d-9d9f11c1af6b")
     /** Default bloom texture (LLSettingsSky::GetDefaultBloomTextureId() == IMG_BLOOM1, indra/llinventory/llsettingssky.cpp:36,1787-1790). */
     val DEFAULT_BLOOM: UUID = UUID.fromString("3c59f7fe-9dc8-47f9-8aaf-a9dd1fbc3bef")
+    /** Default moon disc texture (LLSettingsSky::GetDefaultMoonTextureId() == DEFAULT_MOON_ID == IMG_MOON, indra/llinventory/llsettingssky.cpp:145,1777-1780). */
+    val DEFAULT_MOON: UUID = UUID.fromString("d07f6eed-b96a-47cd-b51d-400ad4a1c428")
+    /** Blank-sky sun texture (LLSettingsSky::GetBlankSunTextureId() == DEFAULT_SUN_ID, :146,1772-1775) — for a new/blank sky, NOT the default (the default sun id is null, so a default sky draws no sun disc). */
+    val DEFAULT_SUN_BLANK: UUID = UUID.fromString("32bfbcea-24b1-fb9d-1ef9-48a28a63730f")
 
     val DEFAULT_SKY = Sky(
         doubleArrayOf(0.7342, 0.7815, 0.8999), doubleArrayOf(0.25, 0.25, 0.25), doubleArrayOf(0.4954, 0.4954, 0.6399), doubleArrayOf(0.2447, 0.4487, 0.7599),
         0.19, 0.7, 0.0001, 0.8, 1605.0, doubleArrayOf(5.0, 0.001, -0.4799), 0.2699, 1.0,
         doubleArrayOf(0.0, -0.7071, 0.0, 0.7071), doubleArrayOf(0.0, 0.7071, 0.0, 0.7071), 0.5, 250.0, 1.0, 1.0, doubleArrayOf(0.4099, 0.4099, 0.4099),
         doubleArrayOf(1.0, 0.526, 1.0, 0.0), doubleArrayOf(1.0, 0.526, 1.0, 0.0), 0.4199, doubleArrayOf(0.2, 0.01), 0.0, DEFAULT_CLOUD_NOISE, DEFAULT_BLOOM,
+        // The default sun id is null (GetDefaultSunTextureId returns LLUUID::null) — a
+        // default sky draws no sun disc; the moon id is DEFAULT_MOON_ID.
+        null, DEFAULT_MOON,
     )
 
     /** Default water normal map (LLSettingsWater::DEFAULT_WATER_NORMAL, indra/llcommon/indra_constants.cpp). */
@@ -107,6 +118,15 @@ object Env {
         // A nil UUID means "no map" in the wire format; fall back to the viewer default.
         return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) fallback else u
     }
+    /** A texture id that may be absent: nil/garbage/unparseable → null (the viewer's null sun texture — no disc is drawn). */
+    private fun uuidOrNull(v: Any?): UUID? {
+        val u = when (v) {
+            is UUID -> v
+            is String -> runCatching { UUID.fromString(v) }.getOrNull()
+            else -> null
+        }
+        return if (u == null || (u.mostSignificantBits == 0L && u.leastSignificantBits == 0L)) null else u
+    }
     private fun num(v: Any?, fallback: Double): Double {
         val x = if (v is List<*>) d(v.firstOrNull()) else d(v)
         return if (x != null && x.isFinite()) x else fallback
@@ -145,6 +165,9 @@ object Env {
             num(pick(frame, "cloudVariance", "cloud_variance"), dflt.cloudVariance),
             uuidVal(pick(frame, "cloudId", "cloud_id"), dflt.cloudId),
             uuidVal(pick(frame, "bloomId", "bloom_id"), dflt.bloomId),
+            // sun_id: nil/garbage/absent → null (the viewer default is no sun disc).
+            uuidOrNull(pick(frame, "sunId", "sun_id")),
+            uuidVal(pick(frame, "moonId", "moon_id"), dflt.moonId),
         )
     }
 
@@ -201,7 +224,11 @@ object Env {
         // blend factor instead of interpolating an asset id. The bloom id is the same:
         // the stars shader binds current + next with blend_factor 0 (renderStarsDeferred
         // never assigns it — design §6, stars), so the current id is what renders.
-        a.cloudId, a.bloomId,
+        // The sun id is the same shape (the sun shader cross-fades by blend_factor,
+        // design §6, sun/moon discs); the moon id is too, except the moon never
+        // cross-fades at all (its blend lines are commented out) — only the current
+        // moon texture is ever bound.
+        a.cloudId, a.bloomId, a.sunId, a.moonId,
     )
 
     fun blendWater(a: Water, b: Water, t: Double): Water {

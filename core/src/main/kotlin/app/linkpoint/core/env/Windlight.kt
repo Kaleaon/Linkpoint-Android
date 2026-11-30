@@ -94,6 +94,7 @@ object Windlight {
             p.sunlight, p.ambient, p.blueHorizon, p.blueDensity, p.hazeHorizon, p.hazeDensity, d.densityMultiplier, d.distanceMultiplier, d.maxY,
             d.glow, d.cloudShadow, d.gamma, d.sunRotation, d.moonRotation, d.moonBrightness, p.starBrightness, d.sunScale, d.moonScale, p.cloudColor,
             d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
+            d.sunId, d.moonId,
         )
         return sky to sunDirection(p.sunAngle, p.eastAngle)
     }
