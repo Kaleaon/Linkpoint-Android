@@ -49,6 +49,8 @@ class MockGrid(
     val textureRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     val meshRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     val soundRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** ExtEnvironment request query strings (`?parcelid=...`, or null for the region default), in arrival order. */
+    val envQueries = java.util.concurrent.CopyOnWriteArrayList<String?>()
 
     companion object {
         val TEX_CHECKER = UUID.fromString("c0c0c0c0-0000-4000-8000-000000000001")
@@ -115,6 +117,7 @@ class MockGrid(
             }
         }
         http.createContext("/env") { ex ->
+            envQueries += ex.requestURI.query
             // A day cycle with a single sunny sky frame and a water frame.
             val body = mapOf("environment" to mapOf("day_length" to 14400, "day_offset" to 0, "day_cycle" to mapOf(
                 "tracks" to listOf(listOf(mapOf("key_keyframe" to 0.0, "key_name" to "w")), listOf(mapOf("key_keyframe" to 0.0, "key_name" to "s"))),

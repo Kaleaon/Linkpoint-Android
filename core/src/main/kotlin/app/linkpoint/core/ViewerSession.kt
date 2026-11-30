@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.env.ParcelEnvironment
+import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
@@ -107,6 +109,29 @@ class ViewerSession(
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or an estimated Windlight sky until the region answers. */
     val environment: StateFlow<RegionEnvironment> = _environment
+    /** The ExtEnvironment cap URL of the current region, or null before caps arrive. */
+    private var environmentBaseUrl: String? = null
+    /** One ExtEnvironment fetch per parcel id (plus one region fetch); reset on region change. */
+    private val environmentTracker = ParcelEnvironmentTracker()
+    /** In-flight ExtEnvironment fetch; cancelled when a newer request supersedes it. */
+    private var environmentJob: Job? = null
+    /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
+    private var environmentGeneration = 0
+
+    /** Fetch the region (parcelLocalId null) or parcel environment and apply it when it carries a day cycle. */
+    private fun requestEnvironment(parcelLocalId: Int?, envVersion: Int? = null) {
+        val base = environmentBaseUrl ?: return
+        if (!environmentTracker.shouldFetch(parcelLocalId, envVersion)) return
+        environmentJob?.cancel()
+        val generation = environmentGeneration
+        environmentJob = scope.launch {
+            try {
+                val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
+                if (r.ok && generation == environmentGeneration)
+                    RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let { _environment.value = it }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the estimated sky */ }
+        }
+    }
     private val _viewerTime = MutableStateFlow<ViewerTime?>(null)
     /** The simulator's time from the last SimulatorViewerTimeMessage, or null before the first one. */
     val viewerTime: StateFlow<ViewerTime?> = _viewerTime
@@ -452,18 +477,21 @@ class ViewerSession(
     private var capsJob: Job? = null
     private fun startCaps(seed: String) {
         capsJob?.cancel()
+        // A new region means a new environment: forget the old parcel, cancel
+        // any in-flight fetch, and bump the generation so a late response from
+        // the old region cannot overwrite the new one.
+        environmentJob?.cancel()
+        environmentTracker.reset()
+        environmentGeneration++
+        environmentBaseUrl = null
         if (seed.isBlank()) return
         capsJob = scope.launch {
             try {
                 val caps = Caps.fetch(http, seed)
                 _capabilities.value = caps
                 caps["ExtEnvironment"]?.let { url ->
-                    launch {
-                        try {
-                            val r = http.get("$url?parcelid=-1", mapOf("Accept" to "application/llsd+xml"), 30_000)
-                            if (r.ok) RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let { _environment.value = it }
-                        } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the estimated sky */ }
-                    }
+                    environmentBaseUrl = url
+                    requestEnvironment(null)
                 }
                 val eq = caps["EventQueueGet"] ?: return@launch
                 EventQueue(http, eq).run(this, ::onEvent) { _notices.tryEmit(ViewerNotice.Error(it)) }
@@ -518,6 +546,10 @@ class ViewerSession(
             }
             "ParcelProperties" -> {
                 val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
+                // The parcel's environment version, when the sim sends it
+                // (ParcelEnvironmentBlock, LLClientView.cs:6618-6620): -1 = the
+                // parcel uses the region settings, >= 0 = its own environment.
+                val envVersion = (e.body["ParcelEnvironmentBlock"].asLlsdList()?.firstOrNull().asLlsdMap()?.get("ParcelEnvironmentVersion") as? Number)?.toInt()
                 fun int(k: String) = (d[k] as? Number)?.toInt()
                 _parcel.value = ParcelInfo(
                     int("LocalID") ?: -1, d["Name"]?.toString() ?: "", d["Desc"]?.toString() ?: "", int("Area") ?: 0,
@@ -528,6 +560,10 @@ class ViewerSession(
                     val old = _parcelMedia.value
                     _parcelMedia.value = info.media
                     if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
+                    // A new parcel (or a new environment version on this one)
+                    // means a new environment — the viewer's parcel-change
+                    // re-request (design §6, W-4).
+                    if (info.localId >= 0) requestEnvironment(info.localId, envVersion)
                 }
             }
             "EnableSimulator" -> {
