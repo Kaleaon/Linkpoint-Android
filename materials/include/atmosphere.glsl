@@ -13,6 +13,11 @@ vec3 atmosphereColor(vec3 dir) {
     float relLen = length(rel);
     float lightDot = dot(relNorm, materialParams.uLightNorm);
 
+    // The viewer's sky shader (class1/deferred/skyF.glsl:262, cf58687):
+    // sunlight = sun_up ? sunlight_color : moonlight_color * 0.7 ("magic 0.7 to match legacy color").
+    // getMoonlightColor() returns getSunlightColor(), so the night term is sunlight_color * 0.7.
+    // The 0.7 scales the MOONLIGHT colour, not the sunlight; there is no separate uMoonlight
+    // uniform because the viewer binds the same preset colour for both.
     vec3 sunlight = materialParams.uSunUp > 0.5 ? materialParams.uSunlight : materialParams.uSunlight * 0.7;
 
     // sunlight attenuation (hue and brightness) through the atmosphere

@@ -60,6 +60,30 @@ class EnvTest {
         }
     }
 
+    @Test fun nightAtmosphereUsesMoonlightTimesPointSeven() {
+        // skyF.glsl:262 (cf58687): sunlight = sun_up ? sunlight_color : moonlight_color * 0.7,
+        // and getMoonlightColor() == getSunlightColor(), so the night term is sunlight * 0.7.
+        // With haze at zero the glow factor cannot affect the result, and with the same light
+        // direction in both states the only difference between day and night is the 0.7 —
+        // so the night sky must match a day sky whose sunlight was pre-scaled by 0.7.
+        // If the 0.7 were struck, the night value would use the full sunlight and this fails.
+        fun sky(sunlight: List<Double>) = Env.normalizeSky(mapOf(
+            "sunlight_color" to sunlight, "ambient" to listOf(0.25, 0.25, 0.25),
+            "blue_horizon" to listOf(0.5, 0.5, 0.5), "blue_density" to listOf(0.1, 0.1, 0.1),
+            "haze_horizon" to 0.0, "haze_density" to 0.0, "density_multiplier" to 1.0,
+            "distance_multiplier" to 1.0, "max_y" to 10.0, "glow" to listOf(5.0, 0.001, -0.4799),
+            "cloud_shadow" to 0.0, "moon_brightness" to 0.5,
+        ))
+        val night = sky(listOf(1.0, 1.0, 1.0))
+        val dayScaled = sky(listOf(0.7, 0.7, 0.7))
+        val up = doubleArrayOf(0.0, 0.0, 1.0); val down = doubleArrayOf(0.0, 0.0, -1.0)
+        val nightState = Env.skyState(night, down, up)
+        val dayState = Env.skyState(dayScaled, up, down)
+        assertFalse(nightState.sunUp); assertTrue(dayState.sunUp)
+        near("night atmosphere == day atmosphere at 0.7 sunlight",
+            Env.atmosphereColor(dayScaled, dayState, up), Env.atmosphereColor(night, nightState, up), 1e-9)
+    }
+
     @Test fun dayFractionWraps() {
         val e = ref["out"]!!.jsonObject["dayFraction"]!!.jsonArray.map { it.jsonPrimitive.double }
         assertEquals(e[0], Env.dayFraction(1000.0, 14400.0, 0.0), 1e-12)

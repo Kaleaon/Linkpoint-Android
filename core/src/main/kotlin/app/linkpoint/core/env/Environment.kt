@@ -399,13 +399,19 @@ object Env {
         val relNorm = DoubleArray(3) { rel[it] / relLen }
         val light = state.lightDirection
         val lightDot = relNorm[0] * light[0] + relNorm[1] * light[1] + relNorm[2] * light[2]
-        val sunScale = if (state.sunUp) 1.0 else 0.7
+        // The viewer's sky shader (class1/deferred/skyF.glsl:262, cf58687):
+        // sunlight = sun_up ? sunlight_color : moonlight_color * 0.7 ("magic 0.7 to match legacy color").
+        // getMoonlightColor() returns getSunlightColor() (llsettingssky.cpp), so the night term is
+        // sunlight_color * 0.7 — the same value this computes. The 0.7 scales the MOONLIGHT
+        // colour, not the sunlight; there is no 0.7 on sunlight anywhere in the viewer.
+        // (The clouds shader correctly has no 0.7 at all — cloudsF has no moonlight term.)
+        val lightColor = if (state.sunUp) sky.sunlightColor else sky.sunlightColor.map { it * 0.7 }.toDoubleArray()
         val blue = sky.blueDensity; val haze = sky.hazeDensity
         val combined = DoubleArray(3) { max(abs(blue[it]) + abs(haze), 1e-6) }
         val blueWeight = DoubleArray(3) { blue[it] / combined[it] }
         val hazeWeight = DoubleArray(3) { haze / combined[it] }
         val offAxis = 1 / max(1e-6, max(0.0, relNorm[2]) + light[2])
-        val sunlight = DoubleArray(3) { sky.sunlightColor[it] * sunScale * exp(-((blue[it] + haze * 0.25) * sky.densityMultiplier * sky.maxY) * offAxis) }
+        val sunlight = DoubleArray(3) { lightColor[it] * exp(-((blue[it] + haze * 0.25) * sky.densityMultiplier * sky.maxY) * offAxis) }
         val transmittance = DoubleArray(3) { exp(-combined[it] * relLen * sky.densityMultiplier) }
         var glow = max(1 - lightDot, 0.001) * sky.glow[0]
         glow = glow.pow(sky.glow[2])
