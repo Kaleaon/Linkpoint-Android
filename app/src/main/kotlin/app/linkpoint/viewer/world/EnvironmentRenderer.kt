@@ -313,7 +313,9 @@ class EnvironmentRenderer(
         waterMi.setParameter("uFogDensity", w.fogDensity.toFloat())
         waterMi.setParameter("uFresnelScale", w.fresnelScale.toFloat()); waterMi.setParameter("uFresnelOffset", w.fresnelOffset.toFloat())
         val ld = f3(st.lightDirection); waterMi.setParameter("uLightDir", ld[0], ld[1], ld[2])
-        val lc = f3(if (st.sunUp) st.sunDiffuse else st.moonDiffuse); waterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
+        // One scene light (design §6, all-effects audit E-1): sun diffuse, moon diffuse,
+        // or black when neither body is up — lightDiffuse carries the branch.
+        val lc = f3(st.lightDiffuse); waterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
         val am = f3(if (st.sunUp) st.sunAmbient else st.moonAmbient); waterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
         waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", timeSeconds); waterMi.setParameter("uPixelAngle", pixelAngle)
@@ -327,7 +329,8 @@ class EnvironmentRenderer(
         waterMi.setParameter("uWaterBlend", s.waterBlend.toFloat())
         bindWaterNormalMaps(s)
 
-        // Surfaces are lit by whichever of the sun and moon is up.
+        // Surfaces are lit by the one scene light (design §6, all-effects audit E-1):
+        // lightDirection is sun / moon / straight down, lightDiffuse sun / moon / black.
         lighting.lightDir = f3(st.lightDirection)
         lighting.lightColor = lc
         lighting.ambient = am

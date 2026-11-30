@@ -60,8 +60,10 @@ class Water(
 
 class SkyState(
     val sunDirection: DoubleArray, val moonDirection: DoubleArray, val sunUp: Boolean, val moonUp: Boolean,
-    /** Towards whichever of sun / moon is up (the sun when both are). */
+    /** Towards whichever of sun / moon is up (the sun when both are); (0, 0, -1) when neither is up (viewer `getLightDirection` else-branch, `llsettingssky.cpp:1352-1367`). */
     val lightDirection: DoubleArray,
+    /** The scene light colour: the sun diffuse when the sun is up, the moon diffuse when only the moon is up, black when neither is up (viewer `getLightDiffuse` + `setupHWLights` Light0 black, design §6, all-effects audit E-1). */
+    val lightDiffuse: DoubleArray,
     val sunMoonGlowFactor: Double,
     val sunDiffuse: DoubleArray, val sunAmbient: DoubleArray, val moonDiffuse: DoubleArray, val moonAmbient: DoubleArray,
 )
@@ -471,7 +473,11 @@ object Env {
         val sunDir = unit(sun) ?: directionFrom(sky.sunRotation)
         val moonDir = unit(moon) ?: directionFrom(sky.moonRotation)
         val sunUp = sunDir[2] >= 0; val moonUp = moonDir[2] >= 0
-        val light = if (sunUp) sunDir else moonDir
+        // One scene light (design §6, all-effects audit E-1): the sun when it is up, the
+        // moon when only it is up, straight down when neither is up — the viewer's
+        // getLightDirection() else-branch (z_axis_neg). The pre-E-1 trunk used the
+        // below-horizon moon direction here when neither body was up.
+        val light = if (sunUp) sunDir else if (moonUp) moonDir else doubleArrayOf(0.0, 0.0, -1.0)
         val glow = if (sunUp) 1.0 else if (moonUp) sky.moonBrightness * 0.25 else 0.0
         val lightAtten = DoubleArray(3) { (sky.blueDensity[it] + sky.hazeDensity * 0.25) * sky.densityMultiplier * sky.maxY }
         val transmittance = DoubleArray(3) { exp(-(sky.blueDensity[it] + sky.hazeDensity) * sky.densityMultiplier * sky.maxY) }
@@ -484,7 +490,10 @@ object Env {
         val moonBrightness = if (moonUp) sky.moonBrightness else 0.001
         val moonDiffuse = attenuate(sky.sunlightColor).map { it * moonBrightness }.toDoubleArray()
         val moonAmbient = doubleArrayOf(0.66 * 0.0125, 0.66 * 0.0125, 1.2 * 0.0125)
-        return SkyState(sunDir, moonDir, sunUp, moonUp, light, glow, sunDiffuse, sunAmbient, moonDiffuse, moonAmbient)
+        // Black when neither body is up (viewer setupHWLights: Light0 black) — the
+        // pre-E-1 trunk fed the 0.001× moon diffuse here, nearly black but not black.
+        val lightDiffuse = if (sunUp) sunDiffuse else if (moonUp) moonDiffuse else doubleArrayOf(0.0, 0.0, 0.0)
+        return SkyState(sunDir, moonDir, sunUp, moonUp, light, lightDiffuse, glow, sunDiffuse, sunAmbient, moonDiffuse, moonAmbient)
     }
 
     /** The sky colour looking along [dir] (before tone mapping), the CPU twin of the sky shader. */
