@@ -11,6 +11,7 @@ import com.google.android.filament.IndexBuffer
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
+import com.google.android.filament.Texture
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -64,6 +65,13 @@ class EnvironmentRenderer(
     private var appliedNormalMap: UUID? = null
     private var appliedNormalMap2: UUID? = null
     private var normalMapEnabled = false
+    /** Reflections cubemap currently bound to water.mat's uEnvironmentMap
+     * (design §6, W-3, session 209), by texture identity — the cubemap is
+     * rebuilt as a fresh Texture object when the SH fingerprint moves, so an
+     * identity check is the rebind trigger. Null while the analytic path is
+     * in use; the flag flips only on a real bind/unbind, never per sync. */
+    private var appliedEnvironmentMap: Texture? = null
+    private var environmentMapEnabled = false
 
     init {
         buildSky()
@@ -85,6 +93,12 @@ class EnvironmentRenderer(
         waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
         waterMi.setParameter("uUseNormalMap", 0f)
         waterMi.setParameter("uWaterBlend", 0f)
+        // Reflection env (design §6, W-3, session 209): the white cubemap
+        // placeholder until the first reflections texture binds; uUseEnvironmentMap
+        // stays 0 and the analytic atmosphereColor remains the reflection
+        // source until then. See bindEnvironmentMap() for the bind policy.
+        waterMi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
+        waterMi.setParameter("uUseEnvironmentMap", 0f)
         // Cloud noise samplers (design §6, clouds): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
         // them. See bindCloudNoise() for the bind policy.
@@ -268,6 +282,33 @@ class EnvironmentRenderer(
      * only when the bound id moves; a move to a not-yet-downloaded current map
      * takes the renderable back out of the scene until it lands.
      */
+    /**
+     * Bind the reflections cubemap into water.mat (design §6, W-3, session 209
+     * — the class2 single-`environmentMap` form). The caller is
+     * WorldRenderer.syncEnvironment, after the reflections rebuild in the same
+     * sync: [texture] is `ReflectionsManager.reflections`, or null when the
+     * cubemap was torn down (dynamic-sky IBL flag off) or never built (format
+     * unsupported). A null bind restores the white placeholder and flips the
+     * flag back to 0, so the analytic path resumes. Rebinds only when the
+     * texture identity moves — the cubemap rebuilds as a fresh Texture object
+     * when the SH fingerprint moves, and the same object is passed every sync
+     * in between. The water therefore uses the previous sync's cubemap for
+     * one sync after a rebuild (update() already ran) and the analytic path
+     * on the first sync — the same sky either way, no pop.
+     */
+    fun bindEnvironmentMap(texture: Texture?) {
+        if (texture === appliedEnvironmentMap) return
+        if (texture != null) {
+            waterMi.setParameter("uEnvironmentMap", texture, materials.sampler)
+            if (!environmentMapEnabled) { waterMi.setParameter("uUseEnvironmentMap", 1f); environmentMapEnabled = true }
+        } else if (environmentMapEnabled) {
+            waterMi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
+            waterMi.setParameter("uUseEnvironmentMap", 0f)
+            environmentMapEnabled = false
+        }
+        appliedEnvironmentMap = texture
+    }
+
     private fun bindCloudNoise(s: EnvSample) {
         val cur = gpuTextures.get(s.sky.cloudId)
         val nxt = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.get(s.skyNext.cloudId) else cur

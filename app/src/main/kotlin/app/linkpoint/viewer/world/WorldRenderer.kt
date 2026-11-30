@@ -512,6 +512,9 @@ class WorldRenderer(
                 ibl.destroy(engine, scene)
                 skybox = reflections.uninstall(engine, scene, lighting.sky)
             }
+            // Water reflection env (design §6, W-3): the cubemap is gone with the
+            // teardown, so the water falls back to the analytic atmosphereColor.
+            environmentRenderer.bindEnvironmentMap(null)
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
             // cubemap + skybox from the same sample first — the IndirectLight takes the new
@@ -520,6 +523,14 @@ class WorldRenderer(
             // nothing here; the flat-colour skybox keeps its setColor only until the first
             // cubemap skybox installs.
             if (reflections.update(engine, scene, sample, lighting.ambient)) stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
+            // Water reflection env (design §6, W-3): the same cubemap feeds
+            // water.mat's uEnvironmentMap, bound after the rebuild — null
+            // while the format is unsupported or the first build failed, so
+            // the water keeps the analytic path. Runs after
+            // environmentRenderer.update() in this sync, so the water uses
+            // the previous sync's cubemap for one sync; the same sky either
+            // way, no pop (see bindEnvironmentMap).
+            environmentRenderer.bindEnvironmentMap(reflections.reflections)
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
             // from the sample's SH only when the fingerprint moved; the intensity comes from the
             // Lighting.ambient the EnvironmentRenderer just updated from the same sample.

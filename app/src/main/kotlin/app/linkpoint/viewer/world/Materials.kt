@@ -119,6 +119,20 @@ class Materials(private val engine: Engine, private val context: Context) {
             val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
             it.setImage(engine, 0, Texture.PixelBufferDescriptor(px, Texture.Format.RGBA, Texture.Type.UBYTE))
         }
+    /**
+     * The cubemap twin of [white] (design §6, W-3, session 209): a 1x1 white
+     * cubemap bound to `uEnvironmentMap` until the reflections texture lands,
+     * so the sampler is never unbound — a 2D texture cannot stand in for a
+     * samplerCubemap. Never sampled while the flag is 0; the flag, not the
+     * placeholder, decides the reflection source.
+     */
+    val whiteCubemap: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_CUBEMAP)
+        .format(Texture.InternalFormat.RGBA8).build(engine).also { tex ->
+            for (face in 0 until 6) {
+                val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
+                tex.setImage(engine, 0, 0, 0, face, 1, 1, 1, Texture.PixelBufferDescriptor(px, Texture.Format.RGBA, Texture.Type.UBYTE))
+            }
+        }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
 
     private val instances = HashMap<String, MaterialInstance>()
@@ -294,6 +308,7 @@ class Materials(private val engine: Engine, private val context: Context) {
         for (mi in litMaskedInstances.values) engine.destroyMaterialInstance(mi)
         litMaskedInstances.clear()
         engine.destroyTexture(white)
+        engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, clouds)) engine.destroyMaterial(m)
     }
 }
