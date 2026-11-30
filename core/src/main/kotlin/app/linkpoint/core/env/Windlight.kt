@@ -97,6 +97,9 @@ object Windlight {
             d.glow, d.cloudShadow, d.gamma, d.sunRotation, d.moonRotation, d.moonBrightness, p.starBrightness, d.sunScale, d.moonScale, p.cloudColor,
             d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
             d.sunId, d.moonId,
+            // The legacy WindLight presets carry no moisture/droplet/ice/rainbow/
+            // halo values — the viewer defaults (no rainbow, no halo) stand in.
+            d.moistureLevel, d.dropletRadius, d.iceLevel, d.rainbowId, d.haloId,
         )
         return sky to sunDirection(p.sunAngle, p.eastAngle)
     }

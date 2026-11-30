@@ -36,6 +36,16 @@ class Sky(
     val sunId: UUID?,
     /** Moon disc texture asset (LLSettingsSky moon_id). Texture fields cannot lerp — see [Env.blendSky]. */
     val moonId: UUID,
+    /** Rainbow strength (LLSettingsSky moisture_level, 0..1) — linear multiplier on the rainbow term (skyF.glsl:95). */
+    val moistureLevel: Double,
+    /** Rainbow droplet-size column selector (LLSettingsSky droplet_radius, 5..1000) — see [Env.rainbowCoord]. */
+    val dropletRadius: Double,
+    /** 22° halo strength (LLSettingsSky ice_level, 0..1) — linear multiplier on the halo term (skyF.glsl:102). */
+    val iceLevel: Double,
+    /** Rainbow texture asset (LLSettingsSky rainbow_id). Texture fields cannot lerp — see [Env.blendSky]. */
+    val rainbowId: UUID,
+    /** Halo texture asset (LLSettingsSky halo_id). Texture fields cannot lerp — see [Env.blendSky]. */
+    val haloId: UUID,
 )
 
 class Water(
@@ -67,6 +77,10 @@ object Env {
     val DEFAULT_MOON: UUID = UUID.fromString("d07f6eed-b96a-47cd-b51d-400ad4a1c428")
     /** Blank-sky sun texture (LLSettingsSky::GetBlankSunTextureId() == DEFAULT_SUN_ID, :146,1772-1775) — for a new/blank sky, NOT the default (the default sun id is null, so a default sky draws no sun disc). */
     val DEFAULT_SUN_BLANK: UUID = UUID.fromString("32bfbcea-24b1-fb9d-1ef9-48a28a63730f")
+    /** Default rainbow texture (LLSettingsSky::GetDefaultRainbowTextureId() == IMG_RAINBOW, indra/llinventory/llsettingssky.cpp:43). */
+    val DEFAULT_RAINBOW: UUID = UUID.fromString("11b4c57c-56b3-04ed-1f82-2004363882e4")
+    /** Default halo texture (LLSettingsSky::GetDefaultHaloTextureId() == IMG_HALO, indra/llinventory/llsettingssky.cpp:44). */
+    val DEFAULT_HALO: UUID = UUID.fromString("12149143-f599-91a7-77ac-b52a3c0f59cd")
 
     val DEFAULT_SKY = Sky(
         doubleArrayOf(0.7342, 0.7815, 0.8999), doubleArrayOf(0.25, 0.25, 0.25), doubleArrayOf(0.4954, 0.4954, 0.6399), doubleArrayOf(0.2447, 0.4487, 0.7599),
@@ -84,6 +98,9 @@ object Env {
         // The default sun id is null (GetDefaultSunTextureId returns LLUUID::null) — a
         // default sky draws no sun disc; the moon id is DEFAULT_MOON_ID.
         null, DEFAULT_MOON,
+        // Halo/rainbow defaults (LLSettingsSky::defaults(), llsettingssky.cpp:936-938):
+        // moisture 0.0, droplet radius 800.0, ice 0.0 — a default sky draws neither term.
+        0.0, 800.0, 0.0, DEFAULT_RAINBOW, DEFAULT_HALO,
     )
 
     /** Default water normal map (LLSettingsWater::DEFAULT_WATER_NORMAL, indra/llcommon/indra_constants.cpp). */
@@ -182,6 +199,15 @@ object Env {
             // sun_id: nil/garbage/absent → null (the viewer default is no sun disc).
             uuidOrNull(pick(frame, "sunId", "sun_id")),
             uuidVal(pick(frame, "moonId", "moon_id"), dflt.moonId),
+            // Halo/rainbow (LLSettingsSky moisture_level/droplet_radius/ice_level,
+            // rainbow_id/halo_id; validation ranges 0..1 / 5..1000 / 0..1 — recorded in
+            // design §6, W-8; absent/non-numeric falls back to the default like the
+            // other scalar fields, no clamping invented here).
+            num(pick(frame, "moistureLevel", "moisture_level"), dflt.moistureLevel),
+            num(pick(frame, "dropletRadius", "droplet_radius"), dflt.dropletRadius),
+            num(pick(frame, "iceLevel", "ice_level"), dflt.iceLevel),
+            uuidVal(pick(frame, "rainbowId", "rainbow_id"), dflt.rainbowId),
+            uuidVal(pick(frame, "haloId", "halo_id"), dflt.haloId),
         )
     }
 
@@ -241,8 +267,14 @@ object Env {
         // The sun id is the same shape (the sun shader cross-fades by blend_factor,
         // design §6, sun/moon discs); the moon id is too, except the moon never
         // cross-fades at all (its blend lines are commented out) — only the current
-        // moon texture is ever bound.
+        // moon texture is ever bound. The rainbow/halo ids are the same shape again
+        // (no cross-fade, no ALTERNATE bind — design §6, halo/rainbow, W-8):
+        // only the current textures are ever bound, and the next ids are stored
+        // but never rendered.
         a.cloudId, a.bloomId, a.sunId, a.moonId,
+        // Halo/rainbow numerics DO lerp (LLSettingsSky::blend :631-633).
+        lerp(a.moistureLevel, b.moistureLevel, t), lerp(a.dropletRadius, b.dropletRadius, t), lerp(a.iceLevel, b.iceLevel, t),
+        a.rainbowId, a.haloId,
     )
 
     fun blendWater(a: Water, b: Water, t: Double): Water {

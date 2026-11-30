@@ -154,6 +154,52 @@ class EnvTest {
         assertEquals(Env.DEFAULT_MOON, blended.moonId)
     }
 
+    @Test fun haloAndRainbowFollowViewerDefaults() {
+        // LLSettingsSky::defaults() (indra/llinventory/llsettingssky.cpp:925-926,
+        // 936-938, cf58687): moisture 0.0, droplet radius 800.0, ice 0.0,
+        // rainbow IMG_RAINBOW, halo IMG_HALO. A default sky draws neither term.
+        assertEquals(0.0, Env.DEFAULT_SKY.moistureLevel, 0.0)
+        assertEquals(800.0, Env.DEFAULT_SKY.dropletRadius, 0.0)
+        assertEquals(0.0, Env.DEFAULT_SKY.iceLevel, 0.0)
+        assertEquals(UUID.fromString("11b4c57c-56b3-04ed-1f82-2004363882e4"), Env.DEFAULT_SKY.rainbowId)
+        assertEquals(Env.DEFAULT_RAINBOW, Env.DEFAULT_SKY.rainbowId)
+        assertEquals(UUID.fromString("12149143-f599-91a7-77ac-b52a3c0f59cd"), Env.DEFAULT_SKY.haloId)
+        assertEquals(Env.DEFAULT_HALO, Env.DEFAULT_SKY.haloId)
+        val parsed = Env.normalizeSky(mapOf(
+            "moisture_level" to 0.6, "droplet_radius" to 500.0, "ice_level" to 0.4,
+            "rainbow_id" to "9b8c7d6e-1111-2222-3333-444455556666",
+            "halo_id" to "8a7b6c5d-1111-2222-3333-444455556666",
+        ))
+        assertEquals(0.6, parsed.moistureLevel, 1e-9)
+        assertEquals(500.0, parsed.dropletRadius, 1e-9)
+        assertEquals(0.4, parsed.iceLevel, 1e-9)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), parsed.rainbowId)
+        assertEquals(UUID.fromString("8a7b6c5d-1111-2222-3333-444455556666"), parsed.haloId)
+        val camel = Env.normalizeSky(mapOf(
+            "moistureLevel" to 0.6, "dropletRadius" to 500.0, "iceLevel" to 0.4,
+            "rainbowId" to "9b8c7d6e-1111-2222-3333-444455556666",
+            "haloId" to "8a7b6c5d-1111-2222-3333-444455556666",
+        ))
+        assertEquals(0.6, camel.moistureLevel, 1e-9)
+        assertEquals(500.0, camel.dropletRadius, 1e-9)
+        assertEquals(0.4, camel.iceLevel, 1e-9)
+        assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), camel.rainbowId)
+        assertEquals(UUID.fromString("8a7b6c5d-1111-2222-3333-444455556666"), camel.haloId)
+        // A nil/garbage texture id falls back to the viewer default.
+        val nil = Env.normalizeSky(mapOf("rainbow_id" to "00000000-0000-0000-0000-000000000000", "halo_id" to "not-a-uuid"))
+        assertEquals(Env.DEFAULT_RAINBOW, nil.rainbowId)
+        assertEquals(Env.DEFAULT_HALO, nil.haloId)
+        // The blend lerps the three numerics (LLSettingsSky::blend :631-633)
+        // and keeps the current ids (no cross-fade — the next ids are stored
+        // but never rendered).
+        val blended = Env.blendSky(Env.DEFAULT_SKY, parsed, 0.5)
+        assertEquals(0.3, blended.moistureLevel, 1e-9)
+        assertEquals(650.0, blended.dropletRadius, 1e-9)
+        assertEquals(0.2, blended.iceLevel, 1e-9)
+        assertEquals(Env.DEFAULT_RAINBOW, blended.rainbowId)
+        assertEquals(Env.DEFAULT_HALO, blended.haloId)
+    }
+
     @Test fun defaultSkyMatchesViewerDefaultsAtPositionZero() {
         // LLSettingsSky::defaults(0) (indra/llinventory/llsettingssky.cpp:882-948, cf58687):
         // sun = convert(azimuth 0, altitude 80°), moon = convert(azimuth 22.5°, altitude 102.5°)

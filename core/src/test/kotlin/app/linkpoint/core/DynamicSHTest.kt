@@ -42,6 +42,7 @@ class DynamicSHTest {
             d.moonBrightness, d.starBrightness, d.sunScale, d.moonScale, d.cloudColor,
             d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
             d.sunId, d.moonId,
+            d.moistureLevel, d.dropletRadius, d.iceLevel, d.rainbowId, d.haloId,
         )
     }
 

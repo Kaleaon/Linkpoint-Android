@@ -4,6 +4,7 @@ import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.resolveCloudBind
+import app.linkpoint.core.env.resolveHaloRainbowBind
 import app.linkpoint.core.env.resolveStarBind
 import app.linkpoint.core.env.resolveSunMoonBind
 import app.linkpoint.core.env.resolveWaterNormalBind
@@ -69,6 +70,15 @@ class EnvironmentRenderer(
     private var appliedMoon: UUID? = null
     private var sunDiscEnabled = false
     private var moonDiscEnabled = false
+    /** Rainbow/halo texture ids currently bound to uRainbowTexture /
+     * uHaloTexture, so the bind only re-issues when the bound id moves (same
+     * applied-id pattern as WorldRenderer.refreshTextures). Null while the
+     * term is off. Neither texture cross-fades — the viewer binds the current
+     * texture only (design §6, halo/rainbow, W-8). */
+    private var appliedRainbow: UUID? = null
+    private var appliedHalo: UUID? = null
+    private var rainbowEnabled = false
+    private var haloEnabled = false
     /** Whether the cloud renderable is currently in the scene: it is added on the first
      * successful noise-texture bind and removed again if the bound id moves to a map that
      * has not landed yet — the viewer draws nothing with a null noise texture, no
@@ -273,6 +283,7 @@ class EnvironmentRenderer(
         skyMi.setParameter("uSunScale", sky.sunScale.toFloat()); skyMi.setParameter("uMoonScale", sky.moonScale.toFloat())
         skyMi.setParameter("uMoonBrightness", sky.moonBrightness.toFloat()); skyMi.setParameter("uMoonUp", if (st.moonUp) 1f else 0f)
         bindSunMoonTextures(s)
+        bindRainbowHaloTextures(s)
 
         atmosphere(cloudMi, s)
         val c = s.sky
@@ -519,6 +530,52 @@ class EnvironmentRenderer(
         } else if (moonDiscEnabled) {
             skyMi.setParameter("uUseMoonTexture", 0f)
             moonDiscEnabled = false; appliedMoon = null
+        }
+    }
+
+    /**
+     * Fetch + bind the rainbow/halo textures for the sky shader (design §6, halo/rainbow —
+     * fetch + bind, session 221). Runs at most once per second (syncEnvironment's throttle);
+     * [GpuTextures.get] returns null while a map is still downloading or has failed, and retries
+     * on the next sync, like the refreshTextures pattern — a failed map retries every sync, no
+     * back-off built. The bind itself follows [resolveHaloRainbowBind]: neither texture
+     * cross-fades (the viewer binds the current texture only, like the moon), and the
+     * no-light hobble zeroes both levels when neither body is up while droplet_radius passes
+     * through unchanged. The levels ride here every sync (they are per-sync uniforms, not
+     * bind state). Applied ids are tracked so a bind re-issues only when the bound id moves;
+     * a move to a not-yet-downloaded current map turns that term back off until it lands — a
+     * deliberate trunk improvement over the viewer's init-only fetch (design §6, W-8).
+     */
+    private fun bindRainbowHaloTextures(s: EnvSample) {
+        val rainbowTex = gpuTextures.get(s.sky.rainbowId)
+        val haloTex = gpuTextures.get(s.sky.haloId)
+        val bind = resolveHaloRainbowBind(
+            s.sky.rainbowId, rainbowTex != null, s.sky.moistureLevel, s.sky.dropletRadius,
+            s.sky.haloId, haloTex != null, s.sky.iceLevel,
+            s.state.sunUp, s.state.moonUp,
+        )
+        skyMi.setParameter("uMoistureLevel", bind.moistureLevel.toFloat())
+        skyMi.setParameter("uDropletRadius", bind.dropletRadius.toFloat())
+        skyMi.setParameter("uIceLevel", bind.iceLevel.toFloat())
+        if (bind.bindRainbow) {
+            if (appliedRainbow != bind.rainbowId) {
+                skyMi.setParameter("uRainbowTexture", rainbowTex!!.texture, materials.sampler)
+                appliedRainbow = bind.rainbowId
+            }
+            if (!rainbowEnabled) { skyMi.setParameter("uUseRainbowTexture", 1f); rainbowEnabled = true }
+        } else if (rainbowEnabled) {
+            skyMi.setParameter("uUseRainbowTexture", 0f)
+            rainbowEnabled = false; appliedRainbow = null
+        }
+        if (bind.bindHalo) {
+            if (appliedHalo != bind.haloId) {
+                skyMi.setParameter("uHaloTexture", haloTex!!.texture, materials.sampler)
+                appliedHalo = bind.haloId
+            }
+            if (!haloEnabled) { skyMi.setParameter("uUseHaloTexture", 1f); haloEnabled = true }
+        } else if (haloEnabled) {
+            skyMi.setParameter("uUseHaloTexture", 0f)
+            haloEnabled = false; appliedHalo = null
         }
     }
 
