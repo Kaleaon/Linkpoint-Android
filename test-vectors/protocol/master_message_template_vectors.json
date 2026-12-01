@@ -3837,6 +3837,156 @@
       ]
     },
     {
+      "name": "ScriptDialog",
+      "ts_constant": "SCRIPT_DIALOG",
+      "kotlin_constant": "ScriptDialog",
+      "frequency": "Low",
+      "message_number": 190,
+      "wire_id": 4294901950,
+      "wire_id_hex": "0xffff00be",
+      "wire_id_bytes_hex": "ffff00be",
+      "trust": "Trusted",
+      "encoding": "Zerocoded",
+      "flags": [],
+      "viewer_outbound_eligible": false,
+      "used_in": [
+        "src/linkpoint/sl-message-types.ts",
+        "android-kotlin/core/src/main/kotlin/app/linkpoint/core/net/Wire.kt"
+      ],
+      "blocks": [
+        {
+          "name": "Data",
+          "quantity": "Single",
+          "count": 1,
+          "fields": [
+            {
+              "name": "ObjectID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            },
+            {
+              "name": "FirstName",
+              "type": "Variable 1",
+              "size_bytes": null
+            },
+            {
+              "name": "LastName",
+              "type": "Variable 1",
+              "size_bytes": null
+            },
+            {
+              "name": "ObjectName",
+              "type": "Variable 1",
+              "size_bytes": null
+            },
+            {
+              "name": "Message",
+              "type": "Variable 2",
+              "size_bytes": null
+            },
+            {
+              "name": "ChatChannel",
+              "type": "S32",
+              "size_bytes": 4
+            },
+            {
+              "name": "ImageID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            }
+          ]
+        },
+        {
+          "name": "Buttons",
+          "quantity": "Variable",
+          "count": null,
+          "fields": [
+            {
+              "name": "ButtonLabel",
+              "type": "Variable 1",
+              "size_bytes": null
+            }
+          ]
+        },
+        {
+          "name": "OwnerData",
+          "quantity": "Variable",
+          "count": null,
+          "fields": [
+            {
+              "name": "OwnerID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ScriptDialogReply",
+      "ts_constant": "SCRIPT_DIALOG_REPLY",
+      "kotlin_constant": "ScriptDialogReply",
+      "frequency": "Low",
+      "message_number": 191,
+      "wire_id": 4294901951,
+      "wire_id_hex": "0xffff00bf",
+      "wire_id_bytes_hex": "ffff00bf",
+      "trust": "NotTrusted",
+      "encoding": "Zerocoded",
+      "flags": [],
+      "viewer_outbound_eligible": true,
+      "used_in": [
+        "src/linkpoint/sl-message-types.ts",
+        "android-kotlin/core/src/main/kotlin/app/linkpoint/core/net/Wire.kt"
+      ],
+      "blocks": [
+        {
+          "name": "AgentData",
+          "quantity": "Single",
+          "count": 1,
+          "fields": [
+            {
+              "name": "AgentID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            },
+            {
+              "name": "SessionID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            }
+          ]
+        },
+        {
+          "name": "Data",
+          "quantity": "Single",
+          "count": 1,
+          "fields": [
+            {
+              "name": "ObjectID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            },
+            {
+              "name": "ChatChannel",
+              "type": "S32",
+              "size_bytes": 4
+            },
+            {
+              "name": "ButtonIndex",
+              "type": "S32",
+              "size_bytes": 4
+            },
+            {
+              "name": "ButtonLabel",
+              "type": "Variable 1",
+              "size_bytes": null
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "ParcelPropertiesUpdate",
       "ts_constant": "PARCEL_PROPERTIES_UPDATE",
       "kotlin_constant": "ParcelPropertiesUpdate",
@@ -5515,6 +5665,136 @@
               "name": "MediaLoop",
               "type": "U8",
               "size_bytes": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LargeGenericMessage",
+      "ts_constant": "LARGE_GENERIC_MESSAGE",
+      "kotlin_constant": "LargeGenericMessage",
+      "frequency": "Low",
+      "message_number": 430,
+      "wire_id": 4294902190,
+      "wire_id_hex": "0xffff01ae",
+      "wire_id_bytes_hex": "ffff01ae",
+      "trust": "NotTrusted",
+      "encoding": "Unencoded",
+      "flags": ["UDPDeprecated"],
+      "viewer_outbound_eligible": true,
+      "used_in": [
+        "src/linkpoint/sl-message-types.ts",
+        "android-kotlin/core/src/main/kotlin/app/linkpoint/core/net/Wire.kt"
+      ],
+      "blocks": [
+        {
+          "name": "AgentData",
+          "quantity": "Single",
+          "count": 1,
+          "fields": [
+            {
+              "name": "AgentID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            },
+            {
+              "name": "SessionID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            },
+            {
+              "name": "TransactionID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            }
+          ]
+        },
+        {
+          "name": "MethodData",
+          "quantity": "Single",
+          "count": 1,
+          "fields": [
+            {
+              "name": "Method",
+              "type": "Variable 1",
+              "size_bytes": null
+            },
+            {
+              "name": "Invoice",
+              "type": "LLUUID",
+              "size_bytes": 16
+            }
+          ]
+        },
+        {
+          "name": "ParamList",
+          "quantity": "Variable",
+          "count": null,
+          "fields": [
+            {
+              "name": "Parameter",
+              "type": "Variable 2",
+              "size_bytes": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ObjectBypassModUpdate",
+      "ts_constant": "OBJECT_BYPASS_MOD_UPDATE",
+      "kotlin_constant": "ObjectBypassModUpdate",
+      "frequency": "Low",
+      "message_number": 431,
+      "wire_id": 4294902191,
+      "wire_id_hex": "0xffff01af",
+      "wire_id_bytes_hex": "ffff01af",
+      "trust": "NotTrusted",
+      "encoding": "Zerocoded",
+      "flags": [],
+      "viewer_outbound_eligible": true,
+      "used_in": [
+        "src/linkpoint/sl-message-types.ts",
+        "android-kotlin/core/src/main/kotlin/app/linkpoint/core/net/Wire.kt"
+      ],
+      "blocks": [
+        {
+          "name": "AgentData",
+          "quantity": "Single",
+          "count": 1,
+          "fields": [
+            {
+              "name": "AgentID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            },
+            {
+              "name": "SessionID",
+              "type": "LLUUID",
+              "size_bytes": 16
+            }
+          ]
+        },
+        {
+          "name": "ObjectData",
+          "quantity": "Variable",
+          "count": null,
+          "fields": [
+            {
+              "name": "ObjectLocalID",
+              "type": "U32",
+              "size_bytes": 4
+            },
+            {
+              "name": "PropertyID",
+              "type": "U8",
+              "size_bytes": 1
+            },
+            {
+              "name": "Value",
+              "type": "Variable 2",
+              "size_bytes": null
             }
           ]
         }

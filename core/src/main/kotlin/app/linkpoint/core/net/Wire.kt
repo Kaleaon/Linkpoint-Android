@@ -110,10 +110,22 @@ object Msg {
     val MapBlockReply = low(409)
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
-    /** ScriptDialog: Low 430, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. */
-    val ScriptDialog = low(430)
-    /** ScriptDialogReply: Low 431, NotTrusted, Zerocoded (message_template.msg). The viewer's answer to a [ScriptDialog]. */
-    val ScriptDialogReply = low(431)
+    /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */
+    val ScriptDialog = low(190)
+    /** ScriptDialogReply: Low 191, NotTrusted, Zerocoded (message_template.msg). The viewer's answer to a [ScriptDialog]. Low 431 is ObjectBypassModUpdate, not this. */
+    val ScriptDialogReply = low(191)
+    /**
+     * LargeGenericMessage: Low 430, NotTrusted, Unencoded, UDPDeprecated (message_template.msg).
+     * Reserved so 430 can never be re-assigned to ScriptDialog (F393.1) — the trunk shipped
+     * ScriptDialog on 430 (da6e1b062) and dialogs were silently broken on the real grid.
+     * Unimplemented in the trunk.
+     */
+    val LargeGenericMessage = low(430)
+    /**
+     * ObjectBypassModUpdate: Low 431, NotTrusted, Zerocoded (message_template.msg).
+     * Reserved so 431 can never be re-assigned to ScriptDialogReply (F393.1). Unimplemented.
+     */
+    val ObjectBypassModUpdate = low(431)
 }
 
 /** A decoded packet: header fields, the message number and the (zero-decoded) message body. */

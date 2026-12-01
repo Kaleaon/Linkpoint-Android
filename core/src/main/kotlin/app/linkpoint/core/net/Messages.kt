@@ -54,7 +54,7 @@ sealed class Incoming {
     ) : Incoming()
     data class ParcelMediaCommand(val flags: Long, val command: Long, val time: Float) : Incoming()
     /**
-     * A ScriptDialog (Low 430): an object's llDialog / llTextBox prompt. The owner's name
+     * A ScriptDialog (Low 190): an object's llDialog / llTextBox prompt. The owner's name
      * travels as separate first/last fields; [buttons] are the labels in wire order, and a
      * label equal to the text-box marker turns the dialog into a text box (see the model).
      * [ownerId] comes from the OwnerData block newer simulators append; null when absent.
@@ -135,7 +135,7 @@ object Messages {
         Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)
 
     /**
-     * Answer a script dialog (message_template.msg: ScriptDialogReply, Low 431, Zerocoded).
+     * Answer a script dialog (message_template.msg: ScriptDialogReply, Low 191, Zerocoded).
      * The simulator delivers [buttonLabel] to the script as a listen event on [channel] from
      * the answering resident, with [buttonIndex] identifying the button; for a text box the
      * label is the typed text and the index is the marker button's. The label travels in a

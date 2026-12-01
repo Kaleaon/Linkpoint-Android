@@ -32,6 +32,60 @@ class ScriptDialogTest {
         return w.toByteArray()
     }
 
+    // ---- wire numbers ---------------------------------------------------------------------------
+
+    @Test fun scriptDialogWireNumbersMatchTheTemplate() {
+        // message_template.msg: ScriptDialog Low 190 Trusted Zerocoded, ScriptDialogReply
+        // Low 191 NotTrusted Zerocoded. Low 430 is LargeGenericMessage and Low 431 is
+        // ObjectBypassModUpdate — the trunk shipped 430/431 (da6e1b062, F393.1) and script
+        // dialogs were silently broken on the real grid, because FakeSim speaks the same
+        // constants both ends and every other test compares constant-to-constant. Pin the
+        // literal numbers, and the parse/reply paths against them.
+        val low190 = (0xFFFF0000L or 190L).toInt()
+        val low191 = (0xFFFF0000L or 191L).toInt()
+        assertEquals(low190, Msg.ScriptDialog)
+        assertEquals(low191, Msg.ScriptDialogReply)
+        // 430/431 belong to LargeGenericMessage / ObjectBypassModUpdate — pin them to
+        // their real owners so they can never be re-assigned to dialogs.
+        assertEquals(4294902190, Msg.LargeGenericMessage)
+        assertEquals(4294902191, Msg.ObjectBypassModUpdate)
+        assertTrue(Messages.parse(low190, dialogBody(listOf("Open"))) is Incoming.ScriptDialog)
+        assertTrue(Messages.parse((0xFFFF0000L or 430L).toInt(), dialogBody(listOf("Open"))) is Incoming.Unhandled)
+        val agent = UUID.randomUUID(); val session = UUID.randomUUID()
+        assertEquals(low191, Messages.scriptDialogReply(agent, session, obj, -1234, 0, "Open").id)
+    }
+
+    @Test fun scriptDialogRoundTripsOnTheLiteralWireIds() {
+        // F393.1 regression test: the wire ids here are hand-written literals
+        // (0xFFFF00BE / 0xFFFF00BF), never Msg.ScriptDialog / Msg.ScriptDialogReply —
+        // FakeSim speaks the same constants both ends, so only a literal test can
+        // catch a wrong number. Fails on the 430/431 trunk, passes after the fix.
+        val wire190 = 0xFFFF00BEL.toInt()
+        val wire191 = 0xFFFF00BFL.toInt()
+        val packet = PacketCodec.encode(1, 0, wire190, dialogBody(listOf("Open", "Close")))
+        // The message number sits at offset 6 (flags + sequence + extra): ff ff 00 be.
+        assertArrayEquals(
+            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0xBE.toByte()),
+            packet.copyOfRange(6, 10),
+        )
+        val decoded = PacketCodec.decode(packet)
+        assertEquals(wire190, decoded.messageId)
+        val m = Messages.parse(decoded.messageId, decoded.body) as Incoming.ScriptDialog
+        assertEquals(obj, m.objectId)
+        assertEquals("Object", m.ownerFirstName); assertEquals("Owner", m.ownerLastName)
+        assertEquals("Vendor Door", m.objectName); assertEquals("Pick one", m.message)
+        assertEquals(-1234, m.channel); assertEquals(image, m.imageId)
+        assertEquals(listOf("Open", "Close"), m.buttons)
+        assertNull(m.ownerId)
+        val agent = UUID.randomUUID(); val session = UUID.randomUUID()
+        val reply = Messages.scriptDialogReply(agent, session, obj, -1234, 1, "Close")
+        val replyPacket = PacketCodec.encode(2, 0, reply.id, reply.body)
+        assertArrayEquals(
+            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0xBF.toByte()),
+            replyPacket.copyOfRange(6, 10),
+        )
+    }
+
     // ---- message parsing ------------------------------------------------------------------------
 
     @Test fun scriptDialogParses() {
