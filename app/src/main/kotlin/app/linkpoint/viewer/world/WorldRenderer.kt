@@ -103,6 +103,17 @@ class WorldRenderer(
      */
     private val lightEntities = HashMap<Long, Int>()
     private val appliedLightSpecs = HashMap<Long, FilamentLightSpec>()
+    /**
+     * Light fade state (design §6, E-3 fade): the [NearbyLightFader] holds
+     * the viewer's per-light fade times; [appliedLightVisibility] is the
+     * last visibility uploaded per entity, so a sync only re-issues the
+     * intensity when the fade moved. [lastLightRegionHandle] resets the
+     * fader on region change — localIds are per-region, and a reused id
+     * must not inherit the old region's fade state.
+     */
+    private val lightFader = NearbyLightFader()
+    private val appliedLightVisibility = HashMap<Long, Float>()
+    private var lastLightRegionHandle = 0L
     private val primCache = HashMap<PrimParams, List<GpuFace>>()
     private val meshCache = HashMap<Pair<UUID, String>, List<GpuFace>>()
     private val sculptCache = HashMap<String, List<GpuFace>>()
@@ -231,8 +242,11 @@ class WorldRenderer(
         if (v != lastVersion || now - lastSync > 500_000_000L) {
             lastVersion = v; lastSync = now
             syncObjects()
-            syncLights()
         }
+        // Lights tick every frame, not on the 500 ms object cadence: the
+        // fade (LIGHT_FADE_TIME = 0.2 s) advances by the frame interval,
+        // so a cadence-gated tick would jump 0 -> 1 in a single sync.
+        syncLights(dt)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             terrain.setLight(lighting, targetX, targetY, targetZ)
@@ -308,19 +322,36 @@ class WorldRenderer(
     }
 
     /**
-     * Punctual lights (design §6, E-3 renderer remainder): the nearby lights
-     * become Filament point/spot entities, synced on the same cadence as
-     * [syncObjects] (scene version change or 500 ms). Selection is the
-     * deferred-mode `selectNearbyLights` (farClip 256f, cap 256 — the trunk's
-     * batching; Filament forward+ clusters all scene lights, so there is no
-     * 16-per-pass batching to do). Attached lights are included via their
-     * world transform (the viewer renders attached lights when
-     * `sRenderAttachedLights`); HUD attachments cannot be distinguished in
-     * the trunk (no attach-point decode), so a HUD light would illuminate
-     * from the avatar's position — flagged gap. Movement/selection are not
-     * tracked by the trunk, so `isMoving`/`isSelected` stay false.
+     * Punctual lights (design §6, E-3 renderer remainder + fade): the nearby
+     * lights become Filament point/spot entities, ticked EVERY frame (the
+     * fade advances by the frame interval — see the cadence note in
+     * [update]). Selection is the deferred-mode `selectNearbyLights` (farClip
+     * 256f, cap 256 — the trunk's batching; Filament forward+ clusters all
+     * scene lights, so there is no 16-per-pass batching to do), wrapped in
+     * the [NearbyLightFader]'s UPDATE/FIND/INSERT/TICK so a light fades in
+     * over LIGHT_FADE_TIME instead of popping, and a light that leaves
+     * range keeps fading out rather than vanishing. The trunk is a forward
+     * renderer, so the fade scales entity intensity per frame (the
+     * `setupHWLights` forward-path behaviour) — it does not gate
+     * membership the way the viewer's deferred path does. Attached lights
+     * are included via their world transform (the viewer renders attached
+     * lights when `sRenderAttachedLights`); HUD attachments cannot be
+     * distinguished in the trunk (no attach-point decode), so a HUD light
+     * would illuminate from the avatar's position — flagged gap.
+     * Movement/selection are not tracked by the trunk, so `isMoving`/
+     * `isSelected` stay false.
+     *
+     * Per-frame cost is one scene snapshot (a reference copy) plus a
+     * world transform per light-bearing object — light-bearing objects are
+     * rare, and the entity reconcile only re-issues what moved (spec
+     * change) or what faded (intensity change).
      */
-    private fun syncLights() {
+    private fun syncLights(dt: Float) {
+        val regionHandle = session.region.value?.handle ?: 0L
+        if (regionHandle != lastLightRegionHandle) {
+            lastLightRegionHandle = regionHandle
+            lightFader.reset()
+        }
         val cam = Vec3(camPos[0], camPos[1], camPos[2])
         val candidates = ArrayList<LightCandidate>()
         for (o in session.scene.snapshot()) {
@@ -328,24 +359,30 @@ class WorldRenderer(
             val wt = session.scene.worldTransform(o) ?: continue
             candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
         }
-        val specs = resolveFilamentLights(selectNearbyLights(candidates, cam, LIGHT_FAR_CLIP, deferred = true))
+        val faded = lightFader.update(candidates, cam, LIGHT_FAR_CLIP, deferred = true, frameIntervalSeconds = dt)
+        val specs = resolveFilamentLights(faded.map {
+            NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
+        })
+        val visibilityById = faded.associate { it.localId to it.visibility }
         val keep = HashSet<Long>()
         for (spec in specs) {
             keep += spec.localId
+            val visibility = visibilityById.getValue(spec.localId)
             val existing = lightEntities[spec.localId]
             if (existing == null) {
-                lightEntities[spec.localId] = createLightEntity(spec)
+                lightEntities[spec.localId] = createLightEntity(spec, visibility)
                 appliedLightSpecs[spec.localId] = spec
+                appliedLightVisibility[spec.localId] = visibility
             } else if (appliedLightSpecs[spec.localId] != spec) {
                 val applied = appliedLightSpecs[spec.localId]
                 if (applied == null || applied.isSpot != spec.isSpot) {
                     // No LightManager.setType: a point↔spot flip rebuilds the entity.
                     destroyLightEntity(spec.localId)
-                    lightEntities[spec.localId] = createLightEntity(spec)
+                    lightEntities[spec.localId] = createLightEntity(spec, visibility)
                 } else {
                     lm.setPosition(existing, spec.position.x, spec.position.y, spec.position.z)
                     lm.setColor(existing, spec.colorR, spec.colorG, spec.colorB)
-                    lm.setIntensityCandela(existing, spec.intensityCandela)
+                    lm.setIntensityCandela(existing, spec.intensityCandela * visibility)
                     lm.setFalloff(existing, spec.falloff)
                     if (spec.isSpot) {
                         val d = spec.direction!!
@@ -354,6 +391,11 @@ class WorldRenderer(
                     }
                 }
                 appliedLightSpecs[spec.localId] = spec
+                appliedLightVisibility[spec.localId] = visibility
+            } else if (appliedLightVisibility[spec.localId] != visibility) {
+                // Fade tick only: the spec is unchanged, only the visibility moved.
+                lm.setIntensityCandela(existing, spec.intensityCandela * visibility)
+                appliedLightVisibility[spec.localId] = visibility
             }
         }
         // Collect first: destroyLightEntity removes from lightEntities, which
@@ -363,13 +405,13 @@ class WorldRenderer(
         stats = stats.copy(lights = lightEntities.size)
     }
 
-    private fun createLightEntity(spec: FilamentLightSpec): Int {
+    private fun createLightEntity(spec: FilamentLightSpec, visibility: Float): Int {
         val entity = EntityManager.get().create()
         val b = if (spec.isSpot) LightManager.Builder(LightManager.Type.SPOT)
             else LightManager.Builder(LightManager.Type.POINT)
         b.position(spec.position.x, spec.position.y, spec.position.z)
             .color(spec.colorR, spec.colorG, spec.colorB)
-            .intensityCandela(spec.intensityCandela)
+            .intensityCandela(spec.intensityCandela * visibility)
             .falloff(spec.falloff)
             .castShadows(false)
         if (spec.isSpot) {
@@ -384,6 +426,7 @@ class WorldRenderer(
     private fun destroyLightEntity(localId: Long) {
         val entity = lightEntities.remove(localId) ?: return
         appliedLightSpecs.remove(localId)
+        appliedLightVisibility.remove(localId)
         scene.removeEntity(entity)
         lm.destroy(entity)
         engine.destroyEntity(entity)
@@ -737,6 +780,7 @@ class WorldRenderer(
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
+        lightFader.reset()
         for (f in primCache.values.flatten() + meshCache.values.flatten() + sculptCache.values.flatten()) f.destroy(engine)
         primCache.clear(); meshCache.clear(); sculptCache.clear()
         for ((batch, mi) in particleBatches.values) { batch.destroy(); engine.destroyMaterialInstance(mi) }

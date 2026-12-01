@@ -255,9 +255,10 @@ fun lightDistance(
  * with distance < maxDist, closest first. The 6-cap (`MAX_LOCAL_LIGHTS`)
  * applies ONLY in non-deferred mode — in deferred mode the viewer inserts
  * every in-range light into `mNearbyLights` and additionally batches the rest
- * of `mLightSet` through the fullscreen multi-light passes. NOT modelled
- * here (needs frame state, later chunk): the `LIGHT_FADE_TIME` fade
- * in/out, the already-nearby preference, attachment/HUD/complex-avatar
+ * of `mLightSet` through the fullscreen multi-light passes. The
+ * `LIGHT_FADE_TIME` fade in/out is modelled in [LightFade.kt]
+ * (`NearbyLightFader`, frame state over this distance rule). NOT modelled
+ * here: the already-nearby preference, attachment/HUD/complex-avatar
  * exclusions.
  */
 fun selectNearbyLights(

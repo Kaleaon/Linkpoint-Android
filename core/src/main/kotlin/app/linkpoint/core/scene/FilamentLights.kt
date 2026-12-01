@@ -41,11 +41,13 @@ import kotlin.math.PI
  *   `LightManager` has no light-cookie/projection-texture API; a spot renders
  *   as a plain cone. The texture id rides in [FilamentLightSpec.projectionTexture]
  *   for the future projector pass (viewer `gDeferredSpotLightProgram` analogue).
- * - Fade: NOT modelled here (Android trunk + base still open; iOS landed
- *   `NearbyLightFader` in mirror cycle 6). The capture's split matters for the
- *   future chunk: the trunk is forward, so fade scales entity intensity per
- *   frame (the forward-path behaviour, `setupHWLights` :5877-5895) — it does
- *   NOT gate membership the way the deferred path does.
+ * - Fade: modelled in `LightFade.kt` (`NearbyLightFader`, session 240 —
+ *   the iOS port, verbatim). The capture's split matters: the trunk is
+ *   forward, so fade scales entity intensity per frame (the forward-path
+ *   behaviour, `setupHWLights` :5877-5895) — it does NOT gate membership
+ *   the way the deferred path does. `WorldRenderer.syncLights` ticks the
+ *   fader every frame and multiplies `intensityCandela` by the frame
+ *   visibility.
  */
 
 /** Far clip for the deferred-mode nearby selection (`RenderFarClip`). */
