@@ -251,4 +251,28 @@ class DynamicCubemapTest {
         val direct = cube.unpackTexel(0, DynamicCubemap.FACE_POS_Z, 0, 0)
         assertArrayEquals(direct, back, 0f)
     }
+
+    @Test fun levelBufferMatchesFacesAndOffsets() {
+        val cube = DynamicCubemap.generate(noonSample().sky, noonSample().state)
+        assertEquals(64, cube.size)
+        assertEquals(7, cube.levels)
+        for (level in 0 until cube.levels) {
+            val faceSize = cube.faceBytes(level)
+            val offsets = cube.faceOffsets(level)
+            assertEquals(DynamicCubemap.FACE_COUNT, offsets.size)
+            val levelBuf = cube.levelBuffer(level)
+            assertTrue(levelBuf.isDirect)
+            assertEquals(DynamicCubemap.FACE_COUNT * faceSize, levelBuf.remaining())
+            for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                assertEquals(face * faceSize, offsets[face])
+                val expected = cube.faceBuffer(level, face)
+                val actual = ByteArray(faceSize)
+                val expectedBytes = ByteArray(faceSize)
+                levelBuf.position(offsets[face])
+                levelBuf.get(actual)
+                expected.get(expectedBytes)
+                assertArrayEquals("mismatch at level=$level face=$face", expectedBytes, actual)
+            }
+        }
+    }
 }

@@ -64,12 +64,16 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     }
 
     private fun upload(d: TextureData): GpuTexture {
-        val t = Texture.Builder().width(d.width).height(d.height).levels(d.levels.size)
+        val levels = d.levels.size.coerceAtLeast(1)
+        val t = Texture.Builder().width(d.width).height(d.height).levels(levels)
             .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
-        for ((level, bytes) in d.levels.withIndex()) {
-            val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
-            t.setImage(engine, level, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
-        }
+        // Upload level 0 only and generate the mip chain on the GPU: Filament 1.53.4's JNI
+        // nSetImage3D right-shifts the passed height by `level` again, causing a native buffer
+        // overflow abort for any level >= 1 with height >= 2.
+        val base = d.levels[0]
+        val buf = ByteBuffer.allocateDirect(base.size).order(ByteOrder.nativeOrder()).put(base).also { it.flip() }
+        t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
+        if (levels > 1) t.generateMipmaps(engine)
         return GpuTexture(t, d.hasAlpha, d.width)
     }
 

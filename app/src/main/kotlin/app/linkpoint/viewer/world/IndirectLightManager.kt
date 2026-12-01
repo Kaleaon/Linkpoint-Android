@@ -61,13 +61,15 @@ class IndirectLightManager {
         val intensity = DynamicSH.iblIntensity(ambient)
         val fp = DynamicSH.fingerprint(sh, intensity)
         if (fp == lastFingerprint && reflections === lastReflections) return false
-        indirectLight?.let { engine.destroyIndirectLight(it) }
+        val oldLight = indirectLight
         val builder = IndirectLight.Builder()
             .irradiance(3, sh)
             .intensity(intensity)
         if (reflections != null) builder.reflections(reflections)
-        indirectLight = builder.build(engine)
-        scene.indirectLight = indirectLight
+        val newLight = builder.build(engine)
+        indirectLight = newLight
+        scene.indirectLight = newLight
+        oldLight?.let { engine.destroyIndirectLight(it) }
         lastFingerprint = fp
         lastReflections = reflections
         rebuilds++
@@ -75,9 +77,9 @@ class IndirectLightManager {
     }
 
     fun destroy(engine: Engine, scene: Scene) {
+        scene.indirectLight = null
         indirectLight?.let { engine.destroyIndirectLight(it) }
         indirectLight = null
-        scene.indirectLight = null
         lastFingerprint = null
         lastReflections = null
     }

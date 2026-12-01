@@ -377,7 +377,10 @@ class EnvironmentRenderer(
         underwaterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
         underwaterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
         if (eyeBelow != waterUnderwater) {
-            engine.renderableManager.setMaterialInstanceAt(waterEntity, 0, if (eyeBelow) underwaterMi else waterMi)
+            val waterInst = engine.renderableManager.getInstance(waterEntity)
+            if (waterInst != 0) {
+                engine.renderableManager.setMaterialInstanceAt(waterInst, 0, if (eyeBelow) underwaterMi else waterMi)
+            }
             waterUnderwater = eyeBelow
         }
         lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
@@ -636,7 +639,7 @@ class EnvironmentRenderer(
         waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
         cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }
         starVb?.let { engine.destroyVertexBuffer(it) }; starIb?.let { engine.destroyIndexBuffer(it) }
-        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
+        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(underwaterMi); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
     }
 
     /** Unit icosphere (20 * 4^n faces) with triangles wound inward, as seen from inside the dome. */

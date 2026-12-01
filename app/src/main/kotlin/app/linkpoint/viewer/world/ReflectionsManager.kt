@@ -43,6 +43,7 @@ import com.google.android.filament.Texture
  */
 class ReflectionsManager(initialSkybox: Skybox?) {
     private var texture: Texture? = null
+    private var retiredTexture: Texture? = null
     private var skybox: Skybox? = initialSkybox
     private var lastFingerprint: Long? = null
     private var formatChecked = false
@@ -81,18 +82,26 @@ class ReflectionsManager(initialSkybox: Skybox?) {
             engine.destroyTexture(newTexture)
             return false
         }
-        // Install: point the scene at the new skybox first, then destroy the old skybox
-        // and its texture (the texture must outlive the skybox that uses it).
+        // Install: point the scene at the new skybox first, then destroy the old skybox.
+        // Defer destroying the old texture until after consumers (water, IndirectLight)
+        // have switched to the new texture via destroyRetired(engine).
         val oldSkybox = skybox
         val oldTexture = texture
         skybox = newSkybox
         texture = newTexture
         scene.skybox = newSkybox
         oldSkybox?.let { engine.destroySkybox(it) }
-        oldTexture?.let { engine.destroyTexture(it) }
+        retiredTexture?.let { engine.destroyTexture(it) }
+        retiredTexture = oldTexture
         lastFingerprint = fp
         rebuilds++
         return true
+    }
+
+    /** Destroys a replaced reflections cubemap once all consumers have rebound. */
+    fun destroyRetired(engine: Engine) {
+        retiredTexture?.let { engine.destroyTexture(it) }
+        retiredTexture = null
     }
 
     /**
@@ -105,23 +114,30 @@ class ReflectionsManager(initialSkybox: Skybox?) {
      * installs, exactly as it did the WorldRenderer's original flat skybox.
      */
     fun uninstall(engine: Engine, scene: Scene, sky: FloatArray): Skybox {
-        texture?.let { engine.destroyTexture(it) }
-        texture = null
-        skybox?.let { engine.destroySkybox(it) }
-        lastFingerprint = null
         val flat = Skybox.Builder().color(sky[0], sky[1], sky[2], 1f).build(engine)
+        val oldSkybox = skybox
+        val oldTexture = texture
         skybox = flat
+        texture = null
         scene.skybox = flat
+        oldSkybox?.let { engine.destroySkybox(it) }
+        oldTexture?.let { engine.destroyTexture(it) }
+        destroyRetired(engine)
+        lastFingerprint = null
         return flat
     }
 
     /**
-     * Uploads one generated cubemap as a mip-mapped SAMPLER_CUBEMAP texture. The 3D
-     * setImage overload is the only cubemap upload path in the Java API (there is no
-     * per-face overload — the C++ one is not exposed): zoffset is the face index, depth
-     * is 1 (Lumiya session 29). Returns null on any failure, destroying a half-built
-     * texture first; never throws.
+     * Uploads one generated cubemap as a mip-mapped SAMPLER_CUBEMAP texture using the
+     * all-faces `setImage(engine, level, buffer, faceOffsets)` overload (`nSetImageCubemap`).
+     *
+     * Note: Filament 1.53.4's JNI `nSetImage3D` shifts the passed `height` right by `level`
+     * when computing `PixelBufferDescriptor.sizeInBytes`, which halves the buffer size at
+     * level 1 and aborts in `FTexture::setImage` with a buffer-overflow precondition.
+     * `nSetImageCubemap` reads `getWidth(level)`/`getHeight(level)` directly and avoids it.
+     * Returns null on any failure, destroying a half-built texture first; never throws.
      */
+    @Suppress("DEPRECATION")
     private fun buildTexture(engine: Engine, cubemap: DynamicCubemap.Cubemap): Texture? {
         val texture = try {
             Texture.Builder()
@@ -135,16 +151,16 @@ class ReflectionsManager(initialSkybox: Skybox?) {
         }
         try {
             for (level in 0 until cubemap.levels) {
-                val size = cubemap.levelSize(level)
-                for (face in 0 until DynamicCubemap.FACE_COUNT) {
-                    texture.setImage(
-                        engine, level, 0, 0, face, size, size, 1,
-                        Texture.PixelBufferDescriptor(
-                            cubemap.faceBuffer(level, face),
-                            Texture.Format.RGB, Texture.Type.UINT_10F_11F_11F_REV,
-                        ),
-                    )
-                }
+                texture.setImage(
+                    engine,
+                    level,
+                    Texture.PixelBufferDescriptor(
+                        cubemap.levelBuffer(level),
+                        Texture.Format.RGB,
+                        Texture.Type.UINT_10F_11F_11F_REV,
+                    ),
+                    cubemap.faceOffsets(level),
+                )
             }
         } catch (e: Exception) {
             engine.destroyTexture(texture)
@@ -159,6 +175,7 @@ class ReflectionsManager(initialSkybox: Skybox?) {
         skybox = null
         texture?.let { engine.destroyTexture(it) }
         texture = null
+        destroyRetired(engine)
         lastFingerprint = null
     }
 }

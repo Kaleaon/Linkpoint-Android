@@ -99,6 +99,31 @@ object DynamicCubemap {
             return buf
         }
 
+        /**
+         * Byte offsets of the 6 faces within [levelBuffer] for Filament's
+         * `Texture.setImage(engine, level, buffer, faceOffsets)` cubemap overload.
+         */
+        fun faceOffsets(level: Int): IntArray {
+            val stride = faceBytes(level)
+            return IntArray(FACE_COUNT) { it * stride }
+        }
+
+        /**
+         * All 6 faces at [level] packed contiguously (+X -X +Y -Y +Z -Z) in a fresh direct
+         * buffer in native byte order, matching [faceOffsets].
+         */
+        fun levelBuffer(level: Int): ByteBuffer {
+            val s = levelSize(level)
+            val texels = s * s
+            val buf = ByteBuffer.allocateDirect(FACE_COUNT * texels * 4).order(ByteOrder.nativeOrder())
+            for (face in 0 until FACE_COUNT) {
+                val src = data[level][face]
+                for (i in 0 until texels) buf.putInt(packPixel(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]))
+            }
+            buf.flip()
+            return buf
+        }
+
         /** The packed word of one texel (for tests; the packed form is the stored form). */
         fun packedTexel(level: Int, face: Int, x: Int, y: Int): Int {
             val src = data[level][face]

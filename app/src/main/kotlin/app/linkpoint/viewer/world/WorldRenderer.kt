@@ -440,14 +440,17 @@ class WorldRenderer(
                     destroyLightEntity(spec.localId)
                     lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow)
                 } else {
-                    lm.setPosition(existing, spec.position.x, spec.position.y, spec.position.z)
-                    lm.setColor(existing, spec.colorR, spec.colorG, spec.colorB)
-                    lm.setIntensityCandela(existing, spec.intensityCandela * visibility)
-                    lm.setFalloff(existing, spec.falloff)
-                    if (spec.isSpot) {
-                        val d = spec.direction!!
-                        lm.setDirection(existing, d.x, d.y, d.z)
-                        lm.setSpotLightCone(existing, spec.spotInner, spec.spotOuter)
+                    val li = lm.getInstance(existing)
+                    if (li != 0) {
+                        lm.setPosition(li, spec.position.x, spec.position.y, spec.position.z)
+                        lm.setColor(li, spec.colorR, spec.colorG, spec.colorB)
+                        lm.setIntensityCandela(li, spec.intensityCandela * visibility)
+                        lm.setFalloff(li, spec.falloff)
+                        if (spec.isSpot) {
+                            val d = spec.direction!!
+                            lm.setDirection(li, d.x, d.y, d.z)
+                            lm.setSpotLightCone(li, spec.spotInner, spec.spotOuter)
+                        }
                     }
                 }
                 appliedLightSpecs[spec.localId] = spec
@@ -455,7 +458,8 @@ class WorldRenderer(
                 appliedLightShadow[spec.localId] = castsShadow
             } else if (appliedLightVisibility[spec.localId] != visibility) {
                 // Fade tick only: the spec is unchanged, only the visibility moved.
-                lm.setIntensityCandela(existing, spec.intensityCandela * visibility)
+                val li = lm.getInstance(existing)
+                if (li != 0) lm.setIntensityCandela(li, spec.intensityCandela * visibility)
                 appliedLightVisibility[spec.localId] = visibility
             }
         }
@@ -769,14 +773,18 @@ class WorldRenderer(
             // from the sample's SH only when the fingerprint moved; the intensity comes from the
             // Lighting.ambient the EnvironmentRenderer just updated from the same sample.
             if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            reflections.destroyRetired(engine)
         }
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
         // The sun follows the same Lighting the environment just updated: Filament
         // takes the direction the light travels, which is the negative of
         // Lighting.lightDir ("direction towards the light").
-        lm.setDirection(sunEntity, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
-        lm.setColor(sunEntity, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
+        val sunInst = lm.getInstance(sunEntity)
+        if (sunInst != 0) {
+            lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
+            lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
+        }
         if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
     }
 
