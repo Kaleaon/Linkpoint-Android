@@ -1,24 +1,43 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 
 enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    CHAT("Chat", Icons.Filled.Chat),
+    CHAT("Chat", Icons.AutoMirrored.Filled.Chat),
     PEOPLE("People", Icons.Filled.People),
     RADAR("Radar", Icons.Filled.Radar),
     MAP("Map", Icons.Filled.Map),
@@ -29,7 +48,11 @@ enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.
 @Composable
 fun LinkpointApp(host: ViewerHost) {
     val paletteKey by host.palette.collectAsState()
-    LinkpointTheme(Palettes.byKey(paletteKey)) {
+    val layoutKey by host.layout.collectAsState()
+    LinkpointTheme(
+        palette = Palettes.byKey(paletteKey),
+        layout = LayoutPacks.byKey(layoutKey),
+    ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val state by host.session.state.collectAsState()
             when (state) {
@@ -50,11 +73,14 @@ fun LinkpointApp(host: ViewerHost) {
 private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
     val region by host.session.region.collectAsState()
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LinkpointLogo(Modifier.fillMaxWidth(0.62f), variant = LinkpointLogoVariant.Full)
+        LinkpointLogo(Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f), variant = LinkpointLogoVariant.Full)
         Spacer(Modifier.height(16.dp))
         Text(
             if (state == ConnectionState.LOGGING_OUT) "Logging out…" else "Connecting…",
@@ -71,14 +97,33 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
 @Composable
 private fun Main(host: ViewerHost, state: ConnectionState) {
     val session = host.session
-    var tab by remember { mutableStateOf(Tab.CHAT) }
+    val layout = LocalLinkpointLayout.current
+    var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
+    var zenMode by rememberSaveable { mutableStateOf(false) }
+    var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
+
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
-    LaunchedEffect(imTarget) { if (imTarget != null) tab = Tab.CHAT }
+    LaunchedEffect(imTarget) {
+        if (imTarget != null) {
+            tab = Tab.CHAT
+            zenMode = false
+        }
+    }
     val debugTab by host.debugTab.collectAsState()
-    LaunchedEffect(debugTab) { debugTab?.let { name -> Tab.entries.firstOrNull { it.name == name }?.let { tab = it } } }
+    LaunchedEffect(debugTab) {
+        debugTab?.let { name ->
+            Tab.entries.firstOrNull { it.name == name }?.let {
+                tab = it
+                if (it != Tab.WORLD) zenMode = false
+            }
+        }
+    }
+    LaunchedEffect(tab) {
+        if (tab != Tab.WORLD && zenMode) zenMode = false
+    }
 
     LaunchedEffect(session) {
         session.notices.collect { n ->
@@ -86,7 +131,6 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 is ViewerNotice.Teleport -> Unit // Presented in branded TeleportModalSheet
                 is ViewerNotice.Disconnected -> snack.showSnackbar("Disconnected: ${n.reason}")
                 is ViewerNotice.Error -> {
-                    // Suppress error snackbar if teleport modal session is handling it
                     if (session.teleportSession.value == null) {
                         snack.showSnackbar(n.text)
                     }
@@ -95,46 +139,1022 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            Column {
-                ErrorRecoveryBanner(host)
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(region?.name ?: if (state == ConnectionState.CONNECTED) "—" else "Connecting…", style = MaterialTheme.typography.titleMedium)
-                            Text(session.selfName ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
-                    actions = {
-                        Text(balance?.let { "L$ $it" } ?: "L$ —", Modifier.padding(end = 4.dp), style = MaterialTheme.typography.labelLarge)
-                        IconButton(onClick = host::logout) { Icon(Icons.Filled.Logout, contentDescription = "Log out") }
-                    },
-                )
+    val regionTitle = region?.name ?: if (state == ConnectionState.CONNECTED) "—" else "Connecting…"
+    val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
+    val residentSubtitle = session.selfName.orEmpty()
+    val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
+
+    // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
+    // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
+    val activeContent = remember(host) {
+        movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
+            Column(Modifier.fillMaxSize()) {
+                if (!isZen) {
+                    OffersBanner(host)
+                    ScriptDialogCard(host)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (currentTab) {
+                        Tab.CHAT -> ChatScreen(host)
+                        Tab.PEOPLE -> FriendsScreen(host)
+                        Tab.RADAR -> RadarScreen(host)
+                        Tab.MAP -> MapScreen(host)
+                        Tab.WORLD -> WorldScreen(host, zenMode = isZen, onToggleZen = toggleZen)
+                        Tab.MORE -> MoreScreen(host)
+                    }
+                }
+                ErrorRecoveryModal(host, onNavigateFallback = { tab = it })
+                TeleportModalSheet(session)
             }
-        },
+        }
+    }
+
+    if (zenMode && tab == Tab.WORLD) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snack) },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) {
+                activeContent(tab, true) { zenMode = false }
+            }
+        }
+    } else {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 680.dp
+            when (layout.navChrome) {
+                NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.TOP_PIVOT -> MetroPivotShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.LEFT_RAIL -> RuleAndRailShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.BOTTOM_DOCK -> PolishedGlassShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+            }
+        }
+    }
+
+    if (showAppearanceSheet) {
+        AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
+    }
+}
+
+@Composable
+private fun HeaderActionIcons(
+    balance: String,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    Text(
+        text = balance,
+        modifier = Modifier.padding(end = 2.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    IconButton(
+        onClick = onOpenAppearance,
+        modifier = Modifier.testTag("topbar_appearance_button"),
+    ) {
+        Icon(Icons.Filled.Palette, contentDescription = "Theme and layout")
+    }
+    IconButton(
+        onClick = onLogout,
+        modifier = Modifier.testTag("topbar_logout_button"),
+    ) {
+        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Log out")
+    }
+}
+
+/** 1. Polished / Glass: rounded floating pill dock on mobile, sleek side NavigationRail on wide screens. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PolishedGlassShell(
+    title: String,
+    subtitle: String,
+    balance: String,
+    selectedTab: Tab,
+    isWide: Boolean,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    onSelectTab: (Tab) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxSize().background(cs.background)) {
+        if (isWide) {
+            NavigationRail(
+                containerColor = cs.surfaceContainer,
+                contentColor = cs.onSurface,
+                modifier = Modifier.testTag("shell_polished_rail"),
+            ) {
+                Spacer(Modifier.height(8.dp))
+                for (t in Tab.entries) {
+                    NavigationRailItem(
+                        selected = selectedTab == t,
+                        onClick = { onSelectTab(t) },
+                        icon = { Icon(t.icon, contentDescription = t.label) },
+                        label = { Text(t.label, maxLines = 1) },
+                        modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
+                    )
+                }
+            }
+            VerticalDivider(color = cs.outlineVariant)
+        }
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            containerColor = cs.background,
+            topBar = {
+                Column {
+                    ErrorRecoveryBanner(host)
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = cs.surfaceContainer,
+                            titleContentColor = cs.onSurface,
+                            actionIconContentColor = cs.onSurface,
+                        ),
+                        title = {
+                            Column {
+                                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (subtitle.isNotBlank()) {
+                                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        },
+                        actions = { HeaderActionIcons(balance, onOpenAppearance, onLogout) },
+                    )
+                }
+            },
+            snackbarHost = { SnackbarHost(snack) },
+            bottomBar = {
+                if (!isWide) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.background)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shell_polished_dock"),
+                            shape = MaterialTheme.shapes.large,
+                            color = cs.surfaceContainerHigh,
+                            contentColor = cs.onSurface,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                            tonalElevation = 4.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for (t in Tab.entries) {
+                                    val active = selectedTab == t
+                                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 52.dp)
+                                            .clip(MaterialTheme.shapes.medium)
+                                            .background(pillBg)
+                                            .clickable { onSelectTab(t) }
+                                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                                            .testTag("nav_tab_${t.name.lowercase()}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(t.icon, contentDescription = t.label, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            t.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = pillFg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+        }
+    }
+}
+
+/** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
+@Composable
+private fun TerminalWireframeShell(
+    title: String,
+    subtitle: String,
+    balance: String,
+    selectedTab: Tab,
+    isWide: Boolean,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    onSelectTab: (Tab) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxSize().background(cs.background)) {
+        if (isWide) {
+            Column(
+                modifier = Modifier
+                    .width(124.dp)
+                    .fillMaxHeight()
+                    .background(cs.surface)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(6.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("shell_terminal_rail"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "// NAV",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+                for (t in Tab.entries) {
+                    val active = selectedTab == t
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
+                            .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
+                            .clickable { onSelectTab(t) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .testTag("nav_tab_${t.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (active) "> ${t.label.uppercase()}" else "  ${t.label.uppercase()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) cs.onPrimaryContainer else cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            VerticalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.5f))
+        }
+
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            containerColor = cs.background,
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surface)
+                        .statusBarsPadding(),
+                ) {
+                    ErrorRecoveryBanner(host)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "[ $title ]",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = "UID: ${subtitle.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
+                }
+            },
+            snackbarHost = { SnackbarHost(snack) },
+            bottomBar = {
+                if (!isWide) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.surface)
+                            .navigationBarsPadding()
+                            .testTag("shell_terminal_bar"),
+                    ) {
+                        HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            for (t in Tab.entries) {
+                                val active = selectedTab == t
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
+                                        .background(if (active) cs.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
+                                        .clickable { onSelectTab(t) }
+                                        .padding(vertical = 5.dp, horizontal = 2.dp)
+                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        t.icon,
+                                        contentDescription = t.label,
+                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = if (active) ">${t.label.uppercase()}" else t.label.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+        }
+    }
+}
+
+/**
+ * 3. Sweep Console (LCARS): authentic split-frame elbow geometry on a pure-black void
+ * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
+ */
+@Composable
+private fun LcarsSplitFrameShell(
+    title: String,
+    subtitle: String,
+    balance: String,
+    selectedTab: Tab,
+    isWide: Boolean,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    onSelectTab: (Tab) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val spineWidth = if (isWide) 108.dp else 72.dp
+    val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
+    val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
+
+    Scaffold(
+        containerColor = Color.Black,
         snackbarHost = { SnackbarHost(snack) },
-        bottomBar = {
-            NavigationBar {
-                for (t in Tab.entries) NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon, null) }, label = { Text(t.label) })
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { pad ->
+        Column(
+            modifier = Modifier
+                .padding(pad)
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag("shell_lcars_frame"),
+        ) {
+            ErrorRecoveryBanner(host)
+            // Top LCARS sweeping header elbow bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Elbow corner cap
+                Box(
+                    modifier = Modifier
+                        .width(spineWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 4.dp))
+                        .background(cs.primary)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Text(
+                        text = "LP-01",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = cs.onPrimary,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                // Horizontal sweep bar + live title
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(cs.primary),
+                        )
+                        Box(
+                            Modifier
+                                .width(42.dp)
+                                .fillMaxHeight()
+                                .background(cs.secondary),
+                        )
+                        Box(
+                            Modifier
+                                .width(22.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
+                                .background(cs.tertiary),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Split-frame body: left colour-blocked LCARS spine + pure-black framed viewport
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(spineWidth)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Tab.entries.forEachIndexed { idx, t ->
+                        val active = selectedTab == t
+                        val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
+                        val fg = if (active) Color.Black else blockOnColors[idx % blockOnColors.size]
+                        val shape = RoundedCornerShape(
+                            topStart = if (idx == 0) 4.dp else 4.dp,
+                            bottomStart = if (idx == Tab.entries.lastIndex) 20.dp else 4.dp,
+                            topEnd = 14.dp,
+                            bottomEnd = 14.dp,
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .clip(shape)
+                                .background(bg)
+                                .clickable { onSelectTab(t) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .testTag("nav_tab_${t.name.lowercase()}"),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(t.icon, contentDescription = t.label, tint = fg, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = t.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = fg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(6.dp))
+
+                // Main content viewport nestled inside the LCARS elbow
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+                    color = cs.surface,
+                    contentColor = cs.onSurface,
+                ) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+/** 4. Metro: flat 0dp typography-forward header + horizontal scrollable top pivot strip. */
+@Composable
+private fun MetroPivotShell(
+    title: String,
+    subtitle: String,
+    balance: String,
+    selectedTab: Tab,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    onSelectTab: (Tab) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Scaffold(
+        containerColor = cs.background,
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.background)
+                    .statusBarsPadding()
+                    .testTag("shell_metro_pivot"),
+            ) {
+                ErrorRecoveryBanner(host)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                }
+                // Classic Metro horizontal pivot strip (oversized typography, 0dp accent bar)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    for (t in Tab.entries) {
+                        val active = selectedTab == t
+                        Column(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clickable { onSelectTab(t) }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .testTag("nav_tab_${t.name.lowercase()}"),
+                            verticalArrangement = Arrangement.Bottom,
+                        ) {
+                            Text(
+                                text = t.label.lowercase(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = if (active) FontWeight.Normal else FontWeight.Light,
+                                color = if (active) cs.onBackground else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(3.dp)
+                                    .background(if (active) cs.primary else Color.Transparent),
+                            )
+                        }
+                    }
+                }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            OffersBanner(host)
-            ScriptDialogCard(host)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
-                Tab.CHAT -> ChatScreen(host)
-                Tab.PEOPLE -> FriendsScreen(host)
-                Tab.RADAR -> RadarScreen(host)
-                Tab.MAP -> MapScreen(host)
-                Tab.WORLD -> WorldScreen(host)
-                Tab.MORE -> MoreScreen(host)
+        Box(
+            Modifier
+                .padding(pad)
+                .navigationBarsPadding()
+                .fillMaxSize(),
+        ) {
+            content()
+        }
+    }
+}
+
+/** 5. Rule & Rail: persistent architectural left rail separated by crisp 1dp hairline rules. */
+@Composable
+private fun RuleAndRailShell(
+    title: String,
+    subtitle: String,
+    balance: String,
+    selectedTab: Tab,
+    isWide: Boolean,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    onSelectTab: (Tab) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val railWidth = if (isWide) 92.dp else 68.dp
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .testTag("shell_rule_rail"),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(railWidth)
+                .fillMaxHeight()
+                .background(cs.surfaceContainerLow)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(2.dp)
+                    .background(cs.primary),
+            )
+            Spacer(Modifier.height(10.dp))
+            for (t in Tab.entries) {
+                val active = selectedTab == t
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
+                        .clickable { onSelectTab(t) }
+                        .testTag("nav_tab_${t.name.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(32.dp)
+                            .background(if (active) cs.primary else Color.Transparent),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            t.icon,
+                            contentDescription = t.label,
+                            tint = if (active) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = t.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.5f))
             }
+        }
+
+        VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
+
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            containerColor = cs.background,
+            snackbarHost = { SnackbarHost(snack) },
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surface)
+                        .statusBarsPadding(),
+                ) {
+                    ErrorRecoveryBanner(host)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (subtitle.isNotBlank()) {
+                                Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                    }
+                    // Signature double hairline architectural rule
+                    HorizontalDivider(thickness = 1.dp, color = cs.primary)
+                    Spacer(Modifier.height(2.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+        }
+    }
+}
+
+/** 6. Press: editorial serif masthead framed by ink rules + clean ruled index strip. */
+@Composable
+private fun PressEditorialShell(
+    title: String,
+    subtitle: String,
+    balance: String,
+    selectedTab: Tab,
+    isWide: Boolean,
+    snack: SnackbarHostState,
+    host: ViewerHost,
+    onSelectTab: (Tab) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onLogout: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxSize().background(cs.background)) {
+        if (isWide) {
+            Column(
+                modifier = Modifier
+                    .width(116.dp)
+                    .fillMaxHeight()
+                    .background(cs.background)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("shell_press_rail"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text("CONTENTS", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground, modifier = Modifier.padding(vertical = 6.dp))
+                for (t in Tab.entries) {
+                    val active = selectedTab == t
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable { onSelectTab(t) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("nav_tab_${t.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = t.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            color = if (active) cs.primary else cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                }
             }
-            ErrorRecoveryModal(host, onNavigateFallback = { tab = it })
-            TeleportModalSheet(session)
+            VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
+        }
+
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            containerColor = cs.background,
+            snackbarHost = { SnackbarHost(snack) },
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.background)
+                        .statusBarsPadding(),
+                ) {
+                    ErrorRecoveryBanner(host)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (subtitle.isNotBlank()) {
+                                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                    }
+                    HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp))
+                    Spacer(Modifier.height(2.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 12.dp))
+                }
+            },
+            bottomBar = {
+                if (!isWide) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.surface)
+                            .navigationBarsPadding()
+                            .testTag("shell_press_bar"),
+                    ) {
+                        HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            for (t in Tab.entries) {
+                                val active = selectedTab == t
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 52.dp)
+                                        .clickable { onSelectTab(t) }
+                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.7f)
+                                            .height(2.5.dp)
+                                            .background(if (active) cs.primary else Color.Transparent),
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Icon(
+                                        t.icon,
+                                        contentDescription = t.label,
+                                        tint = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = t.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) { content() }
         }
     }
 }

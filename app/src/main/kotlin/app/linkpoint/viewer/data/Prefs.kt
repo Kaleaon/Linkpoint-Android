@@ -13,6 +13,9 @@ class Prefs(context: Context) {
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
         set(v) = sp.edit().putString("palette", v).apply()
+    var layoutKey: String
+        get() = sp.getString("layout", "polished") ?: "polished"
+        set(v) = sp.edit().putString("layout", v).apply()
     var gridKey: String
         get() = sp.getString("grid", "agni") ?: "agni"
         set(v) = sp.edit().putString("grid", v).apply()

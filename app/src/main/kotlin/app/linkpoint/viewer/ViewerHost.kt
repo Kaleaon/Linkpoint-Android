@@ -20,6 +20,8 @@ import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -56,7 +58,8 @@ class ViewerHost(private val app: Application) {
     val parcelAudio = ParcelAudioPlayer(session, scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
     val contacts = MutableStateFlow(prefs.loadContacts())
-    val palette = MutableStateFlow(prefs.paletteKey)
+    val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
+    val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
     /** Shadow detail (design §6, E-3 spot shadows): 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. */
@@ -106,7 +109,17 @@ class ViewerHost(private val app: Application) {
         audioSettings.value = n
     }
 
-    fun setPalette(key: String) { prefs.paletteKey = key; palette.value = key }
+    fun setPalette(key: String) {
+        val resolved = Palettes.byKey(key).key
+        prefs.paletteKey = resolved
+        palette.value = resolved
+    }
+
+    fun setLayout(key: String) {
+        val resolved = LayoutPacks.byKey(key).key
+        prefs.layoutKey = resolved
+        layout.value = resolved
+    }
 
     fun setDynamicSkyIbl(on: Boolean) { prefs.dynamicSkyIbl = on; dynamicSkyIbl.value = on }
 

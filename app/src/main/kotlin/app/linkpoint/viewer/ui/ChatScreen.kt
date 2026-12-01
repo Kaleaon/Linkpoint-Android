@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +28,7 @@ import java.util.UUID
 fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
     val target by host.imTarget.collectAsState()
-    var mode by remember { mutableIntStateOf(0) }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(target) { if (target != null) mode = 1 }
 
     Column(Modifier.fillMaxSize()) {
@@ -62,6 +64,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
 
     val id = openId
+    BackHandler(enabled = id != null) { openId = null }
     if (id == null) {
         val convos = ims.groupBy { it.sessionId }.values.map { it.last() }.sortedByDescending { it.timestampMs }
         if (convos.isEmpty()) { Empty("No messages yet. Open someone from People to start one."); return }

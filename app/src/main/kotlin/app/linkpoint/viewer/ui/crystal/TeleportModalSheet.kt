@@ -82,7 +82,8 @@ fun TeleportModalSheetContent(
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
     val percent = teleport.stepPercent.coerceIn(0, 100)
-    val errColor = Color(0xFFEF4444)
+    val cs = MaterialTheme.colorScheme
+    val errColor = cs.error
 
     Dialog(
         onDismissRequest = onCancel,
@@ -95,16 +96,18 @@ fun TeleportModalSheetContent(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.68f)),
+                .background(cs.scrim.copy(alpha = 0.68f)),
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 560.dp)
                     .navigationBarsPadding(),
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(2.dp, if (isFailed) errColor else MaterialTheme.colorScheme.primary)
+                shape = MaterialTheme.shapes.large,
+                color = cs.surface,
+                contentColor = cs.onSurface,
+                border = BorderStroke(2.dp, if (isFailed) errColor else cs.primary)
             ) {
                 Column(
                     modifier = Modifier
@@ -246,7 +249,7 @@ fun TeleportModalSheetContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .semantics { contentDescription = "Milestone ${stage.label}" },
-                                shape = RoundedCornerShape(6.dp),
+                                shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, borderColor),
                                 color = itemBackground
                             ) {
@@ -285,14 +288,14 @@ fun TeleportModalSheetContent(
                         Spacer(Modifier.height(14.dp))
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(6.dp),
-                            color = errColor.copy(alpha = 0.1f),
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.errorContainer,
                             border = BorderStroke(1.dp, errColor)
                         ) {
                             Text(
                                 text = errorMessage,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = errColor
+                                    color = cs.onErrorContainer
                                 ),
                                 modifier = Modifier.padding(10.dp)
                             )
@@ -311,12 +314,12 @@ fun TeleportModalSheetContent(
                                 onClick = onRetry,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
+                                    .defaultMinSize(minHeight = 48.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                    containerColor = cs.primary,
+                                    contentColor = cs.onPrimary
                                 ),
-                                shape = RoundedCornerShape(6.dp)
+                                shape = MaterialTheme.shapes.small
                             ) {
                                 Text("RETRY", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             }
@@ -325,8 +328,8 @@ fun TeleportModalSheetContent(
                             onClick = onRetryHome,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp),
-                            shape = RoundedCornerShape(6.dp)
+                                .defaultMinSize(minHeight = 48.dp),
+                            shape = MaterialTheme.shapes.small
                         ) {
                             Text("RETRY HOME", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
@@ -334,8 +337,8 @@ fun TeleportModalSheetContent(
                             onClick = onCancel,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp),
-                            shape = RoundedCornerShape(6.dp)
+                                .defaultMinSize(minHeight = 48.dp),
+                            shape = MaterialTheme.shapes.small
                         ) {
                             Text("CANCEL", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }

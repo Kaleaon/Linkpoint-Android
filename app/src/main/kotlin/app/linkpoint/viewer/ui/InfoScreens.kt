@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,6 +42,7 @@ fun InventoryScreen(host: ViewerHost) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val root = inv.rootId
+    BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
     if (root == null) { Empty("The grid sent no inventory."); return }
     val current = path.lastOrNull() ?: root
     val defaultLoadError = stringResource(R.string.inventory_load_failed)

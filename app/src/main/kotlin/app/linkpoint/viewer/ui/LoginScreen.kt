@@ -1,20 +1,33 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -24,78 +37,285 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogo
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
     val ui by host.loginUi.collectAsState()
-    var grid by remember { mutableStateOf(Grid.byKey(prefs.gridKey)) }
-    var name by remember { mutableStateOf(prefs.rememberedName) }
+    val paletteKey by host.palette.collectAsState()
+    val layoutKey by host.layout.collectAsState()
+    val layout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+
+    var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
+    val grid = remember(gridKey) { Grid.byKey(gridKey) }
+    var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var password by remember { mutableStateOf("") }
-    var remember by remember { mutableStateOf(prefs.remember) }
-    var start by remember { mutableStateOf(prefs.startLocation) }
+    var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
+    var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
     var mfa by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var startMenu by remember { mutableStateOf(false) }
+    var showAppearance by rememberSaveable { mutableStateOf(false) }
     val working = ui is LoginUi.Working
 
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .systemBarsPadding()
+            .imePadding(),
     ) {
-        LinkpointLogo(modifier = Modifier.size(120.dp))
-        Text("LINKPOINT", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-        Text(ViewerIdentity.IDENTITY, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-
-        ExposedDropdownMenuBox(expanded = menu, onExpandedChange = { menu = it }) {
-            OutlinedTextField(
-                value = grid.label, onValueChange = {}, readOnly = true, label = { Text("Grid") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
-                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-            )
-            ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                for (g in (if (app.linkpoint.viewer.BuildConfig.DEBUG) Grid.ALL + Grid.MOCK else Grid.ALL)) DropdownMenuItem(text = { Text(g.label) }, onClick = { grid = g; menu = false })
-            }
-        }
-        OutlinedTextField(name, { name = it }, label = { Text("Avatar name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !working)
-        OutlinedTextField(
-            password, { password = it }, label = { Text("Password") }, singleLine = true, enabled = !working,
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (ui is LoginUi.NeedsMfa) {
-            Text((ui as LoginUi.NeedsMfa).message, color = MaterialTheme.colorScheme.tertiary)
-            OutlinedTextField(
-                mfa, { mfa = it }, label = { Text("Authenticator code") }, singleLine = true, enabled = !working,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        var startMenu by remember { mutableStateOf(false) }
-        val startLabel = when { start == "home" -> "Home"; start.startsWith("uri:") -> "Region: " + start.removePrefix("uri:").substringBefore('&'); else -> "Last location" }
-        ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
-            OutlinedTextField(
-                value = startLabel, onValueChange = {}, readOnly = true, label = { Text("Start at") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
-                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-            )
-            ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
-                DropdownMenuItem(text = { Text("Last location") }, onClick = { start = "last"; startMenu = false })
-                DropdownMenuItem(text = { Text("Home") }, onClick = { start = "home"; startMenu = false })
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(remember, { remember = it })
-            Text("Remember my name on this device")
-        }
-        when (val u = ui) {
-            is LoginUi.Failed -> Text(u.message, color = MaterialTheme.colorScheme.error)
-            else -> Unit
-        }
-        Button(
-            onClick = { host.login(grid, name, password, remember, start, mfa) },
-            enabled = !working && name.isNotBlank() && password.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (working) CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline) else Text("Log in")
+            // Top bar with live Appearance (Layout × Colour) switcher right on Login
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { showAppearance = true },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("login_appearance_button"),
+                ) {
+                    Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Layout-pack-responsive Login container
+            val cardModifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 480.dp)
+
+            val formContent: @Composable ColumnScope.() -> Unit = {
+                val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
+                when (layout.navChrome) {
+                    NavChrome.LCARS_SPLIT_FRAME -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(56.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 4.dp))
+                                    .background(cs.primary),
+                            )
+                            Box(Modifier.weight(1f).fillMaxHeight().background(cs.secondary))
+                            Box(
+                                Modifier
+                                    .width(30.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
+                                    .background(cs.tertiary),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    NavChrome.BOTTOM_EDITORIAL -> {
+                        HorizontalDivider(thickness = 2.dp, color = cs.onBackground)
+                        Spacer(Modifier.height(2.dp))
+                        HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    NavChrome.BOTTOM_TERMINAL -> {
+                        Text(
+                            text = "// GRID AUTHENTICATION TERMINAL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                        )
+                    }
+                    else -> Unit
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    LinkpointLogo(modifier = Modifier.size(84.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = brandHeader,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = cs.primary,
+                        )
+                        Text(
+                            text = ViewerIdentity.IDENTITY,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                ExposedDropdownMenuBox(expanded = menu, onExpandedChange = { menu = it }) {
+                    OutlinedTextField(
+                        value = grid.label,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Grid") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("login_grid_selector"),
+                    )
+                    ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        for (g in (if (app.linkpoint.viewer.BuildConfig.DEBUG) Grid.ALL + Grid.MOCK else Grid.ALL)) {
+                            DropdownMenuItem(
+                                text = { Text(g.label) },
+                                onClick = { gridKey = g.key; menu = false },
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Avatar name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("login_name_input"),
+                    enabled = !working,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    enabled = !working,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
+                )
+                if (ui is LoginUi.NeedsMfa) {
+                    Text((ui as LoginUi.NeedsMfa).message, color = cs.tertiary)
+                    OutlinedTextField(
+                        value = mfa,
+                        onValueChange = { mfa = it },
+                        label = { Text("Authenticator code") },
+                        singleLine = true,
+                        enabled = !working,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth().testTag("login_mfa_input"),
+                    )
+                }
+                val startLabel = when {
+                    start == "home" -> "Home"
+                    start.startsWith("uri:") -> "Region: " + start.removePrefix("uri:").substringBefore('&')
+                    else -> "Last location"
+                }
+                ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
+                    OutlinedTextField(
+                        value = startLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Start at") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("login_start_selector"),
+                    )
+                    ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
+                        DropdownMenuItem(text = { Text("Last location") }, onClick = { start = "last"; startMenu = false })
+                        DropdownMenuItem(text = { Text("Home") }, onClick = { start = "home"; startMenu = false })
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(rememberMe, { rememberMe = it })
+                    Text("Remember my name on this device", style = MaterialTheme.typography.bodyMedium)
+                }
+                when (val u = ui) {
+                    is LoginUi.Failed -> Text(u.message, color = cs.error)
+                    else -> Unit
+                }
+                Button(
+                    onClick = { host.login(grid, name, password, rememberMe, start, mfa) },
+                    enabled = !working && name.isNotBlank() && password.isNotEmpty(),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("login_submit_button"),
+                ) {
+                    if (working) {
+                        CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
+                    } else {
+                        Text(if (layout.uppercaseHeaders) "LOG IN" else "Log in")
+                    }
+                }
+                Text(
+                    "Passwords are sent only to the grid's login service and are never stored.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            when (layout.navChrome) {
+                NavChrome.TOP_PIVOT -> {
+                    Column(
+                        modifier = cardModifier.padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+                NavChrome.LEFT_RAIL -> {
+                    Row(modifier = cardModifier.height(IntrinsicSize.Min)) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(cs.primary),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            content = formContent,
+                        )
+                    }
+                }
+                else -> {
+                    Surface(
+                        modifier = cardModifier,
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.surface,
+                        contentColor = cs.onSurface,
+                        border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            content = formContent,
+                        )
+                    }
+                }
+            }
         }
-        Text(
-            "Passwords are sent only to the grid's login service and are never stored.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    }
+
+    if (showAppearance) {
+        AppearanceBottomSheet(host = host, onDismiss = { showAppearance = false })
     }
 }

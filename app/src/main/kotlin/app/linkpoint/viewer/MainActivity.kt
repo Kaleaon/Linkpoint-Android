@@ -33,6 +33,8 @@ class MainActivity : ComponentActivity() {
      * `am start -n app.linkpoint.viewer/.MainActivity --es debug_grid mock --es debug_name "Mock Resident" --es debug_password pw --es debug_tab WORLD`
      */
     private fun handleDebugIntent(host: ViewerHost, i: android.content.Intent) {
+        i.getStringExtra("debug_palette")?.let { host.setPalette(it) }
+        i.getStringExtra("debug_layout")?.let { host.setLayout(it) }
         i.getStringExtra("debug_tab")?.let { host.debugTab.value = it }
         val grid = i.getStringExtra("debug_grid") ?: return
         host.login(

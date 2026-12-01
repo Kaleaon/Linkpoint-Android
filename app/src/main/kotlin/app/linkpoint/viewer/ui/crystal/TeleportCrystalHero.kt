@@ -103,10 +103,10 @@ fun TeleportCrystalHero(
     val sec2 = colorScheme.tertiary
     val outv = colorScheme.outlineVariant
 
-    val errColor = Color(0xFFEF4444)
-    val errDark = Color(0xFF7F1D1D)
-    val errLight = Color(0xFFF87171)
-    val errMid = Color(0xFF991B1B)
+    val errColor = colorScheme.error
+    val errDark = colorScheme.errorContainer
+    val errLight = colorScheme.error.copy(alpha = 0.85f)
+    val errMid = colorScheme.onErrorContainer
 
     val priColor = if (isFailed) errColor else pri
     val strokeColor = if (isFailed) errColor else outv

@@ -1,39 +1,263 @@
 package app.linkpoint.viewer.theme
 
-import androidx.compose.material3.*
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /** The extra tokens a palette carries beyond Material's scheme. */
 @Immutable
-class LinkpointColors(val ok: Color, val warn: Color, val info: Color, val sky1: Color, val sky2: Color, val ground: Color, val ground2: Color, val badge: Color, val onBadge: Color)
+class LinkpointColors(
+    val ok: Color,
+    val warn: Color,
+    val info: Color,
+    val sky1: Color,
+    val sky2: Color,
+    val ground: Color,
+    val ground2: Color,
+    val badge: Color,
+    val onBadge: Color,
+    val onOk: Color = Color.Black,
+    val onWarn: Color = Color.Black,
+    val onInfo: Color = Color.Black,
+    val isLight: Boolean = false,
+)
 
-val LocalLinkpoint = androidx.compose.runtime.staticCompositionLocalOf {
-    LinkpointColors(Color.Green, Color.Yellow, Color.Cyan, Color.Blue, Color.Blue, Color.Gray, Color.Black, Color.Gray, Color.Black)
+val LocalLinkpoint = staticCompositionLocalOf {
+    LinkpointColors(
+        ok = Color.Green,
+        warn = Color.Yellow,
+        info = Color.Cyan,
+        sky1 = Color.Blue,
+        sky2 = Color.Blue,
+        ground = Color.Gray,
+        ground2 = Color.Black,
+        badge = Color.Gray,
+        onBadge = Color.Black,
+    )
 }
+
+val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
 
 private fun PaletteDef.color(k: String) = Color(c.getValue(k))
 
+/**
+ * Pure, unit-testable Material 3 [ColorScheme] builder for any [PaletteDef] × [LayoutPack] pair.
+ *
+ * Maps every M3 tonal & semantic slot (preventing default M3 purple/gray bleed) and enforces
+ * WCAG 2.1 contrast automatically via [ColorContrast] (design §7).
+ */
+fun buildLinkpointColorScheme(
+    palette: PaletteDef,
+    layout: LayoutPack = LayoutPacks.DEFAULT,
+): ColorScheme {
+    val forceVoid = layout.useVoidBackground
+    val effectiveLight = palette.light && !forceVoid
+
+    val rawBg = if (forceVoid) Color(0xFF000000) else palette.color("bg")
+    val rawSurf = if (forceVoid) Color(0xFF0E0E14) else palette.color("surf")
+    val rawSurf2 = if (forceVoid) Color(0xFF1A1A24) else palette.color("surf2")
+
+    val rawInk = if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink")
+    val rawInk2 = if (forceVoid && palette.light) Color(0xFFC2C9D6) else palette.color("ink2")
+
+    val ink = ColorContrast.ensureMinContrastAgainstBoth(rawInk, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
+    val ink2 = ColorContrast.ensureMinContrastAgainstBoth(rawInk2, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
+
+    val pri = ColorContrast.ensureMinContrastAgainstBoth(palette.color("pri"), rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
+    val onPri = ColorContrast.bestOnColor(pri, palette.color("onpri"), ink, ColorContrast.WCAG_AA_TEXT)
+
+    val rawPriC = if (forceVoid && palette.light) ColorContrast.blend(pri, rawBg, 0.72f) else palette.color("priC")
+    val onPriC = ColorContrast.bestOnColor(rawPriC, palette.color("onpriC"), ink, ColorContrast.WCAG_AA_TEXT)
+
+    val sec = ColorContrast.ensureMinContrastAgainstBoth(palette.color("sec"), rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
+    val onSec = ColorContrast.bestOnColor(sec, palette.color("onsec"), ink, ColorContrast.WCAG_AA_TEXT)
+
+    val secContainer = if (effectiveLight) {
+        ColorContrast.blend(sec, rawSurf, 0.76f)
+    } else {
+        ColorContrast.blend(sec, rawSurf2, 0.65f)
+    }
+    val onSecContainer = ColorContrast.bestOnColor(secContainer, ink, rawBg, ColorContrast.WCAG_AA_TEXT)
+
+    val tert = ColorContrast.ensureMinContrastAgainstBoth(palette.color("sec2"), rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
+    val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, ColorContrast.WCAG_AA_TEXT)
+
+    val tertContainer = if (effectiveLight) {
+        ColorContrast.blend(tert, rawSurf, 0.78f)
+    } else {
+        ColorContrast.blend(tert, rawSurf2, 0.68f)
+    }
+    val onTertContainer = ColorContrast.bestOnColor(tertContainer, ink, rawBg, ColorContrast.WCAG_AA_TEXT)
+
+    val err = ColorContrast.ensureMinContrastAgainstBoth(palette.color("err"), rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
+    val onErr = ColorContrast.bestOnColor(err, if (effectiveLight) Color.White else rawBg, ink, ColorContrast.WCAG_AA_TEXT)
+    val errContainer = if (effectiveLight) {
+        ColorContrast.blend(err, Color.White, 0.84f)
+    } else {
+        ColorContrast.blend(err, rawBg, 0.72f)
+    }
+    val onErrContainer = ColorContrast.bestOnColor(errContainer, ink, err, ColorContrast.WCAG_AA_TEXT)
+
+    val outv = if (forceVoid) {
+        ColorContrast.blend(pri, rawSurf2, 0.55f)
+    } else {
+        palette.color("outv")
+    }
+
+    val surfLowest = if (effectiveLight) Color.White else rawBg
+    val surfLow = ColorContrast.blend(rawBg, rawSurf, 0.55f)
+    val surfDefault = rawSurf
+    val surfHigh = rawSurf2
+    val surfHighest = if (effectiveLight) {
+        ColorContrast.blend(rawSurf2, ink, 0.08f)
+    } else {
+        ColorContrast.blend(rawSurf2, ink, 0.10f)
+    }
+    val surfDim = if (effectiveLight) ColorContrast.blend(rawBg, ink, 0.06f) else rawBg
+    val surfBright = if (effectiveLight) Color.White else surfHighest
+
+    val inverseSurface = ink
+    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
+    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, ColorContrast.WCAG_AA_CHROME)
+
+    val base = if (effectiveLight) lightColorScheme() else darkColorScheme()
+    return base.copy(
+        primary = pri,
+        onPrimary = onPri,
+        primaryContainer = rawPriC,
+        onPrimaryContainer = onPriC,
+        inversePrimary = inversePrimary,
+        secondary = sec,
+        onSecondary = onSec,
+        secondaryContainer = secContainer,
+        onSecondaryContainer = onSecContainer,
+        tertiary = tert,
+        onTertiary = onTert,
+        tertiaryContainer = tertContainer,
+        onTertiaryContainer = onTertContainer,
+        background = rawBg,
+        onBackground = ink,
+        surface = rawSurf,
+        onSurface = ink,
+        surfaceVariant = rawSurf2,
+        onSurfaceVariant = ink2,
+        surfaceTint = pri,
+        inverseSurface = inverseSurface,
+        inverseOnSurface = inverseOnSurface,
+        error = err,
+        onError = onErr,
+        errorContainer = errContainer,
+        onErrorContainer = onErrContainer,
+        outline = ink2,
+        outlineVariant = outv,
+        scrim = Color.Black,
+        surfaceBright = surfBright,
+        surfaceDim = surfDim,
+        surfaceContainerLowest = surfLowest,
+        surfaceContainerLow = surfLow,
+        surfaceContainer = surfDefault,
+        surfaceContainerHigh = surfHigh,
+        surfaceContainerHighest = surfHighest,
+    )
+}
+
+/**
+ * Pure, unit-testable extra Linkpoint semantic tokens builder with automatic WCAG contrast.
+ */
+fun buildLinkpointExtraColors(
+    palette: PaletteDef,
+    layout: LayoutPack = LayoutPacks.DEFAULT,
+): LinkpointColors {
+    val forceVoid = layout.useVoidBackground
+    val effectiveLight = palette.light && !forceVoid
+    val bg = if (forceVoid) Color(0xFF000000) else palette.color("bg")
+    val surf = if (forceVoid) Color(0xFF0E0E14) else palette.color("surf")
+    val ink = ColorContrast.ensureMinContrastAgainstBoth(
+        if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink"),
+        bg,
+        surf,
+        ColorContrast.WCAG_AA_TEXT,
+    )
+
+    val ok = ColorContrast.ensureMinContrastAgainstBoth(palette.color("ok"), bg, surf, ColorContrast.WCAG_AA_CHROME)
+    val warn = ColorContrast.ensureMinContrastAgainstBoth(palette.color("warn"), bg, surf, ColorContrast.WCAG_AA_CHROME)
+    val info = ColorContrast.ensureMinContrastAgainstBoth(palette.color("info"), bg, surf, ColorContrast.WCAG_AA_CHROME)
+    val badge = ColorContrast.ensureMinContrastAgainstBoth(palette.color("bdg"), bg, surf, ColorContrast.WCAG_AA_CHROME)
+    val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, ColorContrast.WCAG_AA_TEXT)
+    val onOk = ColorContrast.bestOnColor(ok, bg, ink, ColorContrast.WCAG_AA_TEXT)
+    val onWarn = ColorContrast.bestOnColor(warn, bg, ink, ColorContrast.WCAG_AA_TEXT)
+    val onInfo = ColorContrast.bestOnColor(info, bg, ink, ColorContrast.WCAG_AA_TEXT)
+
+    return LinkpointColors(
+        ok = ok,
+        warn = warn,
+        info = info,
+        sky1 = palette.color("sky1"),
+        sky2 = palette.color("sky2"),
+        ground = palette.color("gnd"),
+        ground2 = palette.color("gnd2"),
+        badge = badge,
+        onBadge = onBadge,
+        onOk = onOk,
+        onWarn = onWarn,
+        onInfo = onInfo,
+        isLight = effectiveLight,
+    )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
-fun LinkpointTheme(palette: PaletteDef, content: @Composable () -> Unit) {
-    val scheme = (if (palette.light) lightColorScheme() else darkColorScheme()).copy(
-        primary = palette.color("pri"), onPrimary = palette.color("onpri"),
-        primaryContainer = palette.color("priC"), onPrimaryContainer = palette.color("onpriC"),
-        secondary = palette.color("sec"), onSecondary = palette.color("onsec"),
-        tertiary = palette.color("sec2"), onTertiary = palette.color("bg"),
-        background = palette.color("bg"), onBackground = palette.color("ink"),
-        surface = palette.color("surf"), onSurface = palette.color("ink"),
-        surfaceVariant = palette.color("surf2"), onSurfaceVariant = palette.color("ink2"),
-        surfaceContainer = palette.color("surf"), surfaceContainerHigh = palette.color("surf2"),
-        outline = palette.color("ink2"), outlineVariant = palette.color("outv"), error = palette.color("err"),
-    )
-    val extra = LinkpointColors(
-        ok = palette.color("ok"), warn = palette.color("warn"), info = palette.color("info"),
-        sky1 = palette.color("sky1"), sky2 = palette.color("sky2"), ground = palette.color("gnd"), ground2 = palette.color("gnd2"),
-        badge = palette.color("bdg"), onBadge = palette.color("onbdg"),
-    )
-    androidx.compose.runtime.CompositionLocalProvider(LocalLinkpoint provides extra) {
-        MaterialTheme(colorScheme = scheme, content = content)
+fun LinkpointTheme(
+    palette: PaletteDef,
+    layout: LayoutPack = LayoutPacks.DEFAULT,
+    content: @Composable () -> Unit,
+) {
+    val scheme = remember(palette.key, layout.key) { buildLinkpointColorScheme(palette, layout) }
+    val extra = remember(palette.key, layout.key) { buildLinkpointExtraColors(palette, layout) }
+    val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
+    val typography = remember(layout.key) { LayoutPacks.typographyFor(layout) }
+
+    val view = LocalView.current
+    val isInInspection = LocalInspectionMode.current
+    val isLightUi = extra.isLight
+    if (!isInInspection) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = isLightUi
+                isAppearanceLightNavigationBars = isLightUi
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalLinkpoint provides extra,
+        LocalLinkpointLayout provides layout,
+    ) {
+        MaterialTheme(
+            colorScheme = scheme,
+            shapes = shapes,
+            typography = typography,
+            content = content,
+        )
     }
 }

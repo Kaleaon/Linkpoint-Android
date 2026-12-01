@@ -1,13 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -16,6 +15,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import kotlinx.coroutines.launch
@@ -34,10 +35,15 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
         stringResource(R.string.error_recovery_retrying)
     }
 
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val bannerBg = if (!isOnline) cs.errorContainer else extra.warn
+    val bannerFg = if (!isOnline) cs.onErrorContainer else extra.onWarn
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = if (!isOnline) Color(0xFF991B1B) else Color(0xFF9A3412),
-        contentColor = Color.White,
+        color = bannerBg,
+        contentColor = bannerFg,
     ) {
         LinkpointLoadingState(
             modifier = Modifier.fillMaxWidth(),
@@ -45,9 +51,9 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
             size = 16.dp,
             label = statusText,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            labelColor = Color.White,
+            labelColor = bannerFg,
             labelStyle = MaterialTheme.typography.bodySmall.copy(
-                color = Color.White,
+                color = bannerFg,
                 fontWeight = FontWeight.Medium,
             ),
             action = if (isOnline) {
@@ -55,7 +61,7 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
                     TextButton(
                         onClick = { scope.launch { host.errorRecoveryManager.processRetryQueue() } },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.textButtonColors(contentColor = bannerFg),
                     ) {
                         Text(stringResource(R.string.action_retry), fontSize = 12.sp)
                     }
@@ -75,45 +81,58 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
     val scope = rememberCoroutineScope()
 
     val err = activeError ?: return
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
 
     Dialog(onDismissRequest = { host.errorRecoveryManager.clearActiveError() }) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 480.dp)
                 .padding(16.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2937)),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(
+                containerColor = cs.surfaceContainerHigh,
+                contentColor = cs.onSurface,
+            ),
+            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null,
         ) {
             Column(
                 modifier = Modifier
                     .padding(20.dp)
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = "Service Recovery Gateway",
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.Bold,
+                    ),
                 )
 
                 Text(
                     text = "Diagnostic Code: ${err.code} (${err.category})",
-                    style = MaterialTheme.typography.labelMedium.copy(color = Color(0xFFFCA5A5)),
+                    style = MaterialTheme.typography.labelMedium.copy(color = cs.error),
                 )
 
                 Surface(
-                    color = Color(0xFF111827),
-                    shape = RoundedCornerShape(6.dp),
+                    color = cs.surfaceContainerLowest,
+                    contentColor = cs.onSurface,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
                             text = err.message,
-                            style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFF3F4F6)),
+                            style = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Attempts made: ${err.attempts} / 3",
-                            style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF9CA3AF)),
+                            style = MaterialTheme.typography.labelSmall.copy(color = cs.onSurfaceVariant),
                         )
                     }
                 }
@@ -121,25 +140,27 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 TextButton(onClick = { showTelemetry = !showTelemetry }) {
                     Text(
                         text = if (showTelemetry) "Hide Diagnostic Telemetry" else "View Diagnostic Telemetry",
-                        color = Color(0xFF60A5FA),
+                        color = cs.primary,
                         fontSize = 12.sp,
                     )
                 }
 
                 if (showTelemetry) {
                     Surface(
-                        color = Color.Black,
-                        shape = RoundedCornerShape(4.dp),
+                        color = cs.background,
+                        contentColor = extra.ok,
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 140.dp)
+                            .heightIn(max = 140.dp),
                     ) {
                         LazyColumn(modifier = Modifier.padding(8.dp)) {
                             items(telemetryLogs) { log ->
                                 Text(
                                     text = "[${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color(0xFF10B981),
+                                        color = extra.ok,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 10.sp,
                                     ),
@@ -151,15 +172,19 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
                         onClick = {
                             host.errorRecoveryManager.clearActiveError()
                             scope.launch { host.errorRecoveryManager.processRetryQueue() }
                         },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
                     ) {
                         Text("Retry")
                     }
@@ -169,8 +194,12 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                             host.errorRecoveryManager.clearActiveError()
                             onNavigateFallback(Tab.CHAT)
                         },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = extra.ok,
+                            contentColor = extra.onOk,
+                        ),
                     ) {
                         Text("Safe Home")
                     }
@@ -181,9 +210,10 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         host.errorRecoveryManager.clearActiveError()
                         host.logout()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Return to Login", color = Color.White)
+                    Text("Return to Login", color = cs.onSurface)
                 }
             }
         }

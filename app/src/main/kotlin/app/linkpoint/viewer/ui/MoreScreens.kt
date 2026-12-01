@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,30 +15,40 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
 
-private enum class MoreScreen(val label: String) { INVENTORY("Inventory"), GROUPS("Groups"), PARCEL("Parcel"), SOUND("Sound & media"), OBJECTS("Nearby objects"), CONTACTS("Contacts"), CALENDAR("Calendar event (.ics)"), SETTINGS("Settings & colours"), DIAGNOSTICS("Diagnostics") }
+private enum class MoreScreen(val label: String) { INVENTORY("Inventory"), GROUPS("Groups"), PARCEL("Parcel"), SOUND("Sound & media"), OBJECTS("Nearby objects"), CONTACTS("Contacts"), CALENDAR("Calendar event (.ics)"), SETTINGS("Settings & appearance"), DIAGNOSTICS("Diagnostics") }
 
 @Composable
 fun MoreScreen(host: ViewerHost) {
-    var screen by remember { mutableStateOf<MoreScreen?>(null) }
+    var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
     val s = screen
+    BackHandler(enabled = s != null) { screen = null }
     if (s == null) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(MoreScreen.entries.toList()) { m ->
-                ListItem(headlineContent = { Text(m.label) }, modifier = Modifier.clickable { screen = m })
+                ListItem(
+                    headlineContent = { Text(m.label) },
+                    modifier = Modifier
+                        .clickable { screen = m }
+                        .testTag("more_item_${m.name.lowercase()}"),
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
@@ -45,9 +56,13 @@ fun MoreScreen(host: ViewerHost) {
     }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ screen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(
+                onClick = { screen = null },
+                modifier = Modifier.testTag("more_back_button"),
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(s.label, style = MaterialTheme.typography.titleMedium)
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
             MoreScreen.INVENTORY -> InventoryScreen(host)
             MoreScreen.GROUPS -> GroupsScreen(host)
@@ -158,61 +173,90 @@ private fun share(ctx: Context, name: String, ics: String) {
 
 @Composable
 private fun SettingsScreen(host: ViewerHost) {
-    val current by host.palette.collectAsState()
+    val currentPalette by host.palette.collectAsState()
+    val currentLayout by host.layout.collectAsState()
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     val shadowDetail by host.shadowDetail.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                LinkpointLogo(Modifier.size(84.dp))
-                Text("Linkpoint", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                Text("Viewer: ${ViewerIdentity.IDENTITY}", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        item { Text("Colour pack", style = MaterialTheme.typography.titleSmall) }
-        items(Palettes.ALL, key = { it.key }) { p ->
-            Row(Modifier.fillMaxWidth().clickable { host.setPalette(p.key) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                RadioButton(current == p.key, { host.setPalette(p.key) })
-                for (k in listOf("bg", "surf", "pri", "sec", "sec2")) Box(Modifier.size(18.dp).background(androidx.compose.ui.graphics.Color(p.c.getValue(k))))
-                Column { Text(p.name); Text(p.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-            }
-        }
-        item { HorizontalDivider() }
-        item { Text("Graphics", style = MaterialTheme.typography.titleSmall) }
-        item {
-            // Dynamic-sky IBL flag (design §6; Lumiya P3 s31 splice, step 4): one switch
-            // for the whole IBL path — skybox, reflections cubemap and IndirectLight all
-            // follow the region's day cycle while on; off restores the flat-colour sky
-            // and the legacy lighting. Takes effect immediately, no restart.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(skyIbl, { on -> host.setDynamicSkyIbl(on) })
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Dynamic sky lighting")
+    var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "settings_brand_header") {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LinkpointLogo(Modifier.size(84.dp))
+                    Text("Linkpoint", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Viewer: ${ViewerIdentity.IDENTITY}", style = MaterialTheme.typography.labelLarge)
                     Text(
-                        if (skyIbl) "Sky, reflections and light follow the region's day cycle"
-                        else "Off — flat sky, legacy lighting",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "${LayoutPacks.byKey(currentLayout).name} · ${Palettes.byKey(currentPalette).name}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-        }
-        item {
-            // Shadow detail (design §6, E-3 spot shadows): the viewer's
-            // RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon +
-            // Projectors. Spot shadows run at 2; level 1 is currently a
-            // no-op in the trunk (sun shadows are a later gap). Takes effect
-            // on the next light sync, no restart.
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Shadow detail")
-                for ((v, label, note) in listOf(
-                    Triple(0, "None", "No shadows"),
-                    Triple(1, "Sun/Moon", "Reserved — sun shadows not built yet"),
-                    Triple(2, "Sun/Moon + Projectors", "Spot lights cast shadows"),
-                )) {
-                    Row(Modifier.fillMaxWidth().clickable { host.setShadowDetail(v) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RadioButton(shadowDetail == v, { host.setShadowDetail(v) })
-                        Column { Text(label); Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            appearanceSettingsItems(
+                currentLayoutKey = currentLayout,
+                currentPaletteKey = currentPalette,
+                selectedFamily = family,
+                onSelectFamily = { family = it },
+                onSelectLayout = host::setLayout,
+                onSelectPalette = host::setPalette,
+            )
+            item(key = "divider_graphics") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            item(key = "header_graphics") {
+                Text("Graphics", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            item(key = "setting_sky_ibl") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Switch(skyIbl, { on -> host.setDynamicSkyIbl(on) })
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Dynamic sky lighting")
+                        Text(
+                            if (skyIbl) "Sky, reflections and light follow the region's day cycle"
+                            else "Off — flat sky, legacy lighting",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item(key = "setting_shadow_detail") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Shadow detail")
+                    for ((v, label, note) in listOf(
+                        Triple(0, "None", "No shadows"),
+                        Triple(1, "Sun/Moon", "Reserved — sun shadows not built yet"),
+                        Triple(2, "Sun/Moon + Projectors", "Spot lights cast shadows"),
+                    )) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { host.setShadowDetail(v) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            RadioButton(shadowDetail == v, { host.setShadowDetail(v) })
+                            Column {
+                                Text(label)
+                                Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }

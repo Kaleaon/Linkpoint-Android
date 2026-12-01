@@ -57,27 +57,69 @@ fun FriendsScreen(host: ViewerHost) {
 fun RadarScreen(host: ViewerHost) {
     val nearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
-    Column(Modifier.fillMaxSize()) {
-        // Plot: region is 256 m square; north up. Positions are the simulator's coarse locations (z in 4 m steps).
-        val primary = MaterialTheme.colorScheme.primary
-        val outline = MaterialTheme.colorScheme.outlineVariant
-        val me = region?.position
-        Canvas(Modifier.fillMaxWidth().aspectRatio(1f).padding(16.dp)) {
-            drawRect(outline, style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
-            for (a in nearby) {
-                val p = Offset(a.x / 256f * size.width, (1f - a.y / 256f) * size.height)
-                drawCircle(primary, 7f, p)
+    val cs = MaterialTheme.colorScheme
+    val primary = cs.primary
+    val outline = cs.outlineVariant
+    val selfFill = cs.onBackground
+    val selfHalo = cs.background
+    val me = region?.position
+
+    val radarPlot: @Composable (Modifier) -> Unit = { mod ->
+        Surface(
+            modifier = mod.padding(12.dp),
+            shape = MaterialTheme.shapes.small,
+            color = cs.surfaceContainerLow,
+        ) {
+            Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                drawRect(outline, style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+                for (a in nearby) {
+                    val p = Offset(a.x / 256f * size.width, (1f - a.y / 256f) * size.height)
+                    drawCircle(primary, 7f, p)
+                }
+                me?.let {
+                    val center = Offset(it[0] / 256f * size.width, (1f - it[1] / 256f) * size.height)
+                    drawCircle(selfHalo, 11f, center)
+                    drawCircle(selfFill, 7.5f, center)
+                }
             }
-            me?.let { drawCircle(androidx.compose.ui.graphics.Color.White, 9f, Offset(it[0] / 256f * size.width, (1f - it[1] / 256f) * size.height)) }
         }
-        Text("${nearby.size} nearby (this region)", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge)
-        LazyColumn(Modifier.weight(1f)) {
-            items(nearby, key = { it.id }) { a ->
-                ListItem(
-                    headlineContent = { Text(a.name ?: "—") },
-                    supportingContent = { Text("x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " + (a.distance?.let { "%.0f m".format(it) } ?: "— m")) },
-                    modifier = Modifier.clickable(enabled = a.name != null) { host.imTarget.value = a.id to (a.name ?: "") },
-                )
+    }
+
+    val nearbyList: @Composable (Modifier) -> Unit = { mod ->
+        Column(mod) {
+            Text(
+                "${nearby.size} nearby (this region)",
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            LazyColumn(Modifier.weight(1f)) {
+                items(nearby, key = { it.id }) { a ->
+                    ListItem(
+                        headlineContent = { Text(a.name ?: "—") },
+                        supportingContent = { Text("x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " + (a.distance?.let { "%.0f m".format(it) } ?: "— m")) },
+                        modifier = Modifier.clickable(enabled = a.name != null) { host.imTarget.value = a.id to (a.name ?: "") },
+                    )
+                    HorizontalDivider(color = cs.outlineVariant)
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availW = maxWidth
+        val availH = maxHeight
+        if (availW >= 600.dp) {
+            Row(Modifier.fillMaxSize()) {
+                val plotSize = minOf(availH, availW * 0.45f)
+                radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                VerticalDivider(color = cs.outlineVariant)
+                nearbyList(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            val plotSize = minOf(availW, availH * 0.46f)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                radarPlot(Modifier.size(plotSize))
+                nearbyList(Modifier.weight(1f).fillMaxWidth())
             }
         }
     }
