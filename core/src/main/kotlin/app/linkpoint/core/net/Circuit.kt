@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,6 +37,7 @@ class Circuit(
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
     private val seen = LinkedHashSet<Int>()
+    private val sendQueue = Channel<ByteArray>(Channel.UNLIMITED)
     private val jobs = ArrayList<Job>()
     @Volatile private var closed = false
     @Volatile var lastReceivedAt: Long = System.currentTimeMillis(); private set
@@ -50,6 +52,7 @@ class Circuit(
     val localPort: Int get() = socket.localPort
 
     fun start() {
+        jobs += scope.launch(Dispatchers.IO) { sendLoop() }
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
         jobs += scope.launch(Dispatchers.IO) { maintenanceLoop() }
     }
@@ -64,7 +67,15 @@ class Circuit(
     }
 
     private fun transmit(bytes: ByteArray) {
-        try { socket.send(DatagramPacket(bytes, bytes.size, remote)) } catch (_: java.io.IOException) { /* socket closed or network down; resend logic covers reliable messages */ }
+        if (closed) return
+        sendQueue.trySend(bytes)
+    }
+
+    private suspend fun sendLoop() {
+        for (bytes in sendQueue) {
+            if (closed) return
+            try { socket.send(DatagramPacket(bytes, bytes.size, remote)) } catch (_: java.io.IOException) { /* socket closed or network down; resend logic covers reliable messages */ }
+        }
     }
 
     private fun receiveLoop() {
@@ -123,13 +134,15 @@ class Circuit(
             if (now - p.sentAt < resendIntervalMs) continue
             if (p.tries >= maxResends) { pending.remove(seq); _lost.tryEmit(p.id); continue }
             p.tries++; p.sentAt = now
-            p.bytes[0] = (p.bytes[0].toInt() or PacketFlags.RESENT).toByte()
-            transmit(p.bytes)
+            val resentBytes = p.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
+            p.bytes = resentBytes
+            transmit(resentBytes)
         }
     }
 
     fun close() {
         closed = true
+        sendQueue.close()
         jobs.forEach { it.cancel() }
         socket.close()
     }

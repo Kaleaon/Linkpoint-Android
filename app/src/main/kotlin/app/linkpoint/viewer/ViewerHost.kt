@@ -11,6 +11,7 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.audio.SoundFetcher
