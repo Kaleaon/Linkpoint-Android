@@ -7,7 +7,7 @@ Linkpoint-Android publishes itself. There is no manual release step.
 `.github/workflows/publish.yml` runs on GitHub Actions:
 
 1. **Trigger** — every push to `main` that changes code or build files.
-   Pushes that only touch Markdown, `docs/`, or `.github/` do not publish.
+   Pushes that only touch Markdown or `docs/` do not publish.
    The workflow can also be run by hand from the Actions tab
    ("Publish Android release" → "Run workflow").
 2. **Test** — `./gradlew :core:test` must pass, or nothing is published.
