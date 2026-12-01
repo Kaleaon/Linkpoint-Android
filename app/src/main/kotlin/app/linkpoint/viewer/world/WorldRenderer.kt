@@ -92,7 +92,7 @@ class WorldRenderer(
 
     private val drawn = HashMap<Long, Drawn>()
     private val primCache = HashMap<PrimParams, List<GpuFace>>()
-    private val meshCache = HashMap<UUID, List<GpuFace>>()
+    private val meshCache = HashMap<Pair<UUID, String>, List<GpuFace>>()
     private val sculptCache = HashMap<String, List<GpuFace>>()
     private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
     private val tm get() = engine.transformManager
@@ -257,12 +257,17 @@ class WorldRenderer(
         var drawnCount = 0
         for ((o, t) in candidates) {
             if (drawnCount >= MAX_OBJECTS) break
-            val sig = signature(o)
+            // Mesh LOD (design §6, session 235): the distance-appropriate LOD is part of
+            // the signature, so approaching an object rebuilds it at a higher LOD and
+            // retreating drops it again — the viewer has no hysteresis either.
+            val dist = sqrt(t.third)
+            val meshLod = if (o.sculpt?.kind == SculptKind.MESH) MeshLod.selectLodName(dist, meshRadius(o), lodFactor) else null
+            val sig = signature(o, meshLod)
             var d = drawn[o.localId]
             if (d != null && d.signature != sig) { destroyDrawn(d); drawn.remove(o.localId); d = null }
             if (d == null) {
                 if (created >= MAX_CREATE_PER_SYNC) { keep += o.localId; continue }
-                val faces = facesFor(o)
+                val faces = facesFor(o, dist)
                 if (faces == null) {
                     when {
                         o.sculpt?.kind == SculptKind.MESH -> if (meshes.failure(o.sculpt!!.assetId) != null) failed++ else pending++
@@ -289,9 +294,10 @@ class WorldRenderer(
         stats = stats.copy(objectsInRegion = all.size, drawn = drawn.size, meshesPending = pending, meshesFailed = failed, sculptsSkipped = skippedSculpts, avatars = avatars, texturesPending = textureFetcherRef.pending)
     }
 
-    private fun signature(o: SimObject): Int {
+    private fun signature(o: SimObject, meshLod: String? = null): Int {
         var h = if (o.isAvatar) 1 else o.params.hashCode()
         h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
+        h = h * 31 + (meshLod?.hashCode() ?: 0)
         val te = o.textures
         if (te != null) {
             h = h * 31 + te.default.hashCode()
@@ -307,7 +313,7 @@ class WorldRenderer(
     }
 
     /** Geometry for an object, or null if it cannot be drawn (yet). */
-    private fun facesFor(o: SimObject): List<GpuFace>? {
+    private fun facesFor(o: SimObject, distance: Float): List<GpuFace>? {
         if (o.isAvatar) return primCache.getOrPut(AVATAR_SHAPE) { PrimVolume.build(AVATAR_SHAPE).faces.map { Geometry.upload(engine, it) } }
         if (o.pcode != PCode.PRIM) return null
         val s = o.sculpt
@@ -321,15 +327,29 @@ class WorldRenderer(
                 sculptCache[key] = up
                 return up
             }
-            meshCache[s.assetId]?.let { return it }
+            val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactor)
+            val key = s.assetId to lod
+            meshCache[key]?.let { return it }
             meshes.request(s.assetId)
-            val decoded = meshes.peek(s.assetId) ?: return null
+            val decoded = meshes.peek(s.assetId, lod) ?: return null
             val up = decoded.faces.map { Geometry.upload(engine, it) }
-            meshCache[s.assetId] = up
+            meshCache[key] = up
             return up
         }
         return primCache.getOrPut(o.params) { PrimVolume.build(o.params).faces.map { Geometry.upload(engine, it) } }
     }
+
+    /**
+     * Bounding-sphere radius of an object for LOD selection: half the length of its scale vector.
+     * Trunk choice (design §6, session 235) — the viewer's radius is
+     * `getVolume()->mLODScaleBias.scaledVec(getScale()).length()` (`llvovolume.cpp:calcLOD`),
+     * whose `mLODScaleBias` the trunk does not model; 0.5·|scale| is the bounding sphere of
+     * the scaled unit prim. Avatars never reach here (they draw as prims).
+     */
+    private fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
+
+    /** `RenderVolumeLODFactor` (viewer default 1.0); Prefs wiring is a follow-up, not this chunk. */
+    var lodFactor: Float = MeshLod.DEFAULT_LOD_FACTOR
 
     private fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = if (o.isAvatar) null else o.textures?.face(f.faceIndex)
 
