@@ -45,7 +45,7 @@ jobs:
       # asks sdkmanager for the long-removed legacy "tools" package and
       # fails the job (first publish run, 2026-12-01). Use sdkmanager
       # directly instead.
-      - name: Install SDK platform 35 and build-tools
+      - name: Install SDK platform 37 and build-tools
         run: |
           # sdkmanager is not on PATH without a setup action; find it
           # under the preinstalled SDK (cmdline-tools/<version>/bin).
@@ -53,7 +53,7 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Compute version for this publish
         id: version

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
@@ -87,21 +87,12 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 }
 
-// --- Filament 1.81 AAR-metadata waiver -------------------------------------
-// filament-android 1.81.0's AAR metadata demands that consumers compile
-// against API 37+, so AGP's checkAarMetadata task fails this build at
-// compileSdk 35 (first seen on the first full Gradle build after the
-// 1.81 bump — CI publish run, Dec 1, 2026). There is currently no way
-// to satisfy it: AGP 8.6 supports at most compileSdk 35, and no
-// "platforms;android-37" package is published to the stable sdkmanager
-// channel yet (the CI runner's sdkmanager reports it not found).
-// The check is advisory metadata, not a code-correctness gate — the
-// app's Kotlin compilation against the real 1.81 AAR is verified — so
-// the check tasks are disabled until the toolchain catches up.
-// Permanent fix: AGP/Gradle upgrade + compileSdk 37, then delete this.
-tasks.configureEach {
-    if (name.startsWith("check") && name.endsWith("AarMetadata")) enabled = false
-}
+// Filament 1.81's AAR metadata demands compileSdk 37+. That was waived
+// under AGP 8.6 (check*AarMetadata disabled) because AGP 8.6 capped at
+// compileSdk 35 and the platform package is named "platforms;android-37.0"
+// in sdkmanager, not "android-37". The AGP 9.5.3 / Gradle 9.9.3 toolchain
+// (Dec 1, 2026) compiles at SDK 37 natively, so the waiver is gone and
+// the metadata check runs again — keep it that way.
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
 // (a hard script-compilation error, CI Dec 1, 2026); the compilerOptions
