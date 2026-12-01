@@ -102,6 +102,46 @@ sealed class PendingOffer {
     data class Friend(override val id: UUID, override val fromName: String, override val text: String) : PendingOffer()
 }
 
+/**
+ * A script dialog an object is showing us (llDialog), or a text box (llTextBox) when one of
+ * the button labels is [TEXT_BOX_MARKER] — the behaviour follows the official viewer's
+ * dialog handling, as in React-Linkpoint's interactions layer: the typed text is sent back
+ * as the label of the marker button. Nothing here is invented: an instance exists only
+ * because the simulator sent the ScriptDialog message.
+ */
+data class ScriptDialog(
+    val objectId: UUID,
+    val objectName: String,
+    /** The object owner's name, first and last joined as the simulator sent them. */
+    val ownerName: String,
+    val message: String,
+    /** The chat channel the script listens on; the reply is addressed to it. */
+    val channel: Int,
+    val imageId: UUID,
+    /** Button labels in wire order, including the text-box marker when present. */
+    val buttons: List<String>,
+    /** The owner's agent id when the simulator sent the OwnerData block, else null. */
+    val ownerId: UUID? = null,
+    val receivedAt: Long = 0,
+) {
+    /** Index of the text-box marker button, or -1 for an ordinary button dialog. */
+    val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
+    val isTextBox: Boolean get() = textBoxIndex >= 0
+    /** Labels offered as buttons; the text-box marker is a prompt for typed text, not a choice. */
+    val visibleButtons: List<String> get() =
+        if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else buttons
+
+    companion object {
+        /** The button label a script uses (llTextBox) to ask for typed text instead of a choice. */
+        const val TEXT_BOX_MARKER = "!!llTextBox!!"
+        /**
+         * Longest reply label in UTF-8 bytes: a ScriptDialogReply label is a Variable 1
+         * field, and the wire writer adds a NUL terminator inside the same 255-byte budget.
+         */
+        const val MAX_REPLY_BYTES = 254
+    }
+}
+
 enum class TeleportPhase {
     INITIATING,
     CONTACTING,

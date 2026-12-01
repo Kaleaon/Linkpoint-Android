@@ -53,6 +53,17 @@ sealed class Incoming {
     ) : Incoming()
     data class ParcelMediaCommand(val flags: Long, val command: Long, val time: Float) : Incoming()
     /**
+     * A ScriptDialog (Low 430): an object's llDialog / llTextBox prompt. The owner's name
+     * travels as separate first/last fields; [buttons] are the labels in wire order, and a
+     * label equal to the text-box marker turns the dialog into a text box (see the model).
+     * [ownerId] comes from the OwnerData block newer simulators append; null when absent.
+     */
+    data class ScriptDialog(
+        val objectId: UUID, val ownerFirstName: String, val ownerLastName: String,
+        val objectName: String, val message: String, val channel: Int, val imageId: UUID,
+        val buttons: List<String>, val ownerId: UUID? = null,
+    ) : Incoming()
+    /**
      * SimulatorViewerTimeMessage (Low 150): the simulator's space-time counter plus the sun's
      * direction, phase and angular velocity. The official viewer (design §6) keeps only
      * UsecSinceStart — SunPhase (radians, 0 = 06:00 sunrise) and SunDirection are decoded and
@@ -121,6 +132,20 @@ object Messages {
     /** chatType: 0 whisper, 1 normal, 2 shout. */
     fun chatFromViewer(agentId: UUID, sessionId: UUID, text: String, chatType: Int, channel: Int) =
         Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)
+
+    /**
+     * Answer a script dialog (message_template.msg: ScriptDialogReply, Low 431, Zerocoded).
+     * The simulator delivers [buttonLabel] to the script as a listen event on [channel] from
+     * the answering resident, with [buttonIndex] identifying the button; for a text box the
+     * label is the typed text and the index is the marker button's. The label travels in a
+     * Variable 1 field, so with its NUL terminator it must fit 255 bytes (see WireWriter.str1).
+     */
+    fun scriptDialogReply(agentId: UUID, sessionId: UUID, objectId: UUID, channel: Int, buttonIndex: Int, buttonLabel: String) =
+        Outgoing(
+            Msg.ScriptDialogReply,
+            agentData(agentId, sessionId).uuid(objectId).s32(channel).s32(buttonIndex).str1(buttonLabel).toByteArray(),
+            true,
+        )
 
     fun instantMessage(agentId: UUID, sessionId: UUID, fromName: String, toId: UUID, text: String, dialog: Int = 0, sessionIdForIm: UUID = imSessionId(agentId, toId)) =
         Outgoing(
@@ -363,6 +388,21 @@ object Messages {
                 else Incoming.ParcelMediaUpdate(url, id, auto, "", "", 0, 0, false)
             }
             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
+            Msg.ScriptDialog -> {
+                // Data block, then the variable Buttons block (one Variable 1 label each).
+                val objectId = r.uuid()
+                val first = r.str1(); val last = r.str1()
+                val objectName = r.str1(); val message = r.str2()
+                val channel = r.s32(); val imageId = r.uuid()
+                val buttons = List(r.u8()) { r.str1() }
+                // Newer templates append an OwnerData block (one owner id per entry, in
+                // practice one). Older simulators end after the buttons; both are accepted.
+                val ownerId = if (r.remaining > 0) {
+                    val n = r.u8()
+                    if (n > 0) r.uuid().also { repeat(n - 1) { r.uuid() } } else null
+                } else null
+                Incoming.ScriptDialog(objectId, first, last, objectName, message, channel, imageId, buttons, ownerId)
+            }
             Msg.SimulatorViewerTime -> Incoming.SimulatorViewerTime(
                 // Single TimeInfo block, no AgentData (message_template.msg:3440-3453).
                 r.u64(), r.u32(), r.u32(), r.vec3(), r.f32(), r.vec3(),

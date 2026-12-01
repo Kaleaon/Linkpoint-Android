@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 
+/** A ScriptDialogReply the viewer sent, decoded: the object answered, its channel, the button index and the label sent. */
+data class DialogReplySeen(val objectId: UUID, val channel: Int, val buttonIndex: Int, val label: String)
+
 /** A loopback "simulator" speaking just enough of the protocol to drive a ViewerSession. */
 class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val gridY: Int = 1001) : AutoCloseable {
     val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
@@ -33,6 +36,8 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     val distinctClients get() = knownClients.size
     /** Instant messages the viewer sent: dialog, recipient, text. */
     val imsSent = java.util.concurrent.CopyOnWriteArrayList<Triple<Int, UUID, String>>()
+    /** Script dialog answers the viewer sent. */
+    val dialogReplies = java.util.concurrent.CopyOnWriteArrayList<DialogReplySeen>()
     /** Targets of StartLure (teleport offers) and their message. */
     val lureOffers = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, String>>()
     /** Raw bodies of AgentUpdate messages. */
@@ -75,6 +80,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                 Msg.StartLure -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val text = r.str1(); r.u8(); lureOffers += r.uuid() to text }
                 Msg.UseCircuitCode -> if (greetsOnUseCircuitCode) send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Neighbour").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("hi neighbour").toByteArray(), true), zero = false)
                 Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureRequests += r.uuid() }
+                Msg.ScriptDialogReply -> { val r = WireReader(p.body); r.uuid(); r.uuid(); dialogReplies += DialogReplySeen(r.uuid(), r.s32(), r.s32(), r.str1()) }
                 Msg.TeleportLandmarkRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); landmarkRequests += r.uuid() }
                 Msg.MapNameRequest -> {
                     val r = WireReader(p.body); r.uuid(); r.uuid(); r.u32(); r.u32(); r.u8(); val wanted = r.str1()

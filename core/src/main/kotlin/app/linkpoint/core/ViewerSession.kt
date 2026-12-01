@@ -44,6 +44,9 @@ private const val STALE_FAILURE_WINDOW_MS = 45_000L
 /** How long to wait for a teleport destination to accept us when the teleport can still be re-requested. */
 private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 
+/** Unanswered script dialogs kept in the queue; the oldest are dropped past this (React-Linkpoint's cap). */
+private const val MAX_PENDING_DIALOGS = 25
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -111,6 +114,9 @@ class ViewerSession(
     val parcel: StateFlow<ParcelInfo?> = _parcel
     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
+    private val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
+    /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
+    val dialogs: StateFlow<List<ScriptDialog>> = _dialogs
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
@@ -228,7 +234,7 @@ class ViewerSession(
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
         _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
-        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList()
+        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         try {
             login = result
@@ -712,6 +718,19 @@ class ViewerSession(
                 ChatEntry(nextId(), if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock()),
             )
             is Incoming.InstantMessage -> onInstantMessage(m)
+            is Incoming.ScriptDialog -> _dialogs.update { queue ->
+                (queue + ScriptDialog(
+                    objectId = m.objectId,
+                    objectName = m.objectName,
+                    ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" "),
+                    message = m.message,
+                    channel = m.channel,
+                    imageId = m.imageId,
+                    buttons = m.buttons,
+                    ownerId = m.ownerId,
+                    receivedAt = clock(),
+                )).takeLast(MAX_PENDING_DIALOGS)
+            }
             is Incoming.RegionHandshake -> {
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                 circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode))
@@ -1005,6 +1024,46 @@ class ViewerSession(
         requireConnected()
         if (offer is PendingOffer.Friend) circuit!!.send(Messages.declineFriendship(agentId, sessionId, offer.id))
         _offers.update { list -> list.filterNot { it.id == offer.id } }
+    }
+
+    /**
+     * Answer a button dialog by choosing the button at [buttonIndex] (an index into
+     * [ScriptDialog.buttons], wire order). Sends ScriptDialogReply, which the simulator
+     * delivers to the script as a listen event on the dialog channel. Returns false —
+     * and leaves the dialog queued — when the index names no button, the dialog is a
+     * text box (answer it with [answerDialogText]), or the label cannot travel in the
+     * reply's Variable 1 field.
+     */
+    fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean {
+        requireConnected()
+        if (dialog.isTextBox) return false
+        val label = dialog.buttons.getOrNull(buttonIndex) ?: return false
+        if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
+        circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
+        _dialogs.update { list -> list - dialog }
+        return true
+    }
+
+    /**
+     * Answer a text-box dialog with the typed [text]: it goes back as the label of the
+     * marker button, which is how llTextBox receives it. Empty text is not an answer
+     * (React-Linkpoint's rule, matching the official viewer), and text past
+     * [ScriptDialog.MAX_REPLY_BYTES] UTF-8 bytes cannot travel in the reply field;
+     * both return false and leave the dialog queued.
+     */
+    fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
+        requireConnected()
+        if (!dialog.isTextBox) return false
+        if (text.isEmpty()) return false
+        if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
+        circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
+        _dialogs.update { list -> list - dialog }
+        return true
+    }
+
+    /** Close a dialog without answering it. Nothing is sent; the script's listen times out on its own. */
+    fun dismissDialog(dialog: ScriptDialog) {
+        _dialogs.update { list -> list - dialog }
     }
 
     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }

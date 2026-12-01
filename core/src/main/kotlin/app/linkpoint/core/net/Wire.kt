@@ -110,6 +110,10 @@ object Msg {
     val MapBlockReply = low(409)
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
+    /** ScriptDialog: Low 430, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. */
+    val ScriptDialog = low(430)
+    /** ScriptDialogReply: Low 431, NotTrusted, Zerocoded (message_template.msg). The viewer's answer to a [ScriptDialog]. */
+    val ScriptDialogReply = low(431)
 }
 
 /** A decoded packet: header fields, the message number and the (zero-decoded) message body. */

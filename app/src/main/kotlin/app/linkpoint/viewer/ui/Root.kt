@@ -122,6 +122,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             OffersBanner(host)
+            ScriptDialogCard(host)
             Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.CHAT -> ChatScreen(host)
