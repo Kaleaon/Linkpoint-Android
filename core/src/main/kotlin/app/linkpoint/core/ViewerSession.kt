@@ -81,6 +81,9 @@ class ViewerSession(
     private val watchdogIntervalMs: Long = 5_000,
 ) {
     private val ids = AtomicLong(1)
+    /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
+    private val teleportAttemptIds = AtomicLong(0)
+    private fun nextTeleportAttemptId() = teleportAttemptIds.incrementAndGet()
     private val _state = MutableStateFlow(ConnectionState.DISCONNECTED)
     val state: StateFlow<ConnectionState> = _state
     private val _chat = MutableStateFlow<List<ChatEntry>>(emptyList())
@@ -291,7 +294,8 @@ class ViewerSession(
             phase = TeleportPhase.INITIATING,
             stepPercent = 15,
             statusText = "Resolving $destination...",
-            startedAt = clock()
+            startedAt = clock(),
+            attemptId = nextTeleportAttemptId()
         )
         _teleportSession.value = state
         return state
@@ -313,7 +317,8 @@ class ViewerSession(
                 phase = phase,
                 stepPercent = validPercent,
                 statusText = statusText,
-                startedAt = clock()
+                startedAt = clock(),
+                attemptId = nextTeleportAttemptId()
             )
         } else {
             cur.copy(
@@ -325,8 +330,16 @@ class ViewerSession(
         }
     }
 
-    fun failTeleportSession(reason: String) {
+    /**
+     * Mark the teleport session FAILED. When [attemptId] is given, the failure belongs to that
+     * attempt and is applied only while it is still the current one (session 236): a stale
+     * attempt's async failure must not clobber a newer retry's session, and it must not
+     * resurrect a session [teardown] already cleared. Callers without an attempt id (message
+     * handlers, timeouts) keep the legacy unguarded behaviour.
+     */
+    fun failTeleportSession(reason: String, attemptId: Long? = null) {
         val cur = _teleportSession.value
+        if (attemptId != null && cur?.attemptId != attemptId) return
         _teleportSession.value = if (cur == null) {
             TeleportSessionState(
                 active = true,
@@ -335,7 +348,8 @@ class ViewerSession(
                 stepPercent = 0,
                 statusText = "Teleport failed: $reason",
                 error = reason,
-                startedAt = clock()
+                startedAt = clock(),
+                attemptId = nextTeleportAttemptId()
             )
         } else {
             cur.copy(
@@ -371,7 +385,17 @@ class ViewerSession(
     fun retryTeleport() {
         val current = _teleportSession.value
         val dest = current?.destination ?: return
-        startTeleportSession(dest)
+        // Session 236: fail synchronously when disconnected instead of launching an async
+        // attempt that throws at requireConnected() before doing any work and fails the
+        // freshly-started INITIATING session before the caller can observe it (the session
+        // 203 flake, once under ~94% CPU contention). No coroutine is launched here, so the
+        // post-call state is deterministic. This also keeps the `home` branch from throwing
+        // teleportHome()'s own requireConnected() out into the UI caller.
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return
+        }
+        val attempt = startTeleportSession(dest).attemptId
         val lastReq = lastTeleportRequest
         if (dest.equals("home", ignoreCase = true)) {
             teleportHome()
@@ -385,7 +409,10 @@ class ViewerSession(
                 try {
                     teleport(dest)
                 } catch (e: Exception) {
-                    failTeleportSession(e.message ?: "Teleport failed")
+                    // teleport() already fails the session under its own attempt id; this
+                    // is only reached when it throws before starting (e.g. a logout raced
+                    // the retry) — the guard makes it a no-op once a newer attempt exists.
+                    failTeleportSession(e.message ?: "Teleport failed", attemptId = attempt)
                 }
             }
         }
@@ -985,19 +1012,21 @@ class ViewerSession(
     /** Teleport to a region by name. Looks the region up on the grid map first; throws if it is unknown. */
     suspend fun teleport(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 30f) {
         requireConnected()
-        startTeleportSession(regionName.trim())
+        // Session 236: capture this attempt's epoch — the lookup failures below must not
+        // clobber a newer retry's session if one started while this lookup was in flight.
+        val attempt = startTeleportSession(regionName.trim()).attemptId
         val wait = CompletableDeferred<List<MapBlockInfo>>().also { mapReply = it }
         circuit!!.send(Messages.mapNameRequest(agentId, sessionId, regionName.trim()))
         val blocks = try {
             withTimeoutOrNull(15_000) { wait.await() } ?: throw java.io.IOException("The grid did not answer the region lookup")
         } catch (e: Exception) {
-            failTeleportSession(e.message ?: "The grid did not answer the region lookup")
+            failTeleportSession(e.message ?: "The grid did not answer the region lookup", attemptId = attempt)
             throw e
         }
         val block = blocks.firstOrNull { it.name.equals(regionName.trim(), true) }
         if (block == null) {
             val err = IllegalArgumentException("No region named \"$regionName\"")
-            failTeleportSession(err.message ?: "No region named \"$regionName\"")
+            failTeleportSession(err.message ?: "No region named \"$regionName\"", attemptId = attempt)
             throw err
         }
         val handle = ((block.x * 256L) shl 32) or (block.y * 256L)

@@ -125,4 +125,12 @@ data class TeleportSessionState(
     val error: String? = null,
     val startedAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
+    /**
+     * Monotonic id of the teleport attempt this state belongs to, stamped by
+     * [ViewerSession.startTeleportSession] (session 236, all-effects audit).
+     * Async failures carry the attempt id they belong to and only mark the
+     * session FAILED when it still matches — a stale attempt's failure can
+     * no longer clobber a newer retry's session. 0 = unstamped (legacy).
+     */
+    val attemptId: Long = 0,
 )

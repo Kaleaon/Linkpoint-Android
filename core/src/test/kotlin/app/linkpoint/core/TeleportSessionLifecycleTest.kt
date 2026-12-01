@@ -84,8 +84,19 @@ class TeleportSessionLifecycleTest {
         scope.cancel()
     }
 
+    /**
+     * Session 236: retrying while disconnected fails synchronously and deterministically.
+     * Before the fix, retryTeleport() launched an async teleport() that threw at
+     * requireConnected() before doing any work, and the async catch failed the freshly-started
+     * INITIATING session before the caller could observe it — a flake (once in the session
+     * 203 full run under ~94% CPU contention). Now no coroutine is launched, so the state
+     * right after the call — and after a delay, proving no async work can flip it later —
+     * is deterministically FAILED with the requireConnected() reason. The connected restart
+     * path (INITIATING set, async work launched) is covered by the socket suite
+     * (RegionSwitchTest, excluded in this sandbox).
+     */
     @Test
-    fun retryTeleportRestartsTeleportSession() = runBlocking {
+    fun retryTeleportOnDisconnectedSessionFailsSynchronously() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val session = ViewerSession(DummyHttp(), scope)
 
@@ -97,7 +108,66 @@ class TeleportSessionLifecycleTest {
         val retried = session.teleportSession.value
         assertNotNull(retried)
         assertEquals("Retry Target", retried?.destination)
-        assertEquals(TeleportPhase.INITIATING, retried?.phase)
+        assertEquals(TeleportPhase.FAILED, retried?.phase)
+        assertEquals("Not connected to Second Life", retried?.error)
+
+        // No async work was launched: the state must not move after the call returns.
+        delay(300)
+        val later = session.teleportSession.value
+        assertEquals(TeleportPhase.FAILED, later?.phase)
+        assertEquals("Not connected to Second Life", later?.error)
+
+        scope.cancel()
+    }
+
+    /**
+     * Session 236: a stale attempt's failure must not clobber a newer attempt's session.
+     * Retrying while an earlier lookup is still in flight used to let the old attempt's
+     * catch fail the new session; the attempt epoch makes that a no-op, while the current
+     * attempt's failure still lands.
+     */
+    @Test
+    fun staleAttemptFailureDoesNotClobberNewerSession() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(DummyHttp(), scope)
+
+        val first = session.startTeleportSession("First Target")
+        val second = session.startTeleportSession("Second Target")
+        assertTrue(second.attemptId > first.attemptId)
+
+        session.failTeleportSession("stale lookup failed", attemptId = first.attemptId)
+        val kept = session.teleportSession.value
+        assertNotNull(kept)
+        assertEquals("Second Target", kept?.destination)
+        assertEquals(TeleportPhase.INITIATING, kept?.phase)
+        assertNull(kept?.error)
+
+        session.failTeleportSession("current lookup failed", attemptId = second.attemptId)
+        val failed = session.teleportSession.value
+        assertEquals("Second Target", failed?.destination)
+        assertEquals(TeleportPhase.FAILED, failed?.phase)
+        assertEquals("current lookup failed", failed?.error)
+
+        scope.cancel()
+    }
+
+    /**
+     * Session 236: a guarded failure must not resurrect a session teardown() already
+     * cleared (cancelTeleportSession nulls it) — the guard returns early on a null
+     * session instead of fabricating a FAILED state. The unguarded path keeps its
+     * legacy fabricate-on-null behaviour for message handlers.
+     */
+    @Test
+    fun guardedFailureDoesNotResurrectClearedSession() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(DummyHttp(), scope)
+
+        val started = session.startTeleportSession("Gone Target")
+        session.cancelTeleportSession()
+        assertNull(session.teleportSession.value)
+
+        session.failTeleportSession("late lookup failure", attemptId = started.attemptId)
+        assertNull(session.teleportSession.value)
 
         scope.cancel()
     }
