@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -1065,6 +1066,22 @@ class ViewerSession(
     fun dismissDialog(dialog: ScriptDialog) {
         _dialogs.update { list -> list - dialog }
     }
+
+    /**
+     * Touch an object face: ObjectGrab immediately followed by ObjectDeGrab, the
+     * pair a tap means (Lumiya's TouchObjectFace). This is the wire half of HUD
+     * interaction — the renderer picks the object/face and computes the
+     * SurfaceInfo ([position], [uv], [st] — see [Messages.objectGrab]) — and it
+     * works for any object, HUD or in-world.
+     */
+    fun touchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) {
+        requireConnected()
+        circuit!!.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        circuit!!.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+    }
+
+    /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
+    fun knownName(id: UUID): String? = names[id]
 
     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
 

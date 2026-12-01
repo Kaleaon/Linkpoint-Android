@@ -55,6 +55,13 @@ data class SimObject(
     val localId: Long,
     val fullId: UUID? = null,
     val parentId: Long = 0,
+    /**
+     * The attachment point this object is worn on, decoded from the ObjectUpdate
+     * State byte ([AttachmentPoint.fromState]). Only meaningful when the object
+     * is an attachment root (parented to an avatar); 0 = not attached / unknown.
+     * HUD points are 31–38 ([AttachmentPoint.isHud]).
+     */
+    val attachmentPoint: Int = 0,
     val pcode: Int = PCode.PRIM,
     val scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     /** Relative to the parent when [parentId] is non-zero, otherwise region-relative. */

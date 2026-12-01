@@ -77,6 +77,42 @@ class SceneStore {
         return pos to rot
     }
 
+    /** Every object in [root]'s linkset: the root itself plus all descendants, root first. */
+    fun members(root: SimObject): List<SimObject> {
+        val out = ArrayList<SimObject>()
+        out += root
+        var frontier = listOf(root.localId)
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ <= 8) {
+            val next = ArrayList<Long>()
+            for (o in objects.values) if (o.parentId in frontier) { out += o; next += o.localId }
+            frontier = next
+        }
+        return out
+    }
+
+    /**
+     * [o]'s position and rotation in [root]'s local frame, composing the parent
+     * chain from [o] up to and including [root]'s own transform — the HUD-space
+     * placement [HudLayout] works in (Lumiya's DrawableHUD accumulates the same
+     * chain from an identity stack). Null when the chain is broken or [o] is
+     * not under [root].
+     */
+    fun relativeTransform(o: SimObject, root: SimObject): Pair<Vec3, Quat>? {
+        var pos = o.position
+        var rot = o.rotation
+        var cur = o
+        var depth = 0
+        while (cur.localId != root.localId) {
+            val p = objects[cur.parentId] ?: return null
+            pos = p.position + p.rotation.rotate(pos)
+            rot = p.rotation * rot
+            cur = p
+            if (++depth > 8) return null
+        }
+        return pos to rot
+    }
+
     /** The root of the linkset an object belongs to (itself if unlinked), or null if the chain is broken. */
     fun root(o: SimObject): SimObject? {
         var cur = o

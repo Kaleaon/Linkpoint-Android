@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
 /** A message ready to be sent on a circuit. */
@@ -144,6 +145,42 @@ object Messages {
         Outgoing(
             Msg.ScriptDialogReply,
             agentData(agentId, sessionId).uuid(objectId).s32(channel).s32(buttonIndex).str1(buttonLabel).toByteArray(),
+            true,
+        )
+
+    /**
+     * Touch an object face (message_template.msg: ObjectGrab, Low 117). This is
+     * how HUD buttons are pressed: the simulator fires the object's touch event
+     * with the [SurfaceInfo] the picker computed — [position] in the coordinate
+     * frame the object's scripts expect (for HUDs, [HudLayout.touchPosition]),
+     * [uv] the raw surface coordinates and [st] the texture coordinates after
+     * the face's TE transform. A tap is a grab followed by [objectDeGrab], the
+     * pair Lumiya's TouchObjectFace sends.
+     */
+    fun objectGrab(agentId: UUID, sessionId: UUID, localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) =
+        Outgoing(
+            Msg.ObjectGrab,
+            agentData(agentId, sessionId)
+                .u32(localId).vec3(0f, 0f, 0f) // ObjectLocalID, GrabOffset (zero for a touch)
+                .u8(1) // one SurfaceInfo block
+                .s32(faceIndex).vec3(position.x, position.y, position.z)
+                .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
+                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f) // Normal, Binormal (unused by touch handlers)
+                .toByteArray(),
+            true,
+        )
+
+    /** Release a touched object face (message_template.msg: ObjectDeGrab, Low 119). Same SurfaceInfo as the grab. */
+    fun objectDeGrab(agentId: UUID, sessionId: UUID, localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) =
+        Outgoing(
+            Msg.ObjectDeGrab,
+            agentData(agentId, sessionId)
+                .u32(localId)
+                .u8(1)
+                .s32(faceIndex).vec3(position.x, position.y, position.z)
+                .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
+                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+                .toByteArray(),
             true,
         )
 

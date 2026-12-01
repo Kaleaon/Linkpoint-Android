@@ -1,0 +1,221 @@
+package app.linkpoint.core.scene
+
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * HUD layout and picking, modernized from Lumiya (DrawableHUD +
+ * WorldViewRenderer's HUD pass; React-Linkpoint's `hud.ts` is the same
+ * recovered model and agrees on every constant).
+ *
+ * HUD space is the worn object's own local frame, accumulated over its
+ * linkset ([SceneStore.relativeTransform]): SL axes — x is depth (away from
+ * the wearer), y is left, z is up. Lumiya renders a HUD through an
+ * orthographic projection (x ∈ [-aspect, aspect], y ∈ [-1, 1]) after
+ * rotating HUD space by +90° about Y then −90° about X, which maps a HUD
+ * point (x, y, z) to screen space (−y, z, −x): SL y (left) becomes screen
+ * left, SL z stays up, SL x becomes depth away from the viewer. Only ONE
+ * worn HUD is displayed at a time in Lumiya; it is fitted by scaling y/z
+ * (x is NOT scaled) so its largest screen dimension spans the user's scale
+ * factor, and translating so the bounds centre sits at the user's offsets
+ * and the nearest face (min x) sits at depth 0.
+ */
+
+/** One member of a HUD linkset placed in HUD space (transform relative to the HUD root, root included). */
+data class HudPrimPlacement(val obj: SimObject, val position: Vec3, val rotation: Quat)
+
+/** The accumulated extents of a HUD linkset in HUD space (Lumiya's minPos/maxPos). */
+data class HudExtents(val min: Vec3, val max: Vec3) {
+    val centreY: Float get() = (min.y + max.y) / 2f
+    val centreZ: Float get() = (min.z + max.z) / 2f
+    val sizeY: Float get() = max.y - min.y
+    val sizeZ: Float get() = max.z - min.z
+    /** The dimension the fit normalizes on: the larger of the two screen dimensions. */
+    val largest: Float get() = maxOf(sizeY, sizeZ)
+}
+
+/** A successful HUD pick: the object and face hit, with the SurfaceInfo coordinates an ObjectGrab carries. */
+data class HudPick(
+    val localId: Long,
+    val faceIndex: Int,
+    /** Hit position in HUD space. */
+    val position: Vec3,
+    /** Raw surface coordinates (u, v, 0), before the face's texture transform. */
+    val uv: Vec3,
+    /** Texture coordinates (s, t, 0): [uv] after the face's TE transform, as the simulator expects. */
+    val st: Vec3,
+    /** Distance along the pick ray in HUD space; the smallest wins, as in Lumiya. */
+    val depth: Float,
+)
+
+/** CPU geometry of one HUD prim for picking: its placement plus its unit-space faces. */
+data class HudPickPrim(
+    val localId: Long,
+    val placement: HudPrimPlacement,
+    val scale: Vec3,
+    val faces: List<MeshFace>,
+    /** Per-face appearances for the ST transform, in face order; a missing entry means identity. */
+    val appearances: List<FaceAppearance?> = emptyList(),
+)
+
+object HudLayout {
+    /** Below this size Lumiya leaves the HUD unscaled (DrawableHUD's 0.001 epsilon). */
+    const val MIN_FIT_SIZE = 0.001f
+
+    /** Bounds of the whole linkset: every prim's eight oriented-box corners, Lumiya's processObjectExtents. */
+    fun extents(prims: List<HudPrimPlacement>): HudExtents? {
+        var min: Vec3? = null
+        var max: Vec3? = null
+        for (p in prims) {
+            val s = p.obj.scale
+            for (sx in floatArrayOf(-0.5f, 0.5f)) for (sy in floatArrayOf(-0.5f, 0.5f)) for (sz in floatArrayOf(-0.5f, 0.5f)) {
+                val c = p.position + p.rotation.rotate(Vec3(sx * s.x, sy * s.y, sz * s.z))
+                min = if (min == null) c else Vec3(minOf(min.x, c.x), minOf(min.y, c.y), minOf(min.z, c.z))
+                max = if (max == null) c else Vec3(maxOf(max.x, c.x), maxOf(max.y, c.y), maxOf(max.z, c.z))
+            }
+        }
+        return if (min == null) null else HudExtents(min, max!!)
+    }
+
+    /**
+     * The fit scale for [extents] at the user's [userScale]: at 1 (Lumiya's
+     * default) the largest dimension spans exactly 1.0 view units — half the
+     * visible height of the ±1 ortho view. A HUD at or below [MIN_FIT_SIZE]
+     * is left unscaled, exactly as Lumiya leaves it.
+     */
+    fun fitScale(extents: HudExtents, userScale: Float): Float =
+        if (extents.largest > MIN_FIT_SIZE) userScale / extents.largest else 1f
+
+    /**
+     * The HUD-space → screen-space matrix (column-major, Filament order):
+     * AxisMap · Scale(1, s, s) · Translate(−min.x, −centreY + [offsetH], −centreZ + [offsetV]),
+     * where AxisMap is Lumiya's two rotations, (x, y, z) → (−y, z, −x), and the
+     * offsets are the user's pan in view units ([offsetH] horizontal, feeding
+     * HUD y; [offsetV] vertical, feeding HUD z — Lumiya's hudOffsetX/hudOffsetY).
+     */
+    fun fitMatrix(extents: HudExtents, userScale: Float, offsetH: Float, offsetV: Float, out: FloatArray = FloatArray(16)): FloatArray {
+        val s = fitScale(extents, userScale)
+        val tx = -extents.min.x
+        val ty = -extents.centreY + offsetH
+        val tz = -extents.centreZ + offsetV
+        // AxisMap * S * T, worked out once: a HUD point p lands at
+        //   view = ( -(s * (p.y + ty)), s * (p.z + tz), -(p.x + tx) )
+        // Column-major columns are the images of the basis vectors + origin.
+        out[0] = 0f; out[1] = 0f; out[2] = -1f; out[3] = 0f          // x basis -> (0, 0, -1)
+        out[4] = -s; out[5] = 0f; out[6] = 0f; out[7] = 0f          // y basis -> (-s, 0, 0)
+        out[8] = 0f; out[9] = s; out[10] = 0f; out[11] = 0f         // z basis -> (0, s, 0)
+        out[12] = -s * ty; out[13] = s * tz; out[14] = -tx; out[15] = 1f
+        return out
+    }
+
+    /** Apply a column-major 4x4 (as produced by [fitMatrix]) to a point. */
+    fun applyMatrix(m: FloatArray, p: Vec3): Vec3 = Vec3(
+        m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
+        m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
+        m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14],
+    )
+
+    /**
+     * The pick ray for a tap at NDC ([ndcX], [ndcY]) in the HUD view, in HUD
+     * space: origin one unit in front of the HUD's nearest face, direction +x
+     * (into the screen). Inverts [fitMatrix] analytically.
+     */
+    fun pickRay(ndcX: Float, ndcY: Float, aspect: Float, extents: HudExtents, userScale: Float, offsetH: Float, offsetV: Float): Pair<Vec3, Vec3> {
+        val s = fitScale(extents, userScale)
+        val viewX = ndcX * aspect
+        val viewY = ndcY
+        val y = extents.centreY - offsetH - viewX / s
+        val z = extents.centreZ - offsetV + viewY / s
+        return Vec3(extents.min.x - 1f, y, z) to Vec3(1f, 0f, 0f)
+    }
+
+    /** The TE transform the prim materials apply (prim.mat): rotate about (0.5, 0.5), scale by repeats, add 0.5 + offsets. */
+    fun stCoords(u: Float, v: Float, app: FaceAppearance?): Vec3 {
+        if (app == null) return Vec3(u, v, 0f)
+        val cu = u - 0.5f; val cv = v - 0.5f
+        val cs = cos(app.rotation); val sn = sin(app.rotation)
+        return Vec3(
+            (cu * cs - cv * sn) * app.repeatU + 0.5f + app.offsetU,
+            (cu * sn + cv * cs) * app.repeatV + 0.5f + app.offsetV,
+            0f,
+        )
+    }
+
+    /**
+     * Lumiya's handleHUDTouch conversion: the ObjectGrab SurfaceInfo position
+     * for a tap at pixel ([touchX], [touchY]) is (0, hx, hy), where hx/hy are
+     * the attach point's anchor plus the tap's offset from the viewport centre
+     * — normalized by the viewport WIDTH for both axes (a genuine Lumiya
+     * quirk, kept: HUD scripts read these coordinates).
+     */
+    fun touchPosition(point: AttachmentPoint, touchX: Float, touchY: Float, viewportWidth: Float): Vec3 {
+        val w = if (viewportWidth > 0f) viewportWidth else 1f
+        val hx = point.anchorY + (w / 2f - touchX) / w
+        val hy = point.anchorZ + (w / 2f - touchY) / w
+        return Vec3(0f, hx, hy)
+    }
+
+    /** Ray-pick the HUD geometry (Möller–Trumbore per triangle); the nearest hit wins, as in Lumiya's Draw pass. */
+    fun pick(origin: Vec3, dir: Vec3, prims: List<HudPickPrim>): HudPick? {
+        var best: HudPick? = null
+        for (prim in prims) {
+            // Into the prim's unit frame: undo placement, then the entity scale.
+            val rel = origin - prim.placement.position
+            val inv = prim.placement.rotation.inverse()
+            val lo = inv.rotate(rel)
+            val ld = inv.rotate(dir)
+            val o = Vec3(lo.x / prim.scale.x, lo.y / prim.scale.y, lo.z / prim.scale.z)
+            val d = Vec3(ld.x / prim.scale.x, ld.y / prim.scale.y, ld.z / prim.scale.z)
+            for (face in prim.faces) {
+                val pos = face.positions; val uv = face.uvs; val idx = face.indices
+                var i = 0
+                while (i + 2 < idx.size) {
+                    val a = idx[i] * 3; val b = idx[i + 1] * 3; val c = idx[i + 2] * 3
+                    val v0 = Vec3(pos[a], pos[a + 1], pos[a + 2])
+                    val v1 = Vec3(pos[b], pos[b + 1], pos[b + 2])
+                    val v2 = Vec3(pos[c], pos[c + 1], pos[c + 2])
+                    val hit = rayTriangle(o, d, v0, v1, v2)
+                    if (hit != null) {
+                        val (t, bu, bv) = hit
+                        val w0 = 1f - bu - bv
+                        val u = w0 * uv[idx[i] * 2] + bu * uv[idx[i + 1] * 2] + bv * uv[idx[i + 2] * 2]
+                        val v = w0 * uv[idx[i] * 2 + 1] + bu * uv[idx[i + 1] * 2 + 1] + bv * uv[idx[i + 2] * 2 + 1]
+                        val local = o + d * t
+                        val hudPos = prim.placement.position + prim.placement.rotation.rotate(
+                            Vec3(local.x * prim.scale.x, local.y * prim.scale.y, local.z * prim.scale.z),
+                        )
+                        val depth = hudPos.x - origin.x // the ray runs along +x in HUD space
+                        if (best == null || depth < best!!.depth) {
+                            best = HudPick(
+                                localId = prim.localId, faceIndex = face.faceIndex, position = hudPos,
+                                uv = Vec3(u, v, 0f), st = stCoords(u, v, prim.appearances.getOrNull(face.faceIndex)),
+                                depth = depth,
+                            )
+                        }
+                    }
+                    i += 3
+                }
+            }
+        }
+        return best
+    }
+
+    /** Möller–Trumbore; returns (t, barycentric u, barycentric v) or null. Two-sided, like Lumiya's pick. */
+    private fun rayTriangle(o: Vec3, d: Vec3, v0: Vec3, v1: Vec3, v2: Vec3): Triple<Float, Float, Float>? {
+        val e1 = v1 - v0; val e2 = v2 - v0
+        val p = d.cross(e2)
+        val det = e1.dot(p)
+        if (abs(det) < 1e-9f) return null
+        val invDet = 1f / det
+        val tvec = o - v0
+        val u = tvec.dot(p) * invDet
+        if (u < -1e-6f || u > 1f + 1e-6f) return null
+        val q = tvec.cross(e1)
+        val v = d.dot(q) * invDet
+        if (v < -1e-6f || u + v > 1f + 1e-6f) return null
+        val t = e2.dot(q) * invDet
+        if (t < 0f) return null
+        return Triple(t, u, v)
+    }
+}

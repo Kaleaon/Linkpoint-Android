@@ -27,6 +27,9 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
         return v + t * w + u.cross(t)
     }
 
+    /** The inverse rotation. Rotations in this codebase are unit quaternions, so the conjugate is the inverse. */
+    fun inverse(): Quat = Quat(-x, -y, -z, w)
+
     companion object {
         val IDENTITY = Quat(0f, 0f, 0f, 1f)
 
