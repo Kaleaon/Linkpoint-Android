@@ -16,26 +16,36 @@ android {
         versionName = "2.0.0"
     }
 
+    // The project-local debug keystore is generated inside some build
+    // environments (e.g. Google AI Studio) and is NOT committed to the repo.
+    // Only wire it up when the file is actually present; everywhere else,
+    // fall back to the standard debug signing config so a fresh clone builds.
+    val debugKeystore = file("${rootDir}/debug.keystore")
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (debugKeystore.exists()) {
+            create("debugConfig") {
+                storeFile = debugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
+            signingConfig = signingConfigs.findByName("debugConfig")
+                ?: signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signing is not wired up: the release build is signed with the debug key unless
-            // a real keystore is configured (see android-kotlin/README.md).
-            signingConfig = signingConfigs.getByName("debugConfig")
+            // Signed with the project-local debug keystore when present, else the
+            // standard debug key, unless a real keystore is configured
+            // (see android-kotlin/README.md).
+            signingConfig = signingConfigs.findByName("debugConfig")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
