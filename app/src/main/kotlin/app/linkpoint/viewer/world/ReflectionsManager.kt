@@ -128,16 +128,20 @@ class ReflectionsManager(initialSkybox: Skybox?) {
     }
 
     /**
-     * Uploads one generated cubemap as a mip-mapped SAMPLER_CUBEMAP texture using the
-     * all-faces `setImage(engine, level, buffer, faceOffsets)` overload (`nSetImageCubemap`).
+     * Uploads one generated cubemap as a mip-mapped SAMPLER_CUBEMAP texture, one face at
+     * a time through the 3D `setImage` overload (zoffset is the face index, depth is 1).
      *
-     * Note: Filament 1.53.4's JNI `nSetImage3D` shifts the passed `height` right by `level`
-     * when computing `PixelBufferDescriptor.sizeInBytes`, which halves the buffer size at
-     * level 1 and aborts in `FTexture::setImage` with a buffer-overflow precondition.
-     * `nSetImageCubemap` reads `getWidth(level)`/`getHeight(level)` directly and avoids it.
+     * History: on Filament 1.53.4 this used the all-faces
+     * `setImage(engine, level, buffer, faceOffsets)` overload (`nSetImageCubemap`),
+     * because 1.53.4's JNI `nSetImage3D` shifts the passed `height` right by `level`
+     * when computing `PixelBufferDescriptor.sizeInBytes`, which halves the buffer size
+     * at level 1 and aborts in `FTexture::setImage` with a buffer-overflow precondition.
+     * Filament 1.81 removed the face-offsets overload from the Java API entirely, and
+     * its APIGEN-generated JNI layer takes the buffer size from the NIO buffer instead
+     * of computing it — the double-shift no longer exists, so the per-face path is
+     * safe again (and is the only cubemap upload path 1.81 exposes).
      * Returns null on any failure, destroying a half-built texture first; never throws.
      */
-    @Suppress("DEPRECATION")
     private fun buildTexture(engine: Engine, cubemap: DynamicCubemap.Cubemap): Texture? {
         val texture = try {
             Texture.Builder()
@@ -151,16 +155,16 @@ class ReflectionsManager(initialSkybox: Skybox?) {
         }
         try {
             for (level in 0 until cubemap.levels) {
-                texture.setImage(
-                    engine,
-                    level,
-                    Texture.PixelBufferDescriptor(
-                        cubemap.levelBuffer(level),
-                        Texture.Format.RGB,
-                        Texture.Type.UINT_10F_11F_11F_REV,
-                    ),
-                    cubemap.faceOffsets(level),
-                )
+                val size = cubemap.levelSize(level)
+                for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                    texture.setImage(
+                        engine, level, 0, 0, face, size, size, 1,
+                        Texture.PixelBufferDescriptor(
+                            cubemap.faceBuffer(level, face),
+                            Texture.Format.RGB, Texture.Type.UINT_10F_11F_11F_REV,
+                        ),
+                    )
+                }
             }
         } catch (e: Exception) {
             engine.destroyTexture(texture)
