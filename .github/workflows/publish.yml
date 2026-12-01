@@ -105,7 +105,7 @@ jobs:
 
             **Install:** download `Linkpoint-${{ steps.version.outputs.name }}.apk` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ steps.version.outputs.code }}).
 
-            **APK SHA-256:** `${{ steps.apk.sha256 }}`
-          files: ${{ steps.apk.path }}
+            **APK SHA-256:** `${{ steps.apk.outputs.sha256 }}`
+          files: ${{ steps.apk.outputs.path }}
           make_latest: true
           fail_on_unmatched_files: true
