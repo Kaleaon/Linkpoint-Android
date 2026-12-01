@@ -91,6 +91,8 @@ data class FilamentLightSpec(
     val intensityCandela: Float,
     /** Falloff distance = the viewer's discard radius (`radius × 1.5`). */
     val falloff: Float,
+    /** Light radius (the `LightParams` radius; the spot-shadow priority uses it). */
+    val radius: Float,
     /** Spot cone half-angles in radians; equal (hard edge) for spots, 0 for points. */
     val spotInner: Float,
     val spotOuter: Float,
@@ -150,6 +152,7 @@ fun resolveFilamentLights(nearby: List<NearbyLight>): List<FilamentLightSpec> {
             colorB = p.colorB,
             intensityCandela = filamentIntensityCandela(p),
             falloff = lightSize(p.radius, deferred = true),
+            radius = p.radius,
             spotInner = inner,
             spotOuter = outer,
             projectionTexture = if (spot) n.lightImage?.texture else null,

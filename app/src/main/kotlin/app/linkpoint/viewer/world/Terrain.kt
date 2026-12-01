@@ -105,7 +105,11 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
         RenderableManager.Builder(1)
             .boundingBox(newFace.bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, newFace.vb, newFace.ib, 0, newFace.indexCount)
-            .material(0, instance).culling(false).build(engine, e)
+            .material(0, instance).culling(false)
+            // Spot shadows (design §6, E-3): terrain casts into the spot
+            // shadow maps, like the viewer terrain pool's renderShadow.
+            // receiveShadows stays the Filament default (true).
+            .castShadows(true).build(engine, e)
         scene.addEntity(e)
         entity = e; face = newFace
         if (oldEntity != 0) { scene.removeEntity(oldEntity); engine.destroyEntity(oldEntity); EntityManager.get().destroy(oldEntity) }

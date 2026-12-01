@@ -33,6 +33,10 @@ fun WorldScreen(host: ViewerHost) {
     // applies the transition itself on the render thread (see WorldRenderer).
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(skyIbl) { renderer.dynamicSkyIbl = skyIbl }
+    // Shadow detail (design §6, E-3 spot shadows): Settings → Graphics picks
+    // it; the renderer re-selects the ≤ 2 shadow-casting spots each sync.
+    val shadowDetail by host.shadowDetail.collectAsState()
+    LaunchedEffect(shadowDetail) { renderer.shadowDetail = shadowDetail }
     val owner = LocalLifecycleOwner.current
 
     DisposableEffect(owner) {

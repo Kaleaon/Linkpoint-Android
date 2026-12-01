@@ -96,6 +96,7 @@ class FilamentLightsTest {
         assertEquals(Vec3(3f, 0f, 0f), spec.position)
         assertEquals(1f, spec.colorR, 0f)
         assertEquals(15f, spec.falloff, 0f) // size = radius × 1.5
+        assertEquals(10f, spec.radius, 0f)
         assertEquals(55.008, spec.intensityCandela.toDouble(), 0.01)
         assertNull(spec.direction)
         assertEquals(0f, spec.spotInner, 0f)

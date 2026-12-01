@@ -160,6 +160,7 @@ private fun share(ctx: Context, name: String, ics: String) {
 private fun SettingsScreen(host: ViewerHost) {
     val current by host.palette.collectAsState()
     val skyIbl by host.dynamicSkyIbl.collectAsState()
+    val shadowDetail by host.shadowDetail.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,6 +194,26 @@ private fun SettingsScreen(host: ViewerHost) {
                         else "Off — flat sky, legacy lighting",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+        item {
+            // Shadow detail (design §6, E-3 spot shadows): the viewer's
+            // RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon +
+            // Projectors. Spot shadows run at 2; level 1 is currently a
+            // no-op in the trunk (sun shadows are a later gap). Takes effect
+            // on the next light sync, no restart.
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Shadow detail")
+                for ((v, label, note) in listOf(
+                    Triple(0, "None", "No shadows"),
+                    Triple(1, "Sun/Moon", "Reserved — sun shadows not built yet"),
+                    Triple(2, "Sun/Moon + Projectors", "Spot lights cast shadows"),
+                )) {
+                    Row(Modifier.fillMaxWidth().clickable { host.setShadowDetail(v) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RadioButton(shadowDetail == v, { host.setShadowDetail(v) })
+                        Column { Text(label); Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                 }
             }
         }

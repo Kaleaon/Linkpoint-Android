@@ -47,6 +47,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("dynamic_sky_ibl", true)
         set(v) = sp.edit().putBoolean("dynamic_sky_ibl", v).apply()
 
+    // Shadow detail (design §6, E-3 spot shadows): the viewer's
+    // RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors.
+    // Default 2 (viewer default); spot shadows run iff >= 2. Level 1 is
+    // currently a no-op in the trunk (sun shadows are a later gap).
+    var shadowDetail: Int
+        get() = sp.getInt("shadow_detail", app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT)
+        set(v) = sp.edit().putInt("shadow_detail", v.coerceIn(0, 2)).apply()
+
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }

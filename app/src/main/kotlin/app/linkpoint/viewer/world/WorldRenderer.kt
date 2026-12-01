@@ -98,11 +98,15 @@ class WorldRenderer(
      * Filament entity, with the last applied spec per localId so a sync only
      * re-issues what moved (same applied-spec pattern as [Drawn.applied]).
      * A point↔spot flip has no `LightManager.setType`, so it destroys and
-     * recreates the entity. `castShadows(false)` on every light — the trunk
-     * has no shadow mapping (the viewer's 2 spot shadow maps stay a later gap).
+     * recreates the entity. The same rebuild applies to a shadow-slot flip:
+     * Filament 1.53.4 `LightManager` has no `setCastShadows` (only
+     * `Builder.castShadows`, `LightManager.h:465`), so winning or losing one
+     * of the 2 spot shadow slots rebuilds the entity — tracked in
+     * [appliedLightShadow] beside the spec.
      */
     private val lightEntities = HashMap<Long, Int>()
     private val appliedLightSpecs = HashMap<Long, FilamentLightSpec>()
+    private val appliedLightShadow = HashMap<Long, Boolean>()
     /**
      * Light fade state (design §6, E-3 fade): the [NearbyLightFader] holds
      * the viewer's per-light fade times; [appliedLightVisibility] is the
@@ -152,6 +156,16 @@ class WorldRenderer(
      * so no cross-thread teardown ever happens.
      */
     @Volatile var dynamicSkyIbl: Boolean = true
+    /**
+     * Shadow detail (design §6, E-3 spot shadows; Settings → Graphics):
+     * the viewer's `RenderShadowDetail` — 0 None, 1 Sun/Moon, 2 Sun/Moon +
+     * Projectors. Default 2 (viewer default); spot shadows run iff ≥ 2.
+     * Level 1 is currently a no-op in the trunk (the sun stays
+     * `castShadows(false)` — sun shadows are a later gap). Written from the
+     * UI thread (WorldScreen collects ViewerHost.shadowDetail); read on the
+     * render thread in [syncLights].
+     */
+    @Volatile var shadowDetail: Int = SHADOW_DETAIL_DEFAULT
     private var lastVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
@@ -363,22 +377,30 @@ class WorldRenderer(
         val specs = resolveFilamentLights(faded.map {
             NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
         })
+        // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
+        // spots by projected pixel area, gated on shadowDetail ≥ 2. The
+        // camera forward axis is the lookAt direction (target − camPos).
+        val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
+        val shadowWinners = selectSpotShadowLights(specs, cam, camAt, shadowDetail)
         val visibilityById = faded.associate { it.localId to it.visibility }
         val keep = HashSet<Long>()
         for (spec in specs) {
             keep += spec.localId
             val visibility = visibilityById.getValue(spec.localId)
+            val castsShadow = spec.localId in shadowWinners
             val existing = lightEntities[spec.localId]
             if (existing == null) {
-                lightEntities[spec.localId] = createLightEntity(spec, visibility)
+                lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow)
                 appliedLightSpecs[spec.localId] = spec
                 appliedLightVisibility[spec.localId] = visibility
-            } else if (appliedLightSpecs[spec.localId] != spec) {
+                appliedLightShadow[spec.localId] = castsShadow
+            } else if (appliedLightSpecs[spec.localId] != spec || appliedLightShadow[spec.localId] != castsShadow) {
                 val applied = appliedLightSpecs[spec.localId]
-                if (applied == null || applied.isSpot != spec.isSpot) {
-                    // No LightManager.setType: a point↔spot flip rebuilds the entity.
+                if (applied == null || applied.isSpot != spec.isSpot || appliedLightShadow[spec.localId] != castsShadow) {
+                    // No LightManager.setType / setCastShadows: a point↔spot
+                    // flip or a shadow-slot flip rebuilds the entity.
                     destroyLightEntity(spec.localId)
-                    lightEntities[spec.localId] = createLightEntity(spec, visibility)
+                    lightEntities[spec.localId] = createLightEntity(spec, visibility, castsShadow)
                 } else {
                     lm.setPosition(existing, spec.position.x, spec.position.y, spec.position.z)
                     lm.setColor(existing, spec.colorR, spec.colorG, spec.colorB)
@@ -392,6 +414,7 @@ class WorldRenderer(
                 }
                 appliedLightSpecs[spec.localId] = spec
                 appliedLightVisibility[spec.localId] = visibility
+                appliedLightShadow[spec.localId] = castsShadow
             } else if (appliedLightVisibility[spec.localId] != visibility) {
                 // Fade tick only: the spec is unchanged, only the visibility moved.
                 lm.setIntensityCandela(existing, spec.intensityCandela * visibility)
@@ -405,7 +428,7 @@ class WorldRenderer(
         stats = stats.copy(lights = lightEntities.size)
     }
 
-    private fun createLightEntity(spec: FilamentLightSpec, visibility: Float): Int {
+    private fun createLightEntity(spec: FilamentLightSpec, visibility: Float, castsShadow: Boolean): Int {
         val entity = EntityManager.get().create()
         val b = if (spec.isSpot) LightManager.Builder(LightManager.Type.SPOT)
             else LightManager.Builder(LightManager.Type.POINT)
@@ -413,7 +436,7 @@ class WorldRenderer(
             .color(spec.colorR, spec.colorG, spec.colorB)
             .intensityCandela(spec.intensityCandela * visibility)
             .falloff(spec.falloff)
-            .castShadows(false)
+            .castShadows(castsShadow)
         if (spec.isSpot) {
             val d = spec.direction!!
             b.direction(d.x, d.y, d.z).spotLightCone(spec.spotInner, spec.spotOuter)
@@ -427,6 +450,7 @@ class WorldRenderer(
         val entity = lightEntities.remove(localId) ?: return
         appliedLightSpecs.remove(localId)
         appliedLightVisibility.remove(localId)
+        appliedLightShadow.remove(localId)
         scene.removeEntity(entity)
         lm.destroy(entity)
         engine.destroyEntity(entity)
@@ -573,7 +597,11 @@ class WorldRenderer(
             maxX = maxOf(maxX, ctr[0] + h[0]); maxY = maxOf(maxY, ctr[1] + h[1]); maxZ = maxOf(maxZ, ctr[2] + h[2])
         }
         b.boundingBox(Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2))
-        b.culling(true).castShadows(false).receiveShadows(false)
+        // Spot shadows (design §6, E-3): prims cast into the ≤ 2 spot shadow
+        // maps and receive them — the viewer renders prims via renderShadow
+        // and every lit surface receives via the light map. The environment
+        // dome keeps castShadows/receiveShadows false (EnvironmentRenderer).
+        b.culling(true).castShadows(true).receiveShadows(true)
         b.build(engine, entity)
         scene.addEntity(entity)
         return Drawn(entity, sig, faces, apps)
