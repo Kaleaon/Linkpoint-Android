@@ -59,6 +59,7 @@ adb shell am start -n app.linkpoint.viewer/.MainActivity \
 | Parcel music stream and parcel media (URL, texture, type, size, loop, simulator play/pause/stop/loop/seek commands) | State and commands implemented and tested (also live: URL, texture id and music stream arrive from OpenSim; OpenSim 0.9.3 does not carry the media type/size/loop through an OAR). Audio-only media and the music stream play with `MediaPlayer`; video and web pages are handed to another app. **Playback not run on a device** |
 | Rigged ("skinned") meshes | Rig (joints, bind matrices) and per-vertex weights are decoded and verified against a real OpenSim; **not drawn or animated** (avatars are still capsules) |
 | 24 colour packs from the web app | Implemented |
+| HUDs (Lumiya model): attachment-point decode of the ObjectUpdate State byte, worn-HUD discovery (names starting with `#` stay hidden), one HUD displayed at a time in its own Filament scene/view with Lumiya's orthographic fit (y/z scaled, centred, attach point feeds only the touch conversion), pan/pinch-zoom, tap picking with ObjectGrab/ObjectDeGrab | Implemented in `core` (layout, picking and wire layout unit tested) and `app` (Filament; **compiles; not run on a device**) |
 | 3D world: object updates (full, compressed, terse, cached, kill), linksets, prims (all profile/path families with cut, hollow, twist, taper, shear, revolutions), LLMesh assets, sculpts, texture entries (colour, texture, repeat/offset/rotation, glow, fullbright), terrain (LayerData decode, height/noise composition, detail textures), JPEG 2000 textures, particles (legacy particle systems), region sky/water (EEP day cycle, Windlight fallback), orbit camera, on-screen walk/fly controls | Implemented in `core` (tested) and `app` (Filament; see below) |
 | JPEG 2000 decoder | Written from the spec; **bit-exact against OpenJPEG** on 39 streams covering all progression orders, tiles, precincts, layers, every code-block mode, odd origins and reduced resolution; within one level on lossy streams |
 | Environment maths | Checked number-for-number against the TypeScript implementation in `src/linkpoint/eep.ts` / `atmosphere.ts` |
@@ -84,13 +85,16 @@ adb shell am start -n app.linkpoint.viewer/.MainActivity \
   `ProvisionVoiceAccountRequest` / `VoiceSignalingRequest` capabilities and a WebRTC native
   library; none of that exists here, and it cannot be built or checked without a real grid.
 * **Avatars.** Avatars are drawn as placeholder capsules. There is no skeleton, no baked-texture
-  composition, no shape sliders, no animation, and attachments (anything parented to an avatar,
-  including rigged mesh and HUDs) are not drawn. Rigged meshes are decoded (joints and weights) but nothing skins them yet.
+  composition, no shape sliders, no animation, and body attachments (anything parented to an avatar,
+  including rigged mesh) are not drawn. HUD attachments are the exception: the displayed HUD is
+  drawn screen-space (see the HUDs row above). Rigged meshes are decoded (joints and weights) but nothing skins them yet.
 * Flexible prims, texture animation, bump/shiny and PBR materials, shadows, reflections, clouds,
   alpha sorting beyond Filament's default, normal maps.
 * Texture *upload*, inventory editing, outfits, profile editing, search, mute list, group chat and
-  group notices, notecard viewing, media on a prim (MoaP), video inside the viewer (parcel video/web media is opened in another app), RLV, object touch/sit/edit,
-  teleport lure *requests*, groups and money transactions beyond the balance. Sound: no doppler/occlusion, no UI sounds or gestures, no sound *upload*; background playback relies on the existing foreground service (type `dataSync`, not `mediaPlayback`) and is untested.
+  group notices, notecard viewing, media on a prim (MoaP), video inside the viewer (parcel video/web media is opened in another app), RLV,
+  teleport lure *requests*, groups and money transactions beyond the balance. Object interaction:
+  tapping the displayed HUD sends its touch (ObjectGrab/ObjectDeGrab), but in-world object
+  touch/sit/edit do not exist yet (no world picking). Sound: no doppler/occlusion, no UI sounds or gestures, no sound *upload*; background playback relies on the existing foreground service (type `dataSync`, not `mediaPlayback`) and is untested.
 * Prim geometry approximations (documented in `PrimVolume`): hole-size scaling on circular paths
   uses a fixed torus proportion, radius offset and skew are ignored, and a sphere profile with path
   cuts is left open. These have not been compared with the official viewer.

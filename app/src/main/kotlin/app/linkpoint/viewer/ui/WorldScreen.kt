@@ -64,6 +64,9 @@ fun WorldScreen(
     var fly by remember { mutableStateOf(false) }
     var up by remember { mutableIntStateOf(0) }
     var stats by remember { mutableStateOf(renderer.stats) }
+    var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
+    var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
+    var hudMenuOpen by remember { mutableStateOf(false) }
 
     // Send movement at 10 Hz while any control is active, using the camera heading as the avatar's heading.
     LaunchedEffect(Unit) {
@@ -72,6 +75,8 @@ fun WorldScreen(
             val strafe = if (pad.x < -0.3f) 1 else if (pad.x > 0.3f) -1 else 0
             host.session.setMovement(fwd, strafe, up, renderer.yaw, fly)
             stats = renderer.stats
+            wornHuds = renderer.wornHuds
+            displayedHud = renderer.displayedHudId
             delay(100)
         }
     }
@@ -194,6 +199,48 @@ fun WorldScreen(
                     shape = MaterialTheme.shapes.small,
                     label = { Text("Fly") },
                 )
+                // Lumiya's HUD button: shown only while HUDs are worn (its
+                // hasHUDs gate). One worn HUD toggles directly; several open
+                // the picker Lumiya shows as a dialog.
+                if (wornHuds.isNotEmpty()) {
+                    Box {
+                        FilterChip(
+                            selected = displayedHud != null,
+                            onClick = {
+                                if (wornHuds.size == 1) {
+                                    val only = wornHuds[0].localId
+                                    renderer.selectHud(if (displayedHud == only) null else only)
+                                    displayedHud = renderer.displayedHudId
+                                } else {
+                                    hudMenuOpen = true
+                                }
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            label = { Text("HUD") },
+                            modifier = Modifier.testTag("world_hud_button"),
+                        )
+                        DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
+                            for (option in wornHuds) {
+                                DropdownMenuItem(
+                                    text = { Text(if (displayedHud == option.localId) "${option.label} · shown" else option.label) },
+                                    onClick = {
+                                        renderer.selectHud(option.localId)
+                                        displayedHud = renderer.displayedHudId
+                                        hudMenuOpen = false
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("None") },
+                                onClick = {
+                                    renderer.selectHud(null)
+                                    displayedHud = null
+                                    hudMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
