@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -10,25 +11,56 @@ import java.util.UUID
 
 class GpuTexture(val texture: Texture, val hasAlpha: Boolean)
 
-/** Turns fetched, decoded textures into Filament textures (with their mip chains) on first use. */
+/**
+ * Turns fetched, decoded textures into Filament textures (with their mip chains) on first use.
+ *
+ * GPU memory is bounded (design §6, session 231): every uploaded texture is accounted by its
+ * exact mip-chain bytes ([TextureEviction.gpuBytes]) and, on upload, least-recently-used
+ * textures not used this frame are evicted until the projected total is within
+ * [TextureEviction.DEFAULT_BUDGET_BYTES]. Without this the map below grew without bound —
+ * the android-kotlin stress run's unbounded GPU texture memory. A texture used this frame is
+ * never evicted; a single texture larger than the whole budget is still admitted.
+ */
 class GpuTextures(private val engine: Engine, private val fetcher: TextureFetcher) {
     private val textures = HashMap<UUID, GpuTexture>()
+    private val lastUsed = HashMap<UUID, Long>()
+    private val bytes = HashMap<UUID, Long>()
+    private val usedThisFrame = HashSet<UUID>()
+    private var frame = 0L
+    private var bytesUsed = 0L
     private var uploadsThisFrame = 0
 
+    /** Uploaded textures currently held, for diagnostics ([WorldStats] does not carry this yet). */
+    val textureCount: Int get() = textures.size
+    /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
+    val textureBytesUsed: Long get() = bytesUsed
+
     /** Called once per frame so a burst of arrivals does not stall one frame. */
-    fun beginFrame() { uploadsThisFrame = 0 }
+    fun beginFrame() { uploadsThisFrame = 0; usedThisFrame.clear(); frame++ }
 
     /** The uploaded texture, or null while it is still downloading or decoding, or if it failed. */
     fun get(id: UUID): GpuTexture? {
-        textures[id]?.let { return it }
+        textures[id]?.let { lastUsed[id] = frame; usedThisFrame += id; return it }
         if (!fetcher.request(id)) return null
         val data = fetcher.peek(id) ?: return null
         if (uploadsThisFrame >= MAX_UPLOADS_PER_FRAME) return null
         uploadsThisFrame++
-        return upload(data).also { textures[id] = it; fetcher.release(id) }
+        val b = TextureEviction.gpuBytes(data)
+        evictFor(b)
+        return upload(data).also { textures[id] = it; lastUsed[id] = frame; usedThisFrame += id; bytes[id] = b; bytesUsed += b; fetcher.release(id) }
     }
 
     fun failed(id: UUID): Boolean = fetcher.failure(id) != null
+
+    /** Evict least-recently-used textures not used this frame until admitting [incomingBytes] fits. */
+    private fun evictFor(incomingBytes: Long) {
+        val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
+        for (victim in TextureEviction.selectVictims(entries, incomingBytes, TextureEviction.DEFAULT_BUDGET_BYTES, usedThisFrame)) {
+            textures.remove(victim)?.let { engine.destroyTexture(it.texture) }
+            bytesUsed -= bytes.remove(victim) ?: 0L
+            lastUsed.remove(victim)
+        }
+    }
 
     private fun upload(d: TextureData): GpuTexture {
         val t = Texture.Builder().width(d.width).height(d.height).levels(d.levels.size)
@@ -42,7 +74,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
 
     fun destroy() {
         for (t in textures.values) engine.destroyTexture(t.texture)
-        textures.clear()
+        textures.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
     }
 
     private companion object { const val MAX_UPLOADS_PER_FRAME = 2 }
