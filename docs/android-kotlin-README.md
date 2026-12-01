@@ -111,7 +111,10 @@ adb shell am start -n app.linkpoint.viewer/.MainActivity \
 
 ### Materials
 
-`prim`, `particle` and `flat` materials are compiled here with Filament 1.53.4's `matc`:
+`prim`, `particle` and `flat` materials are compiled here with Filament 1.81.0's `matc`
+(sources that use `//!include` — `sky`, `water`, `clouds` — need the include expanded
+against `materials/include/` first, the same expansion the web tree's
+`scripts/build-materials.mjs` performs):
 
 ```bash
 matc --platform mobile --api opengl --feature-level 1 -o app/src/main/assets/materials/prim.filamat materials/prim.mat

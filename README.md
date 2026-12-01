@@ -22,10 +22,12 @@ from where).
   implemented fresh in Kotlin from the official viewer / Firestorm /
   Alchemy / Kokua as specs
 
-Filament version note: the imported tree pins Filament 1.53.4 (its matc and
-runtime must match, because materials are shared with the web renderer);
-the Lumiya programme has 1.81.0 installed. Standardizing on one version is
-an open item decided by a compatibility pass.
+Filament version note: this tree pins Filament 1.81.0 (upgraded from 1.53.4;
+all 13 `.filamat` assets recompiled with the 1.81.0 `matc`). Its matc and
+runtime must match, because materials are shared with the web renderer —
+the web renderer still pins 1.53.4, so the shared `sky`/`water`/`terrain`
+materials must be rebuilt there with the 1.81.0 matc (or the web runtime
+upgraded) before the two trees share material sources again.
 
 ## Design authority
 
