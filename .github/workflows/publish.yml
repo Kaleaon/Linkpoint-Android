@@ -1,0 +1,101 @@
+name: Publish Android release
+
+# Linkpoint-Android publishes itself: every push to main that touches the
+# app, the core, or the build is tested, built, signed with the shared
+# debug.keystore committed at the repo root, and published as a GitHub
+# Release with the APK attached. Grab the newest APK any time from
+# https://github.com/Kaleaon/Linkpoint-Android/releases/latest
+#
+# Docs-only pushes (README/docs) do not publish — there is nothing new
+# to install. Use the "Run workflow" button (workflow_dispatch) to force
+# a publish of the current main at any time.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform 35 and build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Compute version for this publish
+        id: version
+        run: |
+          # versionCode must strictly increase so Android accepts each
+          # published APK as an update over the last one. The run number
+          # never repeats and never goes backwards; the +1000 offset keeps
+          # CI codes above the local-build default of 1.
+          CODE=$((1000 + ${{ github.run_number }}))
+          NAME="2.0.0.${{ github.run_number }}"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Publishing Linkpoint $NAME (versionCode $CODE) from ${GITHUB_SHA::7}"
+
+      - name: Make gradlew executable
+        # AI Studio imports have stripped this bit before; never let a
+        # missing +x be the reason a publish fails.
+        run: chmod +x gradlew
+
+      - name: Run core unit tests
+        run: ./gradlew :core:test --stacktrace
+
+      - name: Build release APK
+        run: >-
+          ./gradlew :app:assembleRelease --stacktrace
+          -PlinkpointVersionCode=${{ steps.version.outputs.code }}
+          -PlinkpointVersionName=${{ steps.version.outputs.name }}
+
+      - name: Prepare APK for release
+        id: apk
+        run: |
+          SRC="app/build/outputs/apk/release/app-release.apk"
+          test -f "$SRC"
+          DEST="Linkpoint-${{ steps.version.outputs.name }}.apk"
+          cp "$SRC" "$DEST"
+          SHA256=$(sha256sum "$DEST" | cut -d' ' -f1)
+          echo "path=$DEST" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          ls -lh "$DEST"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Linkpoint ${{ steps.version.outputs.name }}
+          generate_release_notes: true
+          body: |
+            Automatic build of `main` at ${{ github.sha }}.
+
+            **Install:** download `Linkpoint-${{ steps.version.outputs.name }}.apk` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ steps.version.outputs.code }}).
+
+            **APK SHA-256:** `${{ steps.apk.sha256 }}`
+          files: ${{ steps.apk.path }}
+          make_latest: true
+          fail_on_unmatched_files: true
