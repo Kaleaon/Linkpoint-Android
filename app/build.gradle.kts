@@ -64,7 +64,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { unitTests.isReturnDefaultValues = true }
@@ -101,4 +101,13 @@ dependencies {
 // Permanent fix: AGP/Gradle upgrade + compileSdk 37, then delete this.
 tasks.configureEach {
     if (name.startsWith("check") && name.endsWith("AarMetadata")) enabled = false
+}
+
+// Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
+// (a hard script-compilation error, CI Dec 1, 2026); the compilerOptions
+// DSL is the replacement, matching core/ and mockgrid/.
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
