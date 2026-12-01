@@ -12,12 +12,23 @@ android {
         applicationId = "app.linkpoint.viewer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "2.0.0"
+        // The auto-publish workflow (.github/workflows/publish.yml) passes a
+        // unique, ever-increasing version on every run so each published APK
+        // installs over the previous one:
+        //   -PlinkpointVersionCode=<int> -PlinkpointVersionName=<string>
+        // Plain local builds keep the defaults below.
+        versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
+        versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
     }
 
-    // The project-local debug keystore is generated inside some build
-    // environments (e.g. Google AI Studio) and is NOT committed to the repo.
+    // debug.keystore at the repo root is the project's SHARED debug keystore
+    // (standard Android debug credentials: alias androiddebugkey, password
+    // "android"). It is committed on purpose — .gitignore carries an explicit
+    // !debug.keystore exception — so every build everywhere (CI, AI Studio,
+    // local) signs with the SAME key and published APKs can update in place.
+    // It is a debug key, not a store key: if Linkpoint ever ships through a
+    // store, generate a private release keystore, move signing to secrets,
+    // and expect a one-time uninstall for existing installs.
     // Only wire it up when the file is actually present; everywhere else,
     // fall back to the standard debug signing config so a fresh clone builds.
     val debugKeystore = file("${rootDir}/debug.keystore")

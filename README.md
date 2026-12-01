@@ -29,6 +29,14 @@ the web renderer still pins 1.53.4, so the shared `sky`/`water`/`terrain`
 materials must be rebuilt there with the 1.81.0 matc (or the web runtime
 upgraded) before the two trees share material sources again.
 
+## Get the app
+
+This repo publishes itself: every code push to `main` is tested, built,
+and released automatically. The newest installable APK is always on the
+[latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) —
+download `Linkpoint-<version>.apk` and open it on your device; builds
+install over each other. See `docs/AUTO-PUBLISH.md` for how it works.
+
 ## Design authority
 
 `Kaleaon/linkpoint-design` is the single source of truth for layout
