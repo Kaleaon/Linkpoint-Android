@@ -25,6 +25,9 @@ import java.io.File
  *   is the identity (the viewer's reflect is eye-space; the trunk's is
  *   already world-space and the cubemap is generated in world space, the
  *   same texture the skybox samples) — so no `env_mat` uniform exists;
+ *   since session 249 the sample goes through `textureLod` with the
+ *   probe-mip `uReflectionLod` (class3 `reflectionProbeF.glsl:749`,
+ *   `lod = (1-gloss)*reflection_lods`), not a plain `texture` fetch;
  * - NO sRGB decode on the sample: the viewer decodes because ITS env map
  *   is sRGB-encoded; the trunk cubemap is LINEAR (pinned in
  *   DynamicCubemapTest), so the sample is tone-mapped like the analytic
@@ -33,7 +36,10 @@ import java.io.File
  *   `uUseEnvironmentMap` — the viewer has no shader-side fallback (the
  *   sample is unconditional), so the flag is a trunk addition, not a viewer
  *   behaviour;
- * - the reflection mix shape is unchanged (the viewer's waterF:327 shape).
+ * - the reflection mix shape is unchanged (the viewer's waterF:327 shape),
+ *   and the sun/moon glint is still added after the mix — since session
+ *   249 as the GGX `punctual` term (the old `pow(..., 220) * 3.0` placeholder
+ *   is gone; see WaterGlintMaterialTest for the GGX pins).
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -73,8 +79,10 @@ class WaterReflectionEnvTest {
         // the trunk's reflectDir is already world-space, so env_mat is the
         // identity and no such uniform is ever read — the comments may cite
         // the viewer's formula, but the shader must not reference it.
+        // Since session 249 the fetch is textureLod with the probe-mip
+        // uReflectionLod (class3 reflectionProbeF.glsl:749).
         assertTrue("cubemap sampled with reflectDir",
-            src.contains("texture(materialParams_uEnvironmentMap, reflectDir)"))
+            src.contains("textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod)"))
         assertFalse("no env_mat uniform read — identity in the trunk",
             src.contains("materialParams_env_mat"))
         assertFalse("no env_mat parameter declared",
@@ -95,7 +103,7 @@ class WaterReflectionEnvTest {
         // Both reflection sources are linear radiance in the same domain, so
         // both go through toneMapSky.
         assertTrue("cubemap sample tone-mapped",
-            src.contains("toneMapSky(texture(materialParams_uEnvironmentMap, reflectDir).rgb)"))
+            src.contains("toneMapSky(textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb)"))
         assertTrue("analytic path still tone-mapped",
             src.contains("toneMapSky(atmosphereColor(reflectDir))"))
     }
@@ -117,7 +125,11 @@ class WaterReflectionEnvTest {
         // are the df2.x/df2.y pair (see WaterNormalMapTest).
         assertTrue("reflection mixes refracted with skyReflection by reflectance",
             src.contains("mix(refracted, skyReflection * radianceScale, reflectance)"))
-        assertTrue("sun/moon glint added after the mix",
-            src.contains("materialParams.uLightColor * glint * 3.0"))
+        assertTrue("GGX punctual added after the mix (session 249, no placeholder glint)",
+            src.contains("vec3 punctual = clamp(nDotL * specTerm, vec3(0.0), vec3(10.0)) * materialParams.uLightColor;"))
+        assertTrue("colour is the mix plus punctual",
+            src.contains("vec3 color = mix(refracted, skyReflection * radianceScale, reflectance) + punctual;"))
+        assertFalse("old pow-220 * 3.0 glint placeholder is gone",
+            src.contains("glint * 3.0"))
     }
 }

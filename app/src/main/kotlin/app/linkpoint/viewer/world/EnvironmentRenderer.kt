@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.WaterFog
@@ -35,6 +37,10 @@ class EnvironmentRenderer(
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterMi: MaterialInstance = materials.water.createInstance()
+    /** The water surface seen from below (design §6, water bullet; session 249, E-4): the trunk port of the viewer's `gUnderWaterProgram`, swapped onto the water entity when the eye is below the plane. */
+    private val underwaterMi: MaterialInstance = materials.underwater.createInstance()
+    /** Whether the water entity currently shows the underwater variant. */
+    private var waterUnderwater = false
     private val cloudMi: MaterialInstance = materials.clouds.createInstance()
     private val starsMi: MaterialInstance = materials.stars.createInstance()
     private var skyEntity = 0
@@ -330,6 +336,16 @@ class EnvironmentRenderer(
         waterMi.setParameter("uWaterBlend", s.waterBlend.toFloat())
         bindWaterNormalMaps(s)
 
+        // PBR glint (design §6, water bullet; session 249, E-4): the
+        // effective roughness (2x the blurMultiplier setting), the probe
+        // mip level (roughness * (levels - 1)) and the WATER_SPECULAR
+        // colour (the scaled light colour) — see WaterGlint.kt.
+        val rough = WaterGlint.glintRoughness(w.blurMultiplier)
+        waterMi.setParameter("uRoughness", rough.toFloat())
+        waterMi.setParameter("uReflectionLod", WaterGlint.probeLod(rough, DynamicCubemap.levelsFor()).toFloat())
+        val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
+        waterMi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
+
         // Surfaces are lit by the one scene light (design §6, all-effects audit E-1):
         // lightDirection is sun / moon / straight down, lightDiffuse sun / moon / black.
         lighting.lightDir = f3(st.lightDirection)
@@ -345,7 +361,25 @@ class EnvironmentRenderer(
         // fog tracks the live camera rather than the ~1/s sync cadence.
         val eyeBelow = WaterFog.cameraUnderWater(camera[2].toDouble(), waterHeight.toDouble())
         lighting.fogColor = f3(w.fogColor)
-        lighting.fogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow).toFloat()
+        val modifiedFogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow)
+        lighting.fogDensity = modifiedFogDensity.toFloat()
+        // gUnderWaterProgram variant (design §6, water bullet; session 249,
+        // E-4): the water entity swaps material instances when the eye
+        // crosses the plane — the viewer's pool selects
+        // &gUnderWaterProgram vs &gWaterProgram per frame; the trunk swaps
+        // at the ~1/s sync cadence. The underwater uniforms ride every
+        // sync so the swap never shows stale values.
+        underwaterMi.setParameter("uFogColor", fog[0], fog[1], fog[2])
+        underwaterMi.setParameter("uFogDensity", modifiedFogDensity.toFloat())
+        underwaterMi.setParameter("uFogKS", WaterFog.waterFogKS(st.lightDirection[2]).toFloat())
+        underwaterMi.setParameter("uWaterHeight", waterHeight)
+        underwaterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
+        underwaterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
+        underwaterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
+        if (eyeBelow != waterUnderwater) {
+            engine.renderableManager.setMaterialInstanceAt(waterEntity, 0, if (eyeBelow) underwaterMi else waterMi)
+            waterUnderwater = eyeBelow
+        }
         lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
         lighting.waterHeight = waterHeight
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.

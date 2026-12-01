@@ -138,9 +138,15 @@ object DynamicCubemap {
      * 64 by default); [levels] follows as log2(size) + 1. Never throws for a usable
      * sky/state (the sky function never throws; a non-power-of-two size is rejected).
      */
+    /** Mip levels for a cubemap of edge [size] (`log2(size) + 1`; 7 for the 64px default) — the probe-mip max level is `levelsFor() - 1` (design §6, PBR glint; session 249). */
+    fun levelsFor(size: Int = BASE_SIZE): Int {
+        require(size >= 1 && size and (size - 1) == 0) { "cubemap size must be a power of two >= 1, got $size" }
+        return 31 - Integer.numberOfLeadingZeros(size) + 1
+    }
+
     fun generate(sky: Sky, state: SkyState, size: Int = BASE_SIZE): Cubemap {
         require(size >= 1 && size and (size - 1) == 0) { "cubemap size must be a power of two >= 1, got $size" }
-        val levels = 31 - Integer.numberOfLeadingZeros(size) + 1
+        val levels = levelsFor(size)
         val data = Array(levels) { level ->
             val s = size shr level
             Array(FACE_COUNT) { FloatArray(s * s * 3) }

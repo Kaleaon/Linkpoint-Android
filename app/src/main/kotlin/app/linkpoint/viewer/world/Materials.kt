@@ -130,6 +130,8 @@ class Materials(private val engine: Engine, private val context: Context) {
     /** Atmospheric sky dome and animated water, compiled from materials/sky.mat and water.mat (shared with the web renderer). */
     val sky = load("sky")
     val water = load("water")
+    /** The water surface seen from below, compiled from materials/underwater.mat (design §6, water bullet; session 249, E-4). */
+    val underwater = load("underwater")
     /** Procedural cloud layer on the sky dome, compiled from materials/clouds.mat (design §6, clouds). */
     val clouds = load("clouds")
     /** Star field on the sky dome, compiled from materials/stars.mat (design §6, stars — W-1, session 211). */
@@ -400,6 +402,6 @@ class Materials(private val engine: Engine, private val context: Context) {
         litMaskedInstances.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
-        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, clouds, stars)) engine.destroyMaterial(m)
+        for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
     }
 }

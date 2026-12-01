@@ -1,0 +1,90 @@
+// The water surface seen from BELOW (design §6, water bullet; session 249,
+// all-effects audit E-4): the trunk port of the viewer's gUnderWaterProgram
+// (class3/environment/underWaterF.glsl, 87 lines; selected in
+// lldrawpoolwater.cpp renderPostDeferred when cameraUnderWater(), sharing the
+// waterV vertex shader with gWaterProgram). The viewer variant is stripped —
+// no PBR, no atmospherics, no fresnel, no blur, no reflection probes, no
+// depth/shoreline fade — just bump distortion, the exclusion mask, the
+// framebuffer sample (or fog colour) and water fog (main() :60-87).
+//
+// Trunk translation: the trunk has no screenTex framebuffer copy and no
+// exclusionTex, so there is nothing for the bump distortion to distort and
+// no mask — this material has no bump fetch at all. What remains is the
+// refracted fog colour (the same term water.mat uses, the trunk's analogue
+// of the framebuffer sample) plus the WaterFog fog term in-shader
+// (getWaterFogViewNoClip, waterFogF.glsl:40-73, ported from WaterFog.kt;
+// the eye is always below the plane while this material is bound, so only
+// that branch is implemented). No reflection, no glint, no fresnel.
+// The viewer's water pass runs with blending DISABLED (it overwrites the
+// framebuffer with its own screen sample); the trunk keeps its transparent
+// blending (it has no screen sample to overwrite with) and reuses
+// water.mat's fog-density opacity — recorded deviation. Bound by
+// EnvironmentRenderer, which swaps the water entity's material instance to
+// this one when the eye crosses the plane.
+material {
+    name : underwater,
+    shadingModel : unlit,
+    blending : transparent,
+    culling : none,
+    depthWrite : false,
+    variables : [
+        world
+    ],
+    parameters : [
+        { type : float3, name : uFogColor },
+        { type : float,  name : uFogDensity },
+        { type : float,  name : uFogKS },
+        { type : float,  name : uWaterHeight },
+        { type : float3, name : uCameraPos },
+        { type : float3, name : uSurfaceAmbient },
+        { type : float3, name : uLightColor }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.worldPosition = vec4(getPosition().xy, materialParams.uWaterHeight, 1.0);
+        material.world = vec4(material.worldPosition.xyz, 0.0);
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 vWorld = variable_world.xyz;
+        vec3 toCamera = materialParams.uCameraPos - vWorld;
+        float distanceToCamera = length(toCamera);
+        vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
+
+        // Refracted colour: the water's fog tint, lit by what reaches the
+        // surface — the same term water.mat uses.
+        vec3 color = pow(clamp(materialParams.uFogColor
+            * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0), vec3(1.0 / 2.2));
+
+        // Water fog (WaterFog.getWaterFogViewNoClip, waterFogF.glsl:40-73,
+        // world-space port): the eye is below the plane while this material
+        // is bound, so the ray starts at the eye (int_v = eye) and l is the
+        // eye-to-fragment distance. The fog colour is linearised with the
+        // trunk's unlit 2.2-gamma pair (s247 precedent).
+        vec3 view = -viewDir;
+        float es = -view.z;
+        float e0 = max(materialParams.uWaterHeight - materialParams.uCameraPos.z, 0.0);
+        float l = max(distanceToCamera, 0.1);
+        float kd = materialParams.uFogDensity;
+        float ks = materialParams.uFogKS;
+        float t1 = -kd * pow(0.98, ks * e0);
+        float t2 = kd + ks * es;
+        float t3 = pow(0.98, t2 * l) - 1.0;
+        float fogL = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
+        float fogD = pow(0.98, l * kd);
+        vec3 fogLinear = pow(materialParams.uFogColor, vec3(2.2));
+        color = color * fogD + fogLinear * fogL;
+
+        // Opacity from the fog density along the view path, as in water.mat.
+        // Viewed from below viewDir.z is negative, so facing clamps to 0.12
+        // and the surface is nearly opaque — the fog colour dominates.
+        float facing = max(viewDir.z, 0.12);
+        float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
+        material.baseColor = vec4(color, opacity);
+    }
+}

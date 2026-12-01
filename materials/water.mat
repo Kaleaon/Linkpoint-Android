@@ -71,7 +71,15 @@ material {
         // shader-side fallback (the sample is unconditional), so the flag is
         // a trunk addition, not a viewer behaviour.
         { type : samplerCubemap, name : uEnvironmentMap },
-        { type : float,  name : uUseEnvironmentMap }
+        { type : float,  name : uUseEnvironmentMap },
+        // PBR glint (design §6, water bullet; session 249): the effective
+        // perceptual roughness (2x the blurMultiplier setting, the C++
+        // bind), the probe mip level (roughness * (levels - 1)), and the
+        // WATER_SPECULAR colour (the scaled light colour) — see
+        // WaterGlint.kt for the CPU side.
+        { type : float,  name : uRoughness },
+        { type : float,  name : uReflectionLod },
+        { type : float3, name : uSpecular }
     ]
 }
 
@@ -184,16 +192,49 @@ fragment {
         reflectDir.z = abs(reflectDir.z);
         vec3 skyReflection;
         if (materialParams.uUseEnvironmentMap > 0.5) {
-            skyReflection = toneMapSky(texture(materialParams_uEnvironmentMap, reflectDir).rgb);
+            // Class3 probe-mip rule (reflectionProbeF.glsl:749): lod =
+            // (1-gloss)*reflection_lods, bound as uReflectionLod. The
+            // class2 form has no lod; the trunk applies the class3 formula
+            // to its single roughness-mipped cubemap (see WaterGlint.kt).
+            skyReflection = toneMapSky(textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb);
         } else {
             skyReflection = toneMapSky(atmosphereColor(reflectDir));
         }
         // refracted colour: the water's fog tint, lit by what reaches the surface
         vec3 refracted = pow(clamp(materialParams.uFogColor
             * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0), vec3(1.0 / 2.2));
-        // sun / moon glint
-        float glint = pow(max(dot(reflect(-normalize(materialParams.uLightDir), normal), viewDir), 0.0), 220.0);
-        vec3 color = mix(refracted, skyReflection * radianceScale, reflectance) + materialParams.uLightColor * glint * 3.0;
+        // Sun / moon glint — GGX pbrPunctual (waterF.glsl:321, 323;
+        // class1/deferred/deferredUtil.glsl:457-517), NOT a Blinn-Phong
+        // exponent: with metallic 1.0 the diffuse is zero and the term is
+        // purely specular. specularColor is the linearised WATER_SPECULAR
+        // (uSpecular, the scaled light colour); the 2.2-gamma pair is the
+        // trunk's unlit linearisation (s247 precedent), not the viewer's
+        // sRGB EOTF. The normal is the distance-flattened wave normal
+        // (waterF:321): vdu is 1 overhead (no flattening) and 0 at grazing
+        // (full flattening, growing with distance). punctual is clamped to
+        // 10 like the viewer (:323); shadow/atten are 1.0 (no shadows yet,
+        // no attenuation) and uLightColor plays the sunlit_linear role.
+        float rough = max(materialParams.uRoughness, 8.0 / 255.0);
+        float alphaRough = rough * rough;
+        vec3 specColor = pow(materialParams.uSpecular, vec3(2.2));
+        float vdu = clamp(2.0 * viewDir.z, 0.0, 1.0);
+        vec3 puncN = normalize(normal + vec3(0.0, 0.0, 1.0) * (max(distanceToCamera, 32.0) / 32.0 * (1.0 - vdu)));
+        vec3 lightDirN = normalize(materialParams.uLightDir);
+        vec3 h = normalize(lightDirN + viewDir);
+        float nDotL = clamp(dot(puncN, lightDirN), 0.001, 1.0);
+        float nDotV = clamp(abs(dot(puncN, viewDir)), 0.001, 1.0);
+        float nDotH = clamp(dot(puncN, h), 0.0, 1.0);
+        float vDotH = clamp(dot(viewDir, h), 0.0, 1.0);
+        float refl90 = clamp(max(max(specColor.r, specColor.g), specColor.b) * 25.0, 0.0, 1.0);
+        vec3 fresnel = specColor + (vec3(refl90) - specColor) * pow(clamp(1.0 - vDotH, 0.0, 1.0), 5.0);
+        float attL = 2.0 * nDotL / (nDotL + sqrt(alphaRough * alphaRough + (1.0 - alphaRough * alphaRough) * (nDotL * nDotL)));
+        float attV = 2.0 * nDotV / (nDotV + sqrt(alphaRough * alphaRough + (1.0 - alphaRough * alphaRough) * (nDotV * nDotV)));
+        float roughSq = alphaRough * alphaRough;
+        float fDen = (nDotH * roughSq - nDotH) * nDotH + 1.0;
+        float distr = roughSq / (3.14159265 * fDen * fDen);
+        vec3 specTerm = fresnel * (attL * attV) * distr / (4.0 * nDotL * nDotV);
+        vec3 punctual = clamp(nDotL * specTerm, vec3(0.0), vec3(10.0)) * materialParams.uLightColor;
+        vec3 color = mix(refracted, skyReflection * radianceScale, reflectance) + punctual;
         // opacity from the fog density along the view path; reflections stay opaque
         float facing = max(viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
