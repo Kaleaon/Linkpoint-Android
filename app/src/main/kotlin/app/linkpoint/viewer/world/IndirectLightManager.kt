@@ -28,7 +28,7 @@ import com.google.android.filament.Texture
  * is verifiable now (WorldStats.iblRebuilds) instead of being debugged alongside the
  * first lit material.
  * No device/emulator exists in this sandbox, so on-screen IBL behaviour is unverified
- * (standing fact); what is verified is the compile against the pinned Filament 1.53.4 API
+ * (standing fact); what is verified is the compile against the pinned Filament 1.81.0 API
  * and the core-side fingerprint/intensity pins.
  *
  * REFLECTIONS — step 3 of the splice hands this manager the cubemap texture

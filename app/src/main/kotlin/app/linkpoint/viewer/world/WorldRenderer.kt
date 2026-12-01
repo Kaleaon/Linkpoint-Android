@@ -502,7 +502,7 @@ class WorldRenderer(
         appliedLightSpecs.remove(localId)
         appliedLightVisibility.remove(localId)
         appliedLightShadow.remove(localId)
-        scene.removeEntity(entity)
+        scene.remove(entity)
         lm.destroy(entity)
         engine.destroyEntity(entity)
         EntityManager.get().destroy(entity)
@@ -722,7 +722,7 @@ class WorldRenderer(
     }
 
     private fun destroyDrawn(d: Drawn) {
-        scene.removeEntity(d.entity)
+        scene.remove(d.entity)
         engine.destroyEntity(d.entity)
         EntityManager.get().destroy(d.entity)
     }
@@ -873,7 +873,7 @@ class WorldRenderer(
         environmentRenderer.destroy()
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
-        scene.removeEntity(sunEntity)
+        scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()

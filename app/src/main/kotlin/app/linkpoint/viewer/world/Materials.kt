@@ -111,7 +111,7 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     val prim = load("prim")
     val primBlend = load("prim_blend")
-    /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.53.4 (same flags as prim). */
+    /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.81.0 (same flags as prim). */
     val primLit = load("prim_lit")
     /**
      * Masked lit variant (design §6, step 6): the same shader as [primLit] with

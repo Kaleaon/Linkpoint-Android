@@ -480,7 +480,7 @@ class EnvironmentRenderer(
                 appliedCloudBlend = bind.blendFactor
             }
         } else if (cloudInScene) {
-            scene.removeEntity(cloudEntity)
+            scene.remove(cloudEntity)
             cloudInScene = false; appliedCloudNoise = null; appliedCloudNoiseNext = null; appliedCloudBlend = -1.0
         }
     }
@@ -524,7 +524,7 @@ class EnvironmentRenderer(
             starsMi.setParameter("uStarTime", timeSeconds)
             starsMi.setParameter("uStarAngle", timeSeconds * 0.01f)
         } else if (starInScene) {
-            scene.removeEntity(starEntity)
+            scene.remove(starEntity)
             starInScene = false; appliedBloom = null; appliedBloomNext = null
         }
     }
@@ -634,7 +634,7 @@ class EnvironmentRenderer(
     }
 
     fun destroy() {
-        for (e in listOf(skyEntity, waterEntity, cloudEntity, starEntity)) if (e != 0) { scene.removeEntity(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
+        for (e in listOf(skyEntity, waterEntity, cloudEntity, starEntity)) if (e != 0) { scene.remove(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
         skyVb?.let { engine.destroyVertexBuffer(it) }; skyIb?.let { engine.destroyIndexBuffer(it) }
         waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
         cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }

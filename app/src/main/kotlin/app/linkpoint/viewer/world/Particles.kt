@@ -70,7 +70,7 @@ class ParticleBatch(private val engine: Engine, private val scene: Scene, materi
     }
 
     fun destroy() {
-        scene.removeEntity(entity)
+        scene.remove(entity)
         engine.destroyEntity(entity)
         EntityManager.get().destroy(entity)
         engine.destroyVertexBuffer(vb)
