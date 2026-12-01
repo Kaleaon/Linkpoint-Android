@@ -39,11 +39,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # No setup-android action: GitHub's ubuntu runners ship the Android
+      # SDK preinstalled (ANDROID_HOME=/usr/local/lib/android/sdk), and
+      # android-actions/setup-android@v3 breaks on current runners — it
+      # asks sdkmanager for the long-removed legacy "tools" package and
+      # fails the job (first publish run, 2026-12-01). Use sdkmanager
+      # directly instead.
       - name: Install SDK platform 35 and build-tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Compute version for this publish
         id: version
