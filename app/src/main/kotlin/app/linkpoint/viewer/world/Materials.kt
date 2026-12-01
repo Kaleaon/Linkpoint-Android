@@ -4,6 +4,7 @@ import android.content.Context
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import com.google.android.filament.Engine
@@ -301,6 +302,44 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     /** Re-apply the lighting to every cached face instance (when the environment changes). */
     fun relight(l: Lighting) { for (mi in instances.values) applyLight(mi, l) }
+
+    /**
+     * The bound spot-light projector (design §6, E-3 material pass; session
+     * 246): pushes one projector's frustum + texture into every cached lit
+     * and lit-masked instance, for the `postLighting` term in prim_lit.mat /
+     * prim_lit_mask.mat. [projector] null (or [texture] null) unbinds —
+     * `uUseProjector` 0, and the term adds nothing. Instances created after
+     * this call start unbound (the material default) until the next frame's
+     * call; `WorldRenderer.syncLights` calls this every frame, so the lag is
+     * at most one frame. Only the bound projector's light is suppressed in
+     * syncLights; every other textured spot keeps its Filament entity.
+     * `uProjShadow` is always 1.0 in this chunk: the bound projector is
+     * excluded from the spot shadow slots, so no shadow map exists for it yet.
+     */
+    fun reproject(projector: SpotProjector?, texture: Texture?) {
+        val use = if (projector != null && texture != null) 1f else 0f
+        for (mi in litInstances.values + litMaskedInstances.values) {
+            mi.setParameter("uUseProjector", use)
+            if (projector == null || texture == null) continue
+            mi.setParameter("uProjOrigin", projector.origin.x, projector.origin.y, projector.origin.z)
+            mi.setParameter("uProjAxis", projector.axis.x, projector.axis.y, projector.axis.z)
+            mi.setParameter("uProjRight", projector.right.x, projector.right.y, projector.right.z)
+            mi.setParameter("uProjUp", projector.up.x, projector.up.y, projector.up.z)
+            mi.setParameter("uProjTanHalfFov", projector.tanHalfFov)
+            mi.setParameter("uProjAspect", projector.aspect)
+            mi.setParameter("uProjNear", projector.near)
+            mi.setParameter("uProjRange", projector.range)
+            mi.setParameter("uProjFocus", projector.focus)
+            mi.setParameter("uProjAmbiance", projector.ambiance)
+            mi.setParameter("uProjLod", projector.projLod)
+            mi.setParameter("uProjColor", projector.colorR, projector.colorG, projector.colorB)
+            mi.setParameter("uProjFalloff", projector.falloff)
+            mi.setParameter("uProjSize", projector.size)
+            mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
+            mi.setParameter("uProjShadow", 1f)
+            mi.setParameter("uProjMap", texture, sampler)
+        }
+    }
 
     fun destroy() {
         for (mi in instances.values) engine.destroyMaterialInstance(mi)

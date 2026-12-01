@@ -368,33 +368,61 @@ class WorldRenderer(
         }
         val cam = Vec3(camPos[0], camPos[1], camPos[2])
         val candidates = ArrayList<LightCandidate>()
+        // Projector inputs (design §6, E-3 material pass): rotation + scale +
+        // image block per light, for the bound-projector resolve below.
+        // worldTransform composes position/rotation only — the projector uses
+        // the object's own scale, the viewer's setupSpotLight reading.
+        val projectorInputs = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
         for (o in session.scene.snapshot()) {
             val light = o.light ?: continue
             val wt = session.scene.worldTransform(o) ?: continue
             candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
+            o.lightImage?.let { projectorInputs[o.localId] = Triple(wt.second, o.scale, it) }
         }
         val faded = lightFader.update(candidates, cam, LIGHT_FAR_CLIP, deferred = true, frameIntervalSeconds = dt)
         val specs = resolveFilamentLights(faded.map {
             NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
         })
-        // Projector pass (design §6, E-3): prefetch each textured spot's
-        // projection texture so the material-side `postLighting` term can
+        // Projector pass (design §6, E-3 material pass): prefetch each textured
+        // spot's projection texture so the material-side `postLighting` term can
         // bind it when resident. `get` returns null while downloading /
         // decoding / failed and retries on the next sync — the same
         // no-back-off policy as the other binds; a resident texture is a
         // HashMap hit that marks it used-this-frame (eviction protection).
+        // Residency is remembered here so the bound-projector resolve below
+        // (and the width it needs for PROJECTOR_LOD) costs no second fetch.
+        val residentProjectorTextures = HashMap<UUID, GpuTexture>()
         for (spec in specs) {
             val tex = spec.projectionTexture ?: continue
-            gpuTextures.get(tex)
+            gpuTextures.get(tex)?.let { residentProjectorTextures[tex] = it }
         }
+        // The bound projector is the FIRST textured spot in selection order
+        // (closest-first) whose texture is resident. Its Filament entity is
+        // suppressed below — the light IS the material term — and it is
+        // excluded from the spot shadow slots: no shadow map exists for a
+        // suppressed entity, and the next spots still win shadows.
+        val projectorCandidates = specs.mapNotNull { spec ->
+            val (rotation, scale, image) = projectorInputs[spec.localId] ?: return@mapNotNull null
+            if (!spec.isSpot || spec.projectionTexture == null) null
+            else ProjectorCandidate(spec, image, rotation, scale)
+        }
+        val projector = selectBoundProjector(projectorCandidates) { residentProjectorTextures[it]?.width }
+        val projectorTexture = projector?.let { residentProjectorTextures[it.texture]?.texture }
         // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
-        val shadowWinners = selectSpotShadowLights(specs, cam, camAt, shadowDetail)
+        val shadowWinners = selectSpotShadowLights(
+            specs.filter { it.localId != projector?.localId }, cam, camAt, shadowDetail)
         val visibilityById = faded.associate { it.localId to it.visibility }
         val keep = HashSet<Long>()
         for (spec in specs) {
+            // Suppressed: the bound projector's light is the material-side
+            // `postLighting` term, not a Filament entity — keeping the entity
+            // would double-count it, and dropping the term would leave the
+            // spot dark. Skipping it here also leaves it out of `keep`, so
+            // the stale sweep below destroys any entity it had.
+            if (spec.localId == projector?.localId) continue
             keep += spec.localId
             val visibility = visibilityById.getValue(spec.localId)
             val castsShadow = spec.localId in shadowWinners
@@ -435,6 +463,9 @@ class WorldRenderer(
         // must not happen while iterating its entries.
         val stale = lightEntities.keys.filter { it !in keep }
         for (localId in stale) destroyLightEntity(localId)
+        // Bind (or unbind) the projector into every lit material instance —
+        // null when no textured spot is resident, which clears the term.
+        materials.reproject(projector, projectorTexture)
         stats = stats.copy(lights = lightEntities.size)
     }
 

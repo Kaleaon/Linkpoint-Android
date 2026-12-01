@@ -37,10 +37,17 @@ import kotlin.math.PI
  *   `multiPointLightF` :118). Filament splits colour and intensity, so the
  *   trunk passes linear RGB as colour and the calibrated candela as
  *   `intensityCandela` (see [filamentIntensityCandela]).
- * - Projection texture / focus / ambiance: NOT applied — Filament 1.53.4
- *   `LightManager` has no light-cookie/projection-texture API; a spot renders
- *   as a plain cone. The texture id rides in [FilamentLightSpec.projectionTexture]
- *   for the future projector pass (viewer `gDeferredSpotLightProgram` analogue).
+ * - Projection texture / focus / ambiance: applied by the MATERIAL-side
+ *   `postLighting` term (design §6, E-3 material pass; session 246), not by
+ *   the entity — Filament 1.53.4 `LightManager` has no light-cookie /
+ *   projection-texture API. The single bound projector (the nearest textured
+ *   spot with a resident texture, resolved by `selectBoundProjector`) is
+ *   bound into every lit material instance by `Materials.reproject`, and
+ *   `WorldRenderer.syncLights` suppresses that light's Filament entity so
+ *   the texture-modulated term is the light, not an addition to it. Other
+ *   textured spots keep their entities and render as plain cones. The term
+ *   is diffuse + ambiance only (no specular lobe yet); the shadow factor is
+ *   1.0 (the bound projector is excluded from the spot shadow slots).
  * - Fade: modelled in `LightFade.kt` (`NearbyLightFader`, session 240 —
  *   the iOS port, verbatim). The capture's split matters: the trunk is
  *   forward, so fade scales entity intensity per frame (the forward-path

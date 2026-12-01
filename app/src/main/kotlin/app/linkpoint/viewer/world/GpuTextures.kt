@@ -9,7 +9,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
-class GpuTexture(val texture: Texture, val hasAlpha: Boolean)
+/** The uploaded texture plus its decoded width (the spot-projector pass needs the width for `PROJECTOR_LOD` = log2(width) — design §6, E-3 material pass, session 246; the fetcher releases decoded pixels after upload, so the width is remembered here). */
+class GpuTexture(val texture: Texture, val hasAlpha: Boolean, val width: Int)
 
 /**
  * Turns fetched, decoded textures into Filament textures (with their mip chains) on first use.
@@ -69,7 +70,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
             val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
             t.setImage(engine, level, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
         }
-        return GpuTexture(t, d.hasAlpha)
+        return GpuTexture(t, d.hasAlpha, d.width)
     }
 
     fun destroy() {

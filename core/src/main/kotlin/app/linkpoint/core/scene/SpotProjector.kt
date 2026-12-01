@@ -229,3 +229,33 @@ fun resolveSpotProjector(
         center = spec.position,
     )
 }
+
+/** One textured spot as a projector candidate, in selection (closest-first) order. */
+data class ProjectorCandidate(
+    val spec: FilamentLightSpec,
+    val image: LightImageParams,
+    val rotation: Quat,
+    val scale: Vec3,
+)
+
+/**
+ * The bound projector for the material-side `postLighting` term (design §6,
+ * E-3 material pass; session 246): the FIRST candidate in selection order
+ * whose projection texture is resident — `textureWidth` returns its fetched
+ * width, or null while downloading / decoding / failed. A forward material
+ * carries one projector, so only the nearest textured spot gets the
+ * texture-modulated term; the others keep their Filament spot entities
+ * (plain cone — a documented deviation, better than dark). Null when no
+ * textured spot is resident yet.
+ */
+fun selectBoundProjector(
+    candidates: List<ProjectorCandidate>,
+    textureWidth: (UUID) -> Int?,
+): SpotProjector? {
+    for (c in candidates) {
+        val texture = c.spec.projectionTexture ?: continue
+        val width = textureWidth(texture) ?: continue
+        return resolveSpotProjector(c.spec, c.image, c.rotation, c.scale, width)
+    }
+    return null
+}
