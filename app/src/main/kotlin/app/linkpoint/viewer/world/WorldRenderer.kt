@@ -71,7 +71,7 @@ class WorldRenderer(
     // var (not val): turning the dynamic-sky flag off replaces it with the fresh
     // flat skybox ReflectionsManager.uninstall returns.
 
-    private class Drawn(val entity: Int, val signature: Int, val faces: List<GpuFace>, val apps: List<FaceAppearance?>) {
+    internal class Drawn(val entity: Int, val signature: Int, val faces: List<GpuFace>, val apps: List<FaceAppearance?>, val owner: Scene) {
         var tx = FloatArray(16)
         val applied = arrayOfNulls<UUID>(faces.size)
         /** Resolved-PBR fingerprint per face (design §6, step 4): refreshTextures
@@ -166,6 +166,61 @@ class WorldRenderer(
      * render thread in [syncLights].
      */
     @Volatile var shadowDetail: Int = SHADOW_DETAIL_DEFAULT
+
+    // ---- HUD state (Lumiya parity; rendered by [hudRenderer]) -------------------------------
+    /**
+     * The worn HUD currently displayed, or null. Written by [selectHud] (UI thread
+     * and the sync below); read on the render thread. Lumiya displays ONE HUD.
+     */
+    @Volatile var displayedHudId: Long? = null; private set
+    /** The user's HUD scale factor (Lumiya's hudScaleFactor; 1 = Lumiya's default fit). */
+    @Volatile var hudScaleFactor: Float = 1f
+    /** The user's HUD pan, in view units: X is screen-horizontal (feeds HUD y), Y screen-vertical (feeds HUD z). */
+    @Volatile var hudOffsetX: Float = 0f
+    @Volatile var hudOffsetY: Float = 0f
+    /** The worn HUDs the picker offers, refreshed on the object sync cadence. */
+    @Volatile var wornHuds: List<HudOption> = emptyList(); private set
+    private var lastWornHudIds: Set<Long> = emptySet()
+    private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+
+    /**
+     * Display [id] (null hides the HUD). Switching HUDs resets the scale and
+     * offsets, exactly as Lumiya's displayHUD does.
+     */
+    fun selectHud(id: Long?) {
+        if (id == displayedHudId) return
+        displayedHudId = id
+        hudScaleFactor = 1f
+        hudOffsetX = 0f
+        hudOffsetY = 0f
+    }
+
+    /**
+     * Lumiya's worn-HUD discovery (selectHUDtoDisplay's list): our own avatar's
+     * children whose attachment point is a HUD point, minus the ones whose name
+     * starts with '#' (the worn-but-hidden convention). When the worn set goes
+     * from empty to exactly one, that HUD displays itself — Lumiya's one-HUD
+     * convenience, applied at wear time. A displayed HUD that is detached (or
+     * whose set otherwise stops containing it) is hidden.
+     */
+    private fun updateWornHuds(all: List<SimObject>) {
+        val me = ownLocalId
+        if (me == null) { wornHuds = emptyList(); lastWornHudIds = emptySet(); return }
+        val list = all.filter { it.parentId == me && AttachmentPoint.isHud(it.attachmentPoint) }
+            .mapNotNull { o ->
+                val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
+                val name = o.fullId?.let { session.knownName(it) }
+                if (name != null && name.startsWith("#")) return@mapNotNull null
+                HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
+            }
+        wornHuds = list
+        val ids = list.map { it.localId }.toSet()
+        val current = displayedHudId
+        if (current != null && current !in ids) selectHud(null)
+        else if (current == null && lastWornHudIds.isEmpty() && ids.size == 1) selectHud(ids.first())
+        lastWornHudIds = ids
+    }
+
     private var lastVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
@@ -209,6 +264,7 @@ class WorldRenderer(
         viewportHeight = height
         aspect = width.toDouble() / height.coerceAtLeast(1)
         camera.setProjection(60.0, aspect, 0.1, 1100.0, Camera.Fov.VERTICAL)
+        hudRenderer.setViewport(width, height)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -226,6 +282,7 @@ class WorldRenderer(
         update(dt, frameTimeNanos)
         if (renderer.beginFrame(sc, frameTimeNanos)) {
             renderer.render(view)
+            hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
             renderer.endFrame()
         }
         frames++
@@ -257,6 +314,7 @@ class WorldRenderer(
             lastVersion = v; lastSync = now
             syncObjects()
         }
+        hudRenderer.sync()
         // Lights tick every frame, not on the 500 ms object cadence: the
         // fade (LIGHT_FADE_TIME = 0.2 s) advances by the frame interval,
         // so a cadence-gated tick would jump 0 -> 1 in a single sync.
@@ -278,6 +336,7 @@ class WorldRenderer(
         val all = session.scene.snapshot()
         val me = session.selfId
         ownLocalId = if (me == null) null else all.firstOrNull { it.isAvatar && it.fullId == me }?.localId
+        updateWornHuds(all)
         particleObjects = all.filter { it.particles != null }.map { it.localId }
         val keep = HashSet<Long>()
         var avatars = 0; var pending = 0; var failed = 0; var skippedSculpts = 0
@@ -285,7 +344,9 @@ class WorldRenderer(
         for (o in all) {
             if (o.isAvatar) avatars++
             val root = session.scene.root(o) ?: continue
-            // Attachments (anything parented to an avatar) need the avatar skeleton; not drawn.
+            // Attachments (anything parented to an avatar) need the avatar skeleton; not drawn
+            // in the world. HUD attachments are the exception: they never enter this pass —
+            // the displayed one is drawn screen-space by HudRenderer instead (Lumiya's split).
             if (root.isAvatar && root.localId != o.localId) continue
             val wt = session.scene.worldTransform(o) ?: continue
             val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
@@ -349,9 +410,10 @@ class WorldRenderer(
      * `setupHWLights` forward-path behaviour) — it does not gate
      * membership the way the viewer's deferred path does. Attached lights
      * are included via their world transform (the viewer renders attached
-     * lights when `sRenderAttachedLights`); HUD attachments cannot be
-     * distinguished in the trunk (no attach-point decode), so a HUD light
-     * would illuminate from the avatar's position — flagged gap.
+     * lights when `sRenderAttachedLights`); HUD attachments are now
+     * distinguishable (the attach-point decode landed with the HUD work),
+     * but their lights still illuminate from the avatar's position here —
+     * excluding them is a follow-up, not part of the HUD presentation.
      * Movement/selection are not tracked by the trunk, so `isMoving`/
      * `isSelected` stay false.
      *
@@ -508,7 +570,7 @@ class WorldRenderer(
         EntityManager.get().destroy(entity)
     }
 
-    private fun signature(o: SimObject, meshLod: String? = null): Int {
+    internal fun signature(o: SimObject, meshLod: String? = null): Int {
         var h = if (o.isAvatar) 1 else o.params.hashCode()
         h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
         h = h * 31 + (meshLod?.hashCode() ?: 0)
@@ -527,7 +589,7 @@ class WorldRenderer(
     }
 
     /** Geometry for an object, or null if it cannot be drawn (yet). */
-    private fun facesFor(o: SimObject, distance: Float): List<GpuFace>? {
+    internal fun facesFor(o: SimObject, distance: Float): List<GpuFace>? {
         if (o.isAvatar) return primCache.getOrPut(AVATAR_SHAPE) { PrimVolume.build(AVATAR_SHAPE).faces.map { Geometry.upload(engine, it) } }
         if (o.pcode != PCode.PRIM) return null
         val s = o.sculpt
@@ -560,7 +622,7 @@ class WorldRenderer(
      * whose `mLODScaleBias` the trunk does not model; 0.5·|scale| is the bounding sphere of
      * the scaled unit prim. Avatars never reach here (they draw as prims).
      */
-    private fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
+    internal fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
 
     /** `RenderVolumeLODFactor` (viewer default 1.0); Prefs wiring is a follow-up, not this chunk. */
     var lodFactor: Float = MeshLod.DEFAULT_LOD_FACTOR
@@ -570,6 +632,7 @@ class WorldRenderer(
     private fun instanceFor(
         o: SimObject, f: GpuFace, tex: GpuTexture?, pbr: ResolvedPbr? = null,
         normalTex: GpuTexture? = null, mrTex: GpuTexture? = null, emissiveTex: GpuTexture? = null,
+        hud: Boolean = false,
     ): MaterialInstance {
         val app = faceApp(o, f) ?: (if (o.isAvatar) AVATAR_APPEARANCE else WHITE_APPEARANCE)
         val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
@@ -580,7 +643,9 @@ class WorldRenderer(
         // The resolve runs for every non-avatar face now (it used to run only
         // inside the lit branch): the variant decision needs the alpha mode, and
         // resolvePbr is cheap once started (request + peek).
-        if (!o.isAvatar) {
+        // HUD faces skip the lit routing entirely: Lumiya draws HUD prims with
+        // its flat (unlit) prim program, and the HUD scene carries no lights.
+        if (!o.isAvatar && !hud) {
             val resolved = pbr ?: resolvePbr(o, f)
             // The material's KHR transform is honoured only when the material texture
             // is the sampled one (design §6, step 4); a face texture never picks up a
@@ -630,7 +695,7 @@ class WorldRenderer(
         return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
     }
 
-    private fun buildDrawn(o: SimObject, sig: Int, faces: List<GpuFace>): Drawn? {
+    internal fun buildDrawn(o: SimObject, sig: Int, faces: List<GpuFace>, target: Scene = scene, hud: Boolean = false): Drawn? {
         if (faces.isEmpty()) return null
         val entity = EntityManager.get().create()
         tm.create(entity) // object transforms are set per frame
@@ -641,7 +706,7 @@ class WorldRenderer(
         for ((i, f) in faces.withIndex()) {
             apps += faceApp(o, f)
             b.geometry(i, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
-            b.material(i, instanceFor(o, f, null, resolvePbr(o, f)))
+            b.material(i, instanceFor(o, f, null, resolvePbr(o, f), hud = hud))
             val bx = f.bounds
             val ctr = bx.center; val h = bx.halfExtent
             minX = minOf(minX, ctr[0] - h[0]); minY = minOf(minY, ctr[1] - h[1]); minZ = minOf(minZ, ctr[2] - h[2])
@@ -652,10 +717,11 @@ class WorldRenderer(
         // maps and receive them — the viewer renders prims via renderShadow
         // and every lit surface receives via the light map. The environment
         // dome keeps castShadows/receiveShadows false (EnvironmentRenderer).
-        b.culling(true).castShadows(true).receiveShadows(true)
+        // HUD prims neither cast nor receive: the HUD scene has no lights.
+        b.culling(true).castShadows(!hud).receiveShadows(!hud)
         b.build(engine, entity)
-        scene.addEntity(entity)
-        return Drawn(entity, sig, faces, apps)
+        target.addEntity(entity)
+        return Drawn(entity, sig, faces, apps, target)
     }
 
     /**
@@ -684,7 +750,7 @@ class WorldRenderer(
      * same fetch: it is the effective base-colour / emissive id when present, so
      * it waits and retries exactly like the texture it replaces.
      */
-    private fun refreshTextures(d: Drawn, o: SimObject) {
+    internal fun refreshTextures(d: Drawn, o: SimObject, hud: Boolean = false) {
         val inst = rm.getInstance(d.entity)
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
@@ -712,7 +778,7 @@ class WorldRenderer(
             val normalTex = normalId?.let { gpuTextures.get(it) }
             val mrTex = mrId?.let { gpuTextures.get(it) }
             val emissiveTex = emissiveId?.let { gpuTextures.get(it) }
-            rm.setMaterialInstanceAt(inst, i, instanceFor(o, f, tex, pbr, normalTex, mrTex, emissiveTex))
+            rm.setMaterialInstanceAt(inst, i, instanceFor(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud))
             d.applied[i] = effectiveId
             if (normalId == null || normalTex != null) d.appliedNormal[i] = normalId
             if (mrId == null || mrTex != null) d.appliedMr[i] = mrId
@@ -721,8 +787,8 @@ class WorldRenderer(
         }
     }
 
-    private fun destroyDrawn(d: Drawn) {
-        scene.remove(d.entity)
+    internal fun destroyDrawn(d: Drawn) {
+        d.owner.remove(d.entity)
         engine.destroyEntity(d.entity)
         EntityManager.get().destroy(d.entity)
     }
@@ -834,20 +900,46 @@ class WorldRenderer(
 
     private inner class Touch : android.view.View.OnTouchListener {
         private var lastX = 0f; private var lastY = 0f; private var lastDist = 0f
+        private var downX = 0f; private var downY = 0f; private var downTime = 0L; private var dragged = false
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
+            val hudShown = displayedHudId != null
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { lastX = e.x; lastY = e.y }
-                MotionEvent.ACTION_POINTER_DOWN -> lastDist = spread(e)
-                MotionEvent.ACTION_MOVE -> if (e.pointerCount >= 2) {
-                    val d = spread(e)
-                    if (lastDist > 0f) distance = (distance * lastDist / d).coerceIn(1.5f, 80f)
-                    lastDist = d
-                } else {
-                    yaw -= (e.x - lastX) * 0.006f
-                    pitch = (pitch + (e.y - lastY) * 0.004f).coerceIn(-0.2f, 1.45f)
+                MotionEvent.ACTION_DOWN -> {
                     lastX = e.x; lastY = e.y
+                    downX = e.x; downY = e.y; downTime = e.eventTime; dragged = false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> lastDist = spread(e)
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(e.x - downX) + abs(e.y - downY) > TAP_SLOP_PX) dragged = true
+                    if (e.pointerCount >= 2) {
+                        val d = spread(e)
+                        if (lastDist > 0f) {
+                            if (hudShown) hudScaleFactor = (hudScaleFactor * d / lastDist).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+                            else distance = (distance * lastDist / d).coerceIn(1.5f, 80f)
+                        }
+                        lastDist = d
+                    } else if (hudShown) {
+                        // Dragging pans the displayed HUD (Lumiya's hud offsets);
+                        // the camera stays where it is while a HUD is up.
+                        val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
+                        hudOffsetX = (hudOffsetX - (e.x - lastX) / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+                        hudOffsetY = (hudOffsetY - (e.y - lastY) / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+                        lastX = e.x; lastY = e.y
+                    } else {
+                        yaw -= (e.x - lastX) * 0.006f
+                        pitch = (pitch + (e.y - lastY) * 0.004f).coerceIn(-0.2f, 1.45f)
+                        lastX = e.x; lastY = e.y
+                    }
                 }
                 MotionEvent.ACTION_POINTER_UP -> { lastX = e.x; lastY = e.y }
+                MotionEvent.ACTION_UP -> {
+                    // A tap (not a drag) on a displayed HUD touches the object
+                    // under it — Lumiya's TouchHUDEvent. Taps elsewhere do nothing:
+                    // world-object picking does not exist in the trunk yet.
+                    if (hudShown && !dragged && e.eventTime - downTime < TAP_MAX_MS) {
+                        hudRenderer.onTap(e.x, e.y, v.width, v.height)
+                    }
+                }
             }
             return true
         }
@@ -862,6 +954,7 @@ class WorldRenderer(
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
+        hudRenderer.destroy()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
         lightFader.reset()
         for (f in primCache.values.flatten() + meshCache.values.flatten() + sculptCache.values.flatten()) f.destroy(engine)
@@ -891,6 +984,14 @@ class WorldRenderer(
         const val MAX_OBJECTS = 1500
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PARTICLE_BATCHES = 12
+        /** Tap detection for HUD touches: under this travel and duration, an up event is a tap. */
+        const val TAP_SLOP_PX = 24f
+        const val TAP_MAX_MS = 500L
+        /** HUD scale bounds (React-Linkpoint's HUD_SIZE range, cross-checked against Lumiya's model). */
+        const val HUD_SCALE_MIN = 0.4f
+        const val HUD_SCALE_MAX = 1.9f
+        /** HUD pan clamp, in view units — generous, but keeps the HUD recoverable. */
+        const val HUD_OFFSET_MAX = 1.5f
         /** Normalized (non-physical) sun intensity for the directional light (design §6). */
         const val SUN_INTENSITY = 3.0f
         const val AVATAR_WIDTH = 0.55f
