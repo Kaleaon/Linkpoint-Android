@@ -82,7 +82,19 @@ material {
         // Always 1.0 in this chunk: the bound projector is excluded from the
         // spot shadow slots, so no shadow map exists for it yet.
         { type : float,  name : uProjShadow },
-        { type : sampler2d, name : uProjMap }
+        { type : sampler2d, name : uProjMap },
+        // Water fog (design §6, underwater bullet; session 247, E-4; pinned
+        // waterFogF.glsl at cf58687): the viewer fogs objects in the alpha
+        // passes only (alphaF, pbralphaF, pbrmetallicroughnessF ALPHA_BLEND)
+        // — this masked lit material is that path. The fog colour is the
+        // parsed sRGB fog colour (linearised in-shader, as the viewer does);
+        // the density is already modified for the underwater state by the
+        // renderer; KS is 1 / max(lightDir.z, 0.3).
+        { type : float3, name : uWaterFogColor },
+        { type : float,  name : uWaterFogDensity },
+        { type : float,  name : uWaterFogKS },
+        { type : float,  name : uWaterHeight },
+        { type : float3, name : uEyePos }
     ],
     requires : [ uv0, tangents ]
 }
@@ -261,5 +273,41 @@ fragment {
                 }
             }
         }
+    }
+
+    // Water fog (design §6, underwater bullet; session 247, E-4):
+    // getWaterFogViewNoClip + applyWaterFogViewLinear (waterFogF.glsl:40-73,
+    // :103-110), ported to world space. This is Filament's postLighting hook
+    // — the fog multiplies the lit colour by D and adds the linear fog colour
+    // × L, which postLightingColor (additive only) cannot express. The colour
+    // here is linear pre-tone-mapping, so the viewer formula applies
+    // verbatim. A fragment above the plane is returned unchanged (the viewer
+    // would run atmosFragLighting there; the trunk has no such term — E-2
+    // CLOSED). Open flag: the hook's order vs postLightingColor (the s246
+    // projector term) inside Filament 1.53.4 is not pinned — a textured spot
+    // shining on an underwater masked face may escape the fog.
+    void postLighting(inout vec4 color, vec2 uv) {
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) return;
+        vec3 eyePos = materialParams.uEyePos;
+        vec3 view = normalize(fragPos - eyePos);
+        float es = -view.z;
+        float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
+        // Ray–plane entry: the intersection when the eye is above, the eye
+        // itself when below (waterFogF.glsl:91). The denominator is clamped
+        // so the below-eye branch — where t is discarded by the mix — can
+        // never divide by zero.
+        float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);
+        vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));
+        float depth = length(fragPos - int_v);
+        float l = max(depth, 0.1);
+        float kd = materialParams.uWaterFogDensity;
+        float ks = materialParams.uWaterFogKS;
+        float t1 = -kd * pow(0.98, ks * e0);
+        float t2 = kd + ks * es;
+        float t3 = pow(0.98, t2 * l) - 1.0;
+        float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
+        float D = pow(0.98, l * kd);
+        color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;
     }
 }

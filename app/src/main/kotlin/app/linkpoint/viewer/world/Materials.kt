@@ -22,6 +22,25 @@ class Lighting(
     var lightColor: FloatArray = floatArrayOf(0.8f, 0.78f, 0.72f),
     var ambient: FloatArray = floatArrayOf(0.35f, 0.38f, 0.45f),
     var sky: FloatArray = floatArrayOf(0.36f, 0.56f, 0.86f),
+    /**
+     * Water-fog colour, sRGB as parsed from the water settings (design §6,
+     * underwater bullet; session 247, E-4) — the shaders linearise it, as the
+     * viewer does (`srgb_to_linear(kc.rgb)`, `waterFogF.glsl:73`). Default is
+     * `Env.DEFAULT_WATER.fogColor`.
+     */
+    var fogColor: FloatArray = floatArrayOf(0.0156f, 0.149f, 0.2509f),
+    /**
+     * Water-fog density, already modified for the underwater state
+     * (`WaterFog.modifiedWaterFogDensity` — the viewer's
+     * `getModifiedWaterFogDensity`, `llsettingswater.cpp:378-401`). Default is
+     * `Env.DEFAULT_WATER.fogDensity` (2.0; the default fogMod 0.25 only
+     * changes it underwater).
+     */
+    var fogDensity: Float = 2.0f,
+    /** `waterFogKS = 1 / max(lightDir.z, 0.3)` (`llsettingsvo.cpp:1123`). */
+    var fogKS: Float = 1.0f / 0.85f,
+    /** Region water height (RegionHandshake, default 20). */
+    var waterHeight: Float = 20.0f,
 )
 
 /**
@@ -302,6 +321,37 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     /** Re-apply the lighting to every cached face instance (when the environment changes). */
     fun relight(l: Lighting) { for (mi in instances.values) applyLight(mi, l) }
+
+    /**
+     * The water-fog uniforms (design §6, underwater bullet; session 247,
+     * E-4): pushes the per-sync fog parameters + the live eye position into
+     * every cached blend (unlit transparent) and masked-lit instance — the
+     * two materials that carry the fog term (`prim_blend.mat`,
+     * `prim_lit_mask.mat`). Instances created after this call start with the
+     * material defaults until the next frame's call; `WorldRenderer.syncLights`
+     * calls this every frame, so the lag is at most one frame (the same
+     * contract as [reproject]). The `instances` map mixes opaque (`prim`) and
+     * blend (`primBlend`) instances; the cache key starts with the blend flag
+     * (`"true|..."`), so only blend instances take the fog uniforms — setting
+     * a parameter a material does not declare would spam Filament's log every
+     * frame. The opaque lit instances take none: the viewer fogs no opaque
+     * object directly (`materialF` non-BLEND never calls
+     * `applySkyAndWaterFog`).
+     */
+    fun refog(l: Lighting, eye: FloatArray) {
+        for ((key, mi) in instances) {
+            if (key.startsWith("true|")) applyFogParams(mi, l, eye)
+        }
+        for (mi in litMaskedInstances.values) applyFogParams(mi, l, eye)
+    }
+
+    private fun applyFogParams(mi: MaterialInstance, l: Lighting, eye: FloatArray) {
+        mi.setParameter("uWaterFogColor", l.fogColor[0], l.fogColor[1], l.fogColor[2])
+        mi.setParameter("uWaterFogDensity", l.fogDensity)
+        mi.setParameter("uWaterFogKS", l.fogKS)
+        mi.setParameter("uWaterHeight", l.waterHeight)
+        mi.setParameter("uEyePos", eye[0], eye[1], eye[2])
+    }
 
     /**
      * The bound spot-light projector (design §6, E-3 material pass; session

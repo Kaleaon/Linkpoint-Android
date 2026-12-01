@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.StarField
+import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.resolveCloudBind
 import app.linkpoint.core.env.resolveHaloRainbowBind
 import app.linkpoint.core.env.resolveStarBind
@@ -334,6 +335,19 @@ class EnvironmentRenderer(
         lighting.lightDir = f3(st.lightDirection)
         lighting.lightColor = lc
         lighting.ambient = am
+        // Water fog (design §6, underwater bullet; session 247, E-4): the
+        // per-sync fog uniforms for the alpha-path materials (`prim_blend.mat`
+        // + `prim_lit_mask.mat`, via `Materials.refog`). The density is
+        // modified for the underwater state here — the viewer's
+        // `getModifiedWaterFogDensity`, applied in
+        // `LLSettingsVOWater::applySpecial` (`llsettingsvo.cpp:1130-1131`) —
+        // and the eye position itself is pushed per frame by `refog`, so the
+        // fog tracks the live camera rather than the ~1/s sync cadence.
+        val eyeBelow = WaterFog.cameraUnderWater(camera[2].toDouble(), waterHeight.toDouble())
+        lighting.fogColor = f3(w.fogColor)
+        lighting.fogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow).toFloat()
+        lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
+        lighting.waterHeight = waterHeight
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.
         val horizon = Env.toneMapSky(Env.atmosphereColor(sky, st, doubleArrayOf(1.0, 0.0, 0.05)))
         lighting.sky = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat())

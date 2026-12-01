@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,15 @@ import java.io.File
  * - the trunk's own lighting model (the 1/2.2 gamma on the light term
  *   only) is untouched by this rule.
  *
+ * The one exception (session 247, E-4, water fog): `prim_blend.mat` defines
+ * a `srgbToLinear` helper used ONLY on the water-fog colour
+ * (`uWaterFogColor`) — the viewer linearises the fog colour itself
+ * (`waterFogF.glsl:73`, `srgb_to_linear(kc.rgb)`), the same
+ * atmospheric-additive decode the simple program already carries inside
+ * `atmosFragLighting` (`atmosphericsF.glsl:38`). That is not a texture
+ * decode, and `noSrgbDecodeHelperExists` pins it to exactly one definition
+ * + one call on the fog colour. `prim.mat` keeps the un-narrowed rule.
+ *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
  * dir (`../materials`) or the repo root (`materials`).
@@ -62,13 +72,25 @@ class UnlitSrgbTest {
 
     @Test
     fun noSrgbDecodeHelperExists() {
-        for ((name, src) in unlitMats()) {
-            // The lit materials carry a srgbToLinear helper; the unlit ones
-            // must not — there is no decode to apply, so no helper may exist
-            // even unused.
-            assertFalse("$name: unlit materials must not define srgbToLinear",
-                src.contains("srgbToLinear"))
-        }
+        // prim.mat: no decode anywhere (unchanged rule — there is no decode
+        // to apply on the opaque unlit path, so no helper may exist even unused).
+        assertFalse("prim.mat: unlit materials must not define srgbToLinear",
+            mat("prim.mat").contains("srgbToLinear"))
+        // prim_blend.mat: the ONE exception is the water-fog colour (design
+        // §6, underwater bullet; session 247, E-4): the viewer linearises the
+        // fog colour itself (`waterFogF.glsl:73`, `srgb_to_linear(kc.rgb)`) —
+        // the same atmospheric-additive decode the simple program already
+        // carries inside `atmosFragLighting` (`atmosphericsF.glsl:38`), not a
+        // texture decode. The helper must be defined once and called ONLY on
+        // `uWaterFogColor` — never on the diffuse sample or the face colour.
+        val blend = mat("prim_blend.mat")
+        val defCount = "vec3 srgbToLinear\\(vec3 c\\)".toRegex().findAll(blend).count()
+        val fogCallCount = "srgbToLinear\\(materialParams\\.uWaterFogColor\\)".toRegex().findAll(blend).count()
+        val allCount = "srgbToLinear\\(".toRegex().findAll(blend).count()
+        assertEquals("prim_blend.mat: exactly one srgbToLinear definition", 1, defCount)
+        assertEquals("prim_blend.mat: exactly one srgbToLinear call, on the fog colour", 1, fogCallCount)
+        assertEquals("prim_blend.mat: srgbToLinear must appear only as that definition + that call",
+            defCount + fogCallCount, allCount)
     }
 
     @Test
