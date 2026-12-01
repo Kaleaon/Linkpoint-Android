@@ -6,6 +6,8 @@ OpenSimulator. This repository is the new version's home (created
 `Kaleaon/React-Linkpoint` (see `docs/PROVENANCE.md` for exactly what came
 from where).
 
+**Current release: [v2.0.0.11](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/v2.0.0.11)** · [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
+
 ## Stack
 
 - **Kotlin** — the whole app; the protocol core is pure JVM with no Android
