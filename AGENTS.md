@@ -23,6 +23,6 @@ verified and by what, and what is not done (voice is not implemented; the Filame
 ## Environment notes (learned the hard way)
 
 - Maven Central answers HTTP 429 in bursts from some sandboxes; just retry the Gradle command after a minute (it resumes from what it downloaded).
-- To compile the app module you need the Android SDK (platform 35, build-tools 35): install `cmdline-tools` and run `sdkmanager "platforms;android-35" "build-tools;35.0.0"`, then put `sdk.dir=...` in `local.properties` (git-ignored). `./gradlew :app:assembleDebug` then works; nothing in `app/` can be *run* without a device or emulator.
+- To compile the app module you need the Android SDK (platform 37, build-tools 37): install `cmdline-tools` and run `sdkmanager "platforms;android-37.0" "build-tools;37.0.0"` (note the `.0` — there is no plain `android-37` package), then put `sdk.dir=...` in `local.properties` (git-ignored). Toolchain: AGP 9.5.3 / Gradle 9.9.3 / Kotlin 2.4.0; AGP 9 has built-in Kotlin, so do NOT apply the `org.jetbrains.kotlin.android` plugin in `app/`. `./gradlew :app:assembleDebug` then works; nothing in `app/` can be *run* without a device or emulator.
 - Live OpenSim tests: `python3 tools/opensim/live.py` (see the README). `--no-tests` leaves OpenSim running so you can probe it; a test written with `eventually { <boolean> }` returns at once on `false` because `false` is non-null — use `until { }` or `takeIf`.
 - OpenSim's own source (github.com/opensim/opensim, raw files) is the quickest way to learn why it ignores something in an OAR.
