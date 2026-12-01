@@ -377,6 +377,16 @@ class WorldRenderer(
         val specs = resolveFilamentLights(faded.map {
             NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
         })
+        // Projector pass (design §6, E-3): prefetch each textured spot's
+        // projection texture so the material-side `postLighting` term can
+        // bind it when resident. `get` returns null while downloading /
+        // decoding / failed and retries on the next sync — the same
+        // no-back-off policy as the other binds; a resident texture is a
+        // HashMap hit that marks it used-this-frame (eviction protection).
+        for (spec in specs) {
+            val tex = spec.projectionTexture ?: continue
+            gpuTextures.get(tex)
+        }
         // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).

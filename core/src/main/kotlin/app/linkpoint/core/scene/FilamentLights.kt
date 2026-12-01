@@ -87,10 +87,14 @@ data class FilamentLightSpec(
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
+    /** Colour alpha = intensity (viewer: no separate intensity field); the projector's linear colour is colorRGB × colorA. */
+    val colorA: Float = 1f,
     /** Luminous intensity in candela (Filament `intensityCandela`). */
     val intensityCandela: Float,
     /** Falloff distance = the viewer's discard radius (`radius × 1.5`). */
     val falloff: Float,
+    /** Viewer distance-attenuation falloff = stored `LightParams.falloff` × 0.5 (the deferred shader uniform); distinct from [falloff], which is Filament's falloff distance. */
+    val lightFalloff: Float = 0f,
     /** Light radius (the `LightParams` radius; the spot-shadow priority uses it). */
     val radius: Float,
     /** Spot cone half-angles in radians; equal (hard edge) for spots, 0 for points. */
@@ -150,8 +154,10 @@ fun resolveFilamentLights(nearby: List<NearbyLight>): List<FilamentLightSpec> {
             colorR = p.colorR,
             colorG = p.colorG,
             colorB = p.colorB,
+            colorA = p.intensity,
             intensityCandela = filamentIntensityCandela(p),
             falloff = lightSize(p.radius, deferred = true),
+            lightFalloff = p.falloff * DEFERRED_LIGHT_FALLOFF,
             radius = p.radius,
             spotInner = inner,
             spotOuter = outer,
