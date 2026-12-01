@@ -6,7 +6,15 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk = 35
+    // compileSdk 37 is required by Filament 1.81.0: its AAR metadata
+    // demands consumers compile against API 37+, and checkAarMetadata
+    // fails the build at 35 (first full Gradle build after the 1.81
+    // bump — CI publish run, Dec 1, 2026). Compiling against a newer
+    // platform does not change runtime behaviour: targetSdk stays 35
+    // and minSdk stays 26. AGP 8.6's "unsupported compileSdk" warning
+    // is suppressed in gradle.properties; a full AGP/Gradle toolchain
+    // upgrade is the permanent fix and is tracked separately.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
