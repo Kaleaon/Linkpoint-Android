@@ -32,6 +32,8 @@ data class WorldStats(
     val reflectionsRebuilds: Int = 0,
     /** The dynamic-sky IBL flag as the renderer last applied it (design §6). */
     val dynamicSkyIbl: Boolean = true,
+    /** Punctual light entities currently synced (design §6, E-3). */
+    val lights: Int = 0,
 )
 
 /**
@@ -91,6 +93,16 @@ class WorldRenderer(
     }
 
     private val drawn = HashMap<Long, Drawn>()
+    /**
+     * Punctual light entities (design §6, E-3 renderer remainder): localId →
+     * Filament entity, with the last applied spec per localId so a sync only
+     * re-issues what moved (same applied-spec pattern as [Drawn.applied]).
+     * A point↔spot flip has no `LightManager.setType`, so it destroys and
+     * recreates the entity. `castShadows(false)` on every light — the trunk
+     * has no shadow mapping (the viewer's 2 spot shadow maps stay a later gap).
+     */
+    private val lightEntities = HashMap<Long, Int>()
+    private val appliedLightSpecs = HashMap<Long, FilamentLightSpec>()
     private val primCache = HashMap<PrimParams, List<GpuFace>>()
     private val meshCache = HashMap<Pair<UUID, String>, List<GpuFace>>()
     private val sculptCache = HashMap<String, List<GpuFace>>()
@@ -219,6 +231,7 @@ class WorldRenderer(
         if (v != lastVersion || now - lastSync > 500_000_000L) {
             lastVersion = v; lastSync = now
             syncObjects()
+            syncLights()
         }
         val region = session.region.value
         if (region != null && region.handle != 0L) {
@@ -292,6 +305,89 @@ class WorldRenderer(
             if (e.key !in keep) { destroyDrawn(e.value); it.remove() }
         }
         stats = stats.copy(objectsInRegion = all.size, drawn = drawn.size, meshesPending = pending, meshesFailed = failed, sculptsSkipped = skippedSculpts, avatars = avatars, texturesPending = textureFetcherRef.pending)
+    }
+
+    /**
+     * Punctual lights (design §6, E-3 renderer remainder): the nearby lights
+     * become Filament point/spot entities, synced on the same cadence as
+     * [syncObjects] (scene version change or 500 ms). Selection is the
+     * deferred-mode `selectNearbyLights` (farClip 256f, cap 256 — the trunk's
+     * batching; Filament forward+ clusters all scene lights, so there is no
+     * 16-per-pass batching to do). Attached lights are included via their
+     * world transform (the viewer renders attached lights when
+     * `sRenderAttachedLights`); HUD attachments cannot be distinguished in
+     * the trunk (no attach-point decode), so a HUD light would illuminate
+     * from the avatar's position — flagged gap. Movement/selection are not
+     * tracked by the trunk, so `isMoving`/`isSelected` stay false.
+     */
+    private fun syncLights() {
+        val cam = Vec3(camPos[0], camPos[1], camPos[2])
+        val candidates = ArrayList<LightCandidate>()
+        for (o in session.scene.snapshot()) {
+            val light = o.light ?: continue
+            val wt = session.scene.worldTransform(o) ?: continue
+            candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
+        }
+        val specs = resolveFilamentLights(selectNearbyLights(candidates, cam, LIGHT_FAR_CLIP, deferred = true))
+        val keep = HashSet<Long>()
+        for (spec in specs) {
+            keep += spec.localId
+            val existing = lightEntities[spec.localId]
+            if (existing == null) {
+                lightEntities[spec.localId] = createLightEntity(spec)
+                appliedLightSpecs[spec.localId] = spec
+            } else if (appliedLightSpecs[spec.localId] != spec) {
+                val applied = appliedLightSpecs[spec.localId]
+                if (applied == null || applied.isSpot != spec.isSpot) {
+                    // No LightManager.setType: a point↔spot flip rebuilds the entity.
+                    destroyLightEntity(spec.localId)
+                    lightEntities[spec.localId] = createLightEntity(spec)
+                } else {
+                    lm.setPosition(existing, spec.position.x, spec.position.y, spec.position.z)
+                    lm.setColor(existing, spec.colorR, spec.colorG, spec.colorB)
+                    lm.setIntensityCandela(existing, spec.intensityCandela)
+                    lm.setFalloff(existing, spec.falloff)
+                    if (spec.isSpot) {
+                        val d = spec.direction!!
+                        lm.setDirection(existing, d.x, d.y, d.z)
+                        lm.setSpotLightCone(existing, spec.spotInner, spec.spotOuter)
+                    }
+                }
+                appliedLightSpecs[spec.localId] = spec
+            }
+        }
+        // Collect first: destroyLightEntity removes from lightEntities, which
+        // must not happen while iterating its entries.
+        val stale = lightEntities.keys.filter { it !in keep }
+        for (localId in stale) destroyLightEntity(localId)
+        stats = stats.copy(lights = lightEntities.size)
+    }
+
+    private fun createLightEntity(spec: FilamentLightSpec): Int {
+        val entity = EntityManager.get().create()
+        val b = if (spec.isSpot) LightManager.Builder(LightManager.Type.SPOT)
+            else LightManager.Builder(LightManager.Type.POINT)
+        b.position(spec.position.x, spec.position.y, spec.position.z)
+            .color(spec.colorR, spec.colorG, spec.colorB)
+            .intensityCandela(spec.intensityCandela)
+            .falloff(spec.falloff)
+            .castShadows(false)
+        if (spec.isSpot) {
+            val d = spec.direction!!
+            b.direction(d.x, d.y, d.z).spotLightCone(spec.spotInner, spec.spotOuter)
+        }
+        b.build(engine, entity)
+        scene.addEntity(entity)
+        return entity
+    }
+
+    private fun destroyLightEntity(localId: Long) {
+        val entity = lightEntities.remove(localId) ?: return
+        appliedLightSpecs.remove(localId)
+        scene.removeEntity(entity)
+        lm.destroy(entity)
+        engine.destroyEntity(entity)
+        EntityManager.get().destroy(entity)
     }
 
     private fun signature(o: SimObject, meshLod: String? = null): Int {
@@ -640,6 +736,7 @@ class WorldRenderer(
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
+        for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
         for (f in primCache.values.flatten() + meshCache.values.flatten() + sculptCache.values.flatten()) f.destroy(engine)
         primCache.clear(); meshCache.clear(); sculptCache.clear()
         for ((batch, mi) in particleBatches.values) { batch.destroy(); engine.destroyMaterialInstance(mi) }

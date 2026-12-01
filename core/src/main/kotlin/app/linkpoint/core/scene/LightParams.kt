@@ -206,6 +206,10 @@ data class LightCandidate(
     val isMoving: Boolean = false,
     /** The light's object is selected in the build floater. */
     val isSelected: Boolean = false,
+    /** Render rotation (world space); the spot direction is rotation × (0,0,−1). */
+    val rotation: Quat = Quat.IDENTITY,
+    /** Projection block; non-null with a texture id ⟺ a spot light. */
+    val lightImage: LightImageParams? = null,
 )
 
 data class NearbyLight(
@@ -214,6 +218,10 @@ data class NearbyLight(
     val params: LightParams,
     /** Viewer distance: 0 when the camera is inside the volume or the light is selected. */
     val distance: Float,
+    /** Render rotation, carried through for the spot direction ([resolveFilamentLights]). */
+    val rotation: Quat = Quat.IDENTITY,
+    /** Projection block, carried through for the spot cone ([resolveFilamentLights]). */
+    val lightImage: LightImageParams? = null,
 )
 
 /**
@@ -263,7 +271,7 @@ fun selectNearbyLights(
     val maxDist = if (deferred) farClip else min(farClip, LIGHT_MAX_RADIUS * 4f)
     val scored = candidates.mapNotNull { c ->
         val d = lightDistance(c.params, c.position, cameraPos, c.isMoving, c.isSelected, maxDist)
-        if (d < maxDist) NearbyLight(c.localId, c.position, c.params, d) else null
+        if (d < maxDist) NearbyLight(c.localId, c.position, c.params, d, c.rotation, c.lightImage) else null
     }.sortedBy { it.distance }
     return if (deferred) scored else scored.take(MAX_LOCAL_LIGHTS)
 }
