@@ -139,6 +139,17 @@ class WorldRenderer(
      */
     private val sunEntity = EntityManager.get().create()
     private val lm get() = engine.lightManager
+    /**
+     * Applied sun shadow state (design §6, E-7): the last shadow options
+     * the sun entity was given, and the last `setShadowCaster` value.
+     * Both start null so the first [syncEnvironment] applies the options
+     * and the toggle once; afterwards the options are re-applied only
+     * when they moved past [SUN_SPLIT_APPLY_EPSILON] and the toggle is
+     * re-issued only when the enabled state flipped.
+     */
+    private var appliedSunShadowOptions: SunShadowOptions? = null
+    private var appliedSunShadowCaster: Boolean? = null
+    private var viewportWidth = 1
     private var viewportHeight = 1
     private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
@@ -157,13 +168,13 @@ class WorldRenderer(
      */
     @Volatile var dynamicSkyIbl: Boolean = true
     /**
-     * Shadow detail (design §6, E-3 spot shadows; Settings → Graphics):
-     * the viewer's `RenderShadowDetail` — 0 None, 1 Sun/Moon, 2 Sun/Moon +
-     * Projectors. Default 2 (viewer default); spot shadows run iff ≥ 2.
-     * Level 1 is currently a no-op in the trunk (the sun stays
-     * `castShadows(false)` — sun shadows are a later gap). Written from the
-     * UI thread (WorldScreen collects ViewerHost.shadowDetail); read on the
-     * render thread in [syncLights].
+     * Shadow detail (design §6, E-7 sun shadows + E-3 spot shadows;
+     * Settings → Graphics): the viewer's `RenderShadowDetail` — 0 None,
+     * 1 Sun/Moon, 2 Sun/Moon + Projectors. Default 2 (viewer default);
+     * sun shadows run iff ≥ 1 (the Filament CSM, [syncSunShadows]),
+     * spot shadows run iff ≥ 2. Written from the UI thread (WorldScreen
+     * collects ViewerHost.shadowDetail); read on the render thread in
+     * [syncLights] (spots) and [syncEnvironment] (sun).
      */
     @Volatile var shadowDetail: Int = SHADOW_DETAIL_DEFAULT
 
@@ -239,6 +250,10 @@ class WorldRenderer(
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
             .intensity(SUN_INTENSITY)
             .direction(-lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
+            // Shadowless at build: the first syncEnvironment applies the
+            // Filament CSM options (design §6, E-7, [syncSunShadows]) once
+            // the viewport is known, and toggles the caster with
+            // setShadowCaster whenever the detail level flips.
             .castShadows(false)
             .build(engine, sunEntity)
         scene.addEntity(sunEntity)
@@ -261,9 +276,10 @@ class WorldRenderer(
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
         view.viewport = Viewport(0, 0, width, height)
+        viewportWidth = width
         viewportHeight = height
         aspect = width.toDouble() / height.coerceAtLeast(1)
-        camera.setProjection(60.0, aspect, 0.1, 1100.0, Camera.Fov.VERTICAL)
+        camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
         hudRenderer.setViewport(width, height)
     }
 
@@ -843,6 +859,9 @@ class WorldRenderer(
         }
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
+        // Sun shadows (design §6, E-7): the CSM options for this sync, then
+        // the direction/colour the entity needs in the same sync.
+        syncSunShadows()
         // The sun follows the same Lighting the environment just updated: Filament
         // takes the direction the light travels, which is the negative of
         // Lighting.lightDir ("direction towards the light").
@@ -852,6 +871,54 @@ class WorldRenderer(
             lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
         }
         if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+    }
+
+    /**
+     * Sun shadow-map sync (design §6, E-7): one Filament directional light
+     * carries the viewer's 4-split CSM. The split fractions come from the
+     * viewer formula ([resolveSunShadowOptions], camera planes as the
+     * near/far inputs) and the map size from `BlurHappySize(viewport)`; the
+     * moon needs nothing extra — the entity direction already follows
+     * `Lighting.lightDir` (sun/moon/black, E-1), so the same CSM serves
+     * the moon at night. Runs on the ~1/s environment cadence, not per
+     * frame: Filament 1.81 exposes `setShadowOptions` on the Java API, so
+     * the options are applied in place on the light instance (the 1.53.4
+     * chunk rebuilt the sun entity because that API was C++-only there);
+     * the apply is hysteresis-gated ([SUN_SPLIT_APPLY_EPSILON]) so
+     * orbiting the camera does not churn the shadow maps, and the on/off
+     * gate is the runtime `setShadowCaster` toggle. Both calls take the
+     * light INSTANCE from `getInstance` — passing the entity int is the
+     * entity-vs-instance bug Joe's crash fix removed (design §6).
+     */
+    private fun syncSunShadows() {
+        val enabled = sunShadowsEnabled(shadowDetail)
+        val l = FloatArray(3); val u = FloatArray(3)
+        camera.getLeftVector(l); camera.getUpVector(u)
+        val options = resolveSunShadowOptions(
+            viewportWidth, viewportHeight, CAMERA_NEAR, LIGHT_FAR_CLIP, CAMERA_FAR,
+            SHADOW_SPLIT_EXPONENT_DEFAULT,
+            Vec3(-lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2]),
+            Vec3(u[0], u[1], u[2]), Vec3(l[0], l[1], l[2]),
+        )
+        val sunInst = lm.getInstance(sunEntity)
+        if (sunInst == 0) return
+        val applied = appliedSunShadowOptions
+        val needsOptions = applied == null || applied.mapSize != options.mapSize ||
+            applied.splitFractions.indices.any {
+                abs(applied.splitFractions[it] - options.splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
+            }
+        if (needsOptions) {
+            val shadowOptions = LightManager.ShadowOptions()
+            shadowOptions.mapSize = options.mapSize
+            shadowOptions.shadowCascades = SUN_CASCADES
+            shadowOptions.setCascadeSplitPositions(options.splitFractions)
+            lm.setShadowOptions(sunInst, shadowOptions)
+            appliedSunShadowOptions = options
+        }
+        if (appliedSunShadowCaster != enabled) {
+            lm.setShadowCaster(sunInst, enabled)
+            appliedSunShadowCaster = enabled
+        }
     }
 
     // ---- particles -----------------------------------------------------------------------------
@@ -994,6 +1061,9 @@ class WorldRenderer(
         const val HUD_OFFSET_MAX = 1.5f
         /** Normalized (non-physical) sun intensity for the directional light (design §6). */
         const val SUN_INTENSITY = 3.0f
+        /** Camera near/far planes (design §6, E-7: the near plane is also the sun-split near input). */
+        const val CAMERA_NEAR = 0.1f
+        const val CAMERA_FAR = 1100f
         const val AVATAR_WIDTH = 0.55f
         const val AVATAR_HEIGHT = 1.8f
         val AVATAR_SHAPE = PrimParams(profileCurve = 0)
