@@ -32,6 +32,10 @@ jobs:
         id: android-sdk
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if command -v sudo >/dev/null 2>&1; then
+            sudo mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
+            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
+          fi
           echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
@@ -95,6 +99,10 @@ jobs:
         id: android-sdk
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if command -v sudo >/dev/null 2>&1; then
+            sudo mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
+            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
+          fi
           echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
