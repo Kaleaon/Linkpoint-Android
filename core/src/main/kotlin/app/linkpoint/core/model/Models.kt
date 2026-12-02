@@ -146,8 +146,19 @@ sealed class PendingOffer {
     abstract val id: UUID
     abstract val fromName: String
     abstract val text: String
-    data class Lure(override val id: UUID, override val fromName: String, override val text: String) : PendingOffer()
-    data class Friend(override val id: UUID, override val fromName: String, override val text: String) : PendingOffer()
+    abstract val fromAgentId: UUID?
+    data class Lure(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        override val fromAgentId: UUID? = null,
+    ) : PendingOffer()
+    data class Friend(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        override val fromAgentId: UUID? = null,
+    ) : PendingOffer()
 }
 
 /**
@@ -375,5 +386,151 @@ data class GridSearchState(
     val people: List<DirPeopleResult> = emptyList(),
     val classifieds: List<DirClassifiedResult> = emptyList(),
 )
+
+/** Official Second Life mute entry types (`LLMute::EType` in `llmutelist.h`). */
+enum class MuteType(val code: Int, val label: String) {
+    BY_NAME(0, "By name"),
+    AGENT(1, "Resident"),
+    OBJECT(2, "Object"),
+    GROUP(3, "Group"),
+    EXTERNAL(4, "External");
+
+    companion object {
+        fun fromCode(code: Int): MuteType = entries.firstOrNull { it.code == code } ?: BY_NAME
+    }
+}
+
+/**
+ * Official Second Life mute property bitmask (`LLMute::EFlags` in `llmutelist.h`).
+ * For backwards compatibility with pre-flags viewers, `0` means *all* properties are muted;
+ * setting a flag bit *allows* (does NOT mute) that specific property.
+ */
+object MuteFlags {
+    const val DEFAULT = 0L
+    const val TEXT_CHAT = 0x1L
+    const val VOICE_CHAT = 0x2L
+    const val PARTICLES = 0x4L
+    const val OBJECT_SOUNDS = 0x8L
+    const val ALL = 0xFL
+}
+
+/** One entry in the resident's grid-synchronised mute / block list. */
+data class MuteEntry(
+    val id: UUID,
+    val name: String,
+    val type: MuteType = MuteType.AGENT,
+    val flags: Long = MuteFlags.DEFAULT,
+) {
+    /**
+     * Returns true when this entry blocks [propertyFlag] (`llmutelist.cpp:L798-L804`).
+     * Passing `0L` checks whether the entry is muted as a whole.
+     */
+    fun blocksProperty(propertyFlag: Long = 0L): Boolean =
+        if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
+}
+
+/** Cached mute list text and its `LLCRC` (CRC-32) for `MuteListRequest` / `UseCachedMuteList`. */
+data class CachedMuteList(
+    val rawText: String,
+    val crc: Long,
+    val entries: List<MuteEntry> = MuteListCodec.parse(rawText),
+)
+
+/** Persistence hook for per-agent cached mute list files and CRCs. */
+interface MuteCacheStore {
+    fun load(agentId: UUID): CachedMuteList?
+    fun save(agentId: UUID, rawText: String, crc: Long)
+}
+
+/** Default in-memory [MuteCacheStore] so standalone [app.linkpoint.core.ViewerSession] instances work without Android Prefs. */
+class InMemoryMuteCacheStore : MuteCacheStore {
+    private val map = java.util.concurrent.ConcurrentHashMap<UUID, CachedMuteList>()
+    override fun load(agentId: UUID): CachedMuteList? = map[agentId]
+    override fun save(agentId: UUID, rawText: String, crc: Long) {
+        map[agentId] = CachedMuteList(rawText, crc and 0xFFFFFFFFL)
+    }
+}
+
+/**
+ * Codec for Second Life pipe-delimited mute xfer files and `LLCRC` checksums
+ * (`LLMuteList::loadFromFile`, `LLMuteList::saveToFile`, `LLCRC`).
+ */
+object MuteListCodec {
+    val NULL_UUID: UUID = UUID(0L, 0L)
+
+    /**
+     * Parse a pipe-delimited mute file (`"%d %s %s|%u\n"`, or legacy `"0 <null-uuid> Name|\n"`).
+     * Malformed lines are skipped rather than failing the whole list.
+     */
+    fun parse(text: String): List<MuteEntry> {
+        if (text.isBlank()) return emptyList()
+        val ordered = LinkedHashMap<String, MuteEntry>()
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trimEnd('\r').trimStart()
+            if (line.isEmpty()) continue
+            val sp1 = line.indexOfFirst { it == ' ' || it == '\t' }
+            if (sp1 <= 0) continue
+            val typeCode = line.substring(0, sp1).toIntOrNull() ?: continue
+            val afterType = line.substring(sp1 + 1).trimStart(' ', '\t')
+            val sp2 = afterType.indexOfFirst { it == ' ' || it == '\t' }
+            if (sp2 <= 0) continue
+            val uuid = runCatching { UUID.fromString(afterType.substring(0, sp2)) }.getOrNull() ?: continue
+            val afterId = afterType.substring(sp2 + 1).trimStart(' ', '\t')
+            val pipeIdx = afterId.indexOf('|')
+            if (pipeIdx < 0) continue
+            val name = afterId.substring(0, pipeIdx)
+            val flagsToken = afterId.substring(pipeIdx + 1).trim()
+            val flags = if (flagsToken.isEmpty()) 0L else (flagsToken.toLongOrNull()?.and(0xFFFFFFFFL) ?: 0L)
+            if (uuid == NULL_UUID || typeCode == MuteType.BY_NAME.code) {
+                if (name.isNotEmpty()) {
+                    val key = "name:${name.lowercase()}"
+                    ordered.remove(key)
+                    ordered[key] = MuteEntry(NULL_UUID, name, MuteType.BY_NAME, 0L)
+                }
+            } else {
+                val key = "id:$uuid"
+                ordered.remove(key)
+                ordered[key] = MuteEntry(uuid, name, MuteType.fromCode(typeCode), flags)
+            }
+        }
+        return ArrayList(ordered.values)
+    }
+
+    /** Format mute entries in canonical `LLMuteList::saveToFile` pipe-delimited syntax. */
+    fun format(entries: List<MuteEntry>): String {
+        if (entries.isEmpty()) return ""
+        val sb = StringBuilder()
+        for (e in entries) {
+            when {
+                e.type == MuteType.EXTERNAL -> Unit
+                e.type == MuteType.BY_NAME || e.id == NULL_UUID -> {
+                    if (e.name.isNotEmpty()) {
+                        sb.append(MuteType.BY_NAME.code).append(' ').append(NULL_UUID).append(' ').append(e.name).append("|\n")
+                    }
+                }
+                else -> {
+                    sb.append(e.type.code).append(' ').append(e.id).append(' ').append(e.name)
+                        .append('|').append(e.flags and 0xFFFFFFFFL).append('\n')
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    /** Compute `LLCRC` (standard IEEE 802.3 CRC-32, unsigned 32-bit `0..0xFFFFFFFF`). Empty input yields `0L`. */
+    fun crc32(bytes: ByteArray): Long {
+        if (bytes.isEmpty()) return 0L
+        return java.util.zip.CRC32().apply { update(bytes) }.value and 0xFFFFFFFFL
+    }
+
+    fun crc32(text: String): Long = crc32(text.toByteArray(Charsets.UTF_8))
+
+    /** Official Viewer `LLMuteList::isLinden` check: residents with last name `"Linden"` cannot be text-muted. */
+    fun isLinden(name: String): Boolean {
+        val tokens = name.replace('.', ' ').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return tokens.size >= 2 && tokens[1].equals("linden", ignoreCase = true)
+    }
+}
+
 
 

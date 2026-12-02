@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
-import app.linkpoint.core.login.SlurlDestination
-import app.linkpoint.core.login.SlurlParser
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -322,7 +322,7 @@ private fun SlurlWebView(
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val target = request?.url?.toString() ?: return false
-                        val parsed = SlurlParser.parse(target)
+                        val parsed = SlurlParser.parseUrl(target)
                         if (parsed != null) {
                             latestCallback(parsed)
                             return true

@@ -206,5 +206,40 @@ class Prefs(private val sp: SharedPreferences) {
     var bugLastExitTimestampMs: Long
         get() = sp.getLong("bug_last_exit_ts", 0L)
         set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
+
+    /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
+    var lastMuteCrc: Long
+        get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL
+        set(v) = sp.edit().putLong("last_mute_crc", v and 0xFFFFFFFFL).apply()
+
+    /** Cached `MuteCRC` for [agentId], or `0L` if none has been saved yet. */
+    fun cachedMuteCrc(agentId: UUID): Long =
+        sp.getLong("mute_crc_$agentId", 0L) and 0xFFFFFFFFL
+
+    /** Load the cached pipe-delimited mute list and CRC for [agentId], or null when uncached. */
+    fun loadCachedMuteList(agentId: UUID): app.linkpoint.core.model.CachedMuteList? {
+        val rawKey = "mute_raw_$agentId"
+        val crcKey = "mute_crc_$agentId"
+        if (!sp.contains(rawKey) && !sp.contains(crcKey)) return null
+        val raw = sp.getString(rawKey, "") ?: ""
+        val crc = sp.getLong(crcKey, app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
+        return app.linkpoint.core.model.CachedMuteList(raw, crc)
+    }
+
+    /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId]. */
+    fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long) {
+        val u32 = crc and 0xFFFFFFFFL
+        sp.edit()
+            .putString("mute_raw_$agentId", rawText)
+            .putLong("mute_crc_$agentId", u32)
+            .putLong("last_mute_crc", u32)
+            .apply()
+    }
+
+    /** [app.linkpoint.core.model.MuteCacheStore] backed by SharedPreferences. */
+    val muteCacheStore: app.linkpoint.core.model.MuteCacheStore = object : app.linkpoint.core.model.MuteCacheStore {
+        override fun load(agentId: UUID) = loadCachedMuteList(agentId)
+        override fun save(agentId: UUID, rawText: String, crc: Long) = saveCachedMuteList(agentId, rawText, crc)
+    }
 }
 

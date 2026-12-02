@@ -28,6 +28,8 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -75,6 +77,7 @@ class ViewerHost(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
+        muteCacheStore = prefs.muteCacheStore,
     )
     val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] })
@@ -135,6 +138,10 @@ class ViewerHost(
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
+    val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
+    /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
+    val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
     init {
         session.voice.engine = voiceEngine
@@ -155,6 +162,9 @@ class ViewerHost(
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
+                if (st == ConnectionState.DISCONNECTED) {
+                    pendingTeleportPrompt.value = null
+                }
             }
         }
         scope.launch {
@@ -244,8 +254,49 @@ class ViewerHost(
     fun logout() {
         scope.launch {
             activeBeacon.value = null
+            pendingTeleportPrompt.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
+        }
+    }
+
+    /**
+     * Handles an external `ACTION_VIEW` SLurl deep link (`secondlife://`, `sl://`, `hop://`,
+     * `maps.secondlife.com/secondlife/`). Prefills the login start location when disconnected,
+     * or queues a confirmation dialog before triggering an in-session teleport when connected.
+     */
+    fun handleExternalSlurl(rawUri: String): Boolean {
+        val dest = SlurlParser.parseUrl(rawUri) ?: return false
+        bugReporter.recordBreadcrumb("slurl", "External SLurl received: ${dest.toDisplayLabel()}")
+        return when (session.state.value) {
+            ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> {
+                SlurlParser.matchKnownGridKey(dest.gridHost)?.let { prefs.gridKey = it }
+                prefs.startLocation = dest.toStartLocationUri()
+                pendingLoginDestination.value = dest
+                true
+            }
+            ConnectionState.CONNECTING, ConnectionState.CONNECTED -> {
+                pendingTeleportPrompt.value = dest
+                true
+            }
+        }
+    }
+
+    fun consumePendingLoginDestination() {
+        pendingLoginDestination.value = null
+    }
+
+    fun dismissPendingTeleport() {
+        pendingTeleportPrompt.value = null
+    }
+
+    fun confirmPendingTeleport() {
+        val dest = pendingTeleportPrompt.value ?: return
+        pendingTeleportPrompt.value = null
+        scope.launch {
+            runCatching {
+                session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
+            }
         }
     }
 

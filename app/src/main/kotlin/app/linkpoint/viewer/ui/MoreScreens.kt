@@ -23,6 +23,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -45,6 +48,7 @@ private enum class MoreScreen(val label: String) {
     PARCEL("Land & parcel admin"),
     SOUND("Sound, voice & media"),
     OBJECTS("Nearby objects"),
+    BLOCKED("Blocked & muted"),
     CONTACTS("Contacts"),
     CALENDAR("Calendar event (.ics)"),
     SETTINGS("Settings & appearance"),
@@ -90,6 +94,7 @@ fun MoreScreen(host: ViewerHost) {
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
             MoreScreen.OBJECTS -> ObjectsScreen(host)
+            MoreScreen.BLOCKED -> BlockedListScreen(host)
             MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
@@ -539,3 +544,186 @@ internal fun SettingsScreen(
 private fun DiagnosticsScreen(host: ViewerHost) {
     DiagnosticsAndBugReportsContent(host)
 }
+
+private enum class BlockFilter(val label: String) {
+    ALL("All"),
+    RESIDENTS("Residents"),
+    OBJECTS("Objects"),
+}
+
+@Composable
+internal fun BlockedListScreen(host: ViewerHost) {
+    val entries by host.session.muteList.collectAsState()
+    var filter by rememberSaveable { mutableStateOf(BlockFilter.ALL) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    val filtered = remember(entries, filter, search) {
+        val q = search.trim().lowercase()
+        entries.filter { e ->
+            val typeOk = when (filter) {
+                BlockFilter.ALL -> true
+                BlockFilter.RESIDENTS -> e.type == MuteType.AGENT || e.type == MuteType.BY_NAME
+                BlockFilter.OBJECTS -> e.type == MuteType.OBJECT
+            }
+            val queryOk = q.isEmpty() ||
+                e.name.lowercase().contains(q) ||
+                (e.id != MuteListCodec.NULL_UUID && e.id.toString().lowercase().contains(q))
+            typeOk && queryOk
+        }.sortedWith(compareBy<MuteEntry> { it.type.code }.thenBy { it.name.lowercase() })
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (f in BlockFilter.entries) {
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(f.label) },
+                        modifier = Modifier.testTag("blocked_filter_${f.name.lowercase()}"),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier.testTag("blocked_add_button"),
+                ) { Text("Add block") }
+            }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text("Filter blocked residents & objects") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("blocked_search_input"),
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (filtered.isEmpty()) {
+            Empty(
+                if (entries.isEmpty()) "Nobody and nothing is blocked."
+                else "No blocked entries match the current filter.",
+            )
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(
+                    filtered,
+                    key = { e -> "${e.type.code}:${e.id}:${e.name}" },
+                ) { entry ->
+                    val displayName = entry.name.ifBlank {
+                        host.session.knownName(entry.id) ?: "—"
+                    }
+                    val detail = buildString {
+                        append(entry.type.label)
+                        if (entry.id != MuteListCodec.NULL_UUID) {
+                            append(" · ")
+                            append(entry.id)
+                        }
+                    }
+                    ListItem(
+                        headlineContent = { Text(displayName) },
+                        supportingContent = { Text(detail, maxLines = 1) },
+                        trailingContent = {
+                            OutlinedButton(
+                                onClick = { host.session.unmuteEntry(entry) },
+                                modifier = Modifier.testTag("blocked_unblock_${entry.id}_${entry.name}"),
+                            ) { Text("Unblock") }
+                        },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddBlockDialog(
+            onDismiss = { showAddDialog = false },
+            onAdd = { uuid, name, type ->
+                when (type) {
+                    MuteType.BY_NAME -> host.session.muteByName(name)
+                    MuteType.OBJECT -> if (uuid != null) host.session.muteEntity(uuid, name, isObject = true)
+                    else -> if (uuid != null) host.session.muteEntity(uuid, name, isObject = false)
+                }
+                showAddDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun AddBlockDialog(
+    onDismiss: () -> Unit,
+    onAdd: (uuid: java.util.UUID?, name: String, type: MuteType) -> Unit,
+) {
+    var selectedType by remember { mutableStateOf(MuteType.AGENT) }
+    var name by remember { mutableStateOf("") }
+    var uuidInput by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to block list") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
+                        FilterChip(
+                            selected = selectedType == t,
+                            onClick = { selectedType = t; error = null },
+                            label = { Text(t.label) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    label = { Text(if (selectedType == MuteType.BY_NAME) "Exact object/resident name" else "Display name (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (selectedType != MuteType.BY_NAME) {
+                    OutlinedTextField(
+                        value = uuidInput,
+                        onValueChange = { uuidInput = it; error = null },
+                        label = { Text("UUID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (selectedType == MuteType.BY_NAME) {
+                        if (name.isBlank()) {
+                            error = "Enter a name to block."
+                        } else {
+                            onAdd(null, name.trim(), MuteType.BY_NAME)
+                        }
+                    } else {
+                        val parsed = runCatching { java.util.UUID.fromString(uuidInput.trim()) }.getOrNull()
+                        if (parsed == null || parsed == MuteListCodec.NULL_UUID) {
+                            error = "Enter a valid non-null UUID."
+                        } else {
+                            onAdd(parsed, name.trim(), selectedType)
+                        }
+                    }
+                },
+            ) { Text("Block") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
