@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonAdd
@@ -138,6 +139,10 @@ fun FriendsScreen(host: ViewerHost) {
                 },
                 trailingContent = {
                   Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        enabled = f.id != host.session.selfId,
+                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
+                    ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
                     IconButton(enabled = f.name != null, onClick = { profileOf = f.id to (f.name ?: "") }) { Icon(Icons.Filled.Info, "Profile") }
                     IconButton(enabled = !saved && f.name != null, onClick = {
                         val now = System.currentTimeMillis()
@@ -176,6 +181,8 @@ fun RadarScreen(host: ViewerHost) {
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val me = region?.position
+    var profileOf by remember { mutableStateOf<Pair<java.util.UUID, String>?>(null) }
+    profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     val radarSummary = RadarAccessibility.summarizeRadar(nearby, me)
 
     val radarPlot: @Composable (Modifier) -> Unit = { mod ->
@@ -221,19 +228,28 @@ fun RadarScreen(host: ViewerHost) {
                         headlineContent = { Text(a.name ?: "—") },
                         supportingContent = { Text(detail) },
                         trailingContent = {
-                            IconButton(
-                                onClick = {
-                                    val label = a.name.orEmpty()
-                                    if (blocked) host.session.unmuteEntity(a.id, label)
-                                    else host.session.muteEntity(a.id, label, isObject = false)
-                                },
-                                modifier = Modifier.testTag("radar_block_${a.id}"),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Block,
-                                    contentDescription = if (blocked) "Unblock" else "Block",
-                                    tint = if (blocked) cs.error else cs.onSurfaceVariant,
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    enabled = a.id != host.session.selfId,
+                                    onClick = { host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—")) },
+                                ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
+                                IconButton(
+                                    onClick = { profileOf = a.id to (a.name ?: "—") },
+                                ) { Icon(Icons.Filled.Info, "Profile") }
+                                IconButton(
+                                    onClick = {
+                                        val label = a.name.orEmpty()
+                                        if (blocked) host.session.unmuteEntity(a.id, label)
+                                        else host.session.muteEntity(a.id, label, isObject = false)
+                                    },
+                                    modifier = Modifier.testTag("radar_block_${a.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Block,
+                                        contentDescription = if (blocked) "Unblock" else "Block",
+                                        tint = if (blocked) cs.error else cs.onSurfaceVariant,
+                                    )
+                                }
                             }
                         },
                         modifier = Modifier.clickable(

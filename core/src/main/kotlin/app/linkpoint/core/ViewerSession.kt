@@ -84,6 +84,9 @@ private const val MEDIA_FETCH_COOLDOWN_MS = 30_000L
 /** Decoded media frames queued for the render thread; the oldest are dropped past this (like soundEvents' 256). */
 private const val MAX_MEDIA_FRAMES_QUEUED = 256
 
+/** Recent session L$ payment notices retained in memory for the balance & payments dialog. */
+private const val MAX_PAYMENT_NOTICES = 100
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -146,6 +149,20 @@ class ViewerSession(
     val region: StateFlow<RegionInfo?> = _region
     private val _balance = MutableStateFlow<Int?>(null)
     val balance: StateFlow<Int?> = _balance
+    private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
+    /** Configured `PayPriceReply` states received from the simulator, keyed by object UUID. */
+    val payPrices: StateFlow<Map<UUID, ObjectPayPrice>> = _payPrices
+    private val _paymentNotices = MutableStateFlow<List<PaymentNotice>>(emptyList())
+    /** Session-scoped history of confirmed outgoing L$ payments and simulator `MoneyBalanceReply` notices, newest first. */
+    val paymentNotices: StateFlow<List<PaymentNotice>> = _paymentNotices
+    private val _knownNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
+    /** Reactive snapshot of learned resident and object names (`UUIDNameReply` / `ObjectPropertiesFamily`). */
+    val knownNames: StateFlow<Map<UUID, String>> = _knownNames
+    private val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
+    /** Learned object -> owner (or group, when group-owned) UUIDs from `ObjectPropertiesFamily` / scene updates. */
+    val objectOwners: StateFlow<Map<UUID, UUID>> = _objectOwners
+    private val _groupOwnedObjects = MutableStateFlow<Set<UUID>>(emptySet())
+    val groupOwnedObjects: StateFlow<Set<UUID>> = _groupOwnedObjects
     private val _teleportSession = MutableStateFlow<TeleportSessionState?>(null)
     val teleportSession: StateFlow<TeleportSessionState?> = _teleportSession
     private val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
@@ -239,6 +256,7 @@ class ViewerSession(
     private val appearanceSerial = AtomicLong(1L)
 
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
+    private val payPriceWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<ObjectPayPrice>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
     val environment: StateFlow<RegionEnvironment> = _environment
@@ -575,6 +593,8 @@ class ViewerSession(
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
     private var circuitJobs = mutableListOf<Job>()
+    private val names = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+    private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val names = HashMap<UUID, String>()
     private val requestedNames = HashSet<UUID>()
     private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
@@ -594,6 +614,11 @@ class ViewerSession(
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
         _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
+        _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
+        names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
+        _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
+        payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
+        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
@@ -616,6 +641,7 @@ class ViewerSession(
             voice.localAgentId = agentId
             voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
+            _knownNames.value = names.toMap()
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             _inventory.value = InventoryState(
@@ -1238,6 +1264,7 @@ class ViewerSession(
             }
             is Incoming.UuidNames -> {
                 for ((id, first, last) in m.names) names[id] = "$first $last".trim()
+                _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
@@ -1252,7 +1279,27 @@ class ViewerSession(
                 if (m.groups.isNotEmpty()) applyAgentGroupList(m.groups)
             }
             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
-            is Incoming.MoneyBalance -> if (m.success) _balance.value = m.balance
+            is Incoming.MoneyBalance -> onMoneyBalance(m)
+            is Incoming.PayPriceReply -> {
+                val info = ObjectPayPrice(m.objectId, m.defaultPayPrice, m.buttons)
+                _payPrices.update { it + (m.objectId to info) }
+                payPriceWaits.remove(m.objectId)?.complete(info)
+            }
+            is Incoming.ObjectPropertiesFamily -> {
+                val nilId = UUID(0, 0)
+                if (m.name.isNotBlank()) {
+                    names[m.objectId] = m.name.trim()
+                    _knownNames.value = names.toMap()
+                }
+                if (m.ownerId != nilId) {
+                    _objectOwners.update { it + (m.objectId to m.ownerId) }
+                    scene.applyObjectOwner(m.objectId, m.ownerId)
+                    requestNames(listOf(m.ownerId))
+                } else if (m.groupId != nilId) {
+                    _objectOwners.update { it + (m.objectId to m.groupId) }
+                    _groupOwnedObjects.update { it + m.objectId }
+                }
+            }
             is Incoming.TeleportStart -> {
                 awaitingRetryStart = false
                 updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Contacting destination region...")
@@ -1533,6 +1580,7 @@ class ViewerSession(
                 system("${m.fromName} accepted your friendship offer")
                 _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
                 names[from] = m.fromName
+                _knownNames.value = names.toMap()
             }
             ImDialog.FRIENDSHIP_DECLINED -> system("${m.fromName} declined your friendship offer")
             ImDialog.GROUP_NOTICE_REQUESTED -> onGroupNoticeIm(m)
@@ -1601,14 +1649,14 @@ class ViewerSession(
             val z = loc[2] * 4
             val dist = me?.let { Math.sqrt(Math.pow((loc[0] - it[0]).toDouble(), 2.0) + Math.pow((loc[1] - it[1]).toDouble(), 2.0) + Math.pow((z - it[2] * 4).toDouble(), 2.0)) }
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
-            if (id !in names) missing += id
+            if (!names.containsKey(id)) missing += id
         }
         _nearby.value = out.sortedBy { it.distance ?: Double.MAX_VALUE }
         requestNames(missing)
     }
 
     private fun requestNames(wanted: List<UUID>) {
-        val fresh = wanted.filter { it !in names && requestedNames.add(it) }
+        val fresh = wanted.filter { !names.containsKey(it) && requestedNames.add(it) }
         for (chunk in fresh.chunked(50)) circuit?.send(Messages.uuidNameRequest(chunk))
     }
 
@@ -2146,13 +2194,252 @@ class ViewerSession(
         return true
     }
 
-    /** Pay L$ to an object or resident (MoneyTransferRequest Low 311). */
+    private fun onMoneyBalance(m: Incoming.MoneyBalance) {
+        val nilId = UUID(0, 0)
+        if (m.success) {
+            _balance.value = m.balance
+        }
+        val desc = m.description.trim()
+        val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
+        if (!hasTxNotice) {
+            // Plain MoneyBalanceRequest reply: fill in balanceAfter on any just-sent outgoing payment that lacked it.
+            if (m.success) {
+                _paymentNotices.update { list ->
+                    val idx = list.indexOfFirst { it.direction == PaymentDirection.OUTGOING && it.status == PaymentStatus.SENT && it.balanceAfter == null }
+                    if (idx < 0) list else list.toMutableList().apply {
+                        this[idx] = this[idx].copy(status = PaymentStatus.CONFIRMED, balanceAfter = m.balance)
+                    }
+                }
+            }
+            return
+        }
+
+        if (!m.success) {
+            val failMsg = desc.ifBlank { "L$ payment failed" }
+            _notices.tryEmit(ViewerNotice.Error(failMsg))
+            system(failMsg)
+            _paymentNotices.update { list ->
+                val pendingIdx = list.indexOfFirst {
+                    it.direction == PaymentDirection.OUTGOING &&
+                        it.status == PaymentStatus.SENT &&
+                        (m.destId == nilId || it.targetId == m.destId) &&
+                        (m.amount <= 0 || it.amount == m.amount)
+                }
+                if (pendingIdx >= 0) {
+                    list.toMutableList().apply {
+                        this[pendingIdx] = this[pendingIdx].copy(
+                            status = PaymentStatus.FAILED,
+                            simulatorMessage = failMsg,
+                            balanceAfter = _balance.value,
+                        )
+                    }
+                } else {
+                    (listOf(
+                        PaymentNotice(
+                            id = nextId(),
+                            direction = PaymentDirection.SYSTEM,
+                            status = PaymentStatus.FAILED,
+                            targetId = m.destId.takeIf { it != nilId },
+                            targetName = m.destId.takeIf { it != nilId }?.let { names[it] } ?: "—",
+                            isResident = true,
+                            amount = m.amount.coerceAtLeast(0),
+                            simulatorMessage = failMsg,
+                            balanceAfter = _balance.value,
+                            timestampMs = clock(),
+                        ),
+                    ) + list).take(MAX_PAYMENT_NOTICES)
+                }
+            }
+            return
+        }
+
+        // Successful transaction notice from simulator (outgoing confirmation or incoming receipt).
+        val isOutgoing = m.sourceId == selfId || (m.sourceId == nilId && _paymentNotices.value.any { it.direction == PaymentDirection.OUTGOING && it.status == PaymentStatus.SENT })
+        if (isOutgoing) {
+            _paymentNotices.update { list ->
+                val pendingIdx = list.indexOfFirst {
+                    it.direction == PaymentDirection.OUTGOING &&
+                        (it.status == PaymentStatus.SENT || it.simulatorMessage.isEmpty()) &&
+                        (m.destId == nilId || it.targetId == m.destId) &&
+                        (m.amount <= 0 || it.amount == m.amount)
+                }
+                if (pendingIdx >= 0) {
+                    list.toMutableList().apply {
+                        this[pendingIdx] = this[pendingIdx].copy(
+                            status = PaymentStatus.CONFIRMED,
+                            simulatorMessage = desc,
+                            balanceAfter = m.balance,
+                        )
+                    }
+                } else if (desc.isNotEmpty()) {
+                    (listOf(
+                        PaymentNotice(
+                            id = nextId(),
+                            direction = PaymentDirection.OUTGOING,
+                            status = PaymentStatus.CONFIRMED,
+                            targetId = m.destId.takeIf { it != nilId },
+                            targetName = m.destId.takeIf { it != nilId }?.let { names[it] } ?: "—",
+                            isResident = m.transactionType == PaymentValidator.TRANS_GIFT,
+                            amount = m.amount.coerceAtLeast(0),
+                            description = m.itemDescription,
+                            simulatorMessage = desc,
+                            balanceAfter = m.balance,
+                            timestampMs = clock(),
+                        ),
+                    ) + list).take(MAX_PAYMENT_NOTICES)
+                } else {
+                    list
+                }
+            }
+            if (desc.isNotEmpty()) system(desc)
+        } else {
+            val fromId = m.sourceId.takeIf { it != nilId }
+            if (fromId != null) requestNames(listOf(fromId))
+            val senderName = fromId?.let { names[it] } ?: "—"
+            _paymentNotices.update { list ->
+                (listOf(
+                    PaymentNotice(
+                        id = nextId(),
+                        direction = if (m.amount > 0) PaymentDirection.INCOMING else PaymentDirection.SYSTEM,
+                        status = PaymentStatus.RECEIVED,
+                        targetId = fromId,
+                        targetName = senderName,
+                        isResident = true,
+                        amount = m.amount.coerceAtLeast(0),
+                        description = m.itemDescription,
+                        simulatorMessage = desc,
+                        balanceAfter = m.balance,
+                        timestampMs = clock(),
+                    ),
+                ) + list).take(MAX_PAYMENT_NOTICES)
+            }
+            if (desc.isNotEmpty()) system(desc)
+        }
+    }
+
+    /**
+     * Query an object's `PayPriceReply` (Low 162) via `RequestPayPrice` (Low 161), and also
+     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 9) + owner `UUIDNameRequest` so
+     * both object name and owner name are known before user confirmation (`llfloaterpay.cpp`).
+     */
+    suspend fun requestObjectPayPrice(
+        objectId: UUID,
+        knownOwnerId: UUID? = null,
+        timeoutMs: Long = 4_000,
+    ): ObjectPayPrice? {
+        requireConnected()
+        val nilId = UUID(0, 0)
+        val existingOwner = knownOwnerId?.takeIf { it != nilId }
+            ?: scene.findByFullId(objectId)?.ownerId?.takeIf { it != nilId }
+            ?: _objectOwners.value[objectId]?.takeIf { it != nilId }
+        if (existingOwner != null) {
+            _objectOwners.update { it + (objectId to existingOwner) }
+            requestNames(listOf(existingOwner))
+        }
+        val wait = CompletableDeferred<ObjectPayPrice>()
+        payPriceWaits.put(objectId, wait)?.cancel()
+        val c = circuit ?: run {
+            payPriceWaits.remove(objectId, wait)
+            return null
+        }
+        c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, objectId))
+        c.send(Messages.requestPayPrice(objectId))
+        return try {
+            withTimeoutOrNull(timeoutMs) { wait.await() }
+        } finally {
+            payPriceWaits.remove(objectId, wait)
+        }
+    }
+
+    /** Request simulator display names (`UUIDNameRequest`) for any unknown UUIDs. */
+    fun ensureNamesRequested(ids: List<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val nilId = UUID(0, 0)
+        requestNames(ids.filter { it != nilId })
+    }
+
+    /** Resolve the best known owner/group name for an object, or null when not yet reported (`FAKE_DATA_POLICY`). */
+    fun knownObjectOwnerName(objectId: UUID, fallbackOwnerId: UUID? = null): String? {
+        val nilId = UUID(0, 0)
+        val ownerId = _objectOwners.value[objectId]
+            ?: fallbackOwnerId?.takeIf { it != nilId }
+            ?: scene.findByFullId(objectId)?.ownerId?.takeIf { it != nilId }
+            ?: return null
+        if (ownerId in _groupOwnedObjects.value) {
+            return _groups.value.firstOrNull { it.id == ownerId }?.name?.let { "$it (Group)" } ?: "Group-owned"
+        }
+        return names[ownerId]
+    }
+
+    /**
+     * Validate and transmit a confirmed L$ transfer (`MoneyTransferRequest`, Low 311), immediately
+     * refresh the session L$ balance (`MoneyBalanceRequest`, Low 313), and record the transfer in
+     * [paymentNotices] and system chat. Rejects invalid or over-balance amounts locally without
+     * transmitting any packet.
+     */
+    fun submitConfirmedPayment(
+        targetId: UUID,
+        targetName: String,
+        amount: Int,
+        isResident: Boolean,
+        ownerName: String? = null,
+        description: String = "",
+        usingCustomInput: Boolean = false,
+    ): PaymentSubmissionResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return PaymentSubmissionResult.Disconnected
+        }
+        val payPrice = if (isResident) null else _payPrices.value[targetId]
+        val validation = PaymentValidator.validate(
+            amount = amount,
+            rawInputEmpty = false,
+            currentBalance = _balance.value,
+            isResident = isResident,
+            targetId = targetId,
+            selfId = selfId,
+            payPrice = payPrice,
+            usingCustomInput = usingCustomInput,
+        )
+        if (validation !is PaymentValidationResult.Valid) {
+            return PaymentSubmissionResult.Rejected(validation)
+        }
+        val cleanDescription = if (isResident) PaymentValidator.sanitizeDescription(description) else ""
+        val txType = if (isResident) PaymentValidator.TRANS_GIFT else PaymentValidator.TRANS_PAY_OBJECT
+        val resolvedName = names[targetId]?.takeIf { it.isNotBlank() } ?: targetName.ifBlank { "—" }
+        val resolvedOwner = if (isResident) null else (knownObjectOwnerName(targetId) ?: ownerName?.takeIf { it.isNotBlank() })
+        val notice = PaymentNotice(
+            id = nextId(),
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.SENT,
+            targetId = targetId,
+            targetName = resolvedName,
+            isResident = isResident,
+            ownerName = resolvedOwner,
+            amount = validation.amount,
+            description = cleanDescription,
+            timestampMs = clock(),
+        )
+        _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
+        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, validation.amount, txType, cleanDescription))
+        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        val noteSuffix = if (cleanDescription.isNotBlank()) " ($cleanDescription)" else ""
+        system("Paid L$ ${validation.amount} to $resolvedName$noteSuffix")
+        return PaymentSubmissionResult.Sent(notice)
+    }
+
+    /** Pay L$ to an object or resident (MoneyTransferRequest Low 311), enforcing local balance & positive-amount guardrails. */
     fun payObject(targetId: UUID, amount: Int, isResident: Boolean = false, description: String = "") {
         requireConnected()
-        require(amount > 0) { "Amount must be positive" }
-        val txType = if (isResident) 5001 else 5008
-        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, amount, txType, description))
-        system("Sent L$$amount")
+        val result = submitConfirmedPayment(
+            targetId = targetId,
+            targetName = names[targetId] ?: "—",
+            amount = amount,
+            isResident = isResident,
+            description = description,
+        )
+        if (result is PaymentSubmissionResult.Rejected) {
+            throw IllegalArgumentException("Payment rejected locally: ${result.reason}")
+        }
     }
 
     /** Delete an in-world object (ObjectDelete Low 89). */
@@ -3193,6 +3480,11 @@ class ViewerSession(
         circuit?.close(); circuit = null
         closeChildren()
         _nearby.value = emptyList()
+        _payPrices.value = emptyMap()
+        _paymentNotices.value = emptyList()
+        _objectOwners.value = emptyMap()
+        _groupOwnedObjects.value = emptySet()
+        payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _groupNotices.value = emptyList()
