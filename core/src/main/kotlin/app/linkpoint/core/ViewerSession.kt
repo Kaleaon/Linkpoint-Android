@@ -203,6 +203,14 @@ class ViewerSession(
 
     /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */
     private val materialWriter = MaterialWriter(http, { _capabilities.value["ModifyMaterialParams"] })
+
+    /**
+     * Live material-edit in-flight guard (design §6, Phase 4 shell; the
+     * viewer's `mOverrideInProgress`, llmaterialeditor.cpp:3354-3406): while a
+     * commit is in flight the editor drops selection updates, and a second
+     * commit is refused rather than interleaved.
+     */
+    private var materialEditInFlight = false
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
     /** True once 255 updates are pending (the official viewer's MAX_TASK_UPDATES trigger) — the shell should flush. */
@@ -949,6 +957,30 @@ class ViewerSession(
     suspend fun flushMaterialUpdates(): Boolean {
         requireConnected()
         return materialWriter.flush()
+    }
+
+    /**
+     * Commit one live material edit: queue the face's merged override document
+     * and flush it immediately (design §6, Phase 4 shell; the viewer's live
+     * apply — every control commit calls applyToSelection, which queues the
+     * modify and flushes at llmaterialeditor.cpp:3380; there is no Apply/OK in
+     * live mode). Returns false while another commit is in flight (the
+     * `mOverrideInProgress` guard), when the update is invalid, or when the
+     * flush fails; the queue is cleared on flush either way, exactly as
+     * [flushMaterialUpdates] does. Callers pass the document from
+     * [app.linkpoint.core.scene.buildOverrideDocument] — null there means
+     * nothing changed, so no commit is attempted.
+     */
+    suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+        requireConnected()
+        if (materialEditInFlight) return false
+        materialEditInFlight = true
+        try {
+            if (!queueFaceMaterialModify(objectId, side, material)) return false
+            return flushMaterialUpdates()
+        } finally {
+            materialEditInFlight = false
+        }
     }
 
     fun sendInstantMessage(toId: UUID, text: String) {
