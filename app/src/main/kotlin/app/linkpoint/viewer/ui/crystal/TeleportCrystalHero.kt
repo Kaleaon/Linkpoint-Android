@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.crystal
 
+import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -17,14 +19,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportPhase
 import kotlin.math.min
 
 object TeleportCrystalHeroDefaults {
+    const val DEFAULT_CONTENT_DESCRIPTION = "Teleport transition progress"
     const val MAX_GAP: Float = 256f / 3f // 85.333336f (~85.3f)
     const val MASTER_SIZE: Float = CrystalGeometry.MASTER_CANVAS_SIZE // 512f
 
@@ -65,8 +67,17 @@ fun TeleportCrystalHero(
     stepPercent: Float,
     phase: TeleportPhase,
     modifier: Modifier = Modifier,
-    size: Dp = 120.dp
+    size: Dp = 120.dp,
+    contentDescription: String? = TeleportCrystalHeroDefaults.DEFAULT_CONTENT_DESCRIPTION,
 ) {
+    val context = LocalContext.current
+    val animatorScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+    }
+    val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+
     val isFailed = phase == TeleportPhase.FAILED
     val validPct = stepPercent.coerceIn(0f, 100f)
 
@@ -75,24 +86,30 @@ fun TeleportCrystalHero(
     val targetOpacity = TeleportCrystalHeroDefaults.calculateCoreOpacity(validPct, isFailed)
     val targetScale = TeleportCrystalHeroDefaults.calculateScale(validPct, isFailed)
 
+    val transitionSpec = if (reducedMotion) {
+        snap<Float>()
+    } else {
+        tween(durationMillis = 300, easing = FastOutSlowInEasing)
+    }
+
     val animatedGap by animateFloatAsState(
         targetValue = targetGap,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = transitionSpec,
         label = "pyramidGap"
     )
     val animatedRadius by animateFloatAsState(
         targetValue = targetRadius,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = transitionSpec,
         label = "coreRadius"
     )
     val animatedOpacity by animateFloatAsState(
         targetValue = targetOpacity,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = transitionSpec,
         label = "coreOpacity"
     )
     val animatedScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = transitionSpec,
         label = "crystalScale"
     )
 
@@ -174,7 +191,7 @@ fun TeleportCrystalHero(
     Canvas(
         modifier = modifier
             .size(size)
-            .semantics { contentDescription = "Teleport transition progress" }
+            .crystalImageSemantics(contentDescription)
     ) {
         val masterSize = CrystalGeometry.MASTER_CANVAS_SIZE
         val baseScale = min(this.size.width, this.size.height) / masterSize
