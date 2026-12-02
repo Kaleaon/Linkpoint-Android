@@ -141,24 +141,113 @@ data class MediaPlayback(val state: MediaState = MediaState.STOPPED, val timeSec
 
 data class AvatarProfile(val id: UUID, val about: String, val bornOn: String, val partnerId: UUID?, val profileUrl: String, val flags: Long)
 
-/** Something another resident asked of us that needs an answer. */
+/** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID
     abstract val fromName: String
     abstract val text: String
     abstract val fromAgentId: UUID?
+
     data class Lure(
         override val id: UUID,
         override val fromName: String,
         override val text: String,
         override val fromAgentId: UUID? = null,
     ) : PendingOffer()
+
     data class Friend(
         override val id: UUID,
         override val fromName: String,
         override val text: String,
         override val fromAgentId: UUID? = null,
     ) : PendingOffer()
+
+    /**
+     * An incoming inventory offer from another resident (`dialog = 4`, [isTaskOffer] = false)
+     * or a scripted in-world object (`dialog = 9`, [isTaskOffer] = true).
+     */
+    data class InventoryOffer(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val fromId: UUID,
+        val assetType: Int = -1,
+        val objectId: UUID? = null,
+        val isTaskOffer: Boolean = false,
+        val fromGroup: Boolean = false,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = fromId
+        val assetTypeLabel: String get() = assetTypeLabelFor(assetType)
+    }
+
+    /**
+     * An incoming group invitation (`dialog = 3`). [membershipFee] is the enrollment fee in `L$`
+     * decoded from the binary bucket (`0` when free to join).
+     */
+    data class GroupInvitation(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val groupId: UUID,
+        val groupName: String,
+        val membershipFee: Int = 0,
+        val roleId: UUID? = null,
+        val useOfflineCap: Boolean = false,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = groupId
+    }
+
+    companion object {
+        fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
+            0 -> "Texture"
+            1 -> "Sound"
+            2 -> "Calling Card"
+            3 -> "Landmark"
+            5 -> "Clothing"
+            6 -> "Object"
+            7 -> "Notecard"
+            8 -> "Folder"
+            10 -> "Script"
+            13 -> "Body Part"
+            20 -> "Animation"
+            21 -> "Gesture"
+            49 -> "Mesh"
+            56 -> "Settings"
+            57 -> "Material"
+            else -> "Item"
+        }
+    }
+}
+
+/** One line in a group chat session (`IM_SESSION_SEND` / `ChatterBox`), kept separate from 1-to-1 resident IMs. */
+data class GroupChatEntry(
+    val id: Long,
+    val groupId: UUID,
+    val fromId: UUID?,
+    val fromName: String,
+    val text: String,
+    val outgoing: Boolean = false,
+    val timestampMs: Long,
+)
+
+enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }
+
+/** A received group notice (`IM_GROUP_NOTICE`, dialog = 32) with optional inventory attachment metadata. */
+data class GroupNotice(
+    val id: UUID,
+    val groupId: UUID,
+    val groupName: String,
+    val senderName: String,
+    val subject: String,
+    val body: String,
+    val timestampMs: Long,
+    val hasAttachment: Boolean = false,
+    val attachmentAssetType: Int? = null,
+    val attachmentName: String? = null,
+    val attachmentState: NoticeAttachmentState = NoticeAttachmentState.AVAILABLE,
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(attachmentAssetType ?: -1) else null
 }
 
 /**
@@ -387,6 +476,151 @@ data class GridSearchState(
     val classifieds: List<DirClassifiedResult> = emptyList(),
 )
 
+/**
+ * Scripted object pay-price configuration from `PayPriceReply` (Low 162, `llSetPayPrice`),
+ * matching Official Viewer `llfloaterpay.cpp` / `llpayinfo.h`.
+ */
+data class ObjectPayPrice(
+    val objectId: UUID,
+    val defaultPayPrice: Int,
+    val rawButtons: List<Int>,
+) {
+    /** True unless `DefaultPayPrice == PAY_HIDE` (-1). */
+    val allowCustomAmount: Boolean get() = defaultPayPrice != PAY_HIDE
+
+    /** Pre-filled positive custom amount when `DefaultPayPrice > 0`, else null. */
+    val suggestedCustomAmount: Int? get() = defaultPayPrice.takeIf { it > 0 }
+
+    /**
+     * Resolved quick-pay preset amounts in wire order (`llfloaterpay.cpp` `processPayPriceReply`):
+     * slots marked [PAY_HIDE] (-1) or non-positive are omitted; slots marked [PAY_DEFAULT] (-2)
+     * resolve to [DEFAULT_BUTTONS] at the same index.
+     */
+    val visiblePresetButtons: List<Int>
+        get() = rawButtons.take(MAX_PAY_BUTTONS).mapIndexedNotNull { index, raw ->
+            when {
+                raw == PAY_HIDE -> null
+                raw == PAY_DEFAULT -> DEFAULT_BUTTONS.getOrNull(index)
+                raw > 0 -> raw
+                else -> null
+            }
+        }
+
+    /** True when at least one preset button or custom amount entry is available. */
+    val isPayable: Boolean get() = allowCustomAmount || visiblePresetButtons.isNotEmpty()
+
+    companion object {
+        const val PAY_HIDE = -1
+        const val PAY_DEFAULT = -2
+        const val MAX_PAY_BUTTONS = 4
+        val DEFAULT_BUTTONS: List<Int> = listOf(1, 5, 10, 20)
+    }
+}
+
+/** Local pre-flight validation result for an L$ transfer before enabling confirmation or sending packets. */
+sealed class PaymentValidationResult {
+    data class Valid(val amount: Int) : PaymentValidationResult()
+    data object EmptyAmount : PaymentValidationResult()
+    data object InvalidAmount : PaymentValidationResult()
+    data object BalanceUnavailable : PaymentValidationResult()
+    data class InsufficientBalance(val available: Int, val requested: Int) : PaymentValidationResult()
+    data object SelfTransferNotAllowed : PaymentValidationResult()
+    data object CustomAmountHidden : PaymentValidationResult()
+    data object ObjectNotPayable : PaymentValidationResult()
+}
+
+object PaymentValidator {
+    /** Official Viewer `MoneyTransferRequest` transaction types (`lltransactiontypes.h`). */
+    const val TRANS_GIFT = 5001
+    const val TRANS_PAY_OBJECT = 5008
+
+    /** Variable 1 UTF-8 budget excluding the trailing NUL byte written by `WireWriter.str1`. */
+    const val MAX_DESCRIPTION_BYTES = 254
+
+    /** Parse a strictly positive integer L$ amount (`>= 1`), rejecting zero, negatives, decimals, and overflow. */
+    fun parsePositiveAmount(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || !trimmed.all(Char::isDigit)) return null
+        val value = trimmed.toIntOrNull() ?: return null
+        return value.takeIf { it >= 1 }
+    }
+
+    /** Validate a proposed L$ payment against the current session balance and optional `PayPriceReply` rules. */
+    fun validate(
+        amount: Int?,
+        rawInputEmpty: Boolean = amount == null,
+        currentBalance: Int?,
+        isResident: Boolean,
+        targetId: UUID,
+        selfId: UUID?,
+        payPrice: ObjectPayPrice? = null,
+        usingCustomInput: Boolean = false,
+    ): PaymentValidationResult {
+        if (isResident && selfId != null && targetId == selfId) {
+            return PaymentValidationResult.SelfTransferNotAllowed
+        }
+        if (!isResident && payPrice != null) {
+            if (!payPrice.isPayable) return PaymentValidationResult.ObjectNotPayable
+            if (usingCustomInput && !payPrice.allowCustomAmount) return PaymentValidationResult.CustomAmountHidden
+        }
+        if (amount == null) {
+            return if (rawInputEmpty) PaymentValidationResult.EmptyAmount else PaymentValidationResult.InvalidAmount
+        }
+        if (amount < 1) return PaymentValidationResult.InvalidAmount
+        if (currentBalance == null) return PaymentValidationResult.BalanceUnavailable
+        if (amount > currentBalance) return PaymentValidationResult.InsufficientBalance(currentBalance, amount)
+        return PaymentValidationResult.Valid(amount)
+    }
+
+    /** Truncate a UTF-8 description cleanly on code-point/character boundaries within [maxBytes]. */
+    fun sanitizeDescription(description: String, maxBytes: Int = MAX_DESCRIPTION_BYTES): String {
+        val trimmed = description.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.toByteArray(Charsets.UTF_8).size <= maxBytes) return trimmed
+        val sb = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < trimmed.length) {
+            val cp = trimmed.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val chunk = trimmed.substring(i, i + charCount)
+            val chunkBytes = chunk.toByteArray(Charsets.UTF_8).size
+            if (used + chunkBytes > maxBytes) break
+            sb.append(chunk)
+            used += chunkBytes
+            i += charCount
+        }
+        return sb.toString()
+    }
+}
+
+enum class PaymentDirection { OUTGOING, INCOMING, SYSTEM }
+
+enum class PaymentStatus { SENT, CONFIRMED, RECEIVED, FAILED }
+
+/** Session-scoped record of an L$ transfer or simulator `MoneyBalanceReply` payment notice. */
+data class PaymentNotice(
+    val id: Long,
+    val direction: PaymentDirection,
+    val status: PaymentStatus,
+    val targetId: UUID?,
+    val targetName: String,
+    val isResident: Boolean,
+    val ownerName: String? = null,
+    val amount: Int,
+    val description: String = "",
+    val simulatorMessage: String = "",
+    val balanceAfter: Int? = null,
+    val timestampMs: Long,
+)
+
+/** Outcome of `ViewerSession.submitConfirmedPayment`. */
+sealed class PaymentSubmissionResult {
+    data class Sent(val notice: PaymentNotice) : PaymentSubmissionResult()
+    data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
+    data object Disconnected : PaymentSubmissionResult()
+}
+
 /** Official Second Life mute entry types (`LLMute::EType` in `llmutelist.h`). */
 enum class MuteType(val code: Int, val label: String) {
     BY_NAME(0, "By name"),
@@ -531,6 +765,69 @@ object MuteListCodec {
         return tokens.size >= 2 && tokens[1].equals("linden", ignoreCase = true)
     }
 }
+
+/** Detailed properties returned by `ObjectSelect` -> `ObjectProperties` (Low 9). */
+data class ObjectInspectInfo(
+    val objectId: UUID,
+    val creatorId: UUID,
+    val ownerId: UUID,
+    val groupId: UUID,
+    val lastOwnerId: UUID,
+    val baseMask: Long,
+    val ownerMask: Long,
+    val groupMask: Long,
+    val everyoneMask: Long,
+    val nextOwnerMask: Long,
+    val saleType: Int,
+    val salePrice: Int,
+    val name: String,
+    val description: String,
+    val touchName: String,
+    val sitName: String,
+) {
+    val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
+    val saleTypeLabel: String get() = when (saleType) {
+        1 -> "Original"
+        2 -> "Copy"
+        3 -> "Contents"
+        else -> "Not for sale"
+    }
+}
+
+/** Detailed group metadata returned by `GroupProfileReply` (Low 352). */
+data class GroupProfile(
+    val groupId: UUID,
+    val name: String,
+    val charter: String,
+    val memberTitle: String,
+    val founderId: UUID,
+    val insigniaId: UUID,
+    val membershipFee: Int,
+    val openEnrollment: Boolean,
+    val memberCount: Int,
+    val roleCount: Int,
+)
+
+/** One summary row returned by `GroupNoticesListReply` (Low 59). */
+data class GroupNoticeSummary(
+    val groupId: UUID,
+    val noticeId: UUID,
+    val timestamp: Long,
+    val fromName: String,
+    val subject: String,
+    val hasAttachment: Boolean,
+    val assetType: Int,
+)
+
+/** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
+data class GroupNoticeMessage(
+    val groupId: UUID,
+    val subject: String,
+    val message: String,
+    val fromName: String,
+    val receivedAt: Long,
+)
+
 
 
 

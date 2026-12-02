@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -15,9 +17,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
@@ -25,6 +36,23 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+
+internal object MapScreenAccessibility {
+    const val CENTER_BADGE_LABEL = "YOU"
+
+    fun formatMapGridDescription(regionName: String?, gridX: Int, gridY: Int): String {
+        val label = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: "$gridX, $gridY"
+        return "5 by 5 region map centered on current region $label"
+    }
+
+    fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
+        role = Role.Image
+        contentDescription = description
+    }
+}
+
+internal fun Modifier.mapGridSummarySemantics(description: String): Modifier =
+    this.clearAndSetSemantics(MapScreenAccessibility.buildMapGridSemantics(description))
 
 @Composable
 fun MapScreen(host: ViewerHost) {
@@ -39,12 +67,17 @@ fun MapScreen(host: ViewerHost) {
     }
     val tiles = remember(r.gridX, r.gridY) { MapTiles.around(r.gridX, r.gridY, 2) }
     val cs = MaterialTheme.colorScheme
+    val mapGridDescription = remember(r.name, r.gridX, r.gridY) {
+        MapScreenAccessibility.formatMapGridDescription(r.name, r.gridX, r.gridY)
+    }
 
     val mapGrid: @Composable (Modifier) -> Unit = { mod ->
         // Tiles come from Second Life's map server; other grids advertise none, so those show open water.
         LazyVerticalGrid(
             columns = GridCells.Fixed(5),
-            modifier = mod.border(1.dp, cs.outlineVariant),
+            modifier = mod
+                .border(1.dp, cs.outlineVariant)
+                .mapGridSummarySemantics(mapGridDescription),
             userScrollEnabled = false,
         ) {
             items(tiles, key = { "${it.x},${it.y}" }) { t ->
@@ -56,10 +89,57 @@ fun MapScreen(host: ViewerHost) {
                 ) {
                     AsyncImage(
                         MapTiles.tileUrl(t.x, t.y),
-                        contentDescription = "Region ${t.x}, ${t.y}",
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    if (t.center) {
+                        val reticleHalo = cs.surface
+                        val reticleInk = cs.onSurface
+                        Canvas(
+                            Modifier
+                                .fillMaxSize()
+                                .testTag("map_center_reticle"),
+                        ) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val ringRadius = (minOf(size.width, size.height) * 0.22f).coerceAtLeast(4f)
+                            val tickOuter = (ringRadius * 1.55f).coerceAtMost(minOf(size.width, size.height) * 0.44f)
+                            val tickInner = ringRadius * 0.65f
+
+                            drawCircle(reticleHalo, radius = ringRadius, center = Offset(cx, cy), style = Stroke(width = 3.5f))
+                            drawCircle(reticleInk, radius = ringRadius, center = Offset(cx, cy), style = Stroke(width = 1.75f))
+
+                            val ticks = listOf(
+                                Offset(cx - tickOuter, cy) to Offset(cx - tickInner, cy),
+                                Offset(cx + tickInner, cy) to Offset(cx + tickOuter, cy),
+                                Offset(cx, cy - tickOuter) to Offset(cx, cy - tickInner),
+                                Offset(cx, cy + tickInner) to Offset(cx, cy + tickOuter),
+                            )
+                            for ((start, end) in ticks) {
+                                drawLine(reticleHalo, start, end, strokeWidth = 3.5f, cap = StrokeCap.Round)
+                                drawLine(reticleInk, start, end, strokeWidth = 1.75f, cap = StrokeCap.Round)
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(2.dp)
+                                .testTag("map_center_badge"),
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = cs.primaryContainer,
+                            contentColor = cs.onPrimaryContainer,
+                            border = BorderStroke(1.dp, cs.onPrimaryContainer),
+                        ) {
+                            Text(
+                                text = MapScreenAccessibility.CENTER_BADGE_LABEL,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
             }
         }

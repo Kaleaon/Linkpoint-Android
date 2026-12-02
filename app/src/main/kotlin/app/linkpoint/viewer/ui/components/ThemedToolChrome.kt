@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,9 +41,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
+
+/**
+ * The foreground token the theme pairs with [accent] when it is one of the scheme's or
+ * Linkpoint's accent slots (secondary / tertiary / error / ok / warn / info / badge).
+ * Falls back to onPrimary for the primary slot and any custom accent colour.
+ * Using the matched on-colour keeps panel titles and active HUD-chip labels legible for
+ * every palette × layout combination (onPrimary alone drops below 2.4:1 on some accents).
+ */
+private fun ColorScheme.onColorFor(accent: Color, extra: LinkpointColors): Color = when (accent) {
+    secondary -> onSecondary
+    tertiary -> onTertiary
+    error -> onError
+    extra.ok -> extra.onOk
+    extra.warn -> extra.onWarn
+    extra.info -> extra.onInfo
+    extra.badge -> extra.onBadge
+    else -> onPrimary
+}
 
 /**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
@@ -147,7 +167,7 @@ fun ThemedToolPanel(
                                     letterSpacing = 1.6.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = cs.onPrimary,
+                                color = cs.onColorFor(accentColor, lp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -158,7 +178,7 @@ fun ThemedToolPanel(
                                     onClick = onClose,
                                     modifier = Modifier.size(32.dp).testTag("tool_panel_close"),
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onPrimary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onColorFor(accentColor, lp), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -399,6 +419,7 @@ fun ThemedHudChip(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
@@ -414,7 +435,7 @@ fun ThemedHudChip(
         else -> cs.surfaceContainerHigh.copy(alpha = 0.86f)
     }
     val fg = when {
-        active -> cs.onPrimary
+        active -> cs.onColorFor(accent, lp)
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> accent
         pack.navChrome == NavChrome.BOTTOM_TERMINAL -> accent
         else -> cs.onSurface

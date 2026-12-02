@@ -3,11 +3,16 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Intent
 import android.os.Build
+import android.os.StatFs
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
-import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.CacheOverview
+import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
@@ -18,6 +23,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -37,12 +43,16 @@ import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,22 +82,83 @@ class ViewerHost(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val networkMonitor = BasicNetworkMonitor()
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
+
+    /** GitHub-release self-updater: launch popup + the Settings manual check. */
+    val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
     private val http = UrlConnectionHttp()
+    val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
+    private fun resolveCacheRoot(external: Boolean): File {
+        val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
+        return File(base, "linkpoint_cache").apply { mkdirs() }
+    }
+
+    lateinit var streamingCache: StreamingCacheController
+        private set
+
+    val caches: AssetCacheManager = AssetCacheManager(
+        initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
+        initialTotalLimitBytes = prefs.cacheTotalLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+        externalBytesProvider = { bucket ->
+            if (!::streamingCache.isInitialized) 0L
+            else when (bucket) {
+                CacheBucket.STREAMING -> streamingCache.streamingBytesUsed()
+                CacheBucket.DOWNLOADS -> streamingCache.downloadsExtraBytesUsed()
+                else -> 0L
+            }
+        },
+        externalClearer = { bucket ->
+            if (::streamingCache.isInitialized) {
+                when (bucket) {
+                    CacheBucket.STREAMING -> streamingCache.clearStreamingCache()
+                    CacheBucket.DOWNLOADS -> streamingCache.clearDownloadsExtraCache()
+                    else -> Unit
+                }
+            }
+        },
+        freeSpaceProvider = { dir ->
+            runCatching {
+                var target: File? = dir
+                while (target != null && !target.exists()) target = target.parentFile
+                val path = (target ?: app.cacheDir).absolutePath
+                StatFs(path).availableBytes
+            }.getOrElse { dir.usableSpace }
+        },
+    ).also { manager ->
+        for (bucket in CacheBucket.entries) {
+            manager.setBucketEnabled(bucket, prefs.isCacheBucketEnabled(bucket))
+        }
+        streamingCache = StreamingCacheController(
+            context = app,
+            initialRootDir = manager.rootDirectory(),
+            initialStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
+            initialDownloadsLimitBytes = manager.bucketLimitBytes(CacheBucket.DOWNLOADS),
+            initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
+            initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        )
+    }
+
+    /** Cached HTTP GET client for general asset/tile/download traffic. */
+    val cachingHttp: Http = CachingHttp(http, caches.downloads)
+    val cacheOverview = MutableStateFlow(caches.overview())
+    val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
+    val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
+
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         muteCacheStore = prefs.muteCacheStore,
+        assetDiskCache = caches.meshesAssets,
     )
-    val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
-    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] })
-    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } })
+    val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.textures)
+    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
+    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
     /** PBR material assets (design §6, step 3b): fetched by UUID over ViewerAsset, like meshes. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] })
+    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
-    val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] })
-    /** Sound assets come from the region's ViewerAsset capability. */
-    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] })
+    val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
+    /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
+    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
     val voiceEngine = AndroidWebRtcVoiceEngine(app)
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
@@ -96,7 +167,7 @@ class ViewerHost(
     /** Places object sounds in 3D around the camera or avatar. */
     val soundController = SoundController(app, session, sounds, scope, audioSettings)
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
-    val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings)
+    val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
@@ -138,6 +209,10 @@ class ViewerHost(
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Active resident or in-world object L$ payment modal target, or null when closed. */
+    val paymentTarget = MutableStateFlow<PaymentTarget?>(null)
+    /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
+    val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -164,6 +239,8 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.DISCONNECTED) {
                     pendingTeleportPrompt.value = null
+                    paymentTarget.value = null
+                    groupTarget.value = null
                 }
             }
         }
@@ -223,7 +300,15 @@ class ViewerHost(
         }
     }
 
-    fun login(grid: Grid, name: String, password: String, remember: Boolean, start: String, mfaToken: String) {
+    fun login(
+        grid: Grid,
+        name: String,
+        password: String,
+        remember: Boolean,
+        start: String,
+        mfaToken: String,
+        savePassword: Boolean = prefs.savePasswordEnabled,
+    ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         loginUi.value = LoginUi.Working
         scope.launch {
@@ -235,8 +320,17 @@ class ViewerHost(
                 )
                 val result = LoginClient.login(http, req)
                 result.mfaHash?.let { if (remember) prefs.saveMfaHash(grid.key, name, it) }
-                prefs.gridKey = grid.key; prefs.remember = remember; prefs.startLocation = start
+                prefs.gridKey = grid.key
+                prefs.remember = remember
+                prefs.savePasswordEnabled = savePassword
+                prefs.startLocation = start
                 prefs.rememberedName = if (remember) name else ""
+                if (savePassword && remember) {
+                    prefs.savePassword(grid.key, name, password)
+                } else {
+                    prefs.clearSavedPassword(grid.key, name)
+                }
+                savedPasswordCount.value = prefs.savedPasswordCount()
                 session.voice.gridKey = grid.key
                 session.connect(result)
                 loginUi.value = LoginUi.Idle
@@ -251,13 +345,128 @@ class ViewerHost(
         }
     }
 
+    fun clearSavedPasswordFor(gridKey: String, name: String) {
+        prefs.clearSavedPassword(gridKey, name)
+        savedPasswordCount.value = prefs.savedPasswordCount()
+    }
+
+    fun clearAllSavedPasswords() {
+        prefs.clearAllSavedPasswords()
+        savedPasswordCount.value = prefs.savedPasswordCount()
+    }
+
+    fun refreshCacheOverview() {
+        scope.launch(Dispatchers.IO) {
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    fun setCacheTotalLimitMb(limitMb: Int) {
+        prefs.cacheTotalLimitMb = limitMb
+        val applied = prefs.cacheTotalLimitMb
+        cacheTotalLimitMb.value = applied
+        scope.launch(Dispatchers.IO) {
+            caches.setTotalLimitMb(applied)
+            val needsStreamReset = streamingCache.streamingBytesUsed() > caches.bucketLimitBytes(CacheBucket.STREAMING)
+            if (needsStreamReset) {
+                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            }
+            streamingCache.reconfigure(
+                newRootDir = caches.rootDirectory(),
+                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+            )
+            caches.enforceGlobalBudget()
+            cacheOverview.value = caches.overview()
+            if (needsStreamReset) {
+                withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            }
+        }
+    }
+
+    fun setCacheLocationExternal(external: Boolean) {
+        val effectiveExternal = external && hasExternalCacheDir
+        prefs.cacheLocationExternal = effectiveExternal
+        scope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            val newRoot = resolveCacheRoot(effectiveExternal)
+            streamingCache.clearStreamingCache()
+            streamingCache.clearDownloadsExtraCache()
+            caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+            streamingCache.reconfigure(
+                newRootDir = newRoot,
+                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+            )
+            cacheOverview.value = caches.overview()
+            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+        }
+    }
+
+    fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
+        prefs.setCacheBucketEnabled(bucket, enabled)
+        scope.launch(Dispatchers.IO) {
+            if (bucket == CacheBucket.STREAMING && !enabled) {
+                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            }
+            caches.setBucketEnabled(bucket, enabled)
+            streamingCache.reconfigure(
+                newRootDir = caches.rootDirectory(),
+                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+            )
+            caches.enforceGlobalBudget()
+            cacheOverview.value = caches.overview()
+            if (bucket == CacheBucket.STREAMING && !enabled) {
+                withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            }
+        }
+    }
+
+    fun clearCacheBucket(bucket: CacheBucket) {
+        scope.launch(Dispatchers.IO) {
+            if (bucket == CacheBucket.STREAMING) {
+                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            }
+            caches.clearBucket(bucket)
+            cacheOverview.value = caches.overview()
+            if (bucket == CacheBucket.STREAMING) {
+                withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            }
+        }
+    }
+
+    fun clearAllCaches() {
+        scope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            caches.clearAll()
+            cacheOverview.value = caches.overview()
+            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+        }
+    }
+
     fun logout() {
         scope.launch {
             activeBeacon.value = null
+            paymentTarget.value = null
             pendingTeleportPrompt.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
+    }
+
+    fun openPaymentModal(target: PaymentTarget) {
+        paymentTarget.value = target
+    }
+
+    fun dismissPaymentModal() {
+        paymentTarget.value = null
     }
 
     /**
@@ -394,6 +603,7 @@ class ViewerHost(
     fun deleteCustomGrid(key: String) {
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
+        savedPasswordCount.value = prefs.savedPasswordCount()
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {

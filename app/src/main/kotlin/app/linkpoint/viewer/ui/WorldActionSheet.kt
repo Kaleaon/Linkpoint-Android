@@ -5,13 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
@@ -21,9 +18,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Button
@@ -32,10 +31,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.PickHit
@@ -57,6 +57,12 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+import kotlin.math.atan2
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Contextual 3D interaction panel shown when the resident taps an in-world prim, mesh, or avatar
@@ -76,22 +82,44 @@ fun WorldActionSheet(
     val isSeated by session.isSeated.collectAsState()
     val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
+    val objectPropsMap by session.objectProperties.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
-    val displayName = remember(hit.obj.localId, targetId) {
-        targetId?.let { session.knownName(it) }
+    val inspectInfo: ObjectInspectInfo? = if (!hit.isAvatar && targetId != null) objectPropsMap[targetId] else null
+
+    if (!hit.isAvatar) {
+        LaunchedEffect(obj.localId) {
+            runCatching { session.inspectObject(obj.localId) }
+        }
+        DisposableEffect(obj.localId) {
+            onDispose { runCatching { session.deselectObject(obj.localId) } }
+        }
+    }
+
+    val displayName = remember(hit.obj.localId, targetId, inspectInfo?.name) {
+        inspectInfo?.name?.takeIf { it.isNotBlank() }
+            ?: targetId?.let { session.knownName(it) }
             ?: obj.text?.lineSequence()?.firstOrNull()?.take(42)?.takeIf { it.isNotBlank() }
             ?: if (hit.isAvatar) "Resident #${obj.localId}" else "Object #${obj.localId}"
     }
 
-    var showPay by remember(hit) { mutableStateOf(false) }
-    var payAmount by remember(hit) { mutableStateOf("10") }
+    val initEuler = remember(hit.obj.localId) {
+        quatToEulerDegrees(obj.rotation.x, obj.rotation.y, obj.rotation.z, obj.rotation.w)
+    }
+
+    var showBuyConfirm by remember(hit) { mutableStateOf(false) }
+    var showInspect by remember(hit) { mutableStateOf(false) }
     var showEdit by remember(hit) { mutableStateOf(false) }
+    var editName by remember(hit, inspectInfo?.name) { mutableStateOf(inspectInfo?.name ?: displayName) }
+    var editDesc by remember(hit, inspectInfo?.description) { mutableStateOf(inspectInfo?.description.orEmpty()) }
     var editX by remember(hit) { mutableStateOf("%.2f".format(obj.position.x)) }
     var editY by remember(hit) { mutableStateOf("%.2f".format(obj.position.y)) }
     var editZ by remember(hit) { mutableStateOf("%.2f".format(obj.position.z)) }
+    var rotX by remember(hit) { mutableStateOf("%.1f".format(initEuler.x)) }
+    var rotY by remember(hit) { mutableStateOf("%.1f".format(initEuler.y)) }
+    var rotZ by remember(hit) { mutableStateOf("%.1f".format(initEuler.z)) }
     var scaleFactor by remember(hit) { mutableStateOf("1.0") }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
@@ -108,6 +136,9 @@ fun WorldActionSheet(
             append(if (hit.isAvatar) "Resident" else "In-World Object")
             append(" · %.1f m".format(hit.distance))
             if (!hit.isAvatar) append(" · Face ${hit.faceIndex}")
+            if (inspectInfo?.isForSale == true) {
+                append(" · For Sale L$${inspectInfo.salePrice} (${inspectInfo.saleTypeLabel})")
+            }
         },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
         onClose = onDismiss,
@@ -161,13 +192,16 @@ fun WorldActionSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
                     )
-                    ThemedHudChip(
-                        label = "Pay L$",
-                        icon = Icons.Filled.AttachMoney,
-                        active = showPay,
-                        onClick = { showPay = !showPay },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
-                    )
+                    if (targetId != session.selfId) {
+                        ThemedHudChip(
+                            label = "Pay L$",
+                            icon = Icons.Filled.AttachMoney,
+                            onClick = {
+                                host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                        )
+                    }
                 }
                 ThemedHudChip(
                     label = "Focus",
@@ -236,7 +270,7 @@ fun WorldActionSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = "Touch",
+                    label = inspectInfo?.touchName?.ifBlank { "Touch" } ?: "Touch",
                     icon = Icons.Filled.TouchApp,
                     active = true,
                     onClick = {
@@ -257,7 +291,7 @@ fun WorldActionSheet(
                     )
                 } else if (targetId != null) {
                     ThemedHudChip(
-                        label = "Sit Here",
+                        label = inspectInfo?.sitName?.ifBlank { "Sit Here" } ?: "Sit Here",
                         icon = Icons.Filled.EventSeat,
                         onClick = {
                             val ok = session.sitOn(targetId)
@@ -266,6 +300,32 @@ fun WorldActionSheet(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
                     )
                 }
+                if (inspectInfo?.isForSale == true) {
+                    ThemedHudChip(
+                        label = "Buy L$${inspectInfo.salePrice}",
+                        icon = Icons.Filled.ShoppingCart,
+                        accent = cs.secondary,
+                        active = showBuyConfirm,
+                        onClick = {
+                            showBuyConfirm = !showBuyConfirm
+                            showInspect = false
+                            showEdit = false
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
+                    )
+                }
+                ThemedHudChip(
+                    label = "Inspect",
+                    icon = Icons.Filled.Info,
+                    active = showInspect,
+                    onClick = {
+                        showInspect = !showInspect
+                        showEdit = false
+                        showBuyConfirm = false
+                        if (showInspect) runCatching { session.inspectObject(obj.localId) }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_inspect"),
+                )
                 ThemedHudChip(
                     label = "Focus",
                     icon = Icons.Filled.CenterFocusStrong,
@@ -285,8 +345,19 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Pay L$",
                         icon = Icons.Filled.AttachMoney,
-                        active = showPay,
-                        onClick = { showPay = !showPay; showEdit = false },
+                        onClick = {
+                            showEdit = false
+                            showInspect = false
+                            showBuyConfirm = false
+                            host.openPaymentModal(
+                                PaymentTarget.InWorldObject(
+                                    id = targetId,
+                                    name = displayName,
+                                    localId = obj.localId,
+                                    ownerId = obj.ownerId,
+                                ),
+                            )
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
                 }
@@ -294,7 +365,11 @@ fun WorldActionSheet(
                     label = "Edit",
                     icon = Icons.Filled.Edit,
                     active = showEdit,
-                    onClick = { showEdit = !showEdit; showPay = false },
+                    onClick = {
+                        showEdit = !showEdit
+                        showInspect = false
+                        showBuyConfirm = false
+                    },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
                 )
                 ThemedHudChip(
@@ -337,47 +412,115 @@ fun WorldActionSheet(
             }
         }
 
-        // Inline Pay L$ drawer
-        if (showPay && targetId != null) {
+        // Inline Buy confirmation drawer
+        if (showBuyConfirm && inspectInfo?.isForSale == true && !hit.isAvatar) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Surface(
+                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Buy \"${inspectInfo.name.ifBlank { displayName }}\"",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "${inspectInfo.saleTypeLabel} · L$${inspectInfo.salePrice}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            session.buyObject(obj.localId, inspectInfo.saleType, inspectInfo.salePrice)
+                            statusMsg = "Purchase request sent (L$${inspectInfo.salePrice})"
+                            showBuyConfirm = false
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_buy_confirm"),
+                    ) { Text("Confirm L$${inspectInfo.salePrice}") }
+                }
+            }
+        }
+
+        // Inline Object Inspection drawer
+        if (showInspect && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Object Inspection")
+            if (inspectInfo == null) {
+                Text(
+                    "Waiting for simulator ObjectProperties…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    InspectRow("Name", inspectInfo.name.ifBlank { "—" })
+                    InspectRow("Description", inspectInfo.description.ifBlank { "—" })
+                    InspectRow("Creator", resolveAgentLabel(session.knownName(inspectInfo.creatorId), inspectInfo.creatorId))
+                    InspectRow("Owner", resolveAgentLabel(session.knownName(inspectInfo.ownerId), inspectInfo.ownerId))
+                    InspectRow("Your Perms", formatPermMask(inspectInfo.ownerMask))
+                    InspectRow("Next Owner", formatPermMask(inspectInfo.nextOwnerMask))
+                    InspectRow(
+                        "Sale",
+                        if (inspectInfo.isForSale) "${inspectInfo.saleTypeLabel} — L$${inspectInfo.salePrice}" else "Not for sale",
+                    )
+                    InspectRow("Position", "%.2f, %.2f, %.2f".format(obj.position.x, obj.position.y, obj.position.z))
+                    InspectRow("Size", "%.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
+                }
+            }
+        }
+
+        // Inline Object Edit (Name/Description + Position/Rotation/Scale)
+        if (showEdit && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Object Name & Description")
+            OutlinedTextField(
+                value = editName,
+                onValueChange = { editName = it.take(63) },
+                label = { Text("Object Name") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("world_edit_name_input"),
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
-                    value = payAmount,
-                    onValueChange = { payAmount = it.filter(Char::isDigit).take(7) },
-                    label = { Text("L$ Amount") },
+                    value = editDesc,
+                    onValueChange = { editDesc = it.take(127) },
+                    label = { Text("Description") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
                         .worldTextInputFocus(host.worldInput)
-                        .testTag("world_pay_amount_input"),
+                        .testTag("world_edit_desc_input"),
                 )
-                Button(
-                    enabled = (payAmount.toIntOrNull() ?: 0) > 0,
+                OutlinedButton(
                     onClick = {
-                        val amt = payAmount.toIntOrNull() ?: return@Button
-                        session.payObject(targetId, amt, isResident = hit.isAvatar, description = displayName)
-                        statusMsg = "Paid L$ $amt"
-                        showPay = false
+                        session.renameObject(obj.localId, editName, editDesc)
+                        statusMsg = "Updated name & description"
                     },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_pay_confirm"),
-                ) { Text("Pay") }
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
+                ) { Text("Save Info") }
             }
-        }
 
-        // Inline Quick Transform Edit (Position & Scale)
-        if (showEdit && !hit.isAvatar) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Quick Transform")
+            ThemedSectionTitle("Position, Rotation (°) & Scale")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = editX,
                     onValueChange = { editX = it },
-                    label = { Text("X") },
+                    label = { Text("Pos X") },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -386,7 +529,7 @@ fun WorldActionSheet(
                 OutlinedTextField(
                     value = editY,
                     onValueChange = { editY = it },
-                    label = { Text("Y") },
+                    label = { Text("Pos Y") },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -395,7 +538,36 @@ fun WorldActionSheet(
                 OutlinedTextField(
                     value = editZ,
                     onValueChange = { editZ = it },
-                    label = { Text("Z") },
+                    label = { Text("Pos Z") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = rotX,
+                    onValueChange = { rotX = it },
+                    label = { Text("Rot X°") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput),
+                )
+                OutlinedTextField(
+                    value = rotY,
+                    onValueChange = { rotY = it },
+                    label = { Text("Rot Y°") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput),
+                )
+                OutlinedTextField(
+                    value = rotZ,
+                    onValueChange = { rotZ = it },
+                    label = { Text("Rot Z°") },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -421,13 +593,22 @@ fun WorldActionSheet(
                         val nx = editX.toFloatOrNull() ?: obj.position.x
                         val ny = editY.toFloatOrNull() ?: obj.position.y
                         val nz = editZ.toFloatOrNull() ?: obj.position.z
+                        val rx = rotX.toFloatOrNull() ?: initEuler.x
+                        val ry = rotY.toFloatOrNull() ?: initEuler.y
+                        val rz = rotZ.toFloatOrNull() ?: initEuler.z
+                        val packedQuat = eulerDegreesToPackedQuat(rx, ry, rz)
                         val sf = (scaleFactor.toFloatOrNull() ?: 1f).coerceIn(0.05f, 20f)
                         val newScale = Vec3(
                             (obj.scale.x * sf).coerceIn(0.01f, 64f),
                             (obj.scale.y * sf).coerceIn(0.01f, 64f),
                             (obj.scale.z * sf).coerceIn(0.01f, 64f),
                         )
-                        session.editObjectTransform(obj.localId, position = Vec3(nx, ny, nz), scale = newScale)
+                        session.editObjectTransform(
+                            obj.localId,
+                            position = Vec3(nx, ny, nz),
+                            rotationXyz = packedQuat,
+                            scale = newScale,
+                        )
                         statusMsg = "Transform update sent"
                         showEdit = false
                     },
@@ -449,4 +630,68 @@ fun WorldActionSheet(
     if (showProfile && targetId != null) {
         ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
     }
+}
+
+@Composable
+private fun InspectRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun resolveAgentLabel(known: String?, id: UUID): String = when {
+    !known.isNullOrBlank() -> known
+    id.mostSignificantBits == 0L && id.leastSignificantBits == 0L -> "—"
+    else -> id.toString().take(8) + "…"
+}
+
+private fun formatPermMask(mask: Long): String {
+    val parts = buildList {
+        if ((mask and 0x00004000L) != 0L) add("Modify")
+        if ((mask and 0x00008000L) != 0L) add("Copy")
+        if ((mask and 0x00002000L) != 0L) add("Transfer")
+    }
+    return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
+}
+
+private fun quatToEulerDegrees(x: Float, y: Float, z: Float, w: Float): Vec3 {
+    val sinr = 2.0 * (w * x + y * z)
+    val cosr = 1.0 - 2.0 * (x * x + y * y)
+    val roll = Math.toDegrees(atan2(sinr, cosr)).toFloat()
+
+    val sinp = 2.0 * (w * y - z * x)
+    val pitch = if (kotlin.math.abs(sinp) >= 1.0) {
+        Math.toDegrees(Math.copySign(Math.PI / 2.0, sinp)).toFloat()
+    } else {
+        Math.toDegrees(asin(sinp)).toFloat()
+    }
+
+    val siny = 2.0 * (w * z + x * y)
+    val cosy = 1.0 - 2.0 * (y * y + z * z)
+    val yaw = Math.toDegrees(atan2(siny, cosy)).toFloat()
+    return Vec3(roll, pitch, yaw)
+}
+
+private fun eulerDegreesToPackedQuat(rxDeg: Float, ryDeg: Float, rzDeg: Float): Vec3 {
+    val hr = Math.toRadians(rxDeg.toDouble()) * 0.5
+    val hp = Math.toRadians(ryDeg.toDouble()) * 0.5
+    val hy = Math.toRadians(rzDeg.toDouble()) * 0.5
+    val cr = cos(hr); val sr = sin(hr)
+    val cp = cos(hp); val sp = sin(hp)
+    val cy = cos(hy); val sy = sin(hy)
+
+    var qw = cr * cp * cy + sr * sp * sy
+    var qx = sr * cp * cy - cr * sp * sy
+    var qy = cr * sp * cy + sr * cp * sy
+    var qz = cr * cp * sy - sr * sp * cy
+    val len = sqrt(qw * qw + qx * qx + qy * qy + qz * qz).takeIf { it > 1e-8 } ?: 1.0
+    qw /= len; qx /= len; qy /= len; qz /= len
+    if (qw < 0.0) {
+        qx = -qx; qy = -qy; qz = -qz
+    }
+    return Vec3(qx.toFloat(), qy.toFloat(), qz.toFloat())
 }

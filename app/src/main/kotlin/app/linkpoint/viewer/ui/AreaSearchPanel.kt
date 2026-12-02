@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Explore
@@ -206,6 +207,7 @@ fun AreaSearchPanel(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(results.take(150), key = { it.localId }) { item ->
+                    val canPay = item.fullId != null && (!item.isAvatar || item.fullId != session.selfId)
                     AreaSearchResultRow(
                         item = item,
                         isBeaconActive = activeBeacon?.localId == item.localId,
@@ -220,6 +222,22 @@ fun AreaSearchPanel(
                         onTouch = {
                             session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
                         },
+                        onPay = if (canPay) {
+                            {
+                                val fid = item.fullId ?: return@AreaSearchResultRow
+                                val target = if (item.isAvatar) {
+                                    PaymentTarget.Resident(fid, item.name)
+                                } else {
+                                    PaymentTarget.InWorldObject(
+                                        id = fid,
+                                        name = item.name,
+                                        localId = item.localId,
+                                        ownerId = session.scene.get(item.localId)?.ownerId,
+                                    )
+                                }
+                                host.openPaymentModal(target)
+                            }
+                        } else null,
                     )
                 }
             }
@@ -234,6 +252,7 @@ private fun AreaSearchResultRow(
     onToggleBeacon: () -> Unit,
     onFocus: () -> Unit,
     onTouch: () -> Unit,
+    onPay: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -301,6 +320,19 @@ private fun AreaSearchResultRow(
                     contentDescription = "Focus camera",
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            if (onPay != null) {
+                IconButton(
+                    onClick = onPay,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AttachMoney,
+                        contentDescription = "Pay L$",
+                        tint = cs.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             if (!item.isAvatar) {
                 IconButton(

@@ -1,0 +1,259 @@
+package app.linkpoint.viewer.data
+
+import android.content.Context
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.cache.CacheDataSink
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import app.linkpoint.core.cache.DiskByteCache
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache as CoilDiskCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import java.io.File
+import java.util.concurrent.TimeUnit
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import okio.Path.Companion.toOkioPath
+
+/**
+ * Owns Android-native persistent caches for:
+ *  - **Streaming Media** (`<root>/streaming`): singleton Jetpack Media3 [SimpleCache] backed by
+ *    [LeastRecentlyUsedCacheEvictor] + [StandaloneDatabaseProvider]. Caches finite audio/video
+ *    streams and HLS segments up to the Streaming budget while letting infinite SHOUTcast/Icecast
+ *    streams bypass unbounded writes cleanly.
+ *  - **Additional Downloads HTTP + Coil** (`<root>/downloads_http` & `<root>/downloads_coil`):
+ *    OkHttp HTTP response cache for stream playlists/downloads and Coil 3 disk cache for map
+ *    tiles (`map.secondlife.com`) and web images.
+ */
+@OptIn(UnstableApi::class)
+class StreamingCacheController(
+    private val context: Context,
+    initialRootDir: File,
+    initialStreamingLimitBytes: Long,
+    initialDownloadsLimitBytes: Long,
+    initialStreamingEnabled: Boolean = true,
+    initialDownloadsEnabled: Boolean = true,
+) {
+    private val lock = Any()
+    private val dbProvider = StandaloneDatabaseProvider(context.applicationContext)
+
+    private var rootDir: File = initialRootDir
+    private var streamingLimitBytes: Long = initialStreamingLimitBytes.coerceAtLeast(0L)
+    private var downloadsLimitBytes: Long = initialDownloadsLimitBytes.coerceAtLeast(0L)
+    private var streamingEnabled: Boolean = initialStreamingEnabled
+    private var downloadsEnabled: Boolean = initialDownloadsEnabled
+
+    private var simpleCache: SimpleCache? = null
+    private var simpleCacheLimit: Long = -1L
+    private var simpleCacheDir: File? = null
+
+    private var okHttpCache: Cache? = null
+    private var coilDiskCache: CoilDiskCache? = null
+
+    /** Direct OkHttp client for live audio/video transport (no double HTTP body caching on media chunks). */
+    val directOkHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    /** OkHttp client with optional persistent HTTP response cache for playlists, downloads, and map tiles. */
+    @Volatile
+    var cachingOkHttpClient: OkHttpClient = directOkHttpClient
+        private set
+
+    init {
+        rebuildDownloadClientsLocked()
+    }
+
+    fun reconfigure(
+        newRootDir: File,
+        newStreamingLimitBytes: Long,
+        newDownloadsLimitBytes: Long,
+        newStreamingEnabled: Boolean,
+        newDownloadsEnabled: Boolean,
+    ) {
+        synchronized(lock) {
+            val rootChanged = rootDir.absolutePath != newRootDir.absolutePath
+            val streamingChanged = rootChanged ||
+                streamingLimitBytes != newStreamingLimitBytes ||
+                streamingEnabled != newStreamingEnabled
+            val downloadsChanged = rootChanged ||
+                downloadsLimitBytes != newDownloadsLimitBytes ||
+                downloadsEnabled != newDownloadsEnabled
+
+            rootDir = newRootDir
+            streamingLimitBytes = newStreamingLimitBytes.coerceAtLeast(0L)
+            downloadsLimitBytes = newDownloadsLimitBytes.coerceAtLeast(0L)
+            streamingEnabled = newStreamingEnabled
+            downloadsEnabled = newDownloadsEnabled
+
+            if (streamingChanged) {
+                releaseSimpleCacheLocked(deleteDir = false)
+            }
+            if (downloadsChanged) {
+                rebuildDownloadClientsLocked()
+            }
+        }
+    }
+
+    fun buildMediaDataSourceFactory(userAgent: String): DataSource.Factory {
+        val upstream = OkHttpDataSource.Factory(directOkHttpClient)
+            .setUserAgent(userAgent)
+            .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+        val cache = synchronized(lock) {
+            if (!streamingEnabled || streamingLimitBytes <= 0L) null else ensureSimpleCacheLocked()
+        } ?: return upstream
+
+        return CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(upstream)
+            .setCacheWriteDataSinkFactory(
+                CacheDataSink.Factory()
+                    .setCache(cache)
+                    .setFragmentSize(2L * 1024L * 1024L),
+            )
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    fun installCoilImageLoader() {
+        SingletonImageLoader.setSafe { appCtx ->
+            val disk = synchronized(lock) { coilDiskCache }
+            ImageLoader.Builder(appCtx)
+                .components {
+                    add(OkHttpNetworkFetcherFactory(callFactory = { cachingOkHttpClient }))
+                }
+                .apply {
+                    if (disk != null) {
+                        diskCache { disk }
+                    }
+                }
+                .build()
+        }
+    }
+
+    fun streamingBytesUsed(): Long = synchronized(lock) {
+        simpleCache?.cacheSpace ?: directorySizeBytes(File(rootDir, STREAMING_DIR))
+    }
+
+    fun downloadsExtraBytesUsed(): Long = synchronized(lock) {
+        val httpBytes = runCatching { okHttpCache?.size() ?: directorySizeBytes(File(rootDir, HTTP_CACHE_DIR)) }
+            .getOrDefault(directorySizeBytes(File(rootDir, HTTP_CACHE_DIR)))
+        val coilBytes = runCatching { coilDiskCache?.size ?: directorySizeBytes(File(rootDir, COIL_CACHE_DIR)) }
+            .getOrDefault(directorySizeBytes(File(rootDir, COIL_CACHE_DIR)))
+        httpBytes + coilBytes
+    }
+
+    fun clearStreamingCache() {
+        synchronized(lock) {
+            releaseSimpleCacheLocked(deleteDir = true)
+            DiskByteCache.deleteDirectoryContents(File(rootDir, STREAMING_DIR))
+        }
+    }
+
+    fun clearDownloadsExtraCache() {
+        synchronized(lock) {
+            runCatching { okHttpCache?.evictAll() }
+            runCatching { coilDiskCache?.clear() }
+            DiskByteCache.deleteDirectoryContents(File(rootDir, HTTP_CACHE_DIR))
+            DiskByteCache.deleteDirectoryContents(File(rootDir, COIL_CACHE_DIR))
+            rebuildDownloadClientsLocked()
+        }
+    }
+
+    fun release() {
+        synchronized(lock) {
+            releaseSimpleCacheLocked(deleteDir = false)
+            runCatching { okHttpCache?.close() }
+            okHttpCache = null
+        }
+    }
+
+    private fun ensureSimpleCacheLocked(): SimpleCache? {
+        val targetDir = File(rootDir, STREAMING_DIR).apply { mkdirs() }
+        val existing = simpleCache
+        if (existing != null && simpleCacheDir?.absolutePath == targetDir.absolutePath && simpleCacheLimit == streamingLimitBytes) {
+            return existing
+        }
+        releaseSimpleCacheLocked(deleteDir = false)
+        return runCatching {
+            val evictor = LeastRecentlyUsedCacheEvictor(streamingLimitBytes.coerceAtLeast(MIN_SIMPLE_CACHE_BYTES))
+            SimpleCache(targetDir, evictor, dbProvider).also { created ->
+                simpleCache = created
+                simpleCacheDir = targetDir
+                simpleCacheLimit = streamingLimitBytes
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "SimpleCache unavailable for $targetDir: ${err.message}")
+        }.getOrNull()
+    }
+
+    private fun releaseSimpleCacheLocked(deleteDir: Boolean) {
+        val dir = simpleCacheDir ?: File(rootDir, STREAMING_DIR)
+        simpleCache?.let { cache ->
+            runCatching { cache.release() }
+        }
+        simpleCache = null
+        simpleCacheDir = null
+        simpleCacheLimit = -1L
+        if (deleteDir) {
+            DiskByteCache.deleteDirectoryContents(dir)
+        }
+    }
+
+    private fun rebuildDownloadClientsLocked() {
+        runCatching { okHttpCache?.close() }
+        okHttpCache = null
+
+        val httpBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
+        val coilBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L
+
+        if (httpBytes >= MIN_DOWNLOAD_CACHE_BYTES) {
+            val httpDir = File(rootDir, HTTP_CACHE_DIR).apply { mkdirs() }
+            okHttpCache = runCatching { Cache(httpDir, httpBytes) }.getOrNull()
+        }
+
+        coilDiskCache = if (coilBytes >= MIN_DOWNLOAD_CACHE_BYTES) {
+            val coilDir = File(rootDir, COIL_CACHE_DIR).apply { mkdirs() }
+            runCatching {
+                CoilDiskCache.Builder()
+                    .directory(coilDir.toOkioPath())
+                    .maxSizeBytes(coilBytes)
+                    .build()
+            }.getOrNull()
+        } else {
+            null
+        }
+
+        cachingOkHttpClient = directOkHttpClient.newBuilder()
+            .cache(okHttpCache)
+            .build()
+    }
+
+    private fun directorySizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        var total = 0L
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile) total += f.length().coerceAtLeast(0L)
+        }
+        return total
+    }
+
+    private companion object {
+        const val TAG = "StreamingCacheCtrl"
+        const val STREAMING_DIR = "streaming"
+        const val HTTP_CACHE_DIR = "downloads_http"
+        const val COIL_CACHE_DIR = "downloads_coil"
+        const val MIN_SIMPLE_CACHE_BYTES = 1L * 1024L * 1024L
+        const val MIN_DOWNLOAD_CACHE_BYTES = 1L * 1024L * 1024L
+    }
+}

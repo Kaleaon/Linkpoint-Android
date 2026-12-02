@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
@@ -66,8 +69,12 @@ fun LoginScreen(host: ViewerHost) {
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
-    var password by remember { mutableStateOf("") }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
+    var savePassword by rememberSaveable { mutableStateOf(prefs.savePasswordEnabled) }
+    var password by remember { mutableStateOf(prefs.savedPassword(gridKey, name)) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var passwordEditedManually by remember { mutableStateOf(false) }
+    var hasSavedPasswordForAccount by remember { mutableStateOf(password.isNotEmpty()) }
     var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
     var customStartMode by rememberSaveable {
         mutableStateOf(prefs.startLocation.startsWith("uri:", ignoreCase = true))
@@ -110,6 +117,17 @@ fun LoginScreen(host: ViewerHost) {
         start = dest.toStartLocationUri()
         compactPane = CompactLoginPane.SIGN_IN
         host.consumePendingLoginDestination()
+    }
+
+    LaunchedEffect(gridKey, name) {
+        val stored = prefs.savedPassword(gridKey, name)
+        hasSavedPasswordForAccount = stored.isNotEmpty()
+        if (stored.isNotEmpty()) {
+            password = stored
+            passwordEditedManually = false
+        } else if (!passwordEditedManually) {
+            password = ""
+        }
     }
 
     BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
@@ -317,12 +335,26 @@ fun LoginScreen(host: ViewerHost) {
             )
             OutlinedTextField(
                 value = password,
-                onValueChange = { password = it },
+                onValueChange = {
+                    password = it
+                    passwordEditedManually = true
+                },
                 label = { Text("Password") },
                 singleLine = true,
                 enabled = !working,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    IconButton(
+                        onClick = { passwordVisible = !passwordVisible },
+                        modifier = Modifier.testTag("login_password_visibility_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
             )
             if (ui is LoginUi.NeedsMfa) {
@@ -423,13 +455,51 @@ fun LoginScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth().testTag("login_custom_start_input"),
                 )
             }
-            ThemedCheckboxRow(
-                title = "Remember my name on this device",
-                checked = rememberMe,
-                onCheckedChange = { rememberMe = it },
-                enabled = !working,
-                modifier = Modifier.testTag("login_remember_checkbox"),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ThemedCheckboxRow(
+                    title = "Remember my name on this device",
+                    checked = rememberMe,
+                    onCheckedChange = { checked ->
+                        rememberMe = checked
+                        if (!checked) savePassword = false
+                    },
+                    enabled = !working,
+                    modifier = Modifier.testTag("login_remember_name_checkbox"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedCheckboxRow(
+                        title = "Save password (encrypted)",
+                        checked = savePassword,
+                        onCheckedChange = { checked ->
+                            savePassword = checked
+                            if (checked) rememberMe = true
+                        },
+                        enabled = !working,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("login_save_password_checkbox"),
+                    )
+                    if (hasSavedPasswordForAccount) {
+                        TextButton(
+                            onClick = {
+                                host.clearSavedPasswordFor(grid.key, name)
+                                hasSavedPasswordForAccount = false
+                                password = ""
+                                passwordEditedManually = false
+                            },
+                            enabled = !working,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_clear_saved_password_button"),
+                        ) {
+                            Text("Clear saved")
+                        }
+                    }
+                }
+            }
             when (val u = ui) {
                 is LoginUi.Failed -> Text(
                     text = u.message,
@@ -439,7 +509,7 @@ fun LoginScreen(host: ViewerHost) {
                 else -> Unit
             }
             Button(
-                onClick = { host.login(grid, name, password, rememberMe, start, mfa) },
+                onClick = { host.login(grid, name, password, rememberMe, start, mfa, savePassword) },
                 enabled = !working && name.isNotBlank() && password.isNotEmpty() && (!customStartMode || selectedDest != null),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
@@ -454,7 +524,11 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             Text(
-                "Passwords are sent only to the grid's login service and are never stored.",
+                if (savePassword) {
+                    "Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid."
+                } else {
+                    "Passwords are sent only to the grid's login service and are not saved on this device."
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )

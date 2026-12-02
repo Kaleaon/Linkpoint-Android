@@ -6,6 +6,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MediaState
 import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamingCacheController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,16 +53,17 @@ class ParcelAudioPlayer(
     private val prefs: Prefs,
     scope: CoroutineScope,
     settings: StateFlow<AudioSettings>,
+    cacheController: StreamingCacheController? = null,
 ) {
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
     val state: StateFlow<ParcelAudioState> = _state
     private val userPlay = MutableStateFlow(false)
     private val customUrl = MutableStateFlow(prefs.customMusicUrl)
 
-    private val music = StreamPlayer(context, scope) { s, m, meta ->
+    private val music = StreamPlayer(context, scope, cacheController) { s, m, meta ->
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
     }
-    private val media = StreamPlayer(context, scope) { s, m, meta ->
+    private val media = StreamPlayer(context, scope, cacheController) { s, m, meta ->
         _state.value = _state.value.copy(mediaStatus = s, mediaMessage = m, mediaMeta = meta)
     }
     private var lastSeek = Float.NaN
@@ -99,6 +101,16 @@ class ParcelAudioPlayer(
     /** Force reconnect the currently active music stream. */
     fun reconnectMusic() {
         music.reconnect()
+    }
+
+    fun releaseActivePlayersForCacheReset() {
+        music.release()
+        media.release()
+    }
+
+    fun reconnectActiveStreams() {
+        music.reconnect()
+        media.reconnect()
     }
 
     private fun apply(i: Inputs, user: Boolean, custom: String) {

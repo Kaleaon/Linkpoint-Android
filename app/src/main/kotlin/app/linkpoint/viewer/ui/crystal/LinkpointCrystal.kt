@@ -1,25 +1,31 @@
 package app.linkpoint.viewer.ui.crystal
 
+import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+
+object LinkpointCrystalDefaults {
+    const val DEFAULT_CONTENT_DESCRIPTION = "Linkpoint crystal logo"
+
+    fun shouldAnimate(animated: Boolean, animatorDurationScale: Float): Boolean =
+        animated && !CrystalLoaderDefaults.isReducedMotion(animatorDurationScale)
+}
 
 /**
  * Native Jetpack Compose Canvas rendering of the Linkpoint crystal brand mark,
@@ -28,8 +34,16 @@ import kotlin.math.sin
 @Composable
 fun LinkpointCrystal(
     modifier: Modifier = Modifier,
-    animated: Boolean = true
+    animated: Boolean = true,
+    contentDescription: String? = LinkpointCrystalDefaults.DEFAULT_CONTENT_DESCRIPTION,
 ) {
+    val context = LocalContext.current
+    val animatorScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+    }
+    val shouldAnimate = LinkpointCrystalDefaults.shouldAnimate(animated, animatorScale)
     val colorScheme = MaterialTheme.colorScheme
     // LocalLinkpoint composition local subscription for dynamic brand token binding
     val localLinkpoint = LocalLinkpoint.current
@@ -102,10 +116,10 @@ fun LinkpointCrystal(
     val faceStroke = remember { Stroke(width = 1.5f, join = StrokeJoin.Round, cap = StrokeCap.Round) }
     val baseStroke = remember { Stroke(width = 1.5f, join = StrokeJoin.Round) }
 
-    // Hardware-accelerated animation transition for orbiting motes
-    val transition = rememberInfiniteTransition(label = "LinkpointCrystalTransition")
-    val orbitAngle by if (animated) {
-        transition.animateFloat(
+    // Hardware-accelerated animation transition for orbiting motes unless disabled or reduced motion is active
+    val orbitAngle = if (shouldAnimate) {
+        val transition = rememberInfiniteTransition(label = "LinkpointCrystalTransition")
+        val angle by transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -114,15 +128,16 @@ fun LinkpointCrystal(
             ),
             label = "orbitAngle"
         )
+        angle
     } else {
-        remember { mutableFloatStateOf(0f) }
+        0f
     }
 
     val paths = CrystalGeometry.paths
 
     Canvas(
         modifier = modifier
-            .semantics { contentDescription = "Linkpoint crystal logo" }
+            .crystalImageSemantics(contentDescription)
     ) {
         val masterSize = CrystalGeometry.MASTER_CANVAS_SIZE
         val scale = min(size.width, size.height) / masterSize
@@ -143,7 +158,7 @@ fun LinkpointCrystal(
             drawPath(path = paths.orbitFarPath, color = sec2.copy(alpha = 0.16f), style = orbitFarStroke)
             drawPath(path = paths.orbitFarOuterPath, color = outv.copy(alpha = 0.55f), style = orbitOuterStroke)
 
-            if (animated) {
+            if (shouldAnimate) {
                 for (m in CrystalGeometry.motes) {
                     val motePhaseDeg = (orbitAngle - (m.beginDelaySec / CrystalGeometry.CYCLE_DURATION_SEC) * 360f) % 360f
                     val rad = Math.toRadians(motePhaseDeg.toDouble())
@@ -213,7 +228,7 @@ fun LinkpointCrystal(
             drawPath(path = paths.orbitNearPath, color = sec2.copy(alpha = 0.38f), style = orbitFarStroke)
             drawPath(path = paths.orbitNearOuterPath, color = outv, style = orbitOuterStroke)
 
-            if (animated) {
+            if (shouldAnimate) {
                 for (m in CrystalGeometry.motes) {
                     val motePhaseDeg = (orbitAngle - (m.beginDelaySec / CrystalGeometry.CYCLE_DURATION_SEC) * 360f) % 360f
                     val rad = Math.toRadians(motePhaseDeg.toDouble())

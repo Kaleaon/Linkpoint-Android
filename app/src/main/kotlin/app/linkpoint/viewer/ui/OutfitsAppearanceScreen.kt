@@ -23,8 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,7 +38,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -70,6 +72,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,9 +81,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * **Outfits, Inventory Actions & Body Shape Studio**:
- * - Tab 0: Browse Inventory with **Wear / Attach** (attachment-point picker), **Detach**, and **Rez**
- * - Tab 1: Live **Body & Shape** sliders (`VisualParams.EDITABLE_SLIDERS`) driving fitted-mesh bones
- * - Tab 2: **Upload Texture** via zero-permission Android Photo Picker (`PickVisualMedia`)
+ * - Tab 0: **Outfits & Worn** (`My Outfits` 1-tap Wear/Add + `Current Outfit` live Detach)
+ * - Tab 1: **Wear & Rez** (browse inventory with attachment-point picker, Detach, Rez)
+ * - Tab 2: **Body Shape** (`VisualParams.EDITABLE_SLIDERS` + Sync Shape to Grid)
+ * - Tab 3: **Upload** via zero-permission Android Photo Picker (`PickVisualMedia`)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,30 +94,212 @@ fun OutfitsAppearanceScreen(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier = modifier.fillMaxSize()) {
-        SecondaryTabRow(selectedTabIndex = tab) {
+        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0 },
-                text = { Text("Wear & Rez") },
-                modifier = Modifier.testTag("outfits_tab_wear"),
+                text = { Text("Outfits") },
+                modifier = Modifier.testTag("outfits_tab_outfits"),
             )
             Tab(
                 selected = tab == 1,
                 onClick = { tab = 1 },
-                text = { Text("Body Shape") },
-                modifier = Modifier.testTag("outfits_tab_shape"),
+                text = { Text("Wear & Rez") },
+                modifier = Modifier.testTag("outfits_tab_wear"),
             )
             Tab(
                 selected = tab == 2,
                 onClick = { tab = 2 },
+                text = { Text("Body Shape") },
+                modifier = Modifier.testTag("outfits_tab_shape"),
+            )
+            Tab(
+                selected = tab == 3,
+                onClick = { tab = 3 },
                 text = { Text("Upload") },
                 modifier = Modifier.testTag("outfits_tab_upload"),
             )
         }
         when (tab) {
-            0 -> InventoryWearAndRezTab(host)
-            1 -> BodyShapeSlidersTab(host)
+            0 -> OutfitsAndWornTab(host)
+            1 -> InventoryWearAndRezTab(host)
+            2 -> BodyShapeSlidersTab(host)
             else -> TextureUploadTab(host)
+        }
+    }
+}
+
+@Composable
+private fun OutfitsAndWornTab(host: ViewerHost) {
+    val inv by host.session.inventory.collectAsState()
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    var loading by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    val cofId = host.session.currentOutfitFolderId()
+    val myOutfitsId = host.session.myOutfitsFolderId()
+
+    LaunchedEffect(cofId, myOutfitsId) {
+        loading = true
+        if (cofId != null && cofId !in inv.loaded) {
+            runCatching { host.session.fetchInventoryFolder(cofId) }
+        }
+        if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+            runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
+        }
+        loading = false
+    }
+
+    val wornItems = cofId?.let { inv.items[it] }.orEmpty()
+    val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "outfits_header") {
+            ThemedToolPanel(
+                title = "Outfits & Currently Worn",
+                subtitle = "Wear saved outfits or detach items from your Current Outfit Folder",
+                headerActions = {
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                if (cofId != null) runCatching { host.session.fetchInventoryFolder(cofId) }
+                                if (myOutfitsId != null) runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
+                                loading = false
+                            }
+                        },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh outfits", modifier = Modifier.size(18.dp))
+                    }
+                },
+            ) {
+                if (loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
+                    ) {
+                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        Text("Syncing outfit folders…", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                status?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
+            }
+        }
+
+        item(key = "sec_saved_outfits") {
+            ThemedSectionTitle("Saved Outfits (${outfitFolders.size})")
+        }
+        if (outfitFolders.isEmpty() && !loading) {
+            item(key = "no_saved_outfits") {
+                Text(
+                    if (myOutfitsId == null) "No My Outfits folder received yet." else "No saved outfit folders found.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+        items(outfitFolders, key = { "outfit_${it.id}" }) { folder ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedHudChip(
+                        label = "Wear",
+                        icon = Icons.Filled.Checkroom,
+                        active = true,
+                        onClick = {
+                            scope.launch {
+                                val ok = host.session.wearOutfitFolder(folder.id, replace = true)
+                                status = if (ok) "Wearing ${folder.name}" else "Blocked by RLVa"
+                            }
+                        },
+                        modifier = Modifier.testTag("outfit_wear_${folder.id}"),
+                    )
+                    ThemedHudChip(
+                        label = "Add",
+                        onClick = {
+                            scope.launch {
+                                val ok = host.session.wearOutfitFolder(folder.id, replace = false)
+                                status = if (ok) "Added ${folder.name}" else "Blocked by RLVa"
+                            }
+                        },
+                        modifier = Modifier.testTag("outfit_add_${folder.id}"),
+                    )
+                }
+            }
+        }
+
+        item(key = "sec_currently_worn") {
+            ThemedSectionTitle("Currently Worn (${wornItems.size})")
+        }
+        if (wornItems.isEmpty() && !loading) {
+            item(key = "no_worn_items") {
+                Text(
+                    if (cofId == null) "Current Outfit Folder not available yet." else "No items reported in Current Outfit Folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+        items(wornItems, key = { "worn_${it.id}" }) { item ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (item.assetType != 13) {
+                        ThemedHudChip(
+                            label = "Take Off",
+                            icon = Icons.Filled.RemoveCircleOutline,
+                            onClick = {
+                                val ok = host.session.detachInventoryItem(item.id)
+                                status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                            },
+                            modifier = Modifier.testTag("cof_detach_${item.id}"),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -161,12 +348,18 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 modifier = Modifier.weight(1f).padding(start = 6.dp),
             )
             if (loading) {
-                Text(
-                    text = "Loading…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.linkpointPoliteStatus("Loading…", mergeDescendants = true),
+                ) {
+                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    Text(
+                        text = "Loading…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                }
             }
         }
         status?.let {
@@ -283,6 +476,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
         mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
     }
+    var syncStatus by remember { mutableStateOf<String?>(null) }
     val cs = MaterialTheme.colorScheme
 
     fun applyParams(next: ByteArray) {
@@ -310,12 +504,39 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         item(key = "shape_header") {
             ThemedToolPanel(
                 title = "Live Shape Morphs",
-                subtitle = "Updates fitted-mesh collision volumes & skeleton proportions in real time",
+                subtitle = "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid",
             ) {
-                OutlinedButton(
-                    onClick = { applyParams(VisualParams.defaultParams()) },
-                    modifier = Modifier.testTag("shape_reset_defaults"),
-                ) { Text("Reset Neutral Shape") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            applyParams(VisualParams.defaultParams())
+                            syncStatus = "Reset local shape sliders"
+                        },
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+                    ) { Text("Reset Neutral") }
+                    Button(
+                        onClick = {
+                            host.session.syncAvatarAppearance(params)
+                            syncStatus = "Synced body shape to grid"
+                        },
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_sync_grid"),
+                    ) {
+                        Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Sync to Grid")
+                    }
+                }
+                syncStatus?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
             }
         }
         for ((category, sliders) in grouped) {
