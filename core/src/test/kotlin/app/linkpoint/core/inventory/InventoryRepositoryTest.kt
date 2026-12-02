@@ -104,4 +104,68 @@ class InventoryRepositoryTest {
         assertTrue(udpDataSource.operationLog[3].contains("RemoveInventoryFolder"))
         assertTrue(udpDataSource.operationLog[4].contains("RemoveInventoryItem"))
     }
+
+    @Test
+    fun testRenameMoveItemAndPurgeFallbackAndPacketSender() = runBlocking {
+        val sentPackets = mutableListOf<String>()
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) {
+                sentPackets += "createFolder:$folderId:$parentId:$name:$folderType"
+            }
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) {
+                sentPackets += "updateFolder:$folderId:$parentId:$name:$folderType"
+            }
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) {
+                sentPackets += "moveFolder:$folderId:$targetFolderId"
+            }
+            override fun removeFolder(folderId: java.util.UUID) {
+                sentPackets += "removeFolder:$folderId"
+            }
+            override fun purgeFolder(folderId: java.util.UUID) {
+                sentPackets += "purgeFolder:$folderId"
+            }
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) {
+                sentPackets += "moveItem:$itemId:$targetFolderId:$newName"
+            }
+            override fun removeItem(itemId: java.util.UUID) {
+                sentPackets += "removeItem:$itemId"
+            }
+        }
+        val fixedNewId = java.util.UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val parentUuid = "00000000-0000-4000-8000-000000000001"
+        val folderUuid = "00000000-0000-4000-8000-000000000002"
+        val trashUuid = "00000000-0000-4000-8000-00000000000e"
+        val itemUuid = "10000000-0000-4000-8000-000000000001"
+
+        val liveUdp = UdpInventoryDataSource(packetSender = sender, folderIdGenerator = { fixedNewId })
+        // Default AisOperations throws 501 for renameFolder/renameItem/moveItem/purgeFolder, testing automatic fallback!
+        val partialAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
+                throw AisHttpException(405, "Method Not Allowed")
+            }
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        val repository = InventoryRepository(partialAis, liveUdp)
+        assertEquals(fixedNewId.toString(), repository.createFolder(parentUuid, "Landmarks 2", -1))
+        assertEquals(folderUuid, repository.renameFolder(folderUuid, parentUuid, "Renamed Dir", -1))
+        assertEquals(itemUuid, repository.renameItem(itemUuid, folderUuid, "Renamed Note"))
+        assertEquals(itemUuid, repository.moveItem(itemUuid, trashUuid))
+        assertTrue(repository.purgeFolder(trashUuid))
+
+        assertEquals(
+            listOf(
+                "createFolder:$fixedNewId:$parentUuid:Landmarks 2:-1",
+                "updateFolder:$folderUuid:$parentUuid:Renamed Dir:-1",
+                "moveItem:$itemUuid:$folderUuid:Renamed Note",
+                "moveItem:$itemUuid:$trashUuid:",
+                "purgeFolder:$trashUuid",
+            ),
+            sentPackets,
+        )
+    }
 }

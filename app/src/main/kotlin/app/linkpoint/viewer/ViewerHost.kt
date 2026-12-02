@@ -18,7 +18,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
-import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
@@ -70,7 +70,7 @@ class ViewerHost(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val networkMonitor = BasicNetworkMonitor()
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
-    private val http = UrlConnectionHttp()
+    private val http = OkHttpViewerHttp()
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
