@@ -18,14 +18,32 @@ Linkpoint-Android publishes itself. There is no manual release step.
    `app/build.gradle.kts`). The code strictly increases, so each APK
    installs as an update over the previous one.
 4. **Build & sign** — `./gradlew :app:assembleRelease`, signed with the
-   shared `debug.keystore` at the repo root (see below).
-5. **Publish** — a GitHub Release tagged `v<versionName>` is created and
-   marked *latest*, with `Linkpoint-<versionName>.apk` attached and its
-   SHA-256 in the release notes. Auto-generated notes list the commits
-   and PRs in the release.
+   shared `debug.keystore` at the repo root (see below), runs inside an
+   unprivileged `build` job (`contents: read`). It emits both
+   `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
+   as a versioned workflow artifact (`linkpoint-release-apk-<run number>`).
+5. **Attest & publish** — an isolated `release` job (`contents: write`,
+   `attestations: write`, `id-token: write`, with no repository checkout)
+   generates a SLSA build provenance attestation for
+   `Linkpoint-<versionName>.apk` and creates a GitHub Release tagged
+   `v<versionName>` (marked *latest*) with both
+   `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
+   attached and the SHA-256 in the release notes. Auto-generated notes list
+   the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
+
+## Verifying a release
+
+Download `Linkpoint-<versionName>.apk` and
+`Linkpoint-<versionName>.apk.sha256` into the same directory, then verify
+the SHA-256 checksum and the GitHub SLSA build provenance attestation:
+
+```sh
+sha256sum -c Linkpoint-<versionName>.apk.sha256
+gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
+```
 
 ## Signing key
 
