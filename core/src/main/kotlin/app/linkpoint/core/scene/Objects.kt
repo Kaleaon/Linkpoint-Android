@@ -89,6 +89,15 @@ data class SimObject(
      */
     val mediaTextureIds: List<UUID> = emptyList(),
     /**
+     * The per-face media entries from the last ObjectMedia cap response, in
+     * face order (design §6, Phase 5 playback): the entry is what the
+     * playback state machine reads (home/current URL, auto_play/auto_loop,
+     * controls, width/height, whitelist, perms). Parallel to
+     * [mediaTextureIds]; null where the face has no media. Empty until the
+     * first fetch lands.
+     */
+    val mediaEntries: List<MediaEntry?> = emptyList(),
+    /**
      * The media-version string from the ObjectUpdate `MediaURL` field
      * (design §6, Phase 5): `x-mv:<10-digit version>/<update uuid>`, or null
      * when the simulator sent none. It is NOT a playable URL — it is the

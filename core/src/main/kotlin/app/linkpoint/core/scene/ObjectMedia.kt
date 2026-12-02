@@ -39,8 +39,14 @@ data class MediaEntry(
     val firstClickInteract: Boolean = false,
     val whitelistEnable: Boolean = false,
     val whitelist: List<String> = emptyList(),
-    val permsInteract: Int = 0,
-    val permsControl: Int = 0,
+    /**
+     * Interact/control permissions as a PERM_* bitmask (`llmediaentry.h:326–336`).
+     * Default PERM_ALL (0x07): the viewer's `LLMediaEntry` ctor sets
+     * mPermsInteract/mPermsControl to PERM_ALL — a fresh entry allows
+     * everyone until the sim says otherwise.
+     */
+    val permsInteract: Int = ObjectMediaPlayback.PERM_ALL,
+    val permsControl: Int = ObjectMediaPlayback.PERM_ALL,
 )
 
 /** A parsed media-version string: the `x-mv:` version plus the update id. */
@@ -82,6 +88,14 @@ object ObjectMedia {
         else -> 0
     }
 
+    /** An int field, defaulting to [default] when the key is absent (the viewer's ctor default, not 0). */
+    private fun intOr(v: Any?, default: Int): Int = when (v) {
+        null -> default
+        is Number -> v.toInt()
+        is String -> v.toIntOrNull() ?: default
+        else -> default
+    }
+
     private fun str(v: Any?): String = v as? String ?: ""
 
     /** Parse one LLMediaEntry map from the cap response (keys per llmediaentry.cpp). */
@@ -99,8 +113,8 @@ object ObjectMedia {
         firstClickInteract = bool(map["first_click_interact"]),
         whitelistEnable = bool(map["whitelist_enable"]),
         whitelist = map["whitelist"].asLlsdList().orEmpty().mapNotNull { it as? String },
-        permsInteract = int(map["perms_interact"]),
-        permsControl = int(map["perms_control"]),
+        permsInteract = intOr(map["perms_interact"], ObjectMediaPlayback.PERM_ALL),
+        permsControl = intOr(map["perms_control"], ObjectMediaPlayback.PERM_ALL),
     )
 
     /**

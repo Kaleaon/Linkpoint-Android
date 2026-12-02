@@ -66,6 +66,18 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
         set(v) = sp.edit().putBoolean("glow_on", v).apply()
 
+    // Object-media auto-play (design §6, Phase 5 playback): the viewer's
+    // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
+    // 2 ask; the trunk reads it as a boolean, on for 1 and 2) and
+    // MediaTentativeAutoPlay (default 1). Playback starts only when the
+    // entry's auto_play AND both of these are on (isAutoPlayable).
+    var mediaAutoPlayEnable: Boolean
+        get() = sp.getBoolean("media_auto_play_enable", true)
+        set(v) = sp.edit().putBoolean("media_auto_play_enable", v).apply()
+    var mediaTentativeAutoPlay: Boolean
+        get() = sp.getBoolean("media_tentative_auto_play", true)
+        set(v) = sp.edit().putBoolean("media_tentative_auto_play", v).apply()
+
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }

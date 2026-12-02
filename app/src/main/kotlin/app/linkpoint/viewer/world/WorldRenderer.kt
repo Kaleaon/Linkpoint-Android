@@ -336,6 +336,19 @@ class WorldRenderer(
         camera.lookAt(camPos[0].toDouble(), camPos[1].toDouble(), camPos[2].toDouble(), targetX.toDouble(), targetY.toDouble(), tz.toDouble(), 0.0, 0.0, 1.0)
 
         gpuTextures.beginFrame()
+        // Object-media frames (design §6, Phase 5 playback): drain the
+        // session's decoded frames and upload each dirty rect into its media
+        // texture; prune textures idle past the viewer's 30 s rule. A face
+        // shows its diffuse texture until its first frame lands, because
+        // gpuTextures.get(mediaId) returns null until the texture is
+        // registered — the viewer's setPlaying gate.
+        gpuTextures.pruneMediaTextures(System.currentTimeMillis())
+        for (event in session.drainMediaFrames()) {
+            val impl = session.mediaImplFor(event.objectId, event.faceIndex) ?: continue
+            if (gpuTextures.updateMediaFrame(impl.mediaTextureId, event.frame, impl.backgroundColorArgb, impl.needsNewTexture)) {
+                session.markMediaTextureCreated(event.objectId, event.faceIndex)
+            }
+        }
         val v = session.scene.version
         if (v != lastVersion || now - lastSync > 500_000_000L) {
             lastVersion = v; lastSync = now

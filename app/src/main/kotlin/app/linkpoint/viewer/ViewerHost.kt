@@ -43,7 +43,11 @@ class ViewerHost(private val app: Application) {
     val networkMonitor = BasicNetworkMonitor()
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
     private val http = UrlConnectionHttp()
-    val session = ViewerSession(http, scope)
+    val session = ViewerSession(
+        http, scope,
+        parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
+        tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
+    )
     val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } })

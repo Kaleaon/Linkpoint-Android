@@ -14,8 +14,13 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialWriter
+import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.ObjectMedia
+import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -25,6 +30,7 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
 import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -55,6 +61,9 @@ private const val MAX_MEDIA_FETCHES_PER_SYNC = 8
 
 /** Cooldown after a failed ObjectMedia cap fetch, so a dead cap does not retry on every object batch. */
 private const val MEDIA_FETCH_COOLDOWN_MS = 30_000L
+
+/** Decoded media frames queued for the render thread; the oldest are dropped past this (like soundEvents' 256). */
+private const val MAX_MEDIA_FRAMES_QUEUED = 256
 
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
@@ -91,6 +100,14 @@ class ViewerSession(
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
     private val watchdogIntervalMs: Long = 5_000,
+    /**
+     * Object-media auto-play settings (design §6, Phase 5): the viewer's
+     * ParcelMediaAutoPlayEnable / MediaTentativeAutoPlay, both default 1 in
+     * settings.xml. Wired from Prefs by ViewerHost; the defaults keep the
+     * session usable standalone.
+     */
+    private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
+    private val tentativeAutoPlay: () -> Boolean = { true },
 ) {
     private val ids = AtomicLong(1)
     /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
@@ -215,6 +232,7 @@ class ViewerSession(
             launched++
             mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
         }
+        pruneMediaImpls()
     }
 
     /** One ObjectMedia cap fetch: POST `{object_id, media_version}`, apply the per-face entries. */
@@ -234,6 +252,7 @@ class ViewerSession(
             if (!ObjectMedia.isNewerVersion(fetched, last)) return
             lastFetchedMediaVersion[fullId] = fetched
             scene.applyObjectMedia(fullId, entries, versionRaw)
+            startObjectMedia(fullId, entries)
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             mediaFetchCooldownUntil[fullId] = clock() + MEDIA_FETCH_COOLDOWN_MS
         } finally {
@@ -263,6 +282,157 @@ class ViewerSession(
     private val mediaFetchJobs = HashMap<UUID, Job>()
     /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
     private val mediaFetchCooldownUntil = HashMap<UUID, Long>()
+
+    /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
+    private val mediaImpls = HashMap<Pair<UUID, Int>, MediaImplState>()
+    /** Decoded media frames waiting for the render thread to upload (bounded, drop-oldest like soundEvents). */
+    private val mediaFrameQueue = ConcurrentLinkedQueue<MediaFrameEvent>()
+
+    /** The playback impl for one media face, or null when that face has no media. */
+    fun mediaImplFor(objectId: UUID, faceIndex: Int): MediaImplState? = mediaImpls[objectId to faceIndex]
+
+    /** Snapshot of the playback impls, for the future decoder to poll. */
+    fun mediaImplsSnapshot(): List<MediaImplState> = mediaImpls.values.toList()
+
+    /**
+     * Hand a decoded frame to the render thread (design §6, Phase 5): the
+     * decoder calls this on any thread; the world drains the queue once per
+     * frame and uploads the dirty rect into the media texture. Returns false
+     * (frame dropped) when there is no impl for the face, the frame is
+     * invalid, or the impl is not loading or playing.
+     */
+    fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean {
+        val key = objectId to faceIndex
+        val impl = mediaImpls[key] ?: return false
+        if (!frame.isValid) return false
+        if (impl.state != ObjectMediaPlayback.MediaPlaybackState.LOADING &&
+            impl.state != ObjectMediaPlayback.MediaPlaybackState.PLAYING) return false
+        mediaImpls[key] = ObjectMediaPlayback.onFrameArrived(impl)
+        while (mediaFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED) mediaFrameQueue.poll()
+        mediaFrameQueue.offer(MediaFrameEvent(objectId, faceIndex, frame))
+        return true
+    }
+
+    /** Drain the queued media frames (render thread, once per frame). */
+    fun drainMediaFrames(): List<MediaFrameEvent> {
+        val out = ArrayList<MediaFrameEvent>()
+        while (true) out.add(mediaFrameQueue.poll() ?: break)
+        return out
+    }
+
+    /** The world reports a media texture (re)created, so the impl stops asking for one. */
+    fun markMediaTextureCreated(objectId: UUID, faceIndex: Int) {
+        val key = objectId to faceIndex
+        mediaImpls[key]?.let { mediaImpls[key] = ObjectMediaPlayback.onTextureCreated(it) }
+    }
+
+    /** Play / pause / stop / seek on one media face (the LLViewerMediaImpl controls, design §6). */
+    fun playObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::play)
+    fun pauseObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::pause)
+    fun stopObjectMedia(objectId: UUID, faceIndex: Int) = updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop)
+    fun seekObjectMedia(objectId: UUID, faceIndex: Int, time: Float) {
+        val key = objectId to faceIndex
+        mediaImpls[key]?.let { mediaImpls[key] = ObjectMediaPlayback.seek(it, time) }
+    }
+    private fun updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
+        val key = objectId to faceIndex
+        mediaImpls[key]?.let { mediaImpls[key] = f(it) }
+    }
+
+    /**
+     * Navigate one media face to [url] (design §6, Phase 5): the impl loads
+     * the URL; the plugin is resolved from [contentType] when the HEAD probe
+     * has already run (null while undiscovered). The ObjectMediaNavigate cap
+     * is NOT posted here — it is posted when the plugin reports a location
+     * change ([onMediaLocationChanged]), which is when the viewer posts it.
+     */
+    fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) {
+        val key = objectId to faceIndex
+        val impl = mediaImpls[key] ?: return
+        val plugin = ObjectMediaPlayback.resolvePlugin(url, contentType)
+        mediaImpls[key] = ObjectMediaPlayback.navigateTo(impl, url, plugin)
+    }
+
+    /**
+     * The plugin reports the media navigated to [newUrl] (design §6, Phase 5;
+     * the viewer's `mediaNavigated`, llvovolume.cpp:2835): a blocked navigation
+     * (whitelist or perms) bounces back — the result carries the URL to
+     * navigate back to, or Failed when there is nothing to bounce to. An
+     * allowed navigation posts to the ObjectMediaNavigate cap; the server is
+     * expected to reply with the (possibly changed) entry, applied via the
+     * normal ObjectMedia path. [isOwner]/[isGroupMember] describe the viewer
+     * user's relation to the object; the picking UI supplies them (SimObject
+     * carries no owner id yet).
+     */
+    fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult {
+        val key = objectId to faceIndex
+        val impl = mediaImpls[key] ?: return MediaNavigateResult.Failed
+        val entry = scene.findByFullId(objectId)?.mediaEntries?.getOrNull(faceIndex) ?: return MediaNavigateResult.Failed
+        if (!ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)) {
+            val (next, back) = ObjectMediaPlayback.bounceBack(impl)
+            mediaImpls[key] = next
+            return if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+        }
+        mediaImpls[key] = impl.copy(currentUrl = newUrl)
+        val cap = _capabilities.value["ObjectMediaNavigate"]
+        if (cap != null) scope.launch { postMediaNavigate(cap, objectId, faceIndex, newUrl) }
+        return MediaNavigateResult.Allowed
+    }
+
+    /** The outcome of a plugin-reported navigation (design §6, Phase 5). */
+    sealed interface MediaNavigateResult {
+        data object Allowed : MediaNavigateResult
+        data class BounceBack(val url: String) : MediaNavigateResult
+        data object Failed : MediaNavigateResult
+    }
+
+    /** One ObjectMediaNavigate cap POST, applying the returned entry like a fetch. */
+    private suspend fun postMediaNavigate(capUrl: String, objectId: UUID, faceIndex: Int, newUrl: String) {
+        try {
+            val r = http.post(
+                capUrl, Llsd.toXml(ObjectMediaPlayback.navigatePayload(objectId, faceIndex, newUrl)).toByteArray(),
+                "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000,
+            )
+            if (!r.ok) return
+            val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
+            val (entries, version) = ObjectMedia.parseResponse(root)
+            val obj = scene.findByFullId(objectId) ?: return
+            val versionRaw = obj.mediaVersion ?: return
+            val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
+            val last = lastFetchedMediaVersion[objectId]
+            if (!ObjectMedia.isNewerVersion(fetched, last)) return
+            lastFetchedMediaVersion[objectId] = fetched
+            scene.applyObjectMedia(objectId, entries, versionRaw)
+            startObjectMedia(objectId, entries)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { /* a failed navigate keeps the current entry */ }
+    }
+
+    /**
+     * Start the impls for one object's freshly applied entries (design §6,
+     * Phase 5; the viewer's `updateMediaImpl` sync): faces with media get or
+     * keep an impl and navigate when the arrival rule says so; faces whose
+     * entry went empty lose their impl. Impls for objects that left the
+     * region are pruned.
+     */
+    private fun startObjectMedia(fullId: UUID, entries: List<MediaEntry?>) {
+        val obj = scene.findByFullId(fullId) ?: return
+        entries.forEachIndexed { faceIndex, entry ->
+            val key = fullId to faceIndex
+            if (entry == null) { mediaImpls.remove(key); return@forEachIndexed }
+            val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
+            val previous = mediaImpls[key]
+            val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
+            val next = ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, parcelMediaAutoPlayEnabled(), tentativeAutoPlay())
+            if (next == null) mediaImpls.remove(key) else mediaImpls[key] = next
+        }
+        pruneMediaImpls()
+    }
+
+    /** Drop impls for objects that left the region (the viewer's cleanUpMediaImpls). */
+    private fun pruneMediaImpls() {
+        val known = scene.snapshot().mapNotNull { it.fullId }.toSet()
+        mediaImpls.keys.removeAll { (id, _) -> id !in known }
+    }
 
     /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */
     private val materialWriter = MaterialWriter(http, { _capabilities.value["ModifyMaterialParams"] })
@@ -308,6 +478,7 @@ class ViewerSession(
         _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
         _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+        mediaImpls.clear(); mediaFrameQueue.clear()
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -582,6 +753,7 @@ class ViewerSession(
         scene.clear(); heightmap.clear(); _nearby.value = emptyList()
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+        mediaImpls.clear(); mediaFrameQueue.clear()
 
         if (initialPosition != null) {
             _region.update { it?.copy(position = initialPosition) }

@@ -49,7 +49,11 @@ class SceneStore {
 
     private fun applyMediaTo(obj: SimObject, entries: List<MediaEntry?>, versionString: String) {
         objects.computeIfPresent(obj.localId) { _, o ->
-            o.copy(mediaTextureIds = ObjectMedia.mediaTextureIdsFor(entries, o.mediaTextureIds), mediaVersion = versionString)
+            o.copy(
+                mediaTextureIds = ObjectMedia.mediaTextureIdsFor(entries, o.mediaTextureIds),
+                mediaEntries = entries,
+                mediaVersion = versionString,
+            )
         }
         version++
     }
