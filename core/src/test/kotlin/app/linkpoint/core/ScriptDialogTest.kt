@@ -47,8 +47,8 @@ class ScriptDialogTest {
         assertEquals(low191, Msg.ScriptDialogReply)
         // 430/431 belong to LargeGenericMessage / ObjectBypassModUpdate — pin them to
         // their real owners so they can never be re-assigned to dialogs.
-        assertEquals(4294902190, Msg.LargeGenericMessage)
-        assertEquals(4294902191, Msg.ObjectBypassModUpdate)
+        assertEquals((0xFFFF0000L or 430L).toInt(), Msg.LargeGenericMessage)
+        assertEquals((0xFFFF0000L or 431L).toInt(), Msg.ObjectBypassModUpdate)
         assertTrue(Messages.parse(low190, dialogBody(listOf("Open"))) is Incoming.ScriptDialog)
         assertTrue(Messages.parse((0xFFFF0000L or 430L).toInt(), dialogBody(listOf("Open"))) is Incoming.Unhandled)
         val agent = UUID.randomUUID(); val session = UUID.randomUUID()
