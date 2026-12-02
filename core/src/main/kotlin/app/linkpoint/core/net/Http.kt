@@ -17,6 +17,10 @@ class HttpResponse(val status: Int, val body: ByteArray) {
 interface Http {
     suspend fun get(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse
     suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse
+    suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse =
+        post(url, body, contentType, headers, timeoutMs)
+    suspend fun delete(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse =
+        HttpResponse(405, ByteArray(0))
 }
 
 /** [Http] over java.net, which is available on every Android version without extra dependencies. */
@@ -26,6 +30,12 @@ class UrlConnectionHttp : Http {
 
     override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
         request(url, "POST", body, contentType, headers, timeoutMs)
+
+    override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+        request(url, "PUT", body, contentType, headers, timeoutMs)
+
+    override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int) =
+        request(url, "DELETE", null, null, headers, timeoutMs)
 
     private suspend fun request(
         url: String, method: String, body: ByteArray?, contentType: String?, headers: Map<String, String>, timeoutMs: Int,

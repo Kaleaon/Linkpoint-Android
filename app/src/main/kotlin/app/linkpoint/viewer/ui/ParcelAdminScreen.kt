@@ -7,6 +7,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
@@ -37,6 +38,7 @@ private enum class ParcelAdminTab(val label: String) {
     PERMISSIONS("Options"),
     ACCESS("Access & Return"),
     TERRAFORM("Terraform"),
+    ESTATE("Land & Estate"),
 }
 
 /**
@@ -122,6 +124,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     active = activeTab == ParcelAdminTab.TERRAFORM,
                     onClick = { activeTab = ParcelAdminTab.TERRAFORM },
                     modifier = Modifier.testTag("parcel_tab_terraform"),
+                )
+                ThemedHudChip(
+                    label = ParcelAdminTab.ESTATE.label,
+                    icon = Icons.Filled.Gavel,
+                    active = activeTab == ParcelAdminTab.ESTATE,
+                    onClick = { activeTab = ParcelAdminTab.ESTATE },
+                    modifier = Modifier.testTag("parcel_tab_estate"),
                 )
             }
 
@@ -354,6 +363,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ) {
                             Text("Apply ${terraformAction.label} Brush Here")
                         }
+                    }
+
+                    ParcelAdminTab.ESTATE -> {
+                        EstateToolsSection(
+                            host = host,
+                            parcel = p,
+                            onStatus = { statusText = it },
+                        )
                     }
                 }
             }

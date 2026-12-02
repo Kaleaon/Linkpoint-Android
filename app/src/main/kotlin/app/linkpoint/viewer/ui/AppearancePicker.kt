@@ -37,7 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 /**
  * Reusable Layout Pack + Colour Pack switcher rendered inside a [ModalBottomSheet],
  * accessible from both the Login screen and the main viewer header so users can
- * test any of the 6 layout packs × 24 colour packs live in place.
+ * test any layout pack × colour pack live in place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,7 +116,7 @@ fun AppearanceBottomSheet(
 }
 
 /**
- * Shared LazyColumn sections for Layout Packs (6) and Colour Packs (24, filterable by family).
+ * Shared LazyColumn sections for Layout Packs and Colour Packs (filterable by family).
  * Used by both [AppearanceBottomSheet] and [SettingsScreen].
  */
 fun LazyListScope.appearanceSettingsItems(
@@ -318,7 +318,9 @@ private fun LayoutWireframePreview(
         val h = size.height
         val r = when (chrome) {
             NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
+            NavChrome.ORBITAL_HUD -> CornerRadius(9f, 9f)
             NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
+            NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
             NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> CornerRadius(0f, 0f)
             else -> CornerRadius(2f, 2f)
         }
@@ -327,6 +329,16 @@ private fun LayoutWireframePreview(
             NavChrome.BOTTOM_DOCK -> {
                 drawRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
+            }
+            NavChrome.ORBITAL_HUD -> {
+                drawRoundRect(color = muted, topLeft = Offset(8f, 2f), size = Size(w - 16f, 3f), cornerRadius = CornerRadius(3f, 3f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = accent, topLeft = Offset(9f, h - 6f), size = Size(w - 18f, 4f), cornerRadius = CornerRadius(4f, 4f))
+            }
+            NavChrome.COMPACT_DOCK -> {
+                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 3f))
+                drawRect(color = surface, topLeft = Offset(2f, 6f), size = Size(w - 4f, h - 12f))
+                drawRoundRect(color = accent, topLeft = Offset(4f, h - 5f), size = Size(w - 8f, 3f), cornerRadius = CornerRadius(2f, 2f))
             }
             NavChrome.BOTTOM_TERMINAL -> {
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))

@@ -195,7 +195,7 @@ object PrimVolume {
 
     private fun taperScale(taper: Float, t: Float) = if (taper >= 0f) 1f + (1f - taper - 1f) * t else (1f + taper) + (1f - (1f + taper)) * t
 
-    private fun path(p: PrimParams, kind: Int, halfCircle: Boolean, detail: Int): Pair<List<Step>, Boolean> {
+    private fun path(p: PrimParams, kind: Int, halfCircle: Boolean, detail: Int): Triple<List<Step>, Boolean, Boolean> {
         val b = p.pathBegin.coerceIn(0f, 0.99f)
         val e = p.pathEnd.coerceIn(b + 0.01f, 1f)
         val twistSpan = abs(p.twist - p.twistBegin) * PI.toFloat()
@@ -210,7 +210,7 @@ object PrimVolume {
                     (p.twistBegin + (p.twist - p.twistBegin) * t) * PI.toFloat(), t,
                 )
             }
-            return steps to false
+            return Triple(steps, false, false)
         }
         val rev = p.revolutions.coerceIn(1f, 4f)
         val n = max(3, ceil(detail * rev * (e - b)).toInt() + 1)
@@ -225,13 +225,13 @@ object PrimVolume {
             val a = (2.0 * PI * rev * t).toFloat()
             val c = cos(a); val s = sin(a)
             Step(
-                r0 * c, r0 * s, 0f, c, s, 0f, 0f, 0f, -1f,
+                r0 * c, r0 * s, 0f, c, s, 0f, 0f, 0f, 1f,
                 tubeX * taperScale(p.taperX, t), tubeY * taperScale(p.taperY, t),
                 (p.twistBegin + (p.twist - p.twistBegin) * t) * PI.toFloat(), t,
             )
         }
         val closedRing = b <= 1e-4f && e >= 0.9999f && abs(rev - 1f) < 1e-3f
-        return steps to closedRing
+        return Triple(steps, closedRing, true)
     }
 
     // ---- assembly ---------------------------------------------------------------------------------
@@ -275,7 +275,7 @@ object PrimVolume {
 
     fun build(params: PrimParams, detail: Int = 24): PrimMesh {
         val prof = profile(params, detail)
-        val (steps, closedRing) = path(params, params.profileCurve and 0x0F, prof.halfCircle, detail)
+        val (steps, closedRing, isCirclePath) = path(params, params.profileCurve and 0x0F, prof.halfCircle, detail)
         val rows = steps.size
         val faces = HashMap<Int, Builder>()
         fun face(i: Int) = faces.getOrPut(i) { Builder() }
@@ -290,7 +290,7 @@ object PrimVolume {
                 while (end + 1 < segCount && loop.smooth[(end + 1) % n] && loop.face[end + 1] == loop.face[j]) end++
                 val fb = face(loop.face[j])
                 val cols = end - j + 2
-                // Cumulative profile length for u.
+                // Cumulative profile length for u (or v on circular paths so poles/latitude run vertically).
                 val lens = FloatArray(cols)
                 for (c in 1 until cols) {
                     val a = loop.pts[(j + c - 1) % n]; val b = loop.pts[(j + c) % n]
@@ -300,15 +300,22 @@ object PrimVolume {
                 val base = fb.vertexCount
                 for (c in 0 until cols) {
                     val pt = loop.pts[(j + c) % n]
+                    val profFrac = lens[c] / total
                     for (k in 0 until rows) {
                         val q = place(steps[k], pt.x, pt.y)
-                        fb.add(q[0], q[1], q[2], lens[c] / total, steps[k].t)
+                        val u = if (isCirclePath) steps[k].t else profFrac
+                        val v = if (isCirclePath) profFrac else steps[k].t
+                        fb.add(q[0], q[1], q[2], u, v)
                     }
                 }
                 for (c in 0 until cols - 1) for (k in 0 until rows - 1) {
                     val a = base + c * rows + k; val bq = base + (c + 1) * rows + k
                     val cq = base + (c + 1) * rows + k + 1; val d = base + c * rows + k + 1
-                    fb.tri(a, bq, cq); fb.tri(a, cq, d)
+                    if (isCirclePath) {
+                        fb.tri(a, cq, bq); fb.tri(a, d, cq)
+                    } else {
+                        fb.tri(a, bq, cq); fb.tri(a, cq, d)
+                    }
                 }
                 j = end + 1
             }
@@ -318,6 +325,7 @@ object PrimVolume {
         if (!closedRing && !prof.halfCircle) {
             val m = prof.outerFaces
             for ((faceIdx, k, up) in listOf(Triple(0, rows - 1, true), Triple(m + 1, 0, false))) {
+                val outwardUp = if (isCirclePath) !up else up
                 val fb = face(faceIdx)
                 val step = steps[k]
                 val ring = prof.loops[0]
@@ -330,14 +338,14 @@ object PrimVolume {
                     val last = if (ring.closed && !prof.open) ids.size else ids.size - 1
                     for (i in 0 until last) {
                         val a = ids[i]; val b = ids[(i + 1) % ids.size]
-                        if (up) fb.tri(c, a, b) else fb.tri(c, b, a)
+                        if (outwardUp) fb.tri(c, a, b) else fb.tri(c, b, a)
                     }
                 } else if (!prof.open) {
                     val o = prof.loops[0].pts.map { addPt(it) }
                     val inn = prof.loops[1].pts.reversed().map { addPt(it) }
                     for (i in o.indices) {
                         val i2 = (i + 1) % o.size
-                        if (up) { fb.tri(o[i], o[i2], inn[i2]); fb.tri(o[i], inn[i2], inn[i]) }
+                        if (outwardUp) { fb.tri(o[i], o[i2], inn[i2]); fb.tri(o[i], inn[i2], inn[i]) }
                         else { fb.tri(o[i], inn[i2], o[i2]); fb.tri(o[i], inn[i], inn[i2]) }
                     }
                 } else {
@@ -346,7 +354,7 @@ object PrimVolume {
                     val o = (0 until half).map { addPt(all[it]) }
                     val inn = (all.size - 1 downTo half).map { addPt(all[it]) }
                     for (i in 0 until half - 1) {
-                        if (up) { fb.tri(o[i], o[i + 1], inn[i + 1]); fb.tri(o[i], inn[i + 1], inn[i]) }
+                        if (outwardUp) { fb.tri(o[i], o[i + 1], inn[i + 1]); fb.tri(o[i], inn[i + 1], inn[i]) }
                         else { fb.tri(o[i], inn[i + 1], o[i + 1]); fb.tri(o[i], inn[i], inn[i + 1]) }
                     }
                 }

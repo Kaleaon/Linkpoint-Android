@@ -52,10 +52,16 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlin.math.roundToInt
 
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Tune
+
 /**
  * **Phototools Studio** floating/docked drawer offering live EEP sky presets, sun azimuth &
- * elevation sliders, FOV & camera mode controls, camera bookmarks, 2D JPEG snapshots, and
- * 360-degree equirectangular panoramic snapshots (`GPano` XMP). Adapts to all 6 Layout Packs.
+ * elevation sliders, FOV & camera mode controls, camera bookmarks, 2D JPEG/PNG snapshots,
+ * direct SL Inventory snapshot upload, and 360-degree equirectangular panoramic snapshots (`GPano` XMP).
+ * Adapts to all 6+ Layout Packs.
  */
 @Composable
 fun PhototoolsDrawer(
@@ -63,8 +69,14 @@ fun PhototoolsDrawer(
     cameraRig: CameraRig?,
     capturing: Boolean = false,
     captureStatus: String? = null,
+    selectedFormat: SnapshotFormat = SnapshotFormat.JPEG,
+    selectedResolution: SnapshotResolution = SnapshotResolution.NATIVE,
+    onSelectFormat: (SnapshotFormat) -> Unit = {},
+    onSelectResolution: (SnapshotResolution) -> Unit = {},
     onCapture2d: () -> Unit = {},
+    onUploadSnapshotToSl: () -> Unit = {},
     onCapture360: () -> Unit = {},
+    onOpenEepEditor: () -> Unit = {},
     onHideHud: () -> Unit = {},
     onCameraChanged: () -> Unit = {},
     onClose: (() -> Unit)? = null,
@@ -98,12 +110,12 @@ fun PhototoolsDrawer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 420.dp)
+                .heightIn(max = 440.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Snapshot capture actions
-            ThemedSectionTitle("Capture")
+            ThemedSectionTitle("Capture & Export")
             if (!captureStatus.isNullOrBlank()) {
                 Text(
                     text = captureStatus,
@@ -111,6 +123,39 @@ fun PhototoolsDrawer(
                     color = cs.primary,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SnapshotFormat.entries.forEach { fmt ->
+                        FilterChip(
+                            selected = selectedFormat == fmt,
+                            onClick = { onSelectFormat(fmt) },
+                            label = { Text(fmt.label) },
+                            modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SnapshotResolution.entries.forEach { res ->
+                        FilterChip(
+                            selected = selectedResolution == res,
+                            onClick = { onSelectResolution(res) },
+                            label = { Text(res.label) },
+                            modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
+                        )
+                    }
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -132,17 +177,41 @@ fun PhototoolsDrawer(
                     modifier = Modifier.weight(1f).testTag("phototools_capture_360"),
                 )
             }
-            ThemedHudChip(
-                label = "Hide HUD (Zen Shot)",
-                icon = Icons.Filled.VisibilityOff,
-                onClick = onHideHud,
-                modifier = Modifier.fillMaxWidth().testTag("phototools_hide_hud"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = if (capturing) "Uploading…" else "Upload to SL",
+                    icon = Icons.Filled.CloudUpload,
+                    onClick = { if (!capturing) onUploadSnapshotToSl() },
+                    modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
+                )
+                ThemedHudChip(
+                    label = "Hide HUD",
+                    icon = Icons.Filled.VisibilityOff,
+                    onClick = onHideHud,
+                    modifier = Modifier.weight(1f).testTag("phototools_hide_hud"),
+                )
+            }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Live EEP Sky Presets & Sun Positioning
-            ThemedSectionTitle("EEP Sky & Lighting")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedSectionTitle("EEP Sky & Lighting")
+                ThemedHudChip(
+                    label = "Full EEP Studio",
+                    icon = Icons.Filled.Tune,
+                    active = true,
+                    onClick = onOpenEepEditor,
+                    modifier = Modifier.testTag("phototools_open_eep_studio"),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

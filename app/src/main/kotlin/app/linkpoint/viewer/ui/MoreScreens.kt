@@ -51,6 +51,7 @@ private enum class MoreScreen(val label: String) {
     GRID_SEARCH("Grid search"),
     OUTFITS("Outfits, wear & shape"),
     INVENTORY("Inventory"),
+    ASSET_UPLOAD("Upload mesh, sound & anim"),
     GESTURES("Gestures"),
     AREA_SEARCH("Area search"),
     CONTROLS("Controls & keybindings"),
@@ -97,6 +98,7 @@ fun MoreScreen(host: ViewerHost) {
             MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
             MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
             MoreScreen.INVENTORY -> InventoryScreen(host)
+            MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
             MoreScreen.GESTURES -> GesturesScreen(host)
             MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
             MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
@@ -485,6 +487,12 @@ internal fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_bug_reports"),
                     ) {
                         Text("Open Bug Reports & Mobile .filamat Shader Diagnostics (${reportCount.size})")
+                    }
+                    OutlinedButton(
+                        onClick = { host.openStitchLoop(ctx) },
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_stitch_loop"),
+                    ) {
+                        Text("Open Google Stitch Loop (v${BuildConfig.VERSION_NAME})")
                     }
                 }
             }

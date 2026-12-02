@@ -75,6 +75,58 @@ object LlsdBinary {
         require(n >= 0 && n <= b.remaining()) { "Truncated LLSD data" }
         return ByteArray(n).also { b.get(it) }
     }
+
+    /** Serialize a Kotlin LLSD value (`null`, `Boolean`, `Number`, `String`, `UUID`, `ByteArray`, `List`, `Map`) to binary LLSD. */
+    fun encode(value: Any?, includeSentinel: Boolean = false): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        if (includeSentinel) out.write("$SENTINEL\n".toByteArray(Charsets.US_ASCII))
+        writeBinary(out, value)
+        return out.toByteArray()
+    }
+
+    private fun writeIntBe(out: java.io.ByteArrayOutputStream, v: Int) {
+        out.write((v ushr 24) and 0xFF)
+        out.write((v ushr 16) and 0xFF)
+        out.write((v ushr 8) and 0xFF)
+        out.write(v and 0xFF)
+    }
+
+    private fun writeLongBe(out: java.io.ByteArrayOutputStream, v: Long) {
+        for (s in 56 downTo 0 step 8) out.write(((v ushr s) and 0xFF).toInt())
+    }
+
+    private fun writeBinary(out: java.io.ByteArrayOutputStream, v: Any?) {
+        when (v) {
+            null -> out.write('!'.code)
+            is Boolean -> out.write(if (v) '1'.code else '0'.code)
+            is Int -> { out.write('i'.code); writeIntBe(out, v) }
+            is Long -> { out.write('i'.code); writeIntBe(out, v.toInt()) }
+            is Float -> { out.write('r'.code); writeLongBe(out, java.lang.Double.doubleToRawLongBits(v.toDouble())) }
+            is Double -> { out.write('r'.code); writeLongBe(out, java.lang.Double.doubleToRawLongBits(v)) }
+            is UUID -> { out.write('u'.code); writeLongBe(out, v.mostSignificantBits); writeLongBe(out, v.leastSignificantBits) }
+            is ByteArray -> { out.write('b'.code); writeIntBe(out, v.size); out.write(v) }
+            is String -> {
+                val b = v.toByteArray(Charsets.UTF_8)
+                out.write('s'.code); writeIntBe(out, b.size); out.write(b)
+            }
+            is Iterable<*> -> {
+                val items = v.toList()
+                out.write('['.code); writeIntBe(out, items.size)
+                for (item in items) writeBinary(out, item)
+                out.write(']'.code)
+            }
+            is Map<*, *> -> {
+                out.write('{'.code); writeIntBe(out, v.size)
+                for ((k, elem) in v) {
+                    val kb = k.toString().toByteArray(Charsets.UTF_8)
+                    out.write('k'.code); writeIntBe(out, kb.size); out.write(kb)
+                    writeBinary(out, elem)
+                }
+                out.write('}'.code)
+            }
+            else -> throw IllegalArgumentException("Unsupported LLSD binary value: ${v::class.simpleName}")
+        }
+    }
 }
 
 /** A small recursive-descent parser for LLSD notation (maps, arrays, scalars). */
