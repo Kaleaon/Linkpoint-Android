@@ -62,6 +62,15 @@ class AudioStreamAndLocalSoundTest {
 
         assertFalse(StreamUrlResolver.isPlayableHttpUrl("file:///etc/passwd"))
         assertTrue(StreamUrlResolver.isPlayableHttpUrl("https://stream.example.com/live"))
+
+        assertTrue(StreamUrlResolver.isPermanentHttpFailure(404))
+        assertTrue(StreamUrlResolver.isPermanentHttpFailure(410))
+        assertTrue(StreamUrlResolver.isPermanentHttpFailure(403))
+        assertFalse(StreamUrlResolver.isPermanentHttpFailure(503))
+        assertTrue(StreamUrlResolver.looksLikePlaylistContentType("audio/x-scpls; charset=utf-8"))
+        assertTrue(StreamUrlResolver.looksLikePlaylistContentType("application/vnd.apple.mpegurl"))
+        assertTrue(StreamUrlResolver.isHtmlContentType("text/html; charset=UTF-8"))
+        assertFalse(StreamUrlResolver.isHtmlContentType("audio/mpeg"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -352,6 +353,7 @@ class AnimFetcher(
     private val scope: CoroutineScope,
     private val capability: () -> String?,
     maxConcurrent: Int = 4,
+    private val diskCache: DiskByteCache? = null,
 ) {
     private val gate = Semaphore(maxConcurrent)
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<KeyframeAnim>>>()
@@ -363,14 +365,21 @@ class AnimFetcher(
 
     fun request(id: UUID): Deferred<Result<KeyframeAnim>>? {
         cache[id]?.let { return it }
-        val cap = capability() ?: return null
+        val cacheKey = "anim_$id"
+        val cap = capability()
+        if (cap == null && diskCache?.contains(cacheKey) != true) return null
         val job = scope.async {
             gate.withPermit {
                 runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}animation_id=$id", emptyMap(), 30_000)
-                    if (!r.ok) throw IOException("Animation $id: HTTP ${r.status}")
-                    AnimDecoder.decode(r.body)
+                    val body = diskCache?.get(cacheKey) ?: run {
+                        val activeCap = cap ?: capability() ?: throw IOException("No ViewerAsset capability for animation $id")
+                        val sep = if (activeCap.contains('?')) '&' else '?'
+                        val r = http.get("$activeCap${sep}animation_id=$id", emptyMap(), 30_000)
+                        if (!r.ok) throw IOException("Animation $id: HTTP ${r.status}")
+                        diskCache?.put(cacheKey, r.body)
+                        r.body
+                    }
+                    AnimDecoder.decode(body)
                 }
             }
         }

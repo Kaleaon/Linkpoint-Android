@@ -12,6 +12,7 @@ import androidx.media3.common.Metadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -20,6 +21,7 @@ import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import app.linkpoint.core.audio.ResolvedStream
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.viewer.data.StreamingCacheController
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,7 @@ data class StreamMeta(
 internal class StreamPlayer(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val cacheController: StreamingCacheController? = null,
     private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
 ) {
     private var player: ExoPlayer? = null
@@ -73,7 +76,7 @@ internal class StreamPlayer(
     private var reconnectAttempt = 0
     private var pendingSeekMs: Long? = null
 
-    private val okHttp: OkHttpClient = OkHttpClient.Builder()
+    private val okHttp: OkHttpClient = cacheController?.directOkHttpClient ?: OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -81,9 +84,11 @@ internal class StreamPlayer(
         .retryOnConnectionFailure(true)
         .build()
 
-    private val dataSourceFactory = OkHttpDataSource.Factory(okHttp)
-        .setUserAgent(USER_AGENT)
-        .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+    private fun currentDataSourceFactory() =
+        cacheController?.buildMediaDataSourceFactory(USER_AGENT)
+            ?: OkHttpDataSource.Factory(okHttp)
+                .setUserAgent(USER_AGENT)
+                .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
 
     val positionMs: Int get() = player?.currentPosition?.toInt()?.coerceAtLeast(0) ?: 0
 
@@ -168,22 +173,147 @@ internal class StreamPlayer(
         resolveJob?.cancel()
         resolveJob = scope.launch(Dispatchers.IO) {
             val resolved = resolvePlaylistIfNeeded(rawUrl)
+            val allUrls = buildList {
+                add(resolved.streamUrl)
+                addAll(resolved.fallbackUrls)
+            }.distinct()
+            val probe = probePlayableCandidates(allUrls, resolved.isHls, resolved.playlistTitle)
             withContext(Dispatchers.Main) {
                 if (requestedUrl != rawUrl) return@withContext
-                val allUrls = buildList {
-                    add(resolved.streamUrl)
-                    addAll(resolved.fallbackUrls)
-                }.distinct()
-                candidates = allUrls
-                candidateIndex = 0
-                isHlsStream = resolved.isHls
-                meta = StreamMeta(
-                    station = resolved.playlistTitle,
-                    resolvedUrl = allUrls.firstOrNull(),
-                )
-                openCurrentCandidate()
+                when (probe) {
+                    is ProbeOutcome.Playable -> {
+                        candidates = probe.remainingUrls
+                        candidateIndex = 0
+                        isHlsStream = probe.isHls
+                        meta = StreamMeta(
+                            station = probe.title ?: resolved.playlistTitle,
+                            resolvedUrl = probe.remainingUrls.firstOrNull(),
+                        )
+                        openCurrentCandidate()
+                    }
+                    is ProbeOutcome.Failed -> {
+                        candidates = emptyList()
+                        candidateIndex = 0
+                        emit(StreamStatus.ERROR, probe.message, StreamMeta(resolvedUrl = rawUrl))
+                    }
+                }
             }
         }
+    }
+
+    private sealed class ProbeOutcome {
+        data class Playable(
+            val remainingUrls: List<String>,
+            val isHls: Boolean,
+            val title: String?,
+        ) : ProbeOutcome()
+
+        data class Failed(val message: String) : ProbeOutcome()
+    }
+
+    /**
+     * Probe stream candidates via OkHttp before handing a URL to ExoPlayer so dead endpoints
+     * (HTTP 404/410/403), HTML status pages on SHOUTcast root paths, or disguised playlist URLs
+     * are handled cleanly without spamming `ExoPlayerImplInternal` `InvalidResponseCodeException`s.
+     */
+    private fun probePlayableCandidates(
+        initialUrls: List<String>,
+        initialIsHls: Boolean,
+        initialTitle: String?,
+    ): ProbeOutcome {
+        val queue = ArrayDeque(initialUrls)
+        val visited = HashSet<String>()
+        var lastHttpFailure: Int? = null
+        var discoveredTitle = initialTitle
+
+        while (queue.isNotEmpty()) {
+            val url = queue.removeFirst()
+            if (!visited.add(url)) continue
+
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Icy-MetaData", "1")
+                .build()
+
+            val outcome = runCatching {
+                okHttp.newCall(req).execute().use { resp ->
+                    val code = resp.code
+                    val finalUrl = resp.request.url.toString()
+                    val ct = resp.header("Content-Type")
+                    val icyName = resp.header("icy-name")?.trim()?.takeIf { it.isNotEmpty() }
+                    if (icyName != null && discoveredTitle == null) {
+                        discoveredTitle = icyName
+                    }
+
+                    if (!resp.isSuccessful) {
+                        lastHttpFailure = code
+                        Log.w(TAG, "Stream preflight HTTP $code for $url")
+                        null
+                    } else if (StreamUrlResolver.looksLikePlaylistUrl(finalUrl) ||
+                        StreamUrlResolver.looksLikePlaylistContentType(ct)
+                    ) {
+                        val body = resp.body?.source()?.let { src ->
+                            src.request(65_536L)
+                            src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
+                        }.orEmpty()
+                        val parsed = StreamUrlResolver.parsePlaylistBody(body, finalUrl, ct)
+                        if (parsed != null) {
+                            if (parsed.isHls) {
+                                ProbeOutcome.Playable(
+                                    remainingUrls = listOf(parsed.streamUrl) + parsed.fallbackUrls,
+                                    isHls = true,
+                                    title = parsed.playlistTitle ?: discoveredTitle,
+                                )
+                            } else {
+                                if (parsed.playlistTitle != null && discoveredTitle == null) {
+                                    discoveredTitle = parsed.playlistTitle
+                                }
+                                // Queue extracted entries at the front of the queue to probe them next.
+                                val entries = listOf(parsed.streamUrl) + parsed.fallbackUrls
+                                for (entry in entries.asReversed()) {
+                                    if (entry !in visited) queue.addFirst(entry)
+                                }
+                                null
+                            }
+                        } else {
+                            ProbeOutcome.Playable(
+                                remainingUrls = listOf(finalUrl) + queue.toList(),
+                                isHls = initialIsHls || StreamUrlResolver.isHlsUrl(finalUrl),
+                                title = discoveredTitle,
+                            )
+                        }
+                    } else if (StreamUrlResolver.isHtmlContentType(ct) && queue.isNotEmpty()) {
+                        // Bare SHOUTcast v1 `/` often returns an HTML status page; skip to `/;` fallback.
+                        null
+                    } else {
+                        ProbeOutcome.Playable(
+                            remainingUrls = listOf(finalUrl) + queue.toList(),
+                            isHls = initialIsHls || StreamUrlResolver.isHlsUrl(finalUrl),
+                            title = discoveredTitle,
+                        )
+                    }
+                }
+            }.getOrElse { e ->
+                Log.w(TAG, "Stream preflight error for $url: ${e.message}")
+                // Transient IO errors may still succeed via ExoPlayer or next candidate.
+                if (queue.isEmpty() && lastHttpFailure == null) {
+                    ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
+                } else {
+                    null
+                }
+            }
+
+            if (outcome != null) return outcome
+        }
+
+        val errMsg = when (val code = lastHttpFailure) {
+            404, 410 -> "Stream offline (HTTP $code)"
+            401, 403 -> "Stream access denied (HTTP $code)"
+            null -> "No playable stream URL found"
+            else -> "Stream unavailable (HTTP $code)"
+        }
+        return ProbeOutcome.Failed(errMsg)
     }
 
     private fun resolvePlaylistIfNeeded(rawUrl: String): ResolvedStream {
@@ -198,7 +328,8 @@ internal class StreamPlayer(
                     .url(rawUrl)
                     .header("User-Agent", USER_AGENT)
                     .build()
-                okHttp.newCall(req).execute().use { resp ->
+                val playlistHttp = cacheController?.cachingOkHttpClient ?: okHttp
+                playlistHttp.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val ct = resp.header("Content-Type")
                     val text = resp.body?.source()?.let { src ->
@@ -230,8 +361,9 @@ internal class StreamPlayer(
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        val dsFactory = currentDataSourceFactory()
         val exo = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
             .setAudioAttributes(audioAttrs, true) // automatic AudioFocus handling
             .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
             .build()
@@ -304,14 +436,20 @@ internal class StreamPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                Log.w(TAG, "Media3 stream error (${error.errorCodeName}) for $url: ${error.message}")
+                val httpCode = findHttpResponseCode(error)
+                Log.w(TAG, "Media3 stream error (${error.errorCodeName}, http=$httpCode) for $url: ${error.message}")
                 // 1. Try next fallback URL (e.g. SHOUTcast `/;` or backup playlist mirror).
                 if (candidateIndex + 1 < candidates.size) {
                     candidateIndex++
                     openCurrentCandidate()
                     return
                 }
-                // 2. Retry transient network drops with exponential backoff.
+                // 2. Never retry permanent HTTP errors (e.g. 404 Not Found / 410 Gone / 403 Forbidden).
+                if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {
+                    emit(StreamStatus.ERROR, "Stream offline (HTTP $httpCode)", meta)
+                    return
+                }
+                // 3. Retry transient network drops with exponential backoff.
                 if (wantPlaying && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
                     reconnectAttempt++
                     val backoffMs = 1_500L * reconnectAttempt
@@ -326,13 +464,14 @@ internal class StreamPlayer(
                     }
                     return
                 }
-                emit(StreamStatus.ERROR, "Stream error: ${error.errorCodeName}", meta)
+                val detail = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
+                emit(StreamStatus.ERROR, "Stream error: $detail", meta)
             }
         })
 
         val mediaItem = MediaItem.fromUri(Uri.parse(url))
         if (isHlsStream || StreamUrlResolver.isHlsUrl(url)) {
-            val hlsSource = HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
             exo.setMediaSource(hlsSource)
         } else {
             exo.setMediaItem(mediaItem)
@@ -340,6 +479,19 @@ internal class StreamPlayer(
         exo.playWhenReady = wantPlaying
         exo.prepare()
         player = exo
+    }
+
+    private fun findHttpResponseCode(error: Throwable?): Int? {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth < 10) {
+            if (cur is HttpDataSource.InvalidResponseCodeException) {
+                return cur.responseCode
+            }
+            cur = cur.cause
+            depth++
+        }
+        return null
     }
 
     private fun emit(s: StreamStatus, message: String?, m: StreamMeta) {

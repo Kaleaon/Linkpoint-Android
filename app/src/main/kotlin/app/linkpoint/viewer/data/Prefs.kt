@@ -1,14 +1,19 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import android.content.Context
+import android.content.SharedPreferences
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import java.util.UUID
 
-/** Small on-device settings store. Passwords are never saved; only the MFA device hash is, when asked. */
-class Prefs(context: Context) {
-    private val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+/** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
+class Prefs(private val sp: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -107,8 +112,59 @@ class Prefs(context: Context) {
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }
 
     private val secrets = SecretStore(sp)
-    fun mfaHash(grid: String, name: String): String = secrets.get("mfa:" + AccountKey.of(grid, name))
-    fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put("mfa:" + AccountKey.of(grid, name), hash)
+    fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
+    fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
+
+    var savePasswordEnabled: Boolean
+        get() = sp.getBoolean("save_password", false)
+        set(v) = sp.edit().putBoolean("save_password", v).apply()
+
+    fun savedPassword(grid: String, name: String): String {
+        if (grid.isBlank() || name.isBlank()) return ""
+        return secrets.get(AccountKey.passwordStorageKey(grid, name))
+    }
+
+    fun savePassword(grid: String, name: String, password: String) {
+        if (grid.isBlank() || name.isBlank()) return
+        secrets.put(AccountKey.passwordStorageKey(grid, name), password)
+    }
+
+    fun clearSavedPassword(grid: String, name: String) {
+        if (grid.isBlank() || name.isBlank()) return
+        secrets.remove(AccountKey.passwordStorageKey(grid, name))
+    }
+
+    fun clearAllSavedPasswords() = secrets.removeWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
+
+    fun savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
+
+    fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
+    fun saveCustomGrids(list: List<Grid>) = sp.edit().putString("custom_grids", Grid.encodeCustomList(list)).apply()
+
+    fun addCustomGrid(grid: Grid): List<Grid> {
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(grid.loginUrl) }.getOrDefault(grid.loginUrl)
+        val updated = loadCustomGrids().filterNot { it.key == grid.key || it.loginUrl == normalizedUrl } + grid
+        saveCustomGrids(updated)
+        return loadCustomGrids()
+    }
+
+    fun removeCustomGrid(key: String): List<Grid> {
+        val cleanKey = key.trim().lowercase()
+        val updated = loadCustomGrids().filterNot { it.key == cleanKey }
+        val mfaPrefix = AccountKey.mfaCustomPrefix(cleanKey)
+        val pwdPrefix = AccountKey.passwordCustomPrefix(cleanKey)
+        val editor = sp.edit().putString("custom_grids", Grid.encodeCustomList(updated))
+        for (storedKey in sp.all.keys) {
+            if (storedKey.startsWith(mfaPrefix) || storedKey.startsWith(pwdPrefix)) {
+                editor.remove(storedKey)
+            }
+        }
+        if (gridKey == cleanKey) {
+            editor.putString("grid", Grid.AGNI.key)
+        }
+        editor.apply()
+        return updated
+    }
 
     fun loadContacts(): List<Contact> = Contacts.decode(sp.getString("contacts", null))
     fun saveContacts(list: List<Contact>) = sp.edit().putString("contacts", Contacts.encode(list)).apply()
@@ -178,5 +234,61 @@ class Prefs(context: Context) {
     var bugLastExitTimestampMs: Long
         get() = sp.getLong("bug_last_exit_ts", 0L)
         set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
+
+    /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
+    var lastMuteCrc: Long
+        get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL
+        set(v) = sp.edit().putLong("last_mute_crc", v and 0xFFFFFFFFL).apply()
+
+    /** Cached `MuteCRC` for [agentId], or `0L` if none has been saved yet. */
+    fun cachedMuteCrc(agentId: UUID): Long =
+        sp.getLong("mute_crc_$agentId", 0L) and 0xFFFFFFFFL
+
+    /** Load the cached pipe-delimited mute list and CRC for [agentId], or null when uncached. */
+    fun loadCachedMuteList(agentId: UUID): app.linkpoint.core.model.CachedMuteList? {
+        val rawKey = "mute_raw_$agentId"
+        val crcKey = "mute_crc_$agentId"
+        if (!sp.contains(rawKey) && !sp.contains(crcKey)) return null
+        val raw = sp.getString(rawKey, "") ?: ""
+        val crc = sp.getLong(crcKey, app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
+        return app.linkpoint.core.model.CachedMuteList(raw, crc)
+    }
+
+    /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId]. */
+    fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long) {
+        val u32 = crc and 0xFFFFFFFFL
+        sp.edit()
+            .putString("mute_raw_$agentId", rawText)
+            .putLong("mute_crc_$agentId", u32)
+            .putLong("last_mute_crc", u32)
+            .apply()
+    }
+
+    /** [app.linkpoint.core.model.MuteCacheStore] backed by SharedPreferences. */
+    val muteCacheStore: app.linkpoint.core.model.MuteCacheStore = object : app.linkpoint.core.model.MuteCacheStore {
+        override fun load(agentId: UUID) = loadCachedMuteList(agentId)
+        override fun save(agentId: UUID, rawText: String, crc: Long) = saveCachedMuteList(agentId, rawText, crc)
+    }
+
+    /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */
+    var cacheTotalLimitMb: Int
+        get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
+            .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
+        set(v) = sp.edit().putInt(
+            "cache_total_limit_mb",
+            v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
+        ).apply()
+
+    /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
+    var cacheLocationExternal: Boolean
+        get() = sp.getBoolean("cache_location_external", false)
+        set(v) = sp.edit().putBoolean("cache_location_external", v).apply()
+
+    fun isCacheBucketEnabled(bucket: CacheBucket): Boolean =
+        sp.getBoolean("cache_bucket_${bucket.dirName}", true)
+
+    fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
+        sp.edit().putBoolean("cache_bucket_${bucket.dirName}", enabled).apply()
+    }
 }
 
