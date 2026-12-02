@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.viewer.ViewerHost
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
@@ -325,6 +327,65 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     if (showAppearanceSheet) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
+    }
+    ExternalTeleportConfirmDialog(host)
+}
+
+@Composable
+private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingTeleportPrompt.collectAsState()
+    val dest = pending ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = host::dismissPendingTeleport) {
+        ThemedToolPanel(
+            title = "Teleport to SLurl?",
+            subtitle = dest.gridHost?.let { "External link · $it" } ?: "External link",
+            accentColor = cs.primary,
+            onClose = host::dismissPendingTeleport,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("external_teleport_confirm_dialog"),
+        ) {
+            Text(
+                text = dest.toDisplayLabel(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+            )
+            if (!dest.gridHost.isNullOrBlank()) {
+                Text(
+                    text = "Grid host: ${dest.gridHost}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                OutlinedButton(
+                    onClick = host::dismissPendingTeleport,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = host::confirmPendingTeleport,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
+                ) {
+                    Text("Teleport")
+                }
+            }
+        }
     }
 }
 

@@ -27,7 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.Grid
-import app.linkpoint.core.login.SlurlDestination
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -58,7 +59,29 @@ fun LoginScreen(host: ViewerHost) {
     var password by remember { mutableStateOf("") }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
     var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
-    var selectedDest by remember { mutableStateOf<SlurlDestination?>(null) }
+    var customStartMode by rememberSaveable {
+        mutableStateOf(prefs.startLocation.startsWith("uri:", ignoreCase = true))
+    }
+    var customStartInput by rememberSaveable {
+        mutableStateOf(
+            if (prefs.startLocation.startsWith("uri:", ignoreCase = true)) {
+                SlurlParser.parse(prefs.startLocation)?.toCoordinatePath()
+                    ?: prefs.startLocation.removePrefix("uri:").replace('&', '/')
+            } else {
+                ""
+            },
+        )
+    }
+    var selectedDest by remember {
+        mutableStateOf(
+            if (prefs.startLocation.startsWith("uri:", ignoreCase = true)) {
+                SlurlParser.parse(prefs.startLocation)
+            } else {
+                null
+            },
+        )
+    }
+    val pendingLoginDest by host.pendingLoginDestination.collectAsState()
     var mfa by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var startMenu by remember { mutableStateOf(false) }
@@ -66,6 +89,17 @@ fun LoginScreen(host: ViewerHost) {
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
+
+    LaunchedEffect(pendingLoginDest) {
+        val dest = pendingLoginDest ?: return@LaunchedEffect
+        SlurlParser.matchKnownGridKey(dest.gridHost)?.let { gridKey = it }
+        selectedDest = dest
+        customStartMode = true
+        customStartInput = dest.toCoordinatePath()
+        start = dest.toStartLocationUri()
+        compactPane = CompactLoginPane.SIGN_IN
+        host.consumePendingLoginDestination()
+    }
 
     BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
         startupOverlay = when (startupOverlay) {
@@ -234,9 +268,11 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             val startLabel = when {
+                customStartMode && selectedDest != null -> selectedDest!!.toDisplayLabel()
+                customStartMode -> "Custom region or SLurl"
                 selectedDest != null -> selectedDest!!.toDisplayLabel()
                 start == "home" -> "Home"
-                start.startsWith("uri:") -> "Region: " + start.removePrefix("uri:").replace("&", " ")
+                start.startsWith("uri:", ignoreCase = true) -> "Region: " + start.removePrefix("uri:").replace("&", " ")
                 else -> "Last location"
             }
             ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
@@ -254,13 +290,64 @@ fun LoginScreen(host: ViewerHost) {
                 ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                     DropdownMenuItem(
                         text = { Text("Last location") },
-                        onClick = { start = "last"; selectedDest = null; startMenu = false },
+                        onClick = {
+                            customStartMode = false
+                            selectedDest = null
+                            start = "last"
+                            startMenu = false
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("Home") },
-                        onClick = { start = "home"; selectedDest = null; startMenu = false },
+                        onClick = {
+                            customStartMode = false
+                            selectedDest = null
+                            start = "home"
+                            startMenu = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Custom region or SLurl…") },
+                        onClick = {
+                            customStartMode = true
+                            val parsed = SlurlParser.parse(customStartInput)
+                            selectedDest = parsed
+                            if (parsed != null) {
+                                start = parsed.toStartLocationUri()
+                                SlurlParser.matchKnownGridKey(parsed.gridHost)?.let { gridKey = it }
+                            }
+                            startMenu = false
+                        },
                     )
                 }
+            }
+            if (customStartMode) {
+                OutlinedTextField(
+                    value = customStartInput,
+                    onValueChange = { raw ->
+                        customStartInput = raw
+                        val parsed = SlurlParser.parse(raw)
+                        selectedDest = parsed
+                        if (parsed != null) {
+                            start = parsed.toStartLocationUri()
+                            SlurlParser.matchKnownGridKey(parsed.gridHost)?.let { gridKey = it }
+                        }
+                    },
+                    label = { Text("Region, Region/x/y/z, or SLurl") },
+                    placeholder = { Text("Ahern/128/128/30 or secondlife://…") },
+                    singleLine = true,
+                    enabled = !working,
+                    isError = customStartInput.isNotBlank() && selectedDest == null,
+                    supportingText = {
+                        when {
+                            customStartInput.isNotBlank() && selectedDest == null ->
+                                Text("Enter a valid region name, Region/x/y/z, or SLurl")
+                            selectedDest != null ->
+                                Text("Destination: ${selectedDest!!.toDisplayLabel()}")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("login_custom_start_input"),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -275,7 +362,7 @@ fun LoginScreen(host: ViewerHost) {
             }
             Button(
                 onClick = { host.login(grid, name, password, rememberMe, start, mfa) },
-                enabled = !working && name.isNotBlank() && password.isNotEmpty(),
+                enabled = !working && name.isNotBlank() && password.isNotEmpty() && (!customStartMode || selectedDest != null),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -406,10 +493,14 @@ fun LoginScreen(host: ViewerHost) {
                         selectedDestination = selectedDest,
                         onSelectDestination = { dest ->
                             selectedDest = dest
+                            customStartMode = true
+                            customStartInput = dest.toCoordinatePath()
                             start = dest.toStartLocationUri()
                         },
                         onClearDestination = {
                             selectedDest = null
+                            customStartMode = false
+                            customStartInput = ""
                             start = "last"
                         },
                         modifier = Modifier.weight(1.05f),
@@ -448,11 +539,15 @@ fun LoginScreen(host: ViewerHost) {
                         selectedDestination = selectedDest,
                         onSelectDestination = { dest ->
                             selectedDest = dest
+                            customStartMode = true
+                            customStartInput = dest.toCoordinatePath()
                             start = dest.toStartLocationUri()
                             compactPane = CompactLoginPane.SIGN_IN
                         },
                         onClearDestination = {
                             selectedDest = null
+                            customStartMode = false
+                            customStartInput = ""
                             start = "last"
                         },
                         modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
