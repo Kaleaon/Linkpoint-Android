@@ -188,13 +188,16 @@ fun WorldActionSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
                     )
-                    ThemedHudChip(
-                        label = "Pay L$",
-                        icon = Icons.Filled.AttachMoney,
-                        active = showPay,
-                        onClick = { showPay = !showPay },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
-                    )
+                    if (targetId != session.selfId) {
+                        ThemedHudChip(
+                            label = "Pay L$",
+                            icon = Icons.Filled.AttachMoney,
+                            onClick = {
+                                host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                        )
+                    }
                 }
                 ThemedHudChip(
                     label = "Focus",
@@ -337,6 +340,16 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Pay L$",
                         icon = Icons.Filled.AttachMoney,
+                        onClick = {
+                            showEdit = false
+                            host.openPaymentModal(
+                                PaymentTarget.InWorldObject(
+                                    id = targetId,
+                                    name = displayName,
+                                    localId = obj.localId,
+                                    ownerId = obj.ownerId,
+                                ),
+                            )
                         active = showPay,
                         onClick = {
                             showPay = !showPay

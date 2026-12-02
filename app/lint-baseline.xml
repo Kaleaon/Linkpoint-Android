@@ -30,7 +30,7 @@
         errorLine2="             ~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="51"
+            line="52"
             column="14"/>
     </issue>
 
@@ -41,7 +41,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
-            line="63"
+            line="64"
             column="5"/>
     </issue>
 
@@ -74,7 +74,7 @@
         errorLine2="                             ~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="25"
+            line="26"
             column="30"/>
     </issue>
 
@@ -158,7 +158,7 @@
         errorLine2="                              ~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"
-            line="119"
+            line="124"
             column="31"/>
     </issue>
 
@@ -191,7 +191,7 @@
         errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt"
-            line="129"
+            line="131"
             column="66"/>
     </issue>
 
@@ -638,7 +638,7 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;bug_last_exit_ts&quot;, v).apply()"
+        errorLine1="        set(v) = sp.edit().putString(&quot;update_skipped_tag&quot;, v).apply()"
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
@@ -649,7 +649,7 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;last_mute_crc&quot;, v and 0xFFFFFFFFL).apply()"
+        errorLine1="        set(v) = sp.edit().putLong(&quot;update_last_check_ms&quot;, v).apply()"
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
@@ -660,11 +660,33 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(v) = sp.edit().putLong(&quot;bug_last_exit_ts&quot;, v).apply()"
+        errorLine2="                 ~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
+            line="246"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(v) = sp.edit().putLong(&quot;last_mute_crc&quot;, v and 0xFFFFFFFFL).apply()"
+        errorLine2="                 ~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
+            line="251"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
         errorLine1="        sp.edit()"
         errorLine2="        ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="260"
+            line="270"
             column="9"/>
     </issue>
 
@@ -675,7 +697,7 @@
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="277"
+            line="287"
             column="18"/>
     </issue>
 
@@ -686,7 +708,7 @@
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="285"
+            line="295"
             column="18"/>
     </issue>
 
@@ -697,7 +719,7 @@
         errorLine2="        ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="291"
+            line="301"
             column="9"/>
     </issue>
 
@@ -765,6 +787,17 @@
             file="src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt"
             line="472"
             column="43"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="            Uri.parse(&quot;package:${ctx.packageName}&quot;),"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt"
+            line="42"
+            column="13"/>
     </issue>
 
     <issue

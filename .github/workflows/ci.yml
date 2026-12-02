@@ -35,7 +35,7 @@ jobs:
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -58,7 +58,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -68,7 +68,7 @@ jobs:
 
       - name: Upload core JUnit XML test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: core-junit-reports
           path: |
@@ -98,7 +98,7 @@ jobs:
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
@@ -121,7 +121,7 @@ jobs:
           fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -131,7 +131,7 @@ jobs:
 
       - name: Upload app JUnit XML and Android Lint reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: app-test-and-lint-reports
           path: |

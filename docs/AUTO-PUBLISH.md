@@ -9,7 +9,7 @@ Every `pull_request` and `push` to `main` (including documentation-only PRs so r
 1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon`
 2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon`
 
-Both workflows cache Gradle state via `gradle/actions/setup-gradle@v4` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v4`. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5`. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 To enable the matching local pre-commit guardrail in your clone:
 
@@ -35,32 +35,30 @@ git config core.hooksPath .githooks
      `:app:lintDebug`, and `:app:assembleRelease` (which also runs
      `checkReleaseAarMetadata` and release lint checks), signed with the
      shared `debug.keystore` at the repo root.
-   - Generates `Linkpoint-<versionName>.apk` and
-     `Linkpoint-<versionName>.apk.sha256`, verifies the checksum, and
-     uploads both files as a workflow artifact.
+   - Emits both `Linkpoint-<versionName>.apk` and
+     `Linkpoint-<versionName>.apk.sha256` as a versioned workflow artifact
+     (`linkpoint-release-apk-<run number>`) after verifying `sha256sum -c`.
 3. **`release` job (`needs: build`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
-   - Runs in a clean workspace **without** checking out repository code or
-     build scripts.
+   - Runs in an isolated workspace **without** checking out repository code
+     or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c`.
-   - Generates a SLSA build provenance attestation for the APK with
-     `actions/attest-build-provenance@v2`.
-   - Publishes a GitHub Release tagged `v<versionName>` (marked *latest*)
+   - Generates a SLSA build provenance attestation for
+     `Linkpoint-<versionName>.apk` with `actions/attest-build-provenance@v2`.
+   - Creates a GitHub Release tagged `v<versionName>` (marked *latest*)
      via `softprops/action-gh-release@v2` with both
      `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
-     attached.
+     attached and the SHA-256 in the release notes. Auto-generated notes list
+     the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
 
-## Verifying a downloaded APK
+## Verifying a release
 
-Download both `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256` from the release page, then verify the SHA-256 digest and GitHub SLSA build provenance attestation:
+Download `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256` into the same directory, then verify the SHA-256 checksum and the GitHub SLSA build provenance attestation:
 
 ```sh
-# 1. Verify the SHA-256 checksum file
 sha256sum -c Linkpoint-<versionName>.apk.sha256
-
-# 2. Verify cryptographic SLSA build provenance via GitHub CLI
 gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
 ```
 
@@ -88,7 +86,7 @@ change.
 
 Open the failed run in the Actions tab — the step that failed is the
 diagnosis, and any failing JUnit XML or Android Lint reports are attached
-as the `publish-failure-reports` workflow artifact. Common causes: a
+as the `publish-failure-reports-<run number>` workflow artifact. Common causes: a
 failing `:core` or `:app` unit test or new Android Lint error (fix the
 issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug`),
 a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
