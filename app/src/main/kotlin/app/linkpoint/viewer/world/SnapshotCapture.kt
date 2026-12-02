@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.SurfaceView
+import androidx.core.graphics.scale
 import app.linkpoint.core.image.EquirectangularStitcher
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -20,6 +21,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
+enum class SnapshotFormat(val label: String, val mime: String, val ext: String) {
+    JPEG("JPEG", "image/jpeg", "jpg"),
+    PNG("PNG", "image/png", "png"),
+}
+
+enum class SnapshotResolution(val label: String, val width: Int, val height: Int) {
+    NATIVE("Screen", 0, 0),
+    HD_1080P("1080p", 1920, 1080),
+    SQUARE_1080("1:1 Square", 1080, 1080),
+    HI_RES_2K("Hi-Res 2K", 2048, 2048),
+}
+
 /**
  * Captures 2D snapshots and 360-degree equirectangular panoramic snapshots (with Google Photo Sphere
  * `GPano` XMP metadata) from the Filament [SurfaceView] and saves them cleanly via [MediaStore]
@@ -29,10 +42,10 @@ object SnapshotCapture {
 
     /** Capture one RGBA bitmap from [surfaceView] using PixelCopy. */
     suspend fun captureSurfaceBitmap(surfaceView: SurfaceView, targetWidth: Int = 0, targetHeight: Int = 0): Bitmap? {
-        val w = if (targetWidth > 0) targetWidth else surfaceView.width
-        val h = if (targetHeight > 0) targetHeight else surfaceView.height
-        if (w <= 0 || h <= 0 || !surfaceView.holder.surface.isValid) return null
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val srcW = surfaceView.width
+        val srcH = surfaceView.height
+        if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
+        val bmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888)
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
                 PixelCopy.request(
@@ -45,20 +58,55 @@ object SnapshotCapture {
                 cont.resume(false)
             }
         }
-        return if (ok) bmp else { bmp.recycle(); null }
+        if (!ok) {
+            bmp.recycle()
+            return null
+        }
+        if (targetWidth > 0 && targetHeight > 0 && (targetWidth != srcW || targetHeight != srcH)) {
+            val scaled = bmp.scale(targetWidth, targetHeight)
+            if (scaled !== bmp) bmp.recycle()
+            return scaled
+        }
+        return bmp
     }
 
-    /** Save a standard 2D JPEG snapshot to `Pictures/Linkpoint` via MediaStore. Returns display filename or null. */
-    suspend fun save2dSnapshot(context: Context, surfaceView: SurfaceView): String? {
-        val bmp = captureSurfaceBitmap(surfaceView) ?: return null
-        return withContext(Dispatchers.IO) {
+    /** Capture a 2D snapshot as encoded image bytes ([SnapshotFormat.JPEG] or [SnapshotFormat.PNG]). */
+    suspend fun capture2dBytes(
+        surfaceView: SurfaceView,
+        format: SnapshotFormat = SnapshotFormat.JPEG,
+        resolution: SnapshotResolution = SnapshotResolution.NATIVE,
+    ): ByteArray? {
+        val bmp = captureSurfaceBitmap(surfaceView, resolution.width, resolution.height) ?: return null
+        return withContext(Dispatchers.Default) {
             try {
                 val baos = ByteArrayOutputStream()
-                bmp.compress(Bitmap.CompressFormat.JPEG, 94, baos)
-                saveJpegToMediaStore(context, baos.toByteArray(), "Linkpoint_${timestamp()}.jpg")
+                val compressFormat = when (format) {
+                    SnapshotFormat.JPEG -> Bitmap.CompressFormat.JPEG
+                    SnapshotFormat.PNG -> Bitmap.CompressFormat.PNG
+                }
+                bmp.compress(compressFormat, 95, baos)
+                baos.toByteArray()
             } finally {
                 bmp.recycle()
             }
+        }
+    }
+
+    /** Save a 2D JPEG or PNG snapshot to `Pictures/Linkpoint` via MediaStore. Returns display filename or null. */
+    suspend fun save2dSnapshot(
+        context: Context,
+        surfaceView: SurfaceView,
+        format: SnapshotFormat = SnapshotFormat.JPEG,
+        resolution: SnapshotResolution = SnapshotResolution.NATIVE,
+    ): String? {
+        val bytes = capture2dBytes(surfaceView, format, resolution) ?: return null
+        return withContext(Dispatchers.IO) {
+            saveImageToMediaStore(
+                context = context,
+                imageBytes = bytes,
+                fileName = "Linkpoint_${timestamp()}.${format.ext}",
+                mimeType = format.mime,
+            )
         }
     }
 
@@ -95,7 +143,7 @@ object SnapshotCapture {
             val xmp = EquirectangularStitcher.buildGpanoXmp(outWidth, outHeight)
             val taggedJpeg = EquirectangularStitcher.injectXmpIntoJpeg(rawJpeg, xmp)
             withContext(Dispatchers.IO) {
-                saveJpegToMediaStore(context, taggedJpeg, "Linkpoint_360_${timestamp()}.jpg")
+                saveImageToMediaStore(context, taggedJpeg, "Linkpoint_360_${timestamp()}.jpg", "image/jpeg")
             }
         } finally {
             for (f in faces) {
@@ -120,18 +168,23 @@ object SnapshotCapture {
         return out
     }
 
-    private fun saveJpegToMediaStore(context: Context, jpegBytes: ByteArray, fileName: String): String? {
+    private fun saveImageToMediaStore(
+        context: Context,
+        imageBytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ): String? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Linkpoint")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        resolver.openOutputStream(uri)?.use { it.write(jpegBytes) } ?: return null
+        resolver.openOutputStream(uri)?.use { it.write(imageBytes) } ?: return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)

@@ -20,8 +20,8 @@ android {
         // installs over the previous one:
         //   -PlinkpointVersionCode=<int> -PlinkpointVersionName=<string>
         // Plain local builds keep the defaults below.
-        versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
-        versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
+        versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1027
+        versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0.27"
     }
 
     // debug.keystore at the repo root is the project's SHARED debug keystore

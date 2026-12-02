@@ -418,7 +418,15 @@ internal class AvatarRenderer(
         val finalLocalRot = boneRot * relRot
         val worldPos = avatarWorldPos + avatarWorldRot.rotate(finalLocalPos)
         val worldRot = avatarWorldRot * finalLocalRot
-        return Triple(worldPos, worldRot, member.scale)
+        return Triple(
+            worldPos,
+            worldRot,
+            Vec3(
+                kotlin.math.abs(member.scale.x),
+                kotlin.math.abs(member.scale.y),
+                kotlin.math.abs(member.scale.z),
+            ),
+        )
     }
 
     private fun resolveSeatedMotion(avatar: SimObject, raw: AvatarMotionPose): AvatarMotionPose {
