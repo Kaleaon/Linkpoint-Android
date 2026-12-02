@@ -323,6 +323,10 @@ class EnvironmentRenderer(
         // One scene light (design §6, all-effects audit E-1): sun diffuse, moon diffuse,
         // or black when neither body is up — lightDiffuse carries the branch.
         val lc = f3(st.lightDiffuse); waterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
+        // Water ambient (design §6, E-6, session 259): the RAISED sunAmbient — the
+        // trunk's flat analogue of the viewer's raised amblit for water (waterF.glsl
+        // takes its ambient from calcAtmosphericVarsLinear, which re-applies the
+        // cloud-shadow raise in-shader; the exact pow/0.57 shaping is not reproduced).
         val am = f3(if (st.sunUp) st.sunAmbient else st.moonAmbient); waterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
         waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", timeSeconds); waterMi.setParameter("uPixelAngle", pixelAngle)
@@ -350,7 +354,13 @@ class EnvironmentRenderer(
         // lightDirection is sun / moon / straight down, lightDiffuse sun / moon / black.
         lighting.lightDir = f3(st.lightDirection)
         lighting.lightColor = lc
-        lighting.ambient = am
+        // Scene ambient (design §6, E-6, session 259): the RAW sky ambient by day
+        // (EnvSample.ambientColor) — the viewer's AMBIENT uniform is getTotalAmbient()
+        // (raw); the cloud-shadow raise is re-applied in-shader for the analytic amblit
+        // term only and never reaches the probe scale, so Lighting.ambient (IBL
+        // intensity + reflections fingerprint) must not carry it. The water ambient
+        // above deliberately keeps the raised sunAmbient (the amblit analogue).
+        lighting.ambient = f3(s.ambientColor)
         // Water fog (design §6, underwater bullet; session 247, E-4): the
         // per-sync fog uniforms for the alpha-path materials (`prim_blend.mat`
         // + `prim_lit_mask.mat`, via `Materials.refog`). The density is

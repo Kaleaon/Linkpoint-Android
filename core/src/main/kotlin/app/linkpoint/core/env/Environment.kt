@@ -65,6 +65,15 @@ class SkyState(
     /** The scene light colour: the sun diffuse when the sun is up, the moon diffuse when only the moon is up, black when neither is up (viewer `getLightDiffuse` + `setupHWLights` Light0 black, design §6, all-effects audit E-1). */
     val lightDiffuse: DoubleArray,
     val sunMoonGlowFactor: Double,
+    /**
+     * [sunAmbient] is the C++ mSunAmbient (ambient + (1-ambient)*cloudShadow*0.5,
+     * llsettingssky.cpp:1733-1738) — kept for the record and as the WATER-ambient input
+     * only (design §6, E-6, session 259): at cf58687 getSunAmbient has NO caller outside
+     * LLSettingsSky, and the scene ambient the IBL sees is the RAW ambient
+     * ([EnvSample.ambientColor]), because the viewer binds raw ambient and re-applies
+     * the raise in-shader for the analytic amblit term only. [moonAmbient] is the
+     * viewer's fixed mMoonAmbient (LLColor3(0.66, 0.66, 1.2) * 0.0125), no raise.
+     */
     val sunDiffuse: DoubleArray, val sunAmbient: DoubleArray, val moonDiffuse: DoubleArray, val moonAmbient: DoubleArray,
 )
 

@@ -26,7 +26,20 @@ class EnvSample(
     /** Direction towards the light that lights surfaces (sun by day, moon at night). */
     val lightDirection get() = state.lightDirection
     val lightColor get() = if (state.sunUp) state.sunDiffuse else state.moonDiffuse
-    val ambientColor get() = if (state.sunUp) state.sunAmbient else state.moonAmbient
+    /**
+     * The scene ambient the IBL sees (design §6, E-6, session 259): the RAW sky ambient
+     * by day — the viewer's AMBIENT uniform is getTotalAmbient(), the raw ambient
+     * (llsettingssky.cpp:1758), and the cloud-shadow raise is re-applied in-shader for
+     * the analytic amblit term only, never bound; the probe scale (refParams.x) comes
+     * from the separate reflection_probe_ambiance setting, so no cloudShadow input
+     * reaches it. By night the fixed moon ambient (the viewer's mMoonAmbient,
+     * LLColor3(0.66, 0.66, 1.2) * 0.0125), unchanged. This is deliberately NOT
+     * [SkyState.sunAmbient]: that keeps the C++ mSunAmbient raise
+     * (ambient + (1-ambient)*cloudShadow*0.5, llsettingssky.cpp:1733-1738), which at
+     * cf58687 has NO caller outside LLSettingsSky — the trunk keeps it only as the
+     * water-ambient input (the flat analogue of the viewer's raised amblit for water).
+     */
+    val ambientColor get() = if (state.sunUp) sky.ambient else state.moonAmbient
     /**
      * Pre-scaled irradiance SH (FloatArray(27), Filament IndirectLight order) derived from the
      * resolved sky by [DynamicSH] — the dynamic-sky splice of Lumiya P3 session 31. Follows

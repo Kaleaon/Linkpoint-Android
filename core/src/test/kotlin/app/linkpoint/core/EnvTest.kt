@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Windlight
 import kotlinx.serialization.json.*
@@ -86,6 +87,29 @@ class EnvTest {
         assertFalse(nightState.sunUp); assertTrue(dayState.sunUp)
         near("night atmosphere == day atmosphere at 0.7 sunlight",
             Env.atmosphereColor(dayScaled, dayState, up), Env.atmosphereColor(night, nightState, up), 1e-9)
+    }
+
+    @Test fun sceneAmbientIsRawAmbientUnderCloudShadow() {
+        // E-6 (session 259): the viewer binds the RAW ambient as the AMBIENT uniform
+        // (getTotalAmbient(), llsettingssky.cpp:1758) and re-applies the cloud-shadow
+        // raise in-shader for the analytic amblit term only; the raise never reaches
+        // the probe scale. So the scene ambient the IBL sees is raw, while
+        // SkyState.sunAmbient keeps the C++ mSunAmbient raise (fixture-pinned).
+        val sky = Env.normalizeSky(mapOf(
+            "sunlight_color" to listOf(1.0, 1.0, 1.0), "ambient" to listOf(0.25, 0.25, 0.25),
+            "blue_horizon" to listOf(0.5, 0.5, 0.5), "blue_density" to listOf(0.1, 0.1, 0.1),
+            "haze_horizon" to 0.0, "haze_density" to 0.0, "density_multiplier" to 1.0,
+            "distance_multiplier" to 1.0, "max_y" to 10.0, "glow" to listOf(5.0, 0.001, -0.4799),
+            "cloud_shadow" to 0.5, "moon_brightness" to 0.5,
+        ))
+        val up = doubleArrayOf(0.0, 0.0, 1.0); val down = doubleArrayOf(0.0, 0.0, -1.0)
+        val state = Env.skyState(sky, up, down)
+        assertTrue(state.sunUp)
+        // The C++ raise survives in sunAmbient (0.25 + 0.75 * 0.5 * 0.5 = 0.4375):
+        near("sunAmbient keeps the mSunAmbient raise", doubleArrayOf(0.4375, 0.4375, 0.4375), state.sunAmbient)
+        // ...but the scene ambient is the raw sky ambient:
+        val sample = EnvSample(sky, Env.DEFAULT_WATER, state, false)
+        near("ambientColor is raw ambient under cloud shadow", doubleArrayOf(0.25, 0.25, 0.25), sample.ambientColor)
     }
 
     @Test fun dayFractionWraps() {
