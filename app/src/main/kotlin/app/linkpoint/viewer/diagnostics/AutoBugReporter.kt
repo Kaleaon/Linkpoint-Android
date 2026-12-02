@@ -22,7 +22,7 @@ import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.util.ArrayDeque
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -248,7 +248,7 @@ class AutoBugReporter(
 
     private fun uploadSingleReport(report: BugReport, endpoint: String) {
         try {
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            val conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 10_000
                 readTimeout = 10_000

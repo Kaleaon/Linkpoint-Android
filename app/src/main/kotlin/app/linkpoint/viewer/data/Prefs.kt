@@ -230,6 +230,16 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("bug_upload_endpoint", "") ?: ""
         set(v) = sp.edit().putString("bug_upload_endpoint", v).apply()
 
+    /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
+    var updateSkippedTag: String
+        get() = sp.getString("update_skipped_tag", "") ?: ""
+        set(v) = sp.edit().putString("update_skipped_tag", v).apply()
+
+    /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
+    var updateLastCheckMs: Long
+        get() = sp.getLong("update_last_check_ms", 0L)
+        set(v) = sp.edit().putLong("update_last_check_ms", v).apply()
+
     /** Timestamp of the most recent Android ApplicationExitInfo already recorded. */
     var bugLastExitTimestampMs: Long
         get() = sp.getLong("bug_last_exit_ts", 0L)

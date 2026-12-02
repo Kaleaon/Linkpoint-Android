@@ -49,6 +49,8 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import java.io.File
 import java.util.UUID
@@ -80,6 +82,9 @@ class ViewerHost(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val networkMonitor = BasicNetworkMonitor()
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
+
+    /** GitHub-release self-updater: launch popup + the Settings manual check. */
+    val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
     private val http = UrlConnectionHttp()
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRoot(external: Boolean): File {
@@ -206,6 +211,10 @@ class ViewerHost(
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Active resident or in-world object L$ payment modal target, or null when closed. */
+    val paymentTarget = MutableStateFlow<PaymentTarget?>(null)
+    /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
+    val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -232,6 +241,8 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.DISCONNECTED) {
                     pendingTeleportPrompt.value = null
+                    paymentTarget.value = null
+                    groupTarget.value = null
                 }
             }
         }
@@ -445,10 +456,19 @@ class ViewerHost(
     fun logout() {
         scope.launch {
             activeBeacon.value = null
+            paymentTarget.value = null
             pendingTeleportPrompt.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
+    }
+
+    fun openPaymentModal(target: PaymentTarget) {
+        paymentTarget.value = target
+    }
+
+    fun dismissPaymentModal() {
+        paymentTarget.value = null
     }
 
     /**

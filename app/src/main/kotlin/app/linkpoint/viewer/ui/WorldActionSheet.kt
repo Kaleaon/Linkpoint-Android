@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
@@ -47,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -63,11 +61,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.UUID
-import kotlin.math.asin
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
@@ -159,24 +152,11 @@ fun WorldActionSheet(
     }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
 
-    val initEuler = remember(hit.obj.localId) {
-        quatToEulerDegrees(obj.rotation.x, obj.rotation.y, obj.rotation.z, obj.rotation.w)
-    }
-
     var showDetails by remember(hit) { mutableStateOf(false) }
-    var showPay by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
-    var payAmount by remember(hit) { mutableStateOf("10") }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
-    var editX by remember(hit) { mutableStateOf("%.2f".format(obj.position.x)) }
-    var editY by remember(hit) { mutableStateOf("%.2f".format(obj.position.y)) }
-    var editZ by remember(hit) { mutableStateOf("%.2f".format(obj.position.z)) }
-    var rotX by remember(hit) { mutableStateOf("%.1f".format(initEuler.x)) }
-    var rotY by remember(hit) { mutableStateOf("%.1f".format(initEuler.y)) }
-    var rotZ by remember(hit) { mutableStateOf("%.1f".format(initEuler.z)) }
-    var scaleFactor by remember(hit) { mutableStateOf("1.0") }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
 
@@ -244,13 +224,16 @@ fun WorldActionSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
                     )
-                    ThemedHudChip(
-                        label = "Pay L$",
-                        icon = Icons.Filled.AttachMoney,
-                        active = showPay,
-                        onClick = { showPay = !showPay },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
-                    )
+                    if (targetId != session.selfId) {
+                        ThemedHudChip(
+                            label = "Pay L$",
+                            icon = Icons.Filled.AttachMoney,
+                            onClick = {
+                                host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                        )
+                    }
                 }
                 ThemedHudChip(
                     label = "Focus",
@@ -360,7 +343,6 @@ fun WorldActionSheet(
                             showBuyConfirm = !showBuyConfirm
                             showDetails = false
                             showEdit = false
-                            showPay = false
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
                     )
@@ -372,7 +354,6 @@ fun WorldActionSheet(
                     onClick = {
                         showDetails = !showDetails
                         if (showDetails) {
-                            showPay = false
                             showBuyConfirm = false
                             showEdit = false
                             session.requestObjectProperties(obj.localId, targetId, force = props == null)
@@ -411,12 +392,18 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Pay L$",
                         icon = Icons.Filled.AttachMoney,
-                        active = showPay,
                         onClick = {
-                            showPay = !showPay
                             showDetails = false
-                            showEdit = false
                             showBuyConfirm = false
+                            showEdit = false
+                            host.openPaymentModal(
+                                PaymentTarget.InWorldObject(
+                                    id = targetId,
+                                    name = displayName,
+                                    localId = obj.localId,
+                                    ownerId = ownerId,
+                                ),
+                            )
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
@@ -427,7 +414,6 @@ fun WorldActionSheet(
                     active = showEdit,
                     onClick = {
                         showEdit = !showEdit
-                        showPay = false
                         showDetails = false
                         showBuyConfirm = false
                     },
@@ -525,39 +511,7 @@ fun WorldActionSheet(
             )
         }
 
-        // Inline Pay L$ drawer
-        if (showPay && targetId != null) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = payAmount,
-                    onValueChange = { payAmount = it.filter(Char::isDigit).take(7) },
-                    label = { Text("L$ Amount") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                        .testTag("world_pay_amount_input"),
-                )
-                Button(
-                    enabled = (payAmount.toIntOrNull() ?: 0) > 0,
-                    onClick = {
-                        val amt = payAmount.toIntOrNull() ?: return@Button
-                        session.payObject(targetId, amt, isResident = hit.isAvatar, description = displayName)
-                        statusMsg = "Paid L$ $amt"
-                        showPay = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_pay_confirm"),
-                ) { Text("Pay") }
-            }
-        }
-
-        // Inline Object Edit (Name/Description + Position/Rotation/Scale)
+        // Inline Object Name & Description edit section
         if (showEdit && !hit.isAvatar) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedSectionTitle("Object Name & Description")
@@ -590,110 +544,10 @@ fun WorldActionSheet(
                     onClick = {
                         session.renameObject(obj.localId, editName, editDesc)
                         statusMsg = "Updated name & description"
+                        showEdit = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
                 ) { Text("Save Info") }
-            }
-
-            ThemedSectionTitle("Position, Rotation (°) & Scale")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = editX,
-                    onValueChange = { editX = it },
-                    label = { Text("Pos X") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                OutlinedTextField(
-                    value = editY,
-                    onValueChange = { editY = it },
-                    label = { Text("Pos Y") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                OutlinedTextField(
-                    value = editZ,
-                    onValueChange = { editZ = it },
-                    label = { Text("Pos Z") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = rotX,
-                    onValueChange = { rotX = it },
-                    label = { Text("Rot X°") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                OutlinedTextField(
-                    value = rotY,
-                    onValueChange = { rotY = it },
-                    label = { Text("Rot Y°") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                OutlinedTextField(
-                    value = rotZ,
-                    onValueChange = { rotZ = it },
-                    label = { Text("Rot Z°") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedTextField(
-                    value = scaleFactor,
-                    onValueChange = { scaleFactor = it },
-                    label = { Text("Scale ×") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                Button(
-                    onClick = {
-                        val nx = editX.toFloatOrNull() ?: obj.position.x
-                        val ny = editY.toFloatOrNull() ?: obj.position.y
-                        val nz = editZ.toFloatOrNull() ?: obj.position.z
-                        val rx = rotX.toFloatOrNull() ?: initEuler.x
-                        val ry = rotY.toFloatOrNull() ?: initEuler.y
-                        val rz = rotZ.toFloatOrNull() ?: initEuler.z
-                        val packedQuat = eulerDegreesToPackedQuat(rx, ry, rz)
-                        val sf = (scaleFactor.toFloatOrNull() ?: 1f).coerceIn(0.05f, 20f)
-                        val newScale = Vec3(
-                            (obj.scale.x * sf).coerceIn(0.01f, 64f),
-                            (obj.scale.y * sf).coerceIn(0.01f, 64f),
-                            (obj.scale.z * sf).coerceIn(0.01f, 64f),
-                        )
-                        session.editObjectTransform(
-                            obj.localId,
-                            position = Vec3(nx, ny, nz),
-                            rotationXyz = packedQuat,
-                            scale = newScale,
-                        )
-                        statusMsg = "Transform update sent"
-                        showEdit = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_apply"),
-                ) { Text("Apply") }
             }
         }
 
@@ -889,42 +743,4 @@ private fun formatPermMask(mask: Long): String {
         if ((mask and 0x00002000L) != 0L) add("Transfer")
     }
     return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
-}
-
-private fun quatToEulerDegrees(x: Float, y: Float, z: Float, w: Float): Vec3 {
-    val sinr = 2.0 * (w * x + y * z)
-    val cosr = 1.0 - 2.0 * (x * x + y * y)
-    val roll = Math.toDegrees(atan2(sinr, cosr)).toFloat()
-
-    val sinp = 2.0 * (w * y - z * x)
-    val pitch = if (kotlin.math.abs(sinp) >= 1.0) {
-        Math.toDegrees(Math.copySign(Math.PI / 2.0, sinp)).toFloat()
-    } else {
-        Math.toDegrees(asin(sinp)).toFloat()
-    }
-
-    val siny = 2.0 * (w * z + x * y)
-    val cosy = 1.0 - 2.0 * (y * y + z * z)
-    val yaw = Math.toDegrees(atan2(siny, cosy)).toFloat()
-    return Vec3(roll, pitch, yaw)
-}
-
-private fun eulerDegreesToPackedQuat(rxDeg: Float, ryDeg: Float, rzDeg: Float): Vec3 {
-    val hr = Math.toRadians(rxDeg.toDouble()) * 0.5
-    val hp = Math.toRadians(ryDeg.toDouble()) * 0.5
-    val hy = Math.toRadians(rzDeg.toDouble()) * 0.5
-    val cr = cos(hr); val sr = sin(hr)
-    val cp = cos(hp); val sp = sin(hp)
-    val cy = cos(hy); val sy = sin(hy)
-
-    var qw = cr * cp * cy + sr * sp * sy
-    var qx = sr * cp * cy - cr * sp * sy
-    var qy = cr * sp * cy + sr * cp * sy
-    var qz = cr * cp * sy - sr * sp * cy
-    val len = sqrt(qw * qw + qx * qx + qy * qy + qz * qz).takeIf { it > 1e-8 } ?: 1.0
-    qw /= len; qx /= len; qy /= len; qz /= len
-    if (qw < 0.0) {
-        qx = -qx; qy = -qy; qz = -qz
-    }
-    return Vec3(qx.toFloat(), qy.toFloat(), qz.toFloat())
 }

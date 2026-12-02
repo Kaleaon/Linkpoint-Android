@@ -33,6 +33,8 @@ object Msg {
     val AgentAnimation = high(5)
     val AgentRequestSit = high(6)
     val AgentSit = high(7)
+    /** ObjectProperties: High 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
+    val ObjectProperties = high(9)
     val LayerData = high(11)
     val ObjectUpdate = high(12)
     val ObjectUpdateCompressed = high(13)
@@ -48,14 +50,12 @@ object Msg {
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
-    /** RequestObjectPropertiesFamily: Medium 5, NotTrusted, Zerocoded (message_template.msg). */
+    /** RequestObjectPropertiesFamily: Medium 5, NotTrusted, Zerocoded (message_template.msg). Queries object name and owner for Pay / inspect. */
     val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
-    /** ObjectProperties: Medium 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
-    val ObjectProperties = medium(9)
-    /** ObjectPropertiesFamily: Medium 10, Trusted, Zerocoded (message_template.msg). Hover/inspect object summary. */
-    val ObjectPropertiesFamily = medium(10)
+    /** ObjectPropertiesFamily: Medium 9, Trusted, Zerocoded (message_template.msg). Simulator reply with object name, description, owner, and group. */
+    val ObjectPropertiesFamily = medium(9)
     val AttachedSound = medium(13)
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
@@ -129,6 +129,8 @@ object Msg {
     val ParcelAccessListUpdate = low(217)
     val UUIDNameRequest = low(235)
     val UUIDNameReply = low(236)
+    val UUIDGroupNameRequest = low(237)
+    val UUIDGroupNameReply = low(238)
     val CompleteAgentMovement = low(249)
     val AgentMovementComplete = low(250)
     val LogoutRequest = low(252)
@@ -165,6 +167,8 @@ object Msg {
     val GroupProfileReply = low(352)
     val ActivateGroup = low(368)
     val AgentIsNowWearing = low(383)
+    val AgentDataUpdateRequest = low(386)
+    val AgentGroupDataUpdate = low(389)
     val LeaveGroupRequest = low(393)
     val LeaveGroupReply = low(394)
     val RezSingleAttachmentFromInv = low(395)

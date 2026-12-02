@@ -2,7 +2,9 @@ package app.linkpoint.core.net
 
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.MalformedURLException
+import java.net.URI
+import java.net.URISyntaxException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,7 +30,13 @@ class UrlConnectionHttp : Http {
     private suspend fun request(
         url: String, method: String, body: ByteArray?, contentType: String?, headers: Map<String, String>, timeoutMs: Int,
     ): HttpResponse = withContext(Dispatchers.IO) {
-        val u = URL(url)
+        val u = try {
+            URI(url).toURL()
+        } catch (e: URISyntaxException) {
+            throw MalformedURLException(e.message).apply { initCause(e) }
+        } catch (e: IllegalArgumentException) {
+            throw MalformedURLException(e.message).apply { initCause(e) }
+        }
         require(u.protocol == "https" || u.protocol == "http") { "Only http(s) URLs are supported" }
         val conn = u.openConnection() as HttpURLConnection
         try {

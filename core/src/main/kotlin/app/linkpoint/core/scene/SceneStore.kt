@@ -19,6 +19,14 @@ class SceneStore {
     /** The object with this full id (e.g. our own avatar), without copying the whole scene. */
     fun findByFullId(id: java.util.UUID): SimObject? = objects.values.firstOrNull { it.fullId == id }
 
+    /** Update an object's [SimObject.ownerId] once learned via `ObjectPropertiesFamily`. */
+    fun applyObjectOwner(fullId: java.util.UUID, ownerId: java.util.UUID) {
+        val existing = findByFullId(fullId) ?: return
+        if (existing.ownerId == ownerId) return
+        objects.computeIfPresent(existing.localId) { _, obj -> obj.copy(ownerId = ownerId) }
+        version++
+    }
+
     fun clear() { objects.clear(); overrides.clear(); pendingMedia.clear(); avatarStates.clear(); version++ }
     internal fun putForTest(obj: SimObject) { objects[obj.localId] = obj; version++ }
 
@@ -249,13 +257,5 @@ class SceneStore {
             if (++depth > 8) return null
         }
         return null
-    }
-
-    /** Backfill [ownerId] onto an in-world object once `ObjectProperties` arrives. */
-    fun applyObjectOwner(fullId: java.util.UUID, ownerId: java.util.UUID) {
-        val target = findByFullId(fullId) ?: return
-        if (target.ownerId == ownerId) return
-        objects.computeIfPresent(target.localId) { _, o -> o.copy(ownerId = ownerId) }
-        version++
     }
 }

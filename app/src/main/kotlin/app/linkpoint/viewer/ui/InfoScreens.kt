@@ -3,27 +3,34 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -36,13 +43,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -53,6 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.text.DateFormat
+import java.time.ZoneId
+import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -489,20 +503,28 @@ private fun NotecardReaderDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GroupsScreen(host: ViewerHost) {
     val groups by host.session.groups.collectAsState()
+    val activeSessions by host.session.activeGroupSessions.collectAsState()
+    val liveNotices by host.session.groupNotices.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
     val profiles by host.session.groupProfiles.collectAsState()
-    val noticesMap by host.session.groupNotices.collectAsState()
+    val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val receivedNotices by host.session.receivedGroupNotices.collectAsState()
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
     val cs = MaterialTheme.colorScheme
 
-    if (groups.isEmpty()) {
+    if (groups.isEmpty() && liveNotices.isEmpty()) {
         Empty("The grid has not sent your groups (yet).")
         return
+    }
+
+    val filteredLiveNotices = remember(liveNotices, selectedGroupFilter) {
+        if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
     }
 
     val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
@@ -510,7 +532,8 @@ fun GroupsScreen(host: ViewerHost) {
 
     if (current != null) {
         val profile = profiles[current.id]
-        val notices = noticesMap[current.id].orEmpty()
+        val archivedNotices = noticesMap[current.id].orEmpty()
+        val groupLiveNotices = liveNotices.filter { it.groupId == current.id }
         val liveBodies = receivedNotices.filter { it.groupId == current.id }
         val isActive = current.id == activeGroupId
 
@@ -530,7 +553,7 @@ fun GroupsScreen(host: ViewerHost) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "All groups")
                 }
                 Text(
-                    text = current.name,
+                    text = current.name.ifBlank { "—" },
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -554,9 +577,10 @@ fun GroupsScreen(host: ViewerHost) {
                             "Fetching group charter & roster stats…"
                         },
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             ThemedHudChip(
                                 label = if (isActive) "Clear Tag" else "Activate Tag",
@@ -566,6 +590,13 @@ fun GroupsScreen(host: ViewerHost) {
                                     host.session.activateGroup(if (isActive) null else current.id)
                                 },
                                 modifier = Modifier.testTag("group_activate_tag"),
+                            )
+                            ThemedHudChip(
+                                label = "Group Chat",
+                                icon = Icons.AutoMirrored.Filled.Chat,
+                                active = current.id in activeSessions,
+                                onClick = { host.groupTarget.value = current.id to current.name },
+                                modifier = Modifier.testTag("group_open_chat_${current.id}"),
                             )
                             ThemedHudChip(
                                 label = "Leave Group",
@@ -580,6 +611,15 @@ fun GroupsScreen(host: ViewerHost) {
                             ThemedSectionTitle("Charter")
                             Text(profile.charter, style = MaterialTheme.typography.bodySmall)
                         }
+                    }
+                }
+
+                if (groupLiveNotices.isNotEmpty()) {
+                    item(key = "grp_live_notice_cards_hdr") {
+                        ThemedSectionTitle("Received Notices (${groupLiveNotices.size})")
+                    }
+                    items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
+                        GroupNoticeCard(notice = notice, host = host, showGroupName = false)
                     }
                 }
 
@@ -606,9 +646,9 @@ fun GroupsScreen(host: ViewerHost) {
                 }
 
                 item(key = "grp_notices_hdr") {
-                    ThemedSectionTitle("Group Notices (${notices.size})")
+                    ThemedSectionTitle("Group Notices (${archivedNotices.size})")
                 }
-                if (notices.isEmpty()) {
+                if (archivedNotices.isEmpty()) {
                     item(key = "grp_no_notices") {
                         Text(
                             "No archived notices returned by simulator.",
@@ -617,7 +657,7 @@ fun GroupsScreen(host: ViewerHost) {
                         )
                     }
                 } else {
-                    items(notices, key = { it.noticeId }) { n ->
+                    items(archivedNotices, key = { it.noticeId }) { n ->
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = cs.surfaceContainerLow,
@@ -649,64 +689,126 @@ fun GroupsScreen(host: ViewerHost) {
         }
     } else {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("groups_screen"),
             contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "groups_hdr") {
-                ThemedToolPanel(
-                    title = "Groups (${groups.size})",
-                    subtitle = "Tap a group for charter & notices, or activate your title tag",
-                ) {
-                    if (activeGroupId != null) {
-                        ThemedHudChip(
-                            label = "Clear Active Group Tag",
-                            icon = Icons.Filled.Badge,
-                            onClick = { host.session.activateGroup(null) },
-                        )
+            if (groups.isNotEmpty()) {
+                item(key = "groups_hdr") {
+                    ThemedToolPanel(
+                        title = "Groups (${groups.size})",
+                        subtitle = "Tap a group for charter & notices, open group chat, or activate your title tag",
+                    ) {
+                        if (activeGroupId != null) {
+                            ThemedHudChip(
+                                label = "Clear Active Group Tag",
+                                icon = Icons.Filled.Badge,
+                                onClick = { host.session.activateGroup(null) },
+                            )
+                        }
+                    }
+                }
+                items(groups, key = { "group_${it.id}" }) { g ->
+                    val isTagActive = g.id == activeGroupId
+                    val isChatActive = g.id in activeSessions
+                    val groupNoticeCount = liveNotices.count { it.groupId == g.id }
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = if (isTagActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedGroup = g }
+                            .testTag("group_row_${g.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Groups,
+                                contentDescription = null,
+                                tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    g.name.ifBlank { "—" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
+                                )
+                                val sub = buildString {
+                                    if (isTagActive) append("Active Tag · ")
+                                    append(if (g.acceptNotices) "Receives group notices" else "Notices off")
+                                    if (isChatActive) append(" · Chat active")
+                                    if (groupNoticeCount > 0) append(" · $groupNoticeCount notice${if (groupNoticeCount == 1) "" else "s"}")
+                                }
+                                Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            }
+                            ThemedHudChip(
+                                label = if (isTagActive) "Active" else "Set Tag",
+                                active = isTagActive,
+                                onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
+                            )
+                            FilledTonalButton(
+                                onClick = { host.groupTarget.value = g.id to g.name },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("group_open_chat_${g.id}"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Chat")
+                            }
+                        }
                     }
                 }
             }
-            items(groups, key = { it.id }) { g ->
-                val isActive = g.id == activeGroupId
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (isActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectedGroup = g }
-                        .testTag("group_row_${g.id}"),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Groups,
-                            contentDescription = null,
-                            tint = if (isActive) cs.primary else cs.onSurfaceVariant,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                g.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+
+            item(key = "notices_section_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Group Notices (${liveNotices.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                    )
+                    if (groups.size > 1 && liveNotices.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            FilterChip(
+                                selected = selectedGroupFilter == null,
+                                onClick = { selectedGroupFilter = null },
+                                label = { Text("All") },
                             )
-                            Text(
-                                (if (isActive) "Active Tag · " else "") +
-                                    if (g.acceptNotices) "Notices on" else "Notices off",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
+                            groups.forEach { g ->
+                                val count = liveNotices.count { it.groupId == g.id }
+                                if (count > 0 || selectedGroupFilter == g.id) {
+                                    FilterChip(
+                                        selected = selectedGroupFilter == g.id,
+                                        onClick = { selectedGroupFilter = if (selectedGroupFilter == g.id) null else g.id },
+                                        label = { Text("${g.name} ($count)") },
+                                    )
+                                }
+                            }
                         }
-                        ThemedHudChip(
-                            label = if (isActive) "Active" else "Set Tag",
-                            active = isActive,
-                            onClick = { host.session.activateGroup(if (isActive) null else g.id) },
-                        )
                     }
+                }
+            }
+
+            if (filteredLiveNotices.isEmpty()) {
+                item(key = "notices_empty") {
+                    Text(
+                        "No group notices received during this session.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            } else {
+                items(filteredLiveNotices, key = { "notice_${it.id}" }) { notice ->
+                    GroupNoticeCard(notice = notice, host = host, showGroupName = true)
                 }
             }
         }
@@ -730,6 +832,173 @@ fun GroupsScreen(host: ViewerHost) {
                 TextButton(onClick = { confirmLeave = null }) { Text("Cancel") }
             },
         )
+    }
+}
+
+/**
+ * Interactive card for a received [GroupNotice] (`dialog = 32`), showing title, sender, body,
+ * one-tap inventory attachment accept/decline, and `.ics` calendar export.
+ */
+@Composable
+internal fun GroupNoticeCard(
+    notice: GroupNotice,
+    host: ViewerHost,
+    showGroupName: Boolean = true,
+) {
+    val ctx = LocalContext.current
+    val formattedTime = remember(notice.timestampMs) {
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(notice.timestampMs))
+    }
+    val isEventLike = remember(notice.subject, notice.body) {
+        Ics.looksLikeEventNotice(notice.subject, notice.body)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = notice.subject.ifBlank { "Group Notice" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = formattedTime,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val metaLine = buildString {
+                if (showGroupName) {
+                    append(notice.groupName.ifBlank { "—" })
+                    append(" · ")
+                }
+                append("From ")
+                append(notice.senderName.ifBlank { "—" })
+            }
+            Text(
+                text = metaLine,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+
+            if (notice.body.isNotBlank()) {
+                Text(
+                    text = notice.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            if (notice.hasAttachment) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel ?: "Attachment"
+                            val typeTag = notice.attachmentTypeLabel ?: "Item"
+                            Text(
+                                text = "$itemTitle ($typeTag)",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            when (notice.attachmentState) {
+                                NoticeAttachmentState.ACCEPTED -> Text(
+                                    "Saved to Inventory",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                NoticeAttachmentState.DECLINED -> Text(
+                                    "Declined",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                NoticeAttachmentState.AVAILABLE -> Unit
+                            }
+                        }
+                        if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { host.session.acceptGroupNoticeAttachment(notice) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("notice_accept_attachment_${notice.id}"),
+                                ) {
+                                    Text("Save Attachment")
+                                }
+                                OutlinedButton(
+                                    onClick = { host.session.declineGroupNoticeAttachment(notice) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("notice_decline_attachment_${notice.id}"),
+                                ) {
+                                    Text("Decline")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                val onExportIcs = {
+                    val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                    val icsContent = Ics.build(event)
+                    shareCalendarIcs(ctx, Ics.fileName(event.summary), icsContent)
+                }
+                if (isEventLike) {
+                    FilledTonalButton(
+                        onClick = onExportIcs,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notice_export_ics_${notice.id}"),
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add Event (.ics)")
+                    }
+                } else {
+                    TextButton(
+                        onClick = onExportIcs,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notice_export_ics_${notice.id}"),
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export .ics")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -937,9 +1206,24 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
         profile = try { host.session.requestProfile(id) } catch (_: Exception) { null }
         failed = profile == null
     }
+    val canPayResident = host.session.selfId != id
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onDismiss) { Text("Close") } },
+        confirmButton = {
+            if (canPayResident) {
+                Button(
+                    onClick = {
+                        onDismiss()
+                        host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
+                    },
+                ) { Text("Pay L$") }
+            } else {
+                TextButton(onDismiss) { Text("Close") }
+            }
+        },
+        dismissButton = if (canPayResident) {
+            { TextButton(onDismiss) { Text("Close") } }
+        } else null,
         title = { Text(name) },
         text = {
             val p = profile
@@ -966,26 +1250,193 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
     )
 }
 
-/** Pending teleport offers and friend requests, answered with one tap. */
+/**
+ * Interactive pending offers banner for teleport lures, friend requests, avatar & scripted-object
+ * inventory offers (`dialog = 4` / `9`), and group invitations (`dialog = 3`) with upfront `L$`
+ * enrollment fee disclosure and one-tap sender blocking.
+ */
 @Composable
 fun OffersBanner(host: ViewerHost) {
     val offers by host.session.offers.collectAsState()
     val first = offers.firstOrNull() ?: return
-    val senderId = first.fromAgentId?.takeIf { it != host.session.selfId }
-    Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            val what = if (first is app.linkpoint.core.model.PendingOffer.Lure) "teleport offer" else "friend request"
-            Text("${first.fromName}: $what" + if (first.text.isNotBlank()) " — ${first.text}" else "", style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ host.session.acceptOffer(first) }) { Text("Accept") }
-                OutlinedButton({ host.session.declineOffer(first) }) { Text("Decline") }
-                if (senderId != null) {
+    val blockableSenderId = if (first is PendingOffer.GroupInvitation) {
+        null
+    } else {
+        first.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pending_offers_banner")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (first) {
+                        is PendingOffer.InventoryOffer -> Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+                        is PendingOffer.GroupInvitation -> Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                        else -> Unit
+                    }
+                    val badgeTitle = when (first) {
+                        is PendingOffer.Lure -> "Teleport Offer"
+                        is PendingOffer.Friend -> "Friendship Offer"
+                        is PendingOffer.InventoryOffer -> if (first.isTaskOffer) "Object Inventory Offer" else "Inventory Offer"
+                        is PendingOffer.GroupInvitation -> "Group Invitation"
+                    }
+                    Text(
+                        text = badgeTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (first is PendingOffer.InventoryOffer) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ) {
+                            Text(
+                                text = first.assetTypeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (offers.size > 1) {
+                    Text(
+                        text = "1 of ${offers.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+
+            when (first) {
+                is PendingOffer.InventoryOffer -> {
+                    val senderLabel = first.fromName.ifBlank { "—" } + if (first.isTaskOffer) " (scripted object)" else ""
+                    Text(
+                        text = "From: $senderLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = first.text.ifBlank { first.assetTypeLabel },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (first.isTaskOffer) {
+                            "Accepting saves this ${first.assetTypeLabel.lowercase()} to your inventory."
+                        } else {
+                            "Declining moves refused items safely to Trash."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+
+                is PendingOffer.GroupInvitation -> {
+                    Text(
+                        text = first.groupName.ifBlank { "—" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Invited by ${first.fromName.ifBlank { "—" }}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val paid = first.membershipFee > 0
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.testTag("group_invite_fee_badge"),
+                    ) {
+                        Text(
+                            text = if (paid) {
+                                "Enrollment fee: L$${first.membershipFee} (charged upon joining)"
+                            } else {
+                                "Enrollment fee: L$0 (Free to join)"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (first.text.isNotBlank()) {
+                        Text(
+                            text = first.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                is PendingOffer.Lure, is PendingOffer.Friend -> {
+                    val what = if (first is PendingOffer.Lure) "teleport offer" else "friend request"
+                    Text(
+                        text = "${first.fromName.ifBlank { "—" }}: $what" +
+                            if (first.text.isNotBlank()) " — ${first.text}" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            val acceptLabel = when (first) {
+                is PendingOffer.GroupInvitation ->
+                    if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
+                else -> "Accept"
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { host.session.acceptOffer(first) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offer_accept_button"),
+                ) {
+                    Text(acceptLabel)
+                }
+                OutlinedButton(
+                    onClick = { host.session.declineOffer(first) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offer_decline_button"),
+                ) {
+                    Text("Decline")
+                }
+                if (blockableSenderId != null) {
                     TextButton(
                         onClick = {
                             host.session.declineOffer(first)
-                            host.session.muteEntity(senderId, first.fromName, isObject = false)
+                            host.session.muteEntity(
+                                blockableSenderId,
+                                first.fromName,
+                                isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
+                            )
                         },
-                    ) { Text("Block", color = MaterialTheme.colorScheme.error) }
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offer_block_button"),
+                    ) {
+                        Text("Block", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
