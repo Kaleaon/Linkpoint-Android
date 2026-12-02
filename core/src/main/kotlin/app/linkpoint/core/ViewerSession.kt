@@ -1481,14 +1481,20 @@ class ViewerSession(
             is Incoming.ObjectProperties -> {
                 _objectProperties.update { map -> map + m.items.associateBy { it.objectId } }
                 val nilId = UUID(0, 0)
+                val groupIds = mutableListOf<UUID>()
                 for (prop in m.items) {
                     if (prop.name.isNotBlank()) names[prop.objectId] = prop.name
                     if (prop.ownerId != nilId) {
                         _objectOwners.update { it + (prop.objectId to prop.ownerId) }
                         scene.applyObjectOwner(prop.objectId, prop.ownerId)
+                    } else if (prop.groupId != nilId) {
+                        _objectOwners.update { it + (prop.objectId to prop.groupId) }
+                        _groupOwnedObjects.update { it + prop.objectId }
+                        groupIds += prop.groupId
                     }
                 }
                 _knownNames.value = names.toMap()
+                if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
                 requestNames(
                     m.items.flatMap { listOf(it.creatorId, it.ownerId, it.lastOwnerId) }
                         .filter { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },

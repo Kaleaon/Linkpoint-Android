@@ -460,4 +460,69 @@ class LindenPaymentTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun groupOwnedObjectResolvesGroupOwnerNameForPaymentConfirmation() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, scope)
+            s.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 101,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "",
+                    firstName = "Test",
+                    lastName = "Resident",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val vendorId = UUID.randomUUID()
+            val groupId = UUID.randomUUID()
+
+            // Simulator reports group-owned object via ObjectPropertiesFamily (OwnerID = nil, GroupID = groupId)
+            val famBody = WireWriter()
+                .u32(0L)
+                .uuid(vendorId)
+                .uuid(UUID(0, 0))
+                .uuid(groupId)
+                .also { w -> repeat(5) { w.u32(0x7FFFFFFFL) } }
+                .s32(0)
+                .u8(0)
+                .s32(0)
+                .u32(0)
+                .uuid(groupId)
+                .str1("Guild Donation Box")
+                .str1("Supports region tier")
+                .toByteArray()
+            sim.inject(Outgoing(Msg.ObjectPropertiesFamily, famBody, true))
+            eventually(what = "fallback group-owned label") {
+                s.knownObjectOwnerName(vendorId)?.takeIf { it == "Group-owned" }
+            }
+
+            // Once UUIDGroupNameReply arrives, knownObjectOwnerName resolves "<Group Name> (Group)"
+            val groupReply = WireWriter()
+                .u8(1)
+                .uuid(groupId)
+                .str1("Creators Guild")
+                .toByteArray()
+            sim.inject(Outgoing(Msg.UUIDGroupNameReply, groupReply, true))
+            eventually(what = "resolved group owner name") {
+                s.knownObjectOwnerName(vendorId)?.takeIf { it == "Creators Guild (Group)" }
+            }
+            assertEquals("Guild Donation Box", s.knownNames.value[vendorId])
+
+            s.logout()
+            scope.cancel()
+        }
+    }
 }
