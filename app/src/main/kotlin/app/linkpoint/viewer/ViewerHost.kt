@@ -130,6 +130,8 @@ class ViewerHost(
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(emptyList())
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
+    /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
+    val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
@@ -333,6 +335,11 @@ class ViewerHost(
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
         activeBeacon.value = beacon
+    }
+
+    fun setQuickTouchEnabled(enabled: Boolean) {
+        prefs.quickTouchEnabled = enabled
+        quickTouchEnabled.value = enabled
     }
 
     fun addCameraBookmark(bookmark: CameraBookmark) {

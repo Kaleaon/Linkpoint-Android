@@ -159,6 +159,13 @@ class ViewerSession(
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
+    private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+    /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
+    val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
+    private val _knownNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
+    /** Reactive snapshot of learned resident and object names (`UUIDNameReply` + `ObjectProperties`). */
+    val knownNames: StateFlow<Map<UUID, String>> = _knownNames
+    private val requestedObjectProps = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
     private val _rlvaRestrictions = MutableStateFlow<List<RlvaRestriction>>(emptyList())
@@ -543,6 +550,9 @@ class ViewerSession(
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
+        _objectProperties.value = emptyMap(); _knownNames.value = emptyMap()
+        names.clear(); requestedNames.clear(); requestedObjectProps.clear()
+        pendingSitState = null; pendingSitUntilMs = 0L; standUpLatchUntilMs = 0L
         mediaImpls.clear(); mediaFrameQueue.clear()
         try {
             login = result
@@ -554,6 +564,7 @@ class ViewerSession(
             voice.localAgentId = agentId
             voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
+            _knownNames.value = HashMap(names)
             _inventory.value = InventoryState(
                 rootId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
                 folders = result.inventorySkeleton.associateBy { it.id },
@@ -1111,10 +1122,49 @@ class ViewerSession(
             }
             is Incoming.UuidNames -> {
                 for ((id, first, last) in m.names) names[id] = "$first $last".trim()
+                _knownNames.value = HashMap(names)
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 coarse?.let { applyCoarse(it) }
+            }
+            is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
+                val missingAgents = ArrayList<UUID>()
+                var namesChanged = false
+                _objectProperties.update { prev ->
+                    val next = LinkedHashMap(prev)
+                    for (item in m.items) {
+                        val existing = next[item.objectId]
+                        val merged = if (existing == null) {
+                            item
+                        } else {
+                            item.copy(
+                                name = item.name.ifBlank { existing.name },
+                                description = item.description.ifBlank { existing.description },
+                                ownerId = item.ownerId ?: existing.ownerId,
+                                creatorId = item.creatorId ?: existing.creatorId,
+                                groupId = item.groupId ?: existing.groupId,
+                                touchName = item.touchName.ifBlank { existing.touchName },
+                                sitName = item.sitName.ifBlank { existing.sitName },
+                            )
+                        }
+                        next[item.objectId] = merged
+                        if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
+                            names[item.objectId] = merged.name
+                            namesChanged = true
+                        }
+                        merged.ownerId?.let { oid ->
+                            scene.applyObjectOwner(item.objectId, oid)
+                            if (oid !in names) missingAgents += oid
+                        }
+                        merged.creatorId?.let { cid ->
+                            if (cid !in names) missingAgents += cid
+                        }
+                    }
+                    next
+                }
+                if (namesChanged) _knownNames.value = HashMap(names)
+                if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
             }
             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
             is Incoming.MoneyBalance -> if (m.success) _balance.value = m.balance
@@ -1688,13 +1738,17 @@ class ViewerSession(
                 is RlvaEffect.ForceSit -> {
                     c.send(Messages.agentRequestSit(agentId, sessionId, eff.targetId))
                     c.send(Messages.agentSit(agentId, sessionId))
+                    pendingSitState = true
+                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+                    standUpLatchUntilMs = 0L
                     _isSeated.value = true
                 }
                 RlvaEffect.ForceUnsit -> {
-                    controlFlags = controlFlags or AgentControl.STAND_UP
-                    sendAgentUpdate()
-                    controlFlags = controlFlags and AgentControl.STAND_UP.inv()
+                    pendingSitState = false
+                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+                    standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
                     _isSeated.value = false
+                    sendAgentUpdate()
                 }
                 is RlvaEffect.ForceYaw -> {
                     bodyYaw = eff.yawRadians
@@ -1721,6 +1775,9 @@ class ViewerSession(
         }
         circuit!!.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
         circuit!!.send(Messages.agentSit(agentId, sessionId))
+        pendingSitState = true
+        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = 0L
         _isSeated.value = true
         return true
     }
@@ -1732,11 +1789,11 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
-        val prev = controlFlags
-        controlFlags = prev or AgentControl.STAND_UP
-        sendAgentUpdate()
-        controlFlags = prev and AgentControl.STAND_UP.inv()
+        pendingSitState = false
+        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
         _isSeated.value = false
+        sendAgentUpdate()
         return true
     }
 
@@ -2094,6 +2151,37 @@ class ViewerSession(
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
     fun knownName(id: UUID): String? = names[id]
 
+    /** Request an agent's display/legacy name via `UUIDNameRequest` if not yet cached. */
+    fun requestAgentName(id: UUID) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return
+        requestNames(listOf(id))
+    }
+
+    /**
+     * Request simulator metadata (name, description, owner, touch/sit labels) for an in-world
+     * object. Sends `ObjectSelect` + `ObjectDeselect` for [localId] (and
+     * `RequestObjectPropertiesFamily` when [fullId] is known) once per object unless [force] is set.
+     */
+    fun requestObjectProperties(localId: Long, fullId: UUID? = null, force: Boolean = false) {
+        if (_state.value != ConnectionState.CONNECTED || localId <= 0L) return
+        val c = circuit ?: return
+        val resolvedFullId = fullId ?: scene.get(localId)?.fullId
+        scene.get(localId)?.ownerId?.let { requestAgentName(it) }
+        if (!force && !requestedObjectProps.add(localId)) return
+        c.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
+        c.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
+        if (resolvedFullId != null && (resolvedFullId.mostSignificantBits != 0L || resolvedFullId.leastSignificantBits != 0L)) {
+            c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, resolvedFullId))
+        }
+    }
+
+    /** Lookup cached [ObjectPropertiesInfo] for an object by its full UUID or localId. */
+    fun objectPropertiesFor(localId: Long, fullId: UUID? = null): ObjectPropertiesInfo? {
+        val id = fullId ?: scene.get(localId)?.fullId ?: return null
+        return _objectProperties.value[id]
+    }
+
     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
 
     /** Teleport to a region by name. Looks the region up on the grid map first; throws if it is unknown. */
@@ -2153,7 +2241,13 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _objectProperties.value = emptyMap()
+        _knownNames.value = emptyMap()
+        requestedObjectProps.clear()
         activeSearchQueryId = null
+        pendingSitState = null
+        pendingSitUntilMs = 0L
+        standUpLatchUntilMs = 0L
         _isSeated.value = false
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
@@ -2164,6 +2258,9 @@ class ViewerSession(
 
     @Volatile private var controlFlags = 0L
     @Volatile private var bodyYaw = 0f
+    @Volatile private var pendingSitState: Boolean? = null
+    @Volatile private var pendingSitUntilMs = 0L
+    @Volatile private var standUpLatchUntilMs = 0L
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
 
@@ -2201,18 +2298,38 @@ class ViewerSession(
     private fun sendAgentUpdate() {
         val p = _region.value?.position
         val x = p?.get(0) ?: 128f; val y = p?.get(1) ?: 128f; val z = p?.get(2) ?: 30f
-        circuit?.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = controlFlags, bodyYaw = bodyYaw))
+        val effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        circuit?.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = effectiveFlags, bodyYaw = bodyYaw))
     }
 
     /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
     private fun followOwnAvatar() {
         val me = scene.findByFullId(agentId) ?: return
-        _isSeated.value = me.parentId != 0L
-        if (me.parentId != 0L) return
+        val parented = me.parentId != 0L
+        val now = clock()
+        val pending = pendingSitState
+        if (pending != null) {
+            if (parented == pending) {
+                pendingSitState = null
+                if (!parented) standUpLatchUntilMs = 0L
+                _isSeated.value = parented
+            } else if (now >= pendingSitUntilMs) {
+                pendingSitState = null
+                _isSeated.value = parented
+            }
+        } else {
+            _isSeated.value = parented
+        }
+        if (_isSeated.value || parented) return
         val p = _region.value?.position
         val x = me.position.x; val y = me.position.y; val z = me.position.z
         if (p != null && kotlin.math.abs(p[0] - x) < 0.01f && kotlin.math.abs(p[1] - y) < 0.01f && kotlin.math.abs(p[2] - z) < 0.01f) return
         _region.update { it?.copy(position = floatArrayOf(x, y, z)) }
+    }
+
+    private companion object {
+        const val SIT_TRANSITION_GRACE_MS = 3_000L
+        const val STAND_UP_LATCH_MS = 600L
     }
 
     private suspend fun agentUpdateLoop() {

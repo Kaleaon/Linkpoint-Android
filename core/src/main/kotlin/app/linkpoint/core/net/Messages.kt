@@ -5,6 +5,7 @@ import app.linkpoint.core.model.DirEventResult
 import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
@@ -118,6 +119,7 @@ sealed class Incoming {
     data class DirGroupsReply(val queryId: UUID, val results: List<DirGroupResult>) : Incoming()
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
+    data class ObjectProperties(val items: List<ObjectPropertiesInfo>) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -324,6 +326,34 @@ object Messages {
         localIds.forEach { w.u32(it) }
         return Outgoing(Msg.ObjectDelete, w.toByteArray(), true)
     }
+
+    /** Select objects by local id so the simulator sends full [Msg.ObjectProperties] (Low 110, Zerocoded). */
+    fun objectSelect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectSelect, w.toByteArray(), true)
+    }
+
+    /** Deselect objects after querying their properties (Low 111, Zerocoded). */
+    fun objectDeselect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDeselect, w.toByteArray(), true)
+    }
+
+    /** Lightweight object hover/inspect properties request (`RequestObjectPropertiesFamily`, Medium 5). */
+    fun requestObjectPropertiesFamily(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        requestFlags: Long = 0L,
+    ): Outgoing = Outgoing(
+        Msg.RequestObjectPropertiesFamily,
+        agentData(agentId, sessionId).u32(requestFlags).uuid(objectId).toByteArray(),
+        true,
+    )
 
     /** Request to sit on an in-world object (AgentRequestSit, High 6). */
     fun agentRequestSit(
@@ -1093,6 +1123,85 @@ object Messages {
                 val n = r.u8()
                 val entries = List(n) { ParcelAccessEntry(r.uuid(), r.s32(), r.u32()) }
                 Incoming.ParcelAccessListReply(localId, flags, entries)
+            }
+            Msg.ObjectProperties -> {
+                val n = r.u8()
+                val items = ArrayList<ObjectPropertiesInfo>(n)
+                repeat(n) {
+                    val objectId = r.uuid()
+                    val creatorId = r.uuid().takeIf { it != NULL_UUID }
+                    val ownerId = r.uuid().takeIf { it != NULL_UUID }
+                    val groupId = r.uuid().takeIf { it != NULL_UUID }
+                    r.u64() // CreationDate
+                    r.u32() // BaseMask
+                    val ownerMask = r.u32()
+                    r.u32() // GroupMask
+                    r.u32() // EveryoneMask
+                    r.u32() // NextOwnerMask
+                    r.s32() // OwnershipCost
+                    val saleType = r.u8()
+                    val salePrice = r.s32()
+                    r.u8(); r.u8(); r.u8() // AggregatePerms, AggregatePermTextures, AggregatePermTexturesOwner
+                    r.u32() // Category
+                    r.s16() // InventorySerial
+                    r.uuid(); r.uuid(); r.uuid(); r.uuid() // ItemID, FolderID, FromTaskID, LastOwnerID
+                    val name = r.str1()
+                    val description = r.str1()
+                    val touchName = r.str1()
+                    val sitName = r.str1()
+                    r.bin1() // TextureID
+                    if (objectId != NULL_UUID) {
+                        items += ObjectPropertiesInfo(
+                            objectId = objectId,
+                            name = name,
+                            description = description,
+                            ownerId = ownerId,
+                            creatorId = creatorId,
+                            groupId = groupId,
+                            touchName = touchName,
+                            sitName = sitName,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            ownerMask = ownerMask,
+                        )
+                    }
+                }
+                Incoming.ObjectProperties(items)
+            }
+            Msg.ObjectPropertiesFamily -> {
+                r.u32() // RequestFlags
+                val objectId = r.uuid()
+                val ownerId = r.uuid().takeIf { it != NULL_UUID }
+                val groupId = r.uuid().takeIf { it != NULL_UUID }
+                r.u32() // BaseMask
+                val ownerMask = r.u32()
+                r.u32() // GroupMask
+                r.u32() // EveryoneMask
+                r.u32() // NextOwnerMask
+                r.s32() // OwnershipCost
+                val saleType = r.u8()
+                val salePrice = r.s32()
+                r.u32() // Category
+                r.uuid() // LastOwnerID
+                val name = r.str1()
+                val description = r.str1()
+                val list = if (objectId != NULL_UUID) {
+                    listOf(
+                        ObjectPropertiesInfo(
+                            objectId = objectId,
+                            name = name,
+                            description = description,
+                            ownerId = ownerId,
+                            groupId = groupId,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            ownerMask = ownerMask,
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+                Incoming.ObjectProperties(list)
             }
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)

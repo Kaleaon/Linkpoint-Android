@@ -28,7 +28,10 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -387,29 +390,176 @@ fun ParcelScreen(host: ViewerHost) {
 
 @Composable
 fun ObjectsScreen(host: ViewerHost) {
-    val region by host.session.region.collectAsState()
-    var objects by remember { mutableStateOf(host.session.scene.snapshot()) }
-    LaunchedEffect(Unit) { while (true) { objects = host.session.scene.snapshot(); kotlinx.coroutines.delay(1000) } }
-    val me = region?.position
-    val rows = objects.filter { !it.isAvatar }.map { o ->
-        val wt = host.session.scene.worldTransform(o)?.first
-        val d = if (wt != null && me != null) Math.sqrt(((wt.x - me[0]) * (wt.x - me[0]) + (wt.y - me[1]) * (wt.y - me[1]) + (wt.z - me[2]) * (wt.z - me[2])).toDouble()) else null
-        o to d
-    }.sortedBy { it.second ?: Double.MAX_VALUE }
+    val session = host.session
+    val region by session.region.collectAsState()
+    val isSeated by session.isSeated.collectAsState()
+    val propsMap by session.objectProperties.collectAsState()
+    val knownNames by session.knownNames.collectAsState()
+    var objects by remember { mutableStateOf(session.scene.snapshot()) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var detailsHit by remember { mutableStateOf<PickHit?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            objects = session.scene.snapshot()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    val selfId = session.selfId
+    val ownAvatarPos = remember(objects, selfId) {
+        selfId?.let { id -> objects.firstOrNull { it.isAvatar && it.fullId == id } }
+            ?.let { session.scene.worldTransform(it)?.first }
+    }
+    val me = ownAvatarPos ?: region?.position?.let { Vec3(it[0], it[1], it[2]) }
+
+    val rows = remember(objects, me) {
+        objects
+            .filter { !it.isAvatar && session.scene.attachmentRoot(it) == null }
+            .map { o ->
+                val wt = session.scene.worldTransform(o)?.first
+                val d = if (wt != null && me != null) {
+                    kotlin.math.sqrt(
+                        (wt.x - me.x) * (wt.x - me.x) +
+                            (wt.y - me.y) * (wt.y - me.y) +
+                            (wt.z - me.z) * (wt.z - me.z),
+                    )
+                } else {
+                    null
+                }
+                Triple(o, wt, d)
+            }
+            .sortedBy { it.third ?: Float.MAX_VALUE }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "${objects.size} objects · ${objects.count { it.isAvatar }} avatars · ${objects.count { it.particles != null }} with particles · ${objects.count { it.sculpt?.kind == SculptKind.MESH }} meshes · ${objects.count { it.sculpt?.kind == SculptKind.SCULPT }} sculpts",
-            Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium,
-        )
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(rows.take(300), key = { it.first.localId }) { (o, d) ->
-                val kind = when { o.sculpt?.kind == SculptKind.MESH -> "Mesh"; o.sculpt != null -> "Sculpt"; o.pcode == PCode.PRIM -> "Prim"; else -> "Object (pcode ${o.pcode})" }
-                ListItem(
-                    headlineContent = { Text("$kind #${o.localId}" + (o.text?.let { " “$it”" } ?: "")) },
-                    supportingContent = { Text("size %.1f × %.1f × %.1f m".format(o.scale.x, o.scale.y, o.scale.z) + (d?.let { " · %.0f m away".format(it) } ?: "")) },
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${rows.size} nearby objects · ${objects.count { it.isAvatar }} avatars · ${objects.count { it.sculpt?.kind == SculptKind.MESH }} meshes",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (isSeated) {
+                FilledTonalButton(
+                    onClick = {
+                        session.standUp()
+                        statusText = "Standing up"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("objects_header_stand"),
+                ) { Text("Stand") }
             }
         }
+        statusText?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).testTag("objects_status_banner"),
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize().testTag("nearby_objects_list")) {
+            items(rows.take(300), key = { it.first.localId }) { (o, wt, d) ->
+                val targetId = o.fullId
+                val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(o.localId, targetId)
+                val ownerId = props?.ownerId ?: o.ownerId
+                LaunchedEffect(o.localId, targetId) {
+                    session.requestObjectProperties(o.localId, targetId)
+                }
+                LaunchedEffect(ownerId) {
+                    if (ownerId != null) session.requestAgentName(ownerId)
+                }
+                val kind = objectGeometryKindLabel(o)
+                val name = resolveObjectDisplayName(o, props, knownNames)
+                val ownerName = resolveObjectOwnerName(o, props, knownNames)
+                val hitForRow = {
+                    WorldPicker.defaultTouchHit(
+                        obj = o,
+                        worldPos = wt ?: o.position,
+                        distance = d ?: 0f,
+                        faceIndex = 0,
+                    )
+                }
+
+                ListItem(
+                    modifier = Modifier
+                        .clickable { detailsHit = hitForRow() }
+                        .testTag("objects_row_${o.localId}"),
+                    headlineContent = {
+                        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    supportingContent = {
+                        Text(
+                            text = "Owner: $ownerName · $kind · %.1f × %.1f × %.1f m".format(o.scale.x, o.scale.y, o.scale.z) +
+                                (d?.let { " · %.1f m".format(it) } ?: ""),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingContent = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val hit = hitForRow()
+                                    session.touchObject(o.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                                    statusText = "Touched $name"
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("objects_touch_${o.localId}"),
+                            ) {
+                                Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
+                            }
+                            if (isSeated) {
+                                OutlinedButton(
+                                    onClick = {
+                                        session.standUp()
+                                        statusText = "Standing up"
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("objects_stand_${o.localId}"),
+                                ) {
+                                    Text("Stand")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    enabled = targetId != null,
+                                    onClick = {
+                                        val id = targetId ?: return@OutlinedButton
+                                        val ok = session.sitOn(id)
+                                        statusText = if (ok) "Sitting on $name" else "Sit blocked by RLVa"
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("objects_sit_${o.localId}"),
+                                ) {
+                                    Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit")
+                                }
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            }
+        }
+    }
+
+    detailsHit?.let { hit ->
+        ObjectDetailsDialog(
+            host = host,
+            hit = hit,
+            onDismiss = { detailsHit = null },
+        )
     }
 }
 

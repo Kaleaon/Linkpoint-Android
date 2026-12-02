@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.EventSeat
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -42,6 +44,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -160,21 +163,46 @@ fun WorldScreen(
     }
 
     val isSeated by host.session.isSeated.collectAsState()
+    val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val axes by host.worldInput.axes.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
+    var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(quickTouchBanner) {
+        if (quickTouchBanner != null) {
+            delay(3200)
+            quickTouchBanner = null
+        }
+    }
+
     LaunchedEffect(renderer) {
         renderer.onWorldPick = { hit ->
-            selectedPick = hit
-            activeTool = ActiveWorldTool.NONE
+            val targetId = hit.fullId ?: hit.obj.fullId
+            if (!hit.isAvatar) {
+                host.session.requestObjectProperties(hit.obj.localId, targetId)
+            } else if (targetId != null) {
+                host.session.requestAgentName(targetId)
+            }
+            if (!hit.isAvatar && host.quickTouchEnabled.value) {
+                host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+                val label = props?.name?.takeIf { it.isNotBlank() }
+                    ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                    ?: "Object #${hit.obj.localId}"
+                quickTouchBanner = hit to "Touched $label · Face ${hit.faceIndex}"
+            } else {
+                quickTouchBanner = null
+                selectedPick = hit
+                activeTool = ActiveWorldTool.NONE
+            }
         }
     }
 
@@ -239,6 +267,8 @@ fun WorldScreen(
                 }
                 WorldAction.INTERACT_RETICLE -> {
                     renderer.pickCenter()?.let { hit ->
+                        val targetId = hit.fullId ?: hit.obj.fullId
+                        if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
                         selectedPick = hit
                         activeTool = ActiveWorldTool.NONE
                     }
@@ -485,6 +515,14 @@ fun WorldScreen(
                             },
                             modifier = Modifier.testTag("world_phototools_chip"),
                         )
+                        ThemedHudChip(
+                            label = if (quickTouch) "Quick-Touch" else "Sheet Tap",
+                            icon = Icons.Filled.Bolt,
+                            active = quickTouch,
+                            accent = cs.tertiary,
+                            onClick = { host.setQuickTouchEnabled(!quickTouch) },
+                            modifier = Modifier.testTag("world_quick_touch_chip"),
+                        )
                         if (isSeated) {
                             ThemedHudChip(
                                 label = "Stand",
@@ -647,26 +685,88 @@ fun WorldScreen(
                 }
             }
 
-            // Floating theme-adapted tool panels & 3D ray-pick action sheet
+            // Persistent bottom-center HUD controls (visible Stand button when seated, quick-touch toast, & context sheet)
             val pick = selectedPick
-            if (pick != null) {
-                val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
-                WorldActionSheet(
-                    host = host,
-                    hit = pick,
-                    avatarComplexity = complexityReport,
-                    onFocusCamera = { pos ->
-                        renderer.cameraRig.focusOn(pos)
-                        camModeLabel = renderer.cameraRig.mode.label
-                    },
-                    onDismiss = { selectedPick = null },
+            val banner = quickTouchBanner
+            if (isSeated || banner != null || pick != null) {
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(12.dp)
+                        .padding(horizontal = 12.dp, vertical = if (pick != null) 12.dp else 24.dp)
                         .widthIn(max = 480.dp)
                         .fillMaxWidth(),
-                )
-            } else {
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isSeated) {
+                        FilledTonalButton(
+                            onClick = { host.session.standUp() },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
+                                contentColor = cs.onTertiaryContainer,
+                            ),
+                            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                                .testTag("world_stand_up_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EventSeat,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            Text("Stand", style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+
+                    if (banner != null && pick == null) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surface.copy(alpha = 0.92f),
+                            contentColor = cs.onSurface,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+                            modifier = Modifier.testTag("world_quick_touch_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = banner.second,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                TextButton(
+                                    onClick = {
+                                        selectedPick = banner.first
+                                        quickTouchBanner = null
+                                        activeTool = ActiveWorldTool.NONE
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
+                                ) { Text("Menu") }
+                            }
+                        }
+                    }
+
+                    if (pick != null) {
+                        val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
+                        WorldActionSheet(
+                            host = host,
+                            hit = pick,
+                            avatarComplexity = complexityReport,
+                            onFocusCamera = { pos ->
+                                renderer.cameraRig.focusOn(pos)
+                                camModeLabel = renderer.cameraRig.mode.label
+                            },
+                            onDismiss = { selectedPick = null },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            if (pick == null) {
                 when (activeTool) {
                     ActiveWorldTool.AREA_SEARCH -> AreaSearchPanel(
                         host = host,

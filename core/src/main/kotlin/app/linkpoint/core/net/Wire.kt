@@ -33,6 +33,8 @@ object Msg {
     val AgentAnimation = high(5)
     val AgentRequestSit = high(6)
     val AgentSit = high(7)
+    /** ObjectProperties: High 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
+    val ObjectProperties = high(9)
     val LayerData = high(11)
     val ObjectUpdate = high(12)
     val ObjectUpdateCompressed = high(13)
@@ -46,6 +48,10 @@ object Msg {
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
+    /** ObjectPropertiesFamily: Medium 4, Trusted, Zerocoded (message_template.msg). Hover/inspect object summary. */
+    val ObjectPropertiesFamily = medium(4)
+    /** RequestObjectPropertiesFamily: Medium 5, NotTrusted, Zerocoded (message_template.msg). */
+    val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
     val AttachedSound = medium(13)

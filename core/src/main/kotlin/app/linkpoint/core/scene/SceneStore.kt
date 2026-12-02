@@ -250,4 +250,12 @@ class SceneStore {
         }
         return null
     }
+
+    /** Backfill [ownerId] onto an in-world object once `ObjectProperties` arrives. */
+    fun applyObjectOwner(fullId: java.util.UUID, ownerId: java.util.UUID) {
+        val target = findByFullId(fullId) ?: return
+        if (target.ownerId == ownerId) return
+        objects.computeIfPresent(target.localId) { _, o -> o.copy(ownerId = ownerId) }
+        version++
+    }
 }

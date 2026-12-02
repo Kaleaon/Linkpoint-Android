@@ -5,26 +5,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,19 +45,61 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import java.util.UUID
 
 /**
- * Contextual 3D interaction panel shown when the resident taps an in-world prim, mesh, or avatar
- * (or presses Interact via reticle / keyboard / gamepad). Adapts natively to all 6 Layout Packs.
+ * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
+ * hover text, or a deterministic `#localId` fallback.
+ */
+internal fun resolveObjectDisplayName(
+    obj: SimObject,
+    props: ObjectPropertiesInfo?,
+    knownNames: Map<UUID, String>,
+): String {
+    val fullId = obj.fullId
+    return props?.name?.takeIf { it.isNotBlank() }
+        ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+        ?: obj.text?.lineSequence()?.firstOrNull()?.take(42)?.takeIf { it.isNotBlank() }
+        ?: "Object #${obj.localId}"
+}
+
+/**
+ * Resolve an object's owner name strictly per FAKE_DATA_POLICY: unknown owners render as "—".
+ */
+internal fun resolveObjectOwnerName(
+    obj: SimObject,
+    props: ObjectPropertiesInfo?,
+    knownNames: Map<UUID, String>,
+): String {
+    val ownerId = props?.ownerId ?: obj.ownerId ?: return "—"
+    if (ownerId.mostSignificantBits == 0L && ownerId.leastSignificantBits == 0L) return "—"
+    return knownNames[ownerId]?.takeIf { it.isNotBlank() } ?: "—"
+}
+
+internal fun objectGeometryKindLabel(obj: SimObject): String = when {
+    obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
+    obj.sculpt != null -> "Sculpt"
+    obj.pcode == PCode.PRIM -> "Prim"
+    else -> "Object (pcode ${obj.pcode})"
+}
+
+/**
+ * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
+ * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
+ * distance, and Touch, Sit/Stand, and Object Details actions, adapting to all 6 Layout Packs.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,33 +113,53 @@ fun WorldActionSheet(
 ) {
     val session = host.session
     val isSeated by session.isSeated.collectAsState()
+    val propsMap by session.objectProperties.collectAsState()
+    val knownNames by session.knownNames.collectAsState()
+    val quickTouch by host.quickTouchEnabled.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
-    val displayName = remember(hit.obj.localId, targetId) {
-        targetId?.let { session.knownName(it) }
-            ?: obj.text?.lineSequence()?.firstOrNull()?.take(42)?.takeIf { it.isNotBlank() }
-            ?: if (hit.isAvatar) "Resident #${obj.localId}" else "Object #${obj.localId}"
+    val props = if (!hit.isAvatar) {
+        (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+    } else {
+        null
+    }
+    val ownerId = props?.ownerId ?: obj.ownerId
+
+    LaunchedEffect(obj.localId, targetId, hit.isAvatar) {
+        if (!hit.isAvatar) {
+            session.requestObjectProperties(obj.localId, targetId)
+        } else if (targetId != null) {
+            session.requestAgentName(targetId)
+        }
+    }
+    LaunchedEffect(ownerId) {
+        if (ownerId != null) {
+            session.requestAgentName(ownerId)
+        }
     }
 
+    val displayName = if (hit.isAvatar) {
+        targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+    } else {
+        resolveObjectDisplayName(obj, props, knownNames)
+    }
+    val ownerName = resolveObjectOwnerName(obj, props, knownNames)
+
+    var showDetails by remember(hit) { mutableStateOf(false) }
     var showPay by remember(hit) { mutableStateOf(false) }
     var payAmount by remember(hit) { mutableStateOf("10") }
-    var showEdit by remember(hit) { mutableStateOf(false) }
-    var editX by remember(hit) { mutableStateOf("%.2f".format(obj.position.x)) }
-    var editY by remember(hit) { mutableStateOf("%.2f".format(obj.position.y)) }
-    var editZ by remember(hit) { mutableStateOf("%.2f".format(obj.position.z)) }
-    var scaleFactor by remember(hit) { mutableStateOf("1.0") }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
 
     ThemedToolPanel(
         title = displayName,
-        subtitle = buildString {
-            append(if (hit.isAvatar) "Resident" else "In-World Object")
-            append(" · %.1f m".format(hit.distance))
-            if (!hit.isAvatar) append(" · Face ${hit.faceIndex}")
+        subtitle = if (hit.isAvatar) {
+            "Resident · %.1f m".format(hit.distance)
+        } else {
+            "Owner: $ownerName · %.1f m · Face ${hit.faceIndex}".format(hit.distance)
         },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
         onClose = onDismiss,
@@ -108,7 +170,7 @@ fun WorldActionSheet(
                 text = obj.text.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 3,
+                maxLines = 2,
             )
         }
 
@@ -211,25 +273,30 @@ fun WorldActionSheet(
                 }
             }
         } else {
-            // In-world object actions
+            val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
+            val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
+
+            // Primary actions: Touch, Sit / Stand, Object Details
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = "Touch",
+                    label = touchLabel,
                     icon = Icons.Filled.TouchApp,
                     active = true,
                     onClick = {
-                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, Vec3.ZERO)
-                        statusMsg = "Touched object"
+                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        statusMsg = "Touched face ${hit.faceIndex}"
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
                 )
                 if (isSeated) {
                     ThemedHudChip(
-                        label = "Stand Up",
+                        label = "Stand",
                         icon = Icons.Filled.EventSeat,
+                        active = true,
+                        accent = cs.tertiary,
                         onClick = {
                             session.standUp()
                             statusMsg = "Standing up"
@@ -238,15 +305,40 @@ fun WorldActionSheet(
                     )
                 } else if (targetId != null) {
                     ThemedHudChip(
-                        label = "Sit Here",
+                        label = sitLabel,
                         icon = Icons.Filled.EventSeat,
                         onClick = {
                             val ok = session.sitOn(targetId)
-                            statusMsg = if (ok) "Sitting on object" else "Blocked by RLVa"
+                            statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
                     )
                 }
+                ThemedHudChip(
+                    label = "Details",
+                    icon = Icons.Filled.Info,
+                    active = showDetails,
+                    onClick = {
+                        showDetails = !showDetails
+                        if (showDetails) {
+                            showPay = false
+                            session.requestObjectProperties(obj.localId, targetId, force = props == null)
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_details"),
+                )
+                ThemedHudChip(
+                    label = if (quickTouch) "Quick-Touch: On" else "Quick-Touch",
+                    icon = Icons.Filled.Bolt,
+                    active = quickTouch,
+                    accent = cs.tertiary,
+                    onClick = {
+                        val next = !quickTouch
+                        host.setQuickTouchEnabled(next)
+                        statusMsg = if (next) "Quick-Touch enabled (3D taps touch directly)" else "Quick-Touch disabled"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_quick_touch"),
+                )
                 ThemedHudChip(
                     label = "Focus",
                     icon = Icons.Filled.CenterFocusStrong,
@@ -267,17 +359,10 @@ fun WorldActionSheet(
                         label = "Pay L$",
                         icon = Icons.Filled.AttachMoney,
                         active = showPay,
-                        onClick = { showPay = !showPay; showEdit = false },
+                        onClick = { showPay = !showPay; showDetails = false },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
                 }
-                ThemedHudChip(
-                    label = "Edit",
-                    icon = Icons.Filled.Edit,
-                    active = showEdit,
-                    onClick = { showEdit = !showEdit; showPay = false },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
-                )
                 ThemedHudChip(
                     label = "Take",
                     icon = Icons.Filled.Inventory2,
@@ -312,6 +397,18 @@ fun WorldActionSheet(
             }
         }
 
+        // Inline Object Details inspection section
+        if (showDetails && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Object Details")
+            ObjectDetailsSummary(
+                hit = hit,
+                props = props,
+                ownerName = ownerName,
+                ownerId = ownerId,
+            )
+        }
+
         // Inline Pay L$ drawer
         if (showPay && targetId != null) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -344,73 +441,6 @@ fun WorldActionSheet(
             }
         }
 
-        // Inline Quick Transform Edit (Position & Scale)
-        if (showEdit && !hit.isAvatar) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Quick Transform")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = editX,
-                    onValueChange = { editX = it },
-                    label = { Text("X") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                OutlinedTextField(
-                    value = editY,
-                    onValueChange = { editY = it },
-                    label = { Text("Y") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                OutlinedTextField(
-                    value = editZ,
-                    onValueChange = { editZ = it },
-                    label = { Text("Z") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedTextField(
-                    value = scaleFactor,
-                    onValueChange = { scaleFactor = it },
-                    label = { Text("Scale ×") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-                Button(
-                    onClick = {
-                        val nx = editX.toFloatOrNull() ?: obj.position.x
-                        val ny = editY.toFloatOrNull() ?: obj.position.y
-                        val nz = editZ.toFloatOrNull() ?: obj.position.z
-                        val sf = (scaleFactor.toFloatOrNull() ?: 1f).coerceIn(0.05f, 20f)
-                        val newScale = Vec3(
-                            (obj.scale.x * sf).coerceIn(0.01f, 64f),
-                            (obj.scale.y * sf).coerceIn(0.01f, 64f),
-                            (obj.scale.z * sf).coerceIn(0.01f, 64f),
-                        )
-                        session.editObjectTransform(obj.localId, position = Vec3(nx, ny, nz), scale = newScale)
-                        statusMsg = "Transform update sent"
-                        showEdit = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_apply"),
-                ) { Text("Apply") }
-            }
-        }
-
         statusMsg?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
         }
@@ -419,4 +449,164 @@ fun WorldActionSheet(
     if (showProfile && targetId != null) {
         ProfileDialog(host = host, id = targetId, name = displayName, onDismiss = { showProfile = false })
     }
+}
+
+@Composable
+internal fun ObjectDetailsSummary(
+    hit: PickHit,
+    props: ObjectPropertiesInfo?,
+    ownerName: String,
+    ownerId: UUID?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val obj = hit.obj
+    val targetId = hit.fullId ?: obj.fullId
+    val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
+    val kind = objectGeometryKindLabel(obj)
+    val traits = buildList {
+        if (obj.parentId != 0L) add("Child of #${obj.parentId}") else add("Root")
+        if (obj.particles != null) add("Particles")
+        if (obj.light != null) add("Light")
+        if (obj.isAnimesh) add("Animesh")
+        if (props != null && props.saleType != 0) add("For Sale (L$ ${props.salePrice})")
+    }.joinToString(" · ")
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("world_object_details_section"),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        DetailRow("Description", description)
+        DetailRow("Owner", if (ownerName != "—") ownerName else (ownerId?.toString() ?: "—"))
+        DetailRow("Distance", "%.2f m".format(hit.distance))
+        DetailRow(
+            "Hit Face",
+            "Face ${hit.faceIndex} · UV (%.2f, %.2f) · ST (%.2f, %.2f)".format(
+                hit.uv.x, hit.uv.y, hit.st.x, hit.st.y,
+            ),
+        )
+        DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
+        DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
+        DetailRow("Traits", traits)
+        Text(
+            text = "UUID: ${targetId?.toString() ?: "—"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.weight(0.34f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurface,
+            modifier = Modifier.weight(0.66f),
+        )
+    }
+}
+
+/**
+ * Accessible modal Object Details dialog shared with the nearby Objects screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ObjectDetailsDialog(
+    host: ViewerHost,
+    hit: PickHit,
+    onDismiss: () -> Unit,
+) {
+    val session = host.session
+    val isSeated by session.isSeated.collectAsState()
+    val propsMap by session.objectProperties.collectAsState()
+    val knownNames by session.knownNames.collectAsState()
+    val obj = hit.obj
+    val targetId = hit.fullId ?: obj.fullId
+    val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+    val ownerId = props?.ownerId ?: obj.ownerId
+
+    LaunchedEffect(obj.localId, targetId) {
+        session.requestObjectProperties(obj.localId, targetId)
+    }
+    LaunchedEffect(ownerId) {
+        if (ownerId != null) session.requestAgentName(ownerId)
+    }
+
+    val displayName = resolveObjectDisplayName(obj, props, knownNames)
+    val ownerName = resolveObjectOwnerName(obj, props, knownNames)
+    var feedback by remember(hit) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Close") }
+        },
+        title = { Text(displayName) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ObjectDetailsSummary(
+                    hit = hit,
+                    props = props,
+                    ownerName = ownerName,
+                    ownerId = ownerId,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            feedback = "Touched $displayName"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
+                    ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
+
+                    if (isSeated) {
+                        OutlinedButton(
+                            onClick = {
+                                session.standUp()
+                                feedback = "Standing up"
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
+                        ) { Text("Stand") }
+                    } else if (targetId != null) {
+                        OutlinedButton(
+                            onClick = {
+                                val ok = session.sitOn(targetId)
+                                feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
+                        ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
+                            feedback = "3D Beacon set"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
+                    ) { Text("Beacon") }
+                }
+                feedback?.let {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+    )
 }

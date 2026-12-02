@@ -178,5 +178,10 @@ class Prefs(context: Context) {
     var bugLastExitTimestampMs: Long
         get() = sp.getLong("bug_last_exit_ts", 0L)
         set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
+
+    /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
+    var quickTouchEnabled: Boolean
+        get() = sp.getBoolean("quick_touch_enabled", false)
+        set(v) = sp.edit().putBoolean("quick_touch_enabled", v).apply()
 }
 

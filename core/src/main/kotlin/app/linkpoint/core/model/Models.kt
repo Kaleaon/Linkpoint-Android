@@ -376,4 +376,23 @@ data class GridSearchState(
     val classifieds: List<DirClassifiedResult> = emptyList(),
 )
 
+/**
+ * Simulator-reported metadata for an in-world object (`ObjectProperties` High 9 /
+ * `ObjectPropertiesFamily` Medium 4). Nothing here is invented; fields absent in
+ * `ObjectPropertiesFamily` stay empty or null until full `ObjectProperties` arrives.
+ */
+data class ObjectPropertiesInfo(
+    val objectId: UUID,
+    val name: String = "",
+    val description: String = "",
+    val ownerId: UUID? = null,
+    val creatorId: UUID? = null,
+    val groupId: UUID? = null,
+    val touchName: String = "",
+    val sitName: String = "",
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val ownerMask: Long = 0L,
+)
+
 
