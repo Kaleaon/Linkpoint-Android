@@ -44,6 +44,8 @@ fun WorldScreen(
     LaunchedEffect(skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()
     LaunchedEffect(shadowDetail) { renderer.shadowDetail = shadowDetail }
+    val glowOn by host.glowOn.collectAsState()
+    LaunchedEffect(glowOn) { renderer.glowOn = glowOn }
     val owner = LocalLifecycleOwner.current
 
     DisposableEffect(owner) {

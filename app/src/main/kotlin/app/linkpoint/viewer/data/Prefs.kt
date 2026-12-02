@@ -58,6 +58,14 @@ class Prefs(context: Context) {
         get() = sp.getInt("shadow_detail", app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT)
         set(v) = sp.edit().putInt("shadow_detail", v.coerceIn(0, 2)).apply()
 
+    // Glow / bloom (design §6, E-5): the viewer's RenderGlow — the bloom
+    // post-processing effect. Default on (viewer default); off restores
+    // the post-processing-off view (materials already output display-ready
+    // colour, so nothing else changes).
+    var glowOn: Boolean
+        get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
+        set(v) = sp.edit().putBoolean("glow_on", v).apply()
+
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }

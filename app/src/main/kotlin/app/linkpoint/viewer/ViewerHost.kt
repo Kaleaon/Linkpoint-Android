@@ -64,6 +64,8 @@ class ViewerHost(private val app: Application) {
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
     /** Shadow detail (design §6, E-3 spot shadows): 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. */
     val shadowDetail = MutableStateFlow(prefs.shadowDetail)
+    /** Glow / bloom (design §6, E-5): the viewer's RenderGlow, on by default. */
+    val glowOn = MutableStateFlow(prefs.glowOn)
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
@@ -124,6 +126,7 @@ class ViewerHost(private val app: Application) {
     fun setDynamicSkyIbl(on: Boolean) { prefs.dynamicSkyIbl = on; dynamicSkyIbl.value = on }
 
     fun setShadowDetail(v: Int) { prefs.shadowDetail = v; shadowDetail.value = prefs.shadowDetail }
+    fun setGlowOn(on: Boolean) { prefs.glowOn = on; glowOn.value = on }
 
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c

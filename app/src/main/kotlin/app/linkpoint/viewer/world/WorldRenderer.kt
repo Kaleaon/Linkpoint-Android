@@ -149,6 +149,7 @@ class WorldRenderer(
      */
     private var appliedSunShadowOptions: SunShadowOptions? = null
     private var appliedSunShadowCaster: Boolean? = null
+    private var appliedGlowBloom: GlowBloomOptions? = null
     private var viewportWidth = 1
     private var viewportHeight = 1
     private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
@@ -177,6 +178,15 @@ class WorldRenderer(
      * [syncLights] (spots) and [syncEnvironment] (sun).
      */
     @Volatile var shadowDetail: Int = SHADOW_DETAIL_DEFAULT
+
+    /**
+     * Glow / bloom (design §6, E-5; Settings → Graphics): the viewer's
+     * `RenderGlow`. Default on (viewer default); off restores the
+     * post-processing-off view. Written from the UI thread (WorldScreen
+     * collects ViewerHost.glowOn); read on the render thread in
+     * [syncEnvironment] via [syncGlow].
+     */
+    @Volatile var glowOn: Boolean = GLOW_DEFAULT
 
     // ---- HUD state (Lumiya parity; rendered by [hudRenderer]) -------------------------------
     /**
@@ -244,7 +254,7 @@ class WorldRenderer(
     init {
         view.scene = scene
         view.camera = camera
-        view.isPostProcessingEnabled = false // materials already output display-ready colour
+        view.isPostProcessingEnabled = false // materials already output display-ready colour; syncGlow turns it on (with LINEAR tone mapping) iff glow is on, so bloom can run
         scene.skybox = skybox
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
@@ -862,6 +872,9 @@ class WorldRenderer(
         // Sun shadows (design §6, E-7): the CSM options for this sync, then
         // the direction/colour the entity needs in the same sync.
         syncSunShadows()
+        // Glow / bloom (design §6, E-5): the Filament bloom options for
+        // this sync — post-processing on iff glow is on.
+        syncGlow()
         // The sun follows the same Lighting the environment just updated: Filament
         // takes the direction the light travels, which is the negative of
         // Lighting.lightDir ("direction towards the light").
@@ -918,6 +931,47 @@ class WorldRenderer(
         if (appliedSunShadowCaster != enabled) {
             lm.setShadowCaster(sunInst, enabled)
             appliedSunShadowCaster = enabled
+        }
+    }
+
+    /**
+     * Glow / bloom sync (design §6, E-5): Filament 1.81's built-in bloom
+     * (`View.setBloomOptions`, `Options.h:271–383` at v1.81.0), NOT a custom
+     * extract/blur/combine chain. The options come from the viewer
+     * `RenderGlow*` defaults ([resolveGlowBloom]): strength 0.325,
+     * resolution 512, 4 blur levels, ADD blend, threshold on — the 1.0
+     * threshold is the mechanism that selects glowing faces, because the
+     * trunk's unlit materials already add `uGlow` to the fragment colour
+     * (`prim.mat:54`), pushing glowing faces over 1.0. Runs on the ~1/s
+     * environment cadence, not per frame: the options only move when the
+     * glow flag flips, so the apply is gated on the last applied options.
+     * Post-processing is on iff glow is on (bloom only runs inside the
+     * post chain — the viewer's `sRenderGlow` gate, `pipeline.cpp:7370`),
+     * and the tone mapping is LINEAR when it is on, because the trunk's
+     * materials already output display-ready colour and the post chain
+     * must not tone-map twice. Off restores the post-processing-off view.
+     */
+    private fun syncGlow() {
+        val options = resolveGlowBloom(glowOn)
+        if (appliedGlowBloom == options) return
+        appliedGlowBloom = options
+        if (options.enabled) {
+            view.setToneMapping(View.ToneMapping.LINEAR)
+            val bloom = View.BloomOptions()
+            bloom.enabled = true
+            bloom.strength = options.strength
+            bloom.resolution = options.resolution
+            bloom.levels = options.levels
+            bloom.threshold = options.threshold
+            bloom.blendMode = if (options.blendAdditive) View.BloomOptions.BlendMode.ADD
+                else View.BloomOptions.BlendMode.INTERPOLATE
+            view.setBloomOptions(bloom)
+            view.isPostProcessingEnabled = true
+        } else {
+            val bloom = View.BloomOptions()
+            bloom.enabled = false
+            view.setBloomOptions(bloom)
+            view.isPostProcessingEnabled = false
         }
     }
 

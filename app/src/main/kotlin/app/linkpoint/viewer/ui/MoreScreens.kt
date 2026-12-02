@@ -177,6 +177,7 @@ private fun SettingsScreen(host: ViewerHost) {
     val currentLayout by host.layout.collectAsState()
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     val shadowDetail by host.shadowDetail.collectAsState()
+    val glowOn by host.glowOn.collectAsState()
     var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -257,6 +258,24 @@ private fun SettingsScreen(host: ViewerHost) {
                                 Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                    }
+                }
+            }
+            item(key = "setting_glow") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Switch(glowOn, { on -> host.setGlowOn(on) })
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Glow / bloom")
+                        Text(
+                            if (glowOn) "Glowing faces bloom — bright faces soften into the scene"
+                            else "Off — no bloom post-processing",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
