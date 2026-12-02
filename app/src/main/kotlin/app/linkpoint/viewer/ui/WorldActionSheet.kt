@@ -13,7 +13,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
@@ -75,6 +77,7 @@ fun WorldActionSheet(
     hit: PickHit,
     avatarComplexity: AvatarComplexityReport?,
     onFocusCamera: (Vec3) -> Unit,
+    onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -109,10 +112,8 @@ fun WorldActionSheet(
         quatToEulerDegrees(obj.rotation.x, obj.rotation.y, obj.rotation.z, obj.rotation.w)
     }
 
-    var showPay by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
     var showInspect by remember(hit) { mutableStateOf(false) }
-    var payAmount by remember(hit) { mutableStateOf("10") }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, inspectInfo?.name) { mutableStateOf(inspectInfo?.name ?: displayName) }
     var editDesc by remember(hit, inspectInfo?.description) { mutableStateOf(inspectInfo?.description.orEmpty()) }
@@ -303,7 +304,6 @@ fun WorldActionSheet(
                             showBuyConfirm = !showBuyConfirm
                             showInspect = false
                             showEdit = false
-                            showPay = false
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
                     )
@@ -315,7 +315,6 @@ fun WorldActionSheet(
                     onClick = {
                         showInspect = !showInspect
                         showEdit = false
-                        showPay = false
                         showBuyConfirm = false
                         if (showInspect) runCatching { session.inspectObject(obj.localId) }
                     },
@@ -342,20 +341,25 @@ fun WorldActionSheet(
                         icon = Icons.Filled.AttachMoney,
                         onClick = {
                             showEdit = false
-                            host.openPaymentModal(
-                                PaymentTarget.InWorldObject(
-                                    id = targetId,
-                                    name = displayName,
-                                    localId = obj.localId,
-                                    ownerId = obj.ownerId,
-                                ),
-                            )
-                        active = showPay,
-                        onClick = {
-                            showPay = !showPay
-                            showEdit = false
                             showInspect = false
                             showBuyConfirm = false
+                            if (hit.isAvatar) {
+                                host.openPaymentModal(
+                                    PaymentTarget.Resident(
+                                        id = targetId,
+                                        name = displayName,
+                                    ),
+                                )
+                            } else {
+                                host.openPaymentModal(
+                                    PaymentTarget.InWorldObject(
+                                        id = targetId,
+                                        name = displayName,
+                                        localId = obj.localId,
+                                        ownerId = obj.ownerId,
+                                    ),
+                                )
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
@@ -366,11 +370,22 @@ fun WorldActionSheet(
                     active = showEdit,
                     onClick = {
                         showEdit = !showEdit
-                        showPay = false
                         showInspect = false
                         showBuyConfirm = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
+                )
+                ThemedHudChip(
+                    label = "Build",
+                    icon = Icons.Filled.Build,
+                    onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
+                )
+                ThemedHudChip(
+                    label = "Contents",
+                    icon = Icons.Filled.Code,
+                    onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                 )
                 ThemedHudChip(
                     label = "Take",
@@ -473,38 +488,6 @@ fun WorldActionSheet(
                     InspectRow("Position", "%.2f, %.2f, %.2f".format(obj.position.x, obj.position.y, obj.position.z))
                     InspectRow("Size", "%.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
                 }
-            }
-        }
-
-        // Inline Pay L$ drawer
-        if (showPay && targetId != null) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = payAmount,
-                    onValueChange = { payAmount = it.filter(Char::isDigit).take(7) },
-                    label = { Text("L$ Amount") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                        .testTag("world_pay_amount_input"),
-                )
-                Button(
-                    enabled = (payAmount.toIntOrNull() ?: 0) > 0,
-                    onClick = {
-                        val amt = payAmount.toIntOrNull() ?: return@Button
-                        session.payObject(targetId, amt, isResident = hit.isAvatar, description = displayName)
-                        statusMsg = "Paid L$ $amt"
-                        showPay = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_pay_confirm"),
-                ) { Text("Pay") }
             }
         }
 

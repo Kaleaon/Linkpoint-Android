@@ -35,6 +35,7 @@ class UpdateInfoTest {
 
     @Test
     fun `installed run comes from a CI-stamped version name`() {
+        assertEquals(27, installedRun("2.0.0.27", 1027))
         assertEquals(15, installedRun("2.0.0.15", 1015))
         assertEquals(11, installedRun("v2.0.0.11", 1011))
     }

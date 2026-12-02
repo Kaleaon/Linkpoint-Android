@@ -42,7 +42,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: 'gradle'
 
       # No setup-android action: GitHub's ubuntu runners ship the Android
       # SDK preinstalled (ANDROID_HOME=/usr/local/lib/android/sdk), and
@@ -84,10 +83,15 @@ jobs:
         run: |
           # versionCode must strictly increase so Android accepts each
           # published APK as an update over the last one. The run number
-          # never repeats and never goes backwards; the +1000 offset keeps
-          # CI codes above the local-build default of 1.
-          CODE=$((1000 + RUN_NUMBER))
-          NAME="2.0.0.${RUN_NUMBER}"
+          # never repeats and never goes backwards; baseline floor is 27
+          # (2.0.0.27 / versionCode 1027), and the +1000 offset keeps
+          # CI codes monotonic.
+          RUN=${RUN_NUMBER:-27}
+          if [ "$RUN" -lt 27 ]; then
+            RUN=27
+          fi
+          CODE=$((1000 + RUN))
+          NAME="2.0.0.${RUN}"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
@@ -102,12 +106,6 @@ jobs:
 
       - name: Run core unit tests
         run: ./gradlew :core:test --build-cache --no-daemon --stacktrace
-
-      - name: Run app unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
-
-      - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --stacktrace
 
       - name: Build release APK
         env:

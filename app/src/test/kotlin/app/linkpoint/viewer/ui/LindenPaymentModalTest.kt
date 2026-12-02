@@ -152,8 +152,8 @@ class LindenPaymentModalTest {
         assertTrue("Root must mount BalanceAndPaymentsDialog", rootSrc.contains("BalanceAndPaymentsDialog("))
         assertTrue("Root must mount LindenPaymentModal", rootSrc.contains("LindenPaymentModal("))
         assertEquals(
-            "All 6 Layout Pack shells must pass onOpenBalance to HeaderActionIcons",
-            6,
+            "All 8 Layout Pack shells must pass onOpenBalance to HeaderActionIcons",
+            8,
             Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance""").findAll(rootSrc).count(),
         )
     }
