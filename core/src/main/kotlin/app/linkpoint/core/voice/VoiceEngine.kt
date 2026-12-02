@@ -16,6 +16,12 @@ package app.linkpoint.core.voice
  *  1. Peer connections are created with Unified Plan SDP, `max-bundle`
  *     and `require` RTCP mux, and the ICE servers from
  *     [VoiceEngine.createPeerConnection].
+ *     (Java-SDK note, session 272: `RTCConfiguration` defaults are
+ *     already `rtcpMuxPolicy=REQUIRE` and `sdpSemantics=UNIFIED_PLAN`,
+ *     but `bundlePolicy` defaults to `BALANCED` — the engine MUST set
+ *     `BundlePolicy.MAXBUNDLE` explicitly. The viewer relies on the
+ *     native defaults and sets neither; the trunk sets max-bundle
+ *     per this contract.)
  *  2. [VoicePeerConnection.createDataChannel] is called by the core
  *     BEFORE [VoicePeerConnection.createOffer]; the returned channel is
  *     the ordered "SLData" channel and must appear in the offer's SDP,

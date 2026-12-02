@@ -160,6 +160,14 @@ const val SUN_SPLIT_APPLY_EPSILON = 0.02f
  * takes one square `mapSize`, so the trunk uses the larger of the two
  * (a deliberate mapping decision — the wider dimension keeps its
  * resolution, the narrower is oversampled).
+ *
+ * Note (cycle-47 observation, not a defect): this is a `data class`
+ * holding a `FloatArray`, so the generated `equals()` compares
+ * `splitFractions` by reference, not by content — two options with
+ * identical fractions but different array instances are unequal. No
+ * caller relies on `==` for these options: the app decides
+ * re-application per fraction against [SUN_SPLIT_APPLY_EPSILON],
+ * and `resolveSunShadowOptions` allocates a fresh array per call.
  */
 data class SunShadowOptions(val mapSize: Int, val splitFractions: FloatArray)
 
