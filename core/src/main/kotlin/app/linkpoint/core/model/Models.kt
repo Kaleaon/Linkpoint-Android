@@ -141,24 +141,113 @@ data class MediaPlayback(val state: MediaState = MediaState.STOPPED, val timeSec
 
 data class AvatarProfile(val id: UUID, val about: String, val bornOn: String, val partnerId: UUID?, val profileUrl: String, val flags: Long)
 
-/** Something another resident asked of us that needs an answer. */
+/** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID
     abstract val fromName: String
     abstract val text: String
     abstract val fromAgentId: UUID?
+
     data class Lure(
         override val id: UUID,
         override val fromName: String,
         override val text: String,
         override val fromAgentId: UUID? = null,
     ) : PendingOffer()
+
     data class Friend(
         override val id: UUID,
         override val fromName: String,
         override val text: String,
         override val fromAgentId: UUID? = null,
     ) : PendingOffer()
+
+    /**
+     * An incoming inventory offer from another resident (`dialog = 4`, [isTaskOffer] = false)
+     * or a scripted in-world object (`dialog = 9`, [isTaskOffer] = true).
+     */
+    data class InventoryOffer(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val fromId: UUID,
+        val assetType: Int = -1,
+        val objectId: UUID? = null,
+        val isTaskOffer: Boolean = false,
+        val fromGroup: Boolean = false,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = fromId
+        val assetTypeLabel: String get() = assetTypeLabelFor(assetType)
+    }
+
+    /**
+     * An incoming group invitation (`dialog = 3`). [membershipFee] is the enrollment fee in `L$`
+     * decoded from the binary bucket (`0` when free to join).
+     */
+    data class GroupInvitation(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val groupId: UUID,
+        val groupName: String,
+        val membershipFee: Int = 0,
+        val roleId: UUID? = null,
+        val useOfflineCap: Boolean = false,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = groupId
+    }
+
+    companion object {
+        fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
+            0 -> "Texture"
+            1 -> "Sound"
+            2 -> "Calling Card"
+            3 -> "Landmark"
+            5 -> "Clothing"
+            6 -> "Object"
+            7 -> "Notecard"
+            8 -> "Folder"
+            10 -> "Script"
+            13 -> "Body Part"
+            20 -> "Animation"
+            21 -> "Gesture"
+            49 -> "Mesh"
+            56 -> "Settings"
+            57 -> "Material"
+            else -> "Item"
+        }
+    }
+}
+
+/** One line in a group chat session (`IM_SESSION_SEND` / `ChatterBox`), kept separate from 1-to-1 resident IMs. */
+data class GroupChatEntry(
+    val id: Long,
+    val groupId: UUID,
+    val fromId: UUID?,
+    val fromName: String,
+    val text: String,
+    val outgoing: Boolean = false,
+    val timestampMs: Long,
+)
+
+enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }
+
+/** A received group notice (`IM_GROUP_NOTICE`, dialog = 32) with optional inventory attachment metadata. */
+data class GroupNotice(
+    val id: UUID,
+    val groupId: UUID,
+    val groupName: String,
+    val senderName: String,
+    val subject: String,
+    val body: String,
+    val timestampMs: Long,
+    val hasAttachment: Boolean = false,
+    val attachmentAssetType: Int? = null,
+    val attachmentName: String? = null,
+    val attachmentState: NoticeAttachmentState = NoticeAttachmentState.AVAILABLE,
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(attachmentAssetType ?: -1) else null
 }
 
 /**

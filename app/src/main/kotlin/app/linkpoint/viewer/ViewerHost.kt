@@ -204,6 +204,8 @@ class ViewerHost(
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
+    val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -230,6 +232,7 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.DISCONNECTED) {
                     pendingTeleportPrompt.value = null
+                    groupTarget.value = null
                 }
             }
         }

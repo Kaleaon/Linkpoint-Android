@@ -116,6 +116,13 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             zenMode = false
         }
     }
+    val groupTarget by host.groupTarget.collectAsState()
+    LaunchedEffect(groupTarget) {
+        if (groupTarget != null) {
+            tab = Tab.CHAT
+            zenMode = false
+        }
+    }
     val debugTab by host.debugTab.collectAsState()
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
