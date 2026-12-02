@@ -50,7 +50,16 @@ class Lighting(
  * unit-tested on the JVM (LitMaterialTest).
  *
  * A face takes the lit path only when the unlit model has nothing it needs: not
- * fullbright (lighting must not touch it), no glow (glow is not yet an emissive term).
+ * fullbright (lighting must not touch it). Glow is an emissive term now, not an
+ * exclusion (design §6, E-5 emissive-alpha + PASS_GLOW, session 258): a glowing
+ * opaque face stays lit — the viewer's both-passes shape, normal pool plus
+ * `PASS_GLOW`/`PASS_GLTF_GLOW` (`llvovolume.cpp:6940–6950`) — with the TE glow
+ * as an emissive additive in `prim_lit.mat` (`uGlow`), so the fragment exceeds
+ * 1.0 and the Filament bloom threshold fires. A glowing MASK face cannot take
+ * the masked variant (`canRenderAsMask` fails on glow, `llface.cpp:1192–1194` —
+ * "glowing masks are hard to implement - don't mask"): the viewer routes it to
+ * the alpha list, and the trunk routes it UNLIT, where `prim_blend` already
+ * carries `uGlow` — the trunk analogue of the alpha pool's second draw.
  * The alpha mode then picks the variant (design §6, step 6; pinned official viewer
  * cf58687, llvovolume.cpp:5932–5935 forces OPAQUE and MASK into the opaque PBR pool,
  * BLEND keeps the alpha pool): MASK takes the masked lit variant regardless of the
@@ -78,9 +87,12 @@ object LitMaterial {
     enum class LitVariant { UNLIT, OPAQUE, MASKED }
 
     fun litVariant(app: FaceAppearance, blend: Boolean, alphaMode: AlphaMode = AlphaMode.OPAQUE): LitVariant {
-        if (app.fullbright || app.glow > 0f) return LitVariant.UNLIT
+        if (app.fullbright) return LitVariant.UNLIT
         return when (alphaMode) {
-            AlphaMode.MASK -> LitVariant.MASKED
+            // Glowing masks are hard to implement — don't mask (llface.cpp:1192–1194).
+            // The viewer routes them to the alpha list (llvovolume.cpp:5972–5994);
+            // the trunk routes them UNLIT, where prim_blend already carries uGlow.
+            AlphaMode.MASK -> if (app.glow > 0f) LitVariant.UNLIT else LitVariant.MASKED
             AlphaMode.BLEND -> LitVariant.UNLIT
             AlphaMode.OPAQUE -> if (!blend && app.color[3] >= 0.99f) LitVariant.OPAQUE else LitVariant.UNLIT
         }
@@ -233,10 +245,21 @@ class Materials(private val engine: Engine, private val context: Context) {
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
-        val key = "lit|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}|${resolved.doubleSided}"
+        // The TE glow is part of the key (design §6, E-5; the MAP_EMISSIVE
+        // batching analogue — llvovolume.cpp:6127–6137 carries the emissive
+        // attribute on every vertex buffer when any face glows, so glowing
+        // and non-glowing faces stay in one batch): a glowing face must never
+        // share a lit instance with a non-glowing one, or the glow would leak.
+        val key = "lit|${app.glow}|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}|${resolved.doubleSided}"
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
                 applyLitParams(mi, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
+                // TE glow as the emissive additive (design §6, E-5; the
+                // viewer's both-passes shape — the face stays lit and the
+                // glow only adds, llvovolume.cpp:6940–6950). Set here, not in
+                // applyLitParams: the masked sibling declares no uGlow
+                // (glowing masks never reach it — litVariant routes them UNLIT).
+                mi.setParameter("uGlow", app.glow)
             }
         }
     }

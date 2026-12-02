@@ -32,10 +32,39 @@ class LitMaterialTest {
     }
 
     @Test
-    fun glowingFaceStaysUnlit() {
-        assertFalse(LitMaterial.shouldUseLit(app(glow = 0.5f), blend = false))
+    fun glowingOpaqueFaceIsLit() {
+        // Design §6, E-5 emissive-alpha + PASS_GLOW (session 258): the
+        // viewer's both-passes shape — a glowing opaque face renders in the
+        // normal pool AND the glow pass (llvovolume.cpp:6940–6950), so lit
+        // shading is preserved and the TE glow is an emissive additive in
+        // prim_lit.mat (uGlow). Glow no longer forces UNLIT for OPAQUE.
+        assertEquals(LitVariant.OPAQUE, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.OPAQUE))
+        assertEquals(LitVariant.OPAQUE, LitMaterial.litVariant(app(glow = 1.0f), blend = false, AlphaMode.OPAQUE))
+        assertTrue(LitMaterial.shouldUseLit(app(glow = 0.5f), blend = false))
         // A zero glow is no glow.
         assertTrue(LitMaterial.shouldUseLit(app(glow = 0f), blend = false))
+        // Fullbright still wins over glow.
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f, fullbright = true), blend = false, AlphaMode.OPAQUE))
+    }
+
+    @Test
+    fun glowingMaskFaceStaysUnlit() {
+        // canRenderAsMask (llface.cpp:1192–1194): "glowing masks are hard to
+        // implement - don't mask". The viewer routes a glowing mask to the
+        // alpha list (llvovolume.cpp:5972–5994); the trunk routes it UNLIT,
+        // where prim_blend already carries uGlow.
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.MASK))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.MASK))
+        // No glow, no exclusion: a plain mask is still masked-lit.
+        assertEquals(LitVariant.MASKED, LitMaterial.litVariant(app(glow = 0f), blend = false, AlphaMode.MASK))
+    }
+
+    @Test
+    fun glowingBlendFaceStaysUnlit() {
+        // BLEND faces never take the lit path, glow or not (no lit blend
+        // variant); prim_blend already carries uGlow, so the glow survives.
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.BLEND))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.BLEND))
     }
 
     @Test
@@ -69,8 +98,9 @@ class LitMaterialTest {
 
     @Test
     fun maskExclusionsStillApply() {
-        // Fullbright and glow stay unlit even for MASK — the exclusions are
-        // checked before the alpha mode.
+        // Fullbright is checked before the alpha mode, and a glowing mask is
+        // excluded by the canRenderAsMask glow leg (llface.cpp:1192–1194) —
+        // both stay unlit even for MASK.
         assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(fullbright = true), blend = false, AlphaMode.MASK))
         assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.MASK))
     }

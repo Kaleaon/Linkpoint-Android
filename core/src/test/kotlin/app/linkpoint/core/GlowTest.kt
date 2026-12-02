@@ -16,7 +16,10 @@ import app.linkpoint.core.scene.GLOW_WARMTH_WEIGHTS_DEFAULT
 import app.linkpoint.core.scene.GLOW_WIDTH_DEFAULT
 import app.linkpoint.core.scene.GlowSettings
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.canRenderAsMask
+import app.linkpoint.core.scene.glowAlphaByte
 import app.linkpoint.core.scene.glowBlurDelta
+import app.linkpoint.core.scene.isGlowFace
 import app.linkpoint.core.scene.glowBlurPassCount
 import app.linkpoint.core.scene.glowBufferResolution
 import app.linkpoint.core.scene.glowExtractAlpha
@@ -189,5 +192,41 @@ class GlowTest {
     @Test fun resolveBloomResolutionFollowsPow() {
         assertEquals(256, resolveGlowBloom(true, GlowSettings(resolutionPow = 8)).resolution)
         assertEquals(512, resolveGlowBloom(true, GlowSettings(resolutionPow = 10)).resolution)
+    }
+
+    // ---- PASS_GLOW registration + emissive alpha (design §6, E-5; session 258,
+    // spec-capture browser-task:a4cc2a35; pinned llvovolume.cpp:6940–6950,
+    // llface.cpp:1162/:2133–2171) ----
+
+    @Test fun glowFaceRegistrationRule() {
+        // The viewer registers a face into PASS_GLOW / PASS_GLTF_GLOW when it
+        // is not an alpha face, glow rendering is on, and its TE glow is
+        // positive — each leg of the conjunction independently gates it.
+        assertTrue(isGlowFace(isAlpha = false, glowOn = true, glow = 0.5f))
+        assertTrue(isGlowFace(isAlpha = false, glowOn = true, glow = 1.0f))
+        assertFalse(isGlowFace(isAlpha = true, glowOn = true, glow = 0.5f))
+        assertFalse(isGlowFace(isAlpha = false, glowOn = false, glow = 0.5f))
+        assertFalse(isGlowFace(isAlpha = false, glowOn = true, glow = 0f))
+        assertFalse(isGlowFace(isAlpha = false, glowOn = true, glow = -0.5f))
+    }
+
+    @Test fun glowAlphaByteEncodesZeroTo255() {
+        // llface.cpp:2143: glow = (U8)llclamp((S32)(tep->getGlow() * 255), 0, 255).
+        // The (S32) cast truncates toward zero, so 0.5 encodes as 127, not 128.
+        assertEquals(0, glowAlphaByte(0f))
+        assertEquals(127, glowAlphaByte(0.5f))
+        assertEquals(255, glowAlphaByte(1.0f))
+        assertEquals(254, glowAlphaByte(0.999f))
+        assertEquals(255, glowAlphaByte(1.5f))
+        assertEquals(0, glowAlphaByte(-0.1f))
+    }
+
+    @Test fun maskGlowLegBlocksMasking() {
+        // canRenderAsMask (llface.cpp:1192–1194): "glowing masks are hard to
+        // implement - don't mask". Only the glow leg is pinned here — face
+        // alpha == 1.0 and texture-is-alpha-mask are caller-side.
+        assertTrue(canRenderAsMask(0f))
+        assertFalse(canRenderAsMask(0.001f))
+        assertFalse(canRenderAsMask(0.5f))
     }
 }

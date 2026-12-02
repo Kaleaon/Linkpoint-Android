@@ -16,9 +16,11 @@
 // varying per channel (pinned pbropaqueV.glsl). Lit by the scene's
 // IndirectLight (dynamic-sky SH + reflections cubemap) and the directional sun light
 // WorldRenderer owns; with the dynamic-sky toggle off the IBL is gone and this face
-// is sun-only (known gap, recorded in the design). Fullbright, glowing, blended and
-// avatar-placeholder faces stay on the unlit prim material — see LitMaterial in
-// app/.../world/Materials.kt for the selection rule. MASK alpha-mode faces use the
+// is sun-only (known gap, recorded in the design). Fullbright, glowing masked /
+// blended, and avatar-placeholder faces stay on the unlit prim material — see LitMaterial in
+// app/.../world/Materials.kt for the selection rule. A glowing OPAQUE face stays
+// lit here (design §6, E-5 emissive-alpha + PASS_GLOW, session 258): the TE glow
+// is an emissive additive (uGlow), the viewer's both-passes shape. MASK alpha-mode faces use the
 // masked sibling prim_lit_mask.mat instead (design §6, step 6).
 material {
     name : prim_lit,
@@ -29,6 +31,11 @@ material {
         { type : float,  name : uRoughness },
         { type : float,  name : uMetallic },
         { type : float3, name : uEmissive },
+        // TE glow (design §6, E-5 emissive-alpha + PASS_GLOW, session 258;
+        // pinned llvovolume.cpp:6940-6950): the per-face glow as an emissive
+        // additive on a glowing opaque face, so the fragment exceeds 1.0 and
+        // the Filament bloom threshold fires. Zero on non-glowing faces.
+        { type : float,  name : uGlow },
         { type : float,  name : uUseTexture },
         { type : float4, name : uUvXform },
         { type : float,  name : uRotation },
@@ -174,6 +181,14 @@ fragment {
             vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);
             emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);
         }
+        // TE glow as an emissive additive (design §6, E-5 emissive-alpha +
+        // PASS_GLOW, session 258; pinned llvovolume.cpp:6940-6950 — a glowing
+        // opaque face renders in BOTH the normal pool and the glow pass, so
+        // lit shading is preserved and the glow only adds): the face colour
+        // times the TE glow, the unlit prim.mat:54 shape moved into
+        // material.emissive, so the fragment exceeds 1.0 and the Filament
+        // bloom threshold fires. Zero glow adds nothing.
+        emissive += c.rgb * materialParams.uGlow;
         material.emissive = vec4(emissive, 1.0);
         // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
         // * 2.0 - 1.0, tangent space). Without the map material.normal stays at
