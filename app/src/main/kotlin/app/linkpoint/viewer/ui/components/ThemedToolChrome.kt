@@ -48,22 +48,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
- * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers).
+ * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
+ * semantic on-colour for both Material [ColorScheme] and [LinkpointColors] accent slots.
  */
 internal fun activeAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
 ): Color {
-    val preferred = when (accent) {
-        colorScheme.primary -> colorScheme.onPrimary
-        colorScheme.secondary -> colorScheme.onSecondary
-        colorScheme.tertiary -> colorScheme.onTertiary
-        colorScheme.error -> colorScheme.onError
+    val preferred = when {
+        accent == colorScheme.primary -> colorScheme.onPrimary
+        accent == colorScheme.secondary -> colorScheme.onSecondary
+        accent == colorScheme.tertiary -> colorScheme.onTertiary
+        accent == colorScheme.error -> colorScheme.onError
+        extra != null && accent == extra.ok -> extra.onOk
+        extra != null && accent == extra.warn -> extra.onWarn
+        extra != null && accent == extra.info -> extra.onInfo
+        extra != null && accent == extra.badge -> extra.onBadge
         else -> colorScheme.onPrimary
     }
     return ColorContrast.bestOnColor(
@@ -82,10 +90,11 @@ internal fun panelHeaderColors(
     navChrome: NavChrome,
     accentColor: Color,
     colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
 ): Pair<Color, Color> = when (navChrome) {
     NavChrome.LCARS_SPLIT_FRAME -> {
         val bg = accentColor.copy(alpha = 1f)
-        activeAccentForeground(bg, colorScheme) to bg
+        activeAccentForeground(bg, colorScheme, extra) to bg
     }
     NavChrome.BOTTOM_TERMINAL -> {
         val bg = ColorContrast.blend(colorScheme.background, accentColor, 0.14f)
@@ -126,7 +135,8 @@ fun ThemedToolPanel(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val (headerFg, _) = panelHeaderColors(pack.navChrome, accentColor, cs)
+    val lp = LocalLinkpoint.current
+    val (headerFg, _) = panelHeaderColors(pack.navChrome, accentColor, cs, lp)
     val closeContentDescription = "Close $title"
 
     val shape: Shape = when (pack.navChrome) {
@@ -479,10 +489,11 @@ internal fun hudChipColors(
     accent: Color,
     navChrome: NavChrome,
     colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
 ): Pair<Color, Color> {
     if (active) {
         val bg = accent.copy(alpha = 1f)
-        return activeAccentForeground(bg, colorScheme) to bg
+        return activeAccentForeground(bg, colorScheme, extra) to bg
     }
     return when (navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> {
@@ -514,6 +525,7 @@ fun ThemedHudChip(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val isActive = selected ?: active
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
@@ -527,6 +539,7 @@ fun ThemedHudChip(
         accent = accent,
         navChrome = pack.navChrome,
         colorScheme = cs,
+        extra = lp,
     )
     val bg = when {
         isActive -> baseBg

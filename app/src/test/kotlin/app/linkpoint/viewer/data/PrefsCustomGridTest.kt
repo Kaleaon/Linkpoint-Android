@@ -106,4 +106,48 @@ class PrefsCustomGridTest {
         assertFalse(sp.contains(grid1MfaKey))
         assertTrue(sp.contains(agniMfaKey))
     }
+
+    @Test
+    fun cacheLimitUpTo100GbAndSavedPasswordKeysManageCleanly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        // Default is 2 GB (2048 MB), and max caps cleanly at 100 GiB (102,400 MB).
+        assertEquals(2048, prefs.cacheTotalLimitMb)
+        prefs.cacheTotalLimitMb = 102_400
+        assertEquals(102_400, prefs.cacheTotalLimitMb)
+        prefs.cacheTotalLimitMb = 500_000
+        assertEquals(102_400, prefs.cacheTotalLimitMb)
+        prefs.cacheTotalLimitMb = 10
+        assertEquals(256, prefs.cacheTotalLimitMb)
+
+        prefs.cacheLocationExternal = true
+        assertTrue(prefs.cacheLocationExternal)
+
+        // Verify custom grid deletion & clearAllSavedPasswords purge pwd:* without deleting mfa:*.
+        val customGrid = Grid(
+            key = LoginClient.customGridKey("http://examplegrid.org:8002/", "examplegrid"),
+            label = "Example Grid",
+            loginUrl = "http://examplegrid.org:8002/",
+        )
+        prefs.addCustomGrid(customGrid)
+        val agniPwd = AccountKey.passwordStorageKey(Grid.AGNI.key, "Test Resident")
+        val agniMfa = AccountKey.mfaStorageKey(Grid.AGNI.key, "Test Resident")
+        val customPwd = AccountKey.passwordStorageKey(customGrid.key, "Test Resident")
+        sp.edit()
+            .putString(agniPwd, "cipher-pwd-1")
+            .putString(agniMfa, "cipher-mfa-1")
+            .putString(customPwd, "cipher-pwd-2")
+            .apply()
+        assertEquals(2, prefs.savedPasswordCount())
+
+        prefs.removeCustomGrid(customGrid.key)
+        assertFalse(sp.contains(customPwd))
+        assertEquals(1, prefs.savedPasswordCount())
+
+        prefs.clearAllSavedPasswords()
+        assertEquals(0, prefs.savedPasswordCount())
+        assertFalse(sp.contains(agniPwd))
+        assertTrue(sp.contains(agniMfa))
+    }
 }

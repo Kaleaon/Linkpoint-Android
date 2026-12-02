@@ -27,11 +27,13 @@ import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.tools.*
+import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.viewer.update.UpdateSettingsRow
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import java.io.File
 import java.time.*
@@ -187,14 +189,14 @@ private fun CalendarScreen() {
                 val startAt = LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant()
                 val len = minutes.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("Enter a length in minutes.")
                 val ics = Ics.build(IcsEvent(java.util.UUID.randomUUID().toString() + "@linkpoint", title.trim(), startAt, startAt.plusSeconds(len * 60), details.ifBlank { null }, where.ifBlank { null }, reminders = listOf(15)))
-                share(ctx, Ics.fileName(title), ics)
+                shareCalendarIcs(ctx, Ics.fileName(title), ics)
             } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
             } catch (e: IllegalArgumentException) { error = e.message }
         }) { Text("Create and share .ics") }
     }
 }
 
-private fun share(ctx: Context, name: String, ics: String) {
+internal fun shareCalendarIcs(ctx: Context, name: String, ics: String) {
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
     val file = File(dir, name).apply { writeText(ics) }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
@@ -248,6 +250,12 @@ internal fun SettingsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        "Version ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    UpdateSettingsRow(host)
                 }
             }
             appearanceSettingsItems(
@@ -498,6 +506,7 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            storageAndCacheSettingsItems(host)
             item(key = "divider_bug_reporting") {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }

@@ -21,6 +21,7 @@ import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import app.linkpoint.core.audio.ResolvedStream
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.viewer.data.StreamingCacheController
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,7 @@ data class StreamMeta(
 internal class StreamPlayer(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val cacheController: StreamingCacheController? = null,
     private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
 ) {
     private var player: ExoPlayer? = null
@@ -74,7 +76,7 @@ internal class StreamPlayer(
     private var reconnectAttempt = 0
     private var pendingSeekMs: Long? = null
 
-    private val okHttp: OkHttpClient = OkHttpClient.Builder()
+    private val okHttp: OkHttpClient = cacheController?.directOkHttpClient ?: OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -82,9 +84,11 @@ internal class StreamPlayer(
         .retryOnConnectionFailure(true)
         .build()
 
-    private val dataSourceFactory = OkHttpDataSource.Factory(okHttp)
-        .setUserAgent(USER_AGENT)
-        .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+    private fun currentDataSourceFactory() =
+        cacheController?.buildMediaDataSourceFactory(USER_AGENT)
+            ?: OkHttpDataSource.Factory(okHttp)
+                .setUserAgent(USER_AGENT)
+                .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
 
     val positionMs: Int get() = player?.currentPosition?.toInt()?.coerceAtLeast(0) ?: 0
 
@@ -324,7 +328,8 @@ internal class StreamPlayer(
                     .url(rawUrl)
                     .header("User-Agent", USER_AGENT)
                     .build()
-                okHttp.newCall(req).execute().use { resp ->
+                val playlistHttp = cacheController?.cachingOkHttpClient ?: okHttp
+                playlistHttp.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val ct = resp.header("Content-Type")
                     val text = resp.body?.source()?.let { src ->
@@ -356,8 +361,9 @@ internal class StreamPlayer(
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        val dsFactory = currentDataSourceFactory()
         val exo = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
             .setAudioAttributes(audioAttrs, true) // automatic AudioFocus handling
             .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
             .build()
@@ -465,7 +471,7 @@ internal class StreamPlayer(
 
         val mediaItem = MediaItem.fromUri(Uri.parse(url))
         if (isHlsStream || StreamUrlResolver.isHlsUrl(url)) {
-            val hlsSource = HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
             exo.setMediaSource(hlsSource)
         } else {
             exo.setMediaItem(mediaItem)

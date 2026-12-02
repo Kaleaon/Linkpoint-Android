@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import app.linkpoint.viewer.ui.components.activeAccentForeground
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelHeaderColors
@@ -135,7 +136,7 @@ class ThemeAndLayoutTest {
                     "info" to extra.info,
                 )
                 for ((accentName, accentColor) in chipAccents) {
-                    val activeChipFg = activeAccentForeground(accentColor, scheme)
+                    val activeChipFg = activeAccentForeground(accentColor, scheme, extra)
                     assertContrast(
                         "$tag active ThemedHudChip ($accentName)",
                         activeChipFg,
@@ -147,6 +148,7 @@ class ThemeAndLayoutTest {
                         accent = accentColor,
                         navChrome = layout.navChrome,
                         colorScheme = scheme,
+                        extra = extra,
                     )
                     assertContrast(
                         "$tag inactive ThemedHudChip ($accentName)",
@@ -154,7 +156,7 @@ class ThemeAndLayoutTest {
                         inactiveChipBg,
                         ColorContrast.WCAG_AA_TEXT,
                     )
-                    val (panelFg, panelBg) = panelHeaderColors(layout.navChrome, accentColor, scheme)
+                    val (panelFg, panelBg) = panelHeaderColors(layout.navChrome, accentColor, scheme, extra)
                     assertContrast(
                         "$tag ThemedToolPanel header ($accentName)",
                         panelFg,
@@ -178,6 +180,62 @@ class ThemeAndLayoutTest {
                 assertContrast("$tag outlineVariant vs surface", scheme.outlineVariant, scheme.surface, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag badge vs background", extra.badge, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag badge vs surface", extra.badge, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+            }
+        }
+    }
+
+    /**
+     * Pairings introduced by the Dec 2026 features (HUD cockpit, voice, diagnostics,
+     * photo studio, script dialogs, ObjectMedia, grid splash) that the main matrix test
+     * does not cover: accent slots used as text, status tokens on elevated panel
+     * containers, the matched on-colour rule for active HUD chips / LCARS panel titles,
+     * and text over the features' translucent (alpha-blended) surfaces.
+     */
+    @Test
+    fun decFeatureChromePairingsMeetContrastAcrossMatrix() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+
+                // Secondary / tertiary serve as accent text in tool panels and sheets
+                assertContrast("$tag secondary vs background", scheme.secondary, scheme.background, 2.95)
+                assertContrast("$tag secondary vs surface", scheme.secondary, scheme.surface, 2.95)
+                assertContrast("$tag tertiary vs background", scheme.tertiary, scheme.background, 2.95)
+                assertContrast("$tag tertiary vs surface", scheme.tertiary, scheme.surface, 2.95)
+
+                // Status tokens are drawn on elevated panel containers, not only bg/surf
+                assertContrast("$tag ok vs surfaceContainerHigh", extra.ok, scheme.surfaceContainerHigh, 2.95)
+                assertContrast("$tag warn vs surfaceContainerHigh", extra.warn, scheme.surfaceContainerHigh, 2.95)
+                assertContrast("$tag info vs surfaceContainerHigh", extra.info, scheme.surfaceContainerHigh, 2.95)
+                assertContrast("$tag badge vs surfaceContainerHigh", extra.badge, scheme.surfaceContainerHigh, 2.95)
+
+                // ThemedHudChip active state / ThemedToolPanel LCARS title: the label takes
+                // the accent's matched on-colour. Solid pairings are asserted in the main
+                // matrix test; here is the chip's 90%-alpha-over-dock rendering.
+                assertContrast("$tag chip onSecondary vs secondary@90", scheme.onSecondary, lerp(scheme.surfaceContainerHigh, scheme.secondary, 0.90f), 2.95)
+                assertContrast("$tag chip onTertiary vs tertiary@90", scheme.onTertiary, lerp(scheme.surfaceContainerHigh, scheme.tertiary, 0.90f), 2.95)
+                assertContrast("$tag chip onError vs error@90", scheme.onError, lerp(scheme.surfaceContainerHigh, scheme.error, 0.90f), 2.95)
+                assertContrast("$tag chip onWarn vs warn@90", extra.onWarn, lerp(scheme.surfaceContainerHigh, extra.warn, 0.90f), 2.95)
+
+                // Text over the features' translucent surfaces (worst-case opaque backdrop)
+                // WorldScreen HUD telemetry strip: surface at 78% over the background
+                assertContrast("$tag hud telemetry strip", scheme.onSurface, lerp(scheme.background, scheme.surface, 0.78f), 4.45)
+                // AppearancePicker selected layout tile: primaryContainer at 35% over surface
+                assertContrast("$tag picker selected tile", scheme.onSurface, lerp(scheme.surface, scheme.primaryContainer, 0.35f), 4.45)
+                // WorldActionSheet buy drawer: secondaryContainer at 60% over surface
+                assertContrast("$tag buy confirm drawer", scheme.onSurface, lerp(scheme.surface, scheme.secondaryContainer, 0.60f), 4.45)
+                // GridSplashPanel incident strip: errorContainer at 35% over surface
+                assertContrast("$tag incident strip", scheme.onSurface, lerp(scheme.surface, scheme.errorContainer, 0.35f), 4.45)
+
+                // LCARS: accent labels sit directly on the pure-black void
+                if (layout.useVoidBackground) {
+                    assertContrast("$tag lcars primary vs void", scheme.primary, Color.Black, 2.95)
+                    assertContrast("$tag lcars secondary vs void", scheme.secondary, Color.Black, 2.95)
+                    assertContrast("$tag lcars tertiary vs void", scheme.tertiary, Color.Black, 2.95)
+                    assertContrast("$tag lcars error vs void", scheme.error, Color.Black, 2.95)
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -69,6 +71,7 @@ fun LinkpointApp(host: ViewerHost) {
                 else -> Main(host, state)
             }
             CrashDetectedDialog(host)
+            UpdateGate(host)
         }
     }
 }
@@ -110,13 +113,22 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
+    var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
+    val paymentTarget by host.paymentTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
+            tab = Tab.CHAT
+            zenMode = false
+        }
+    }
+    val groupTarget by host.groupTarget.collectAsState()
+    LaunchedEffect(groupTarget) {
+        if (groupTarget != null) {
             tab = Tab.CHAT
             zenMode = false
         }
@@ -238,6 +250,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     } else {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 680.dp
+            val onOpenBalancePill: () -> Unit = {
+                session.refreshBalance()
+                showBalanceDialog = true
+            }
             when (layout.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
                     title = formattedTitle,
@@ -248,6 +264,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -262,6 +279,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -277,6 +295,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -292,6 +311,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -307,6 +327,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -322,6 +343,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -333,6 +355,16 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     if (showAppearanceSheet) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
+    }
+    if (showBalanceDialog) {
+        BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
+    }
+    paymentTarget?.let { target ->
+        LindenPaymentModal(
+            host = host,
+            target = target,
+            onDismiss = host::dismissPaymentModal,
+        )
     }
     ExternalTeleportConfirmDialog(host)
 }
@@ -398,15 +430,40 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
 @Composable
 private fun HeaderActionIcons(
     balance: String,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Text(
-        text = balance,
-        modifier = Modifier.padding(end = 2.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = cs.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .padding(end = 2.dp)
+            .minimumInteractiveComponentSize()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Refresh L$ balance and view payments",
+                onClick = onOpenBalance,
+            )
+            .testTag("topbar_balance_pill"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = balance,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                maxLines = 1,
+            )
+        }
+    }
     IconButton(
         onClick = onOpenAppearance,
         modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
@@ -433,6 +490,7 @@ private fun PolishedGlassShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -484,7 +542,7 @@ private fun PolishedGlassShell(
                                 }
                             }
                         },
-                        actions = { HeaderActionIcons(balance, onOpenAppearance, onLogout) },
+                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout) },
                     )
                 }
             },
@@ -570,6 +628,7 @@ private fun TerminalWireframeShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -674,7 +733,7 @@ private fun TerminalWireframeShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                 }
@@ -766,6 +825,7 @@ private fun LcarsSplitFrameShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -873,7 +933,7 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                 }
             }
@@ -964,6 +1024,7 @@ private fun MetroPivotShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1006,7 +1067,7 @@ private fun MetroPivotShell(
                             )
                         }
                     }
-                    HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                    HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                 }
                 // Classic Metro horizontal pivot strip (oversized typography, 0dp accent bar)
                 Row(
@@ -1075,6 +1136,7 @@ private fun RuleAndRailShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1188,7 +1250,7 @@ private fun RuleAndRailShell(
                                 Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                     // Signature double hairline architectural rule
                     HorizontalDivider(thickness = 1.dp, color = cs.primary)
@@ -1213,6 +1275,7 @@ private fun PressEditorialShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1299,7 +1362,7 @@ private fun PressEditorialShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp))
                     Spacer(Modifier.height(2.dp))
