@@ -276,6 +276,25 @@ class ViewerSession(
     private val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val capabilities: StateFlow<Map<String, String>> = _capabilities
 
+    /**
+     * WebRTC voice (U-10): the gate, the active channel and its participants.
+     * The app installs a platform engine on it (`voice.engine`) and calls
+     * `voice.joinLocal()` / `voice.leave()`; until an engine is installed,
+     * joins fail cleanly. No WebRTC native code lives in this core (U-32).
+     */
+    val voice: app.linkpoint.core.voice.VoiceController =
+        app.linkpoint.core.voice.VoiceController(http, scope) { _capabilities.value }
+
+    private val _voiceProcessingSettings = MutableStateFlow(app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT)
+    /** The voice-processing settings (U-62): echo / AGC / noise-suppression level the engine applies. */
+    val voiceProcessingSettings: StateFlow<app.linkpoint.core.voice.VoiceProcessingSettings> get() = _voiceProcessingSettings
+
+    /** Replaces the voice-processing settings (per-account preference; the shell persists them). */
+    fun updateVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
+        _voiceProcessingSettings.value = settings
+        voice.applyVoiceProcessing(settings)
+    }
+
     /** Last ObjectMedia version fetched per object (full id); the viewer applies a response only when its version is strictly newer. */
     private val lastFetchedMediaVersion = HashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
     /** In-flight ObjectMedia fetches, by full id, so one object is never fetched twice at once. */
@@ -483,6 +502,11 @@ class ViewerSession(
             login = result
             agentId = UUID.fromString(result.agentId)
             sessionId = UUID.fromString(result.sessionId)
+            // U-10/U-62: the voice session needs our id to recognise a
+            // moderator-mute aimed at us, and the current
+            // voice-processing settings to hand the engine at join.
+            voice.localAgentId = agentId
+            voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
             _inventory.value = InventoryState(
                 rootId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
@@ -812,6 +836,9 @@ class ViewerSession(
             try {
                 val caps = Caps.fetch(http, seed)
                 _capabilities.value = caps
+                // Voice gate (U-10): SimulatorFeatures are fetched per region
+                // entry; entering a region leaves the old region's voice.
+                launch { voice.onRegionEntered(seed) }
                 caps["ExtEnvironment"]?.let { url ->
                     environmentBaseUrl = url
                     requestEnvironment(null)
@@ -1395,6 +1422,7 @@ class ViewerSession(
     }
 
     private suspend fun teardown() {
+        voice.onDisconnected()
         jobs.forEach { it.cancel() }; jobs.clear()
         capsJob?.cancel()
         circuitJobs.forEach { it.cancel() }; circuitJobs.clear()
