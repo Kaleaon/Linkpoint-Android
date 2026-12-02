@@ -71,6 +71,7 @@ fun WorldActionSheet(
 ) {
     val session = host.session
     val isSeated by session.isSeated.collectAsState()
+    val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
     val cs = MaterialTheme.colorScheme
 
@@ -174,14 +175,20 @@ fun WorldActionSheet(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                 )
-                if (targetId != null) {
+                if (targetId != null && targetId != session.selfId) {
+                    val isMuted = targetId in mutedIds
                     ThemedHudChip(
-                        label = "Mute",
+                        label = if (isMuted) "Unblock" else "Block",
                         icon = Icons.Filled.Block,
-                        accent = cs.error,
+                        accent = if (isMuted) cs.primary else cs.error,
                         onClick = {
-                            session.muteEntity(targetId, displayName, isObject = false)
-                            statusMsg = "Resident muted"
+                            if (isMuted) {
+                                session.unmuteEntity(targetId, displayName)
+                                statusMsg = "Resident unblocked"
+                            } else {
+                                session.muteEntity(targetId, displayName, isObject = false)
+                                statusMsg = "Resident blocked"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                     )
@@ -298,13 +305,19 @@ fun WorldActionSheet(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
                 )
                 if (targetId != null) {
+                    val isMuted = targetId in mutedIds
                     ThemedHudChip(
-                        label = "Mute",
+                        label = if (isMuted) "Unblock" else "Block",
                         icon = Icons.Filled.Block,
-                        accent = cs.error,
+                        accent = if (isMuted) cs.primary else cs.error,
                         onClick = {
-                            session.muteEntity(targetId, displayName, isObject = true)
-                            statusMsg = "Object muted"
+                            if (isMuted) {
+                                session.unmuteEntity(targetId, displayName)
+                                statusMsg = "Object unblocked"
+                            } else {
+                                session.muteEntity(targetId, displayName, isObject = true)
+                                statusMsg = "Object blocked"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                     )

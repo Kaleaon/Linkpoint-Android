@@ -453,67 +453,12 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
     )
 }
 
-/**
- * The oldest unanswered script dialog (llDialog), or text box (llTextBox) when the dialog
- * asks for typed text. One at a time, in arrival order; answering or ignoring it shows the
- * next. Ignoring sends nothing — the script's listen simply times out.
- */
-@Composable
-fun ScriptDialogCard(host: ViewerHost) {
-    val dialogs by host.session.dialogs.collectAsState()
-    val dialog = dialogs.firstOrNull() ?: return
-    var text by remember(dialog) { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = { host.session.dismissDialog(dialog) },
-        title = { Text(dialog.objectName.ifBlank { "—" }) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (dialog.ownerName.isNotBlank()) {
-                    Text("Owner: ${dialog.ownerName}", style = MaterialTheme.typography.labelMedium)
-                }
-                if (dialog.message.isNotBlank()) Text(dialog.message)
-                if (dialog.isTextBox) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        label = { Text("Your reply") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    // Buttons in wire order, three to a row like the official viewer's grid.
-                    dialog.buttons.withIndex().chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for ((index, label) in row) {
-                                Button(
-                                    onClick = { host.session.answerDialog(dialog, index) },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text(label.ifBlank { "—" }, maxLines = 2) }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (dialog.isTextBox) {
-                Button(
-                    onClick = { host.session.answerDialogText(dialog, text) },
-                    enabled = text.isNotEmpty(),
-                ) { Text("Submit") }
-            }
-        },
-        dismissButton = {
-            TextButton({ host.session.dismissDialog(dialog) }) { Text("Ignore") }
-        },
-    )
-}
-
 /** Pending teleport offers and friend requests, answered with one tap. */
 @Composable
 fun OffersBanner(host: ViewerHost) {
     val offers by host.session.offers.collectAsState()
     val first = offers.firstOrNull() ?: return
+    val senderId = first.fromAgentId?.takeIf { it != host.session.selfId }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             val what = if (first is app.linkpoint.core.model.PendingOffer.Lure) "teleport offer" else "friend request"
@@ -521,6 +466,14 @@ fun OffersBanner(host: ViewerHost) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ host.session.acceptOffer(first) }) { Text("Accept") }
                 OutlinedButton({ host.session.declineOffer(first) }) { Text("Decline") }
+                if (senderId != null) {
+                    TextButton(
+                        onClick = {
+                            host.session.declineOffer(first)
+                            host.session.muteEntity(senderId, first.fromName, isObject = false)
+                        },
+                    ) { Text("Block", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }
