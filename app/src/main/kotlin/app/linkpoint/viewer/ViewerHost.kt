@@ -77,6 +77,7 @@ class ViewerHost(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
+        muteCacheStore = prefs.muteCacheStore,
     )
     val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] })
