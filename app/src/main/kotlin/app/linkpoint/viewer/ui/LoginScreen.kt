@@ -10,6 +10,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
@@ -38,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import kotlinx.coroutines.launch
 
 private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DIAGNOSTICS }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -52,8 +55,12 @@ fun LoginScreen(host: ViewerHost) {
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
 
+    val customGrids by host.customGrids.collectAsState()
+    val presetGrids = remember {
+        if (app.linkpoint.viewer.BuildConfig.DEBUG) Grid.ALL + Grid.MOCK else Grid.ALL
+    }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
-    val grid = remember(gridKey) { Grid.byKey(gridKey) }
+    val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var password by remember { mutableStateOf("") }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
@@ -61,11 +68,20 @@ fun LoginScreen(host: ViewerHost) {
     var selectedDest by remember { mutableStateOf<SlurlDestination?>(null) }
     var mfa by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
+
+    LaunchedEffect(presetGrids, customGrids, gridKey) {
+        val valid = presetGrids.any { it.key == gridKey } || customGrids.any { it.key == gridKey }
+        if (!valid) {
+            gridKey = Grid.AGNI.key
+            prefs.gridKey = Grid.AGNI.key
+        }
+    }
 
     BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
         startupOverlay = when (startupOverlay) {
@@ -195,12 +211,71 @@ fun LoginScreen(host: ViewerHost) {
                         .testTag("login_grid_selector"),
                 )
                 ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    for (g in (if (app.linkpoint.viewer.BuildConfig.DEBUG) Grid.ALL + Grid.MOCK else Grid.ALL)) {
+                    for (g in presetGrids) {
                         DropdownMenuItem(
                             text = { Text(g.label) },
-                            onClick = { gridKey = g.key; menu = false },
+                            onClick = {
+                                gridKey = g.key
+                                prefs.gridKey = g.key
+                                menu = false
+                            },
                         )
                     }
+                    if (customGrids.isNotEmpty()) {
+                        HorizontalDivider(color = cs.outlineVariant)
+                        for (g in customGrids) {
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(g.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            g.loginUrl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = {
+                                            host.deleteCustomGrid(g.key)
+                                            if (gridKey == g.key) {
+                                                gridKey = Grid.AGNI.key
+                                                selectedDest = null
+                                                if (start.startsWith("uri:")) start = "last"
+                                            }
+                                        },
+                                        modifier = Modifier.size(36.dp).testTag("login_delete_grid_${g.key}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Delete ${g.label}",
+                                            tint = cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    gridKey = g.key
+                                    prefs.gridKey = g.key
+                                    menu = false
+                                },
+                                modifier = Modifier.testTag("login_custom_grid_${g.key}"),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = cs.outlineVariant)
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text("Add custom grid") },
+                        onClick = {
+                            menu = false
+                            showAddGridDialog = true
+                        },
+                        modifier = Modifier.testTag("login_add_custom_grid"),
+                    )
                 }
             }
             OutlinedTextField(
@@ -465,4 +540,114 @@ fun LoginScreen(host: ViewerHost) {
     if (showAppearance) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearance = false })
     }
+
+    if (showAddGridDialog) {
+        AddCustomGridDialog(
+            onDismiss = { showAddGridDialog = false },
+            onAddGrid = { rawUri, nickname ->
+                val added = host.addCustomGrid(rawUri, nickname)
+                gridKey = added.key
+                selectedDest = null
+                if (start.startsWith("uri:")) start = "last"
+                showAddGridDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun AddCustomGridDialog(
+    onDismiss: () -> Unit,
+    onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var uriText by rememberSaveable { mutableStateOf("") }
+    var nicknameText by rememberSaveable { mutableStateOf("") }
+    var probing by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!probing) onDismiss() },
+        title = { Text("Add Custom Grid") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = uriText,
+                    onValueChange = {
+                        uriText = it
+                        errorMessage = null
+                    },
+                    label = { Text("Login URI") },
+                    placeholder = { Text("http://grid.example.org:8002/") },
+                    singleLine = true,
+                    enabled = !probing,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth().testTag("custom_grid_uri_input"),
+                )
+                OutlinedTextField(
+                    value = nicknameText,
+                    onValueChange = { nicknameText = it },
+                    label = { Text("Grid label (optional)") },
+                    singleLine = true,
+                    enabled = !probing,
+                    modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
+                )
+                if (probing) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        Text("Checking grid info…", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                errorMessage?.let { msg ->
+                    Text(
+                        msg,
+                        color = cs.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("custom_grid_error"),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !probing && uriText.isNotBlank(),
+                onClick = {
+                    probing = true
+                    errorMessage = null
+                    scope.launch {
+                        try {
+                            onAddGrid(uriText, nicknameText)
+                        } catch (e: IllegalArgumentException) {
+                            errorMessage = e.message ?: "Enter a valid http:// or https:// login URI"
+                        } catch (e: Exception) {
+                            errorMessage = e.message ?: "Could not add custom grid"
+                        } finally {
+                            probing = false
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("custom_grid_confirm"),
+            ) {
+                Text("Add Grid")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !probing,
+                onClick = onDismiss,
+                modifier = Modifier.testTag("custom_grid_cancel"),
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
 }

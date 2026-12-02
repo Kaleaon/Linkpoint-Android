@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.login.AccountKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import android.content.Context
+import android.content.SharedPreferences
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import java.util.UUID
 
 /** Small on-device settings store. Passwords are never saved; only the MFA device hash is, when asked. */
-class Prefs(context: Context) {
-    private val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+class Prefs(private val sp: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -107,8 +110,33 @@ class Prefs(context: Context) {
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }
 
     private val secrets = SecretStore(sp)
-    fun mfaHash(grid: String, name: String): String = secrets.get("mfa:" + AccountKey.of(grid, name))
-    fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put("mfa:" + AccountKey.of(grid, name), hash)
+    fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
+    fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
+
+    fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
+    fun saveCustomGrids(list: List<Grid>) = sp.edit().putString("custom_grids", Grid.encodeCustomList(list)).apply()
+
+    fun addCustomGrid(grid: Grid): List<Grid> {
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(grid.loginUrl) }.getOrDefault(grid.loginUrl)
+        val updated = loadCustomGrids().filterNot { it.key == grid.key || it.loginUrl == normalizedUrl } + grid
+        saveCustomGrids(updated)
+        return loadCustomGrids()
+    }
+
+    fun removeCustomGrid(key: String): List<Grid> {
+        val cleanKey = key.trim().lowercase()
+        val updated = loadCustomGrids().filterNot { it.key == cleanKey }
+        val prefix = AccountKey.mfaCustomPrefix(cleanKey)
+        val editor = sp.edit().putString("custom_grids", Grid.encodeCustomList(updated))
+        for (storedKey in sp.all.keys) {
+            if (storedKey.startsWith(prefix)) editor.remove(storedKey)
+        }
+        if (gridKey == cleanKey) {
+            editor.putString("grid", Grid.AGNI.key)
+        }
+        editor.apply()
+        return updated
+    }
 
     fun loadContacts(): List<Contact> = Contacts.decode(sp.getString("contacts", null))
     fun saveContacts(list: List<Contact>) = sp.edit().putString("contacts", Contacts.encode(list)).apply()
