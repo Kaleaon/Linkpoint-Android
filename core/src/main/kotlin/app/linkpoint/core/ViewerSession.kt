@@ -15,8 +15,10 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
@@ -47,6 +49,12 @@ private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 
 /** Unanswered script dialogs kept in the queue; the oldest are dropped past this (React-Linkpoint's cap). */
 private const val MAX_PENDING_DIALOGS = 25
+
+/** ObjectMedia cap fetches launched per object batch; the next batch picks up the rest. */
+private const val MAX_MEDIA_FETCHES_PER_SYNC = 8
+
+/** Cooldown after a failed ObjectMedia cap fetch, so a dead cap does not retry on every object batch. */
+private const val MEDIA_FETCH_COOLDOWN_MS = 30_000L
 
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
@@ -184,6 +192,54 @@ class ViewerSession(
             } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the built-in default */ }
         }
     }
+
+    /**
+     * Per-face media (MoaP), producer side (design §6, Phase 5): after an
+     * object batch lands, fetch the ObjectMedia cap for every object whose
+     * media version is newer than the last one fetched. The viewer pulls the
+     * cap — the simulator never pushes media data — and the version string in
+     * the ObjectUpdate is the only trigger. Bounded per batch so a region
+     * full of media prims cannot spike the cap; the next batch picks up the
+     * rest. A failed fetch cools down for [MEDIA_FETCH_COOLDOWN_MS].
+     */
+    private fun checkObjectMedia() {
+        val cap = _capabilities.value["ObjectMedia"] ?: return
+        var launched = 0
+        for (obj in scene.snapshot()) {
+            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) break
+            val fullId = obj.fullId ?: continue
+            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: continue
+            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) continue
+            if (mediaFetchJobs[fullId]?.isActive == true) continue
+            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) continue
+            launched++
+            mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
+        }
+    }
+
+    /** One ObjectMedia cap fetch: POST `{object_id, media_version}`, apply the per-face entries. */
+    private suspend fun fetchObjectMedia(capUrl: String, obj: SimObject) {
+        val versionRaw = obj.mediaVersion ?: return
+        val fullId = obj.fullId ?: return
+        try {
+            val r = http.post(
+                capUrl, Llsd.toXml(ObjectMedia.requestPayload(fullId, versionRaw)).toByteArray(),
+                "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000,
+            )
+            if (!r.ok) throw java.io.IOException("ObjectMedia cap answered HTTP ${r.status}")
+            val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
+            val (entries, version) = ObjectMedia.parseResponse(root)
+            val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
+            val last = lastFetchedMediaVersion[fullId]
+            if (!ObjectMedia.isNewerVersion(fetched, last)) return
+            lastFetchedMediaVersion[fullId] = fetched
+            scene.applyObjectMedia(fullId, entries, versionRaw)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            mediaFetchCooldownUntil[fullId] = clock() + MEDIA_FETCH_COOLDOWN_MS
+        } finally {
+            mediaFetchJobs.remove(fullId)
+        }
+    }
     private val _viewerTime = MutableStateFlow<ViewerTime?>(null)
     /** The simulator's time from the last SimulatorViewerTimeMessage, or null before the first one. */
     val viewerTime: StateFlow<ViewerTime?> = _viewerTime
@@ -200,6 +256,13 @@ class ViewerSession(
     val mediaPlayback: StateFlow<MediaPlayback> = _mediaPlayback
     private val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val capabilities: StateFlow<Map<String, String>> = _capabilities
+
+    /** Last ObjectMedia version fetched per object (full id); the viewer applies a response only when its version is strictly newer. */
+    private val lastFetchedMediaVersion = HashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
+    /** In-flight ObjectMedia fetches, by full id, so one object is never fetched twice at once. */
+    private val mediaFetchJobs = HashMap<UUID, Job>()
+    /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
+    private val mediaFetchCooldownUntil = HashMap<UUID, Long>()
 
     /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */
     private val materialWriter = MaterialWriter(http, { _capabilities.value["ModifyMaterialParams"] })
@@ -517,6 +580,7 @@ class ViewerSession(
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
         scene.clear(); heightmap.clear(); _nearby.value = emptyList()
+        lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
 
         if (initialPosition != null) {
@@ -720,6 +784,7 @@ class ViewerSession(
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
             for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
+            checkObjectMedia()
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {

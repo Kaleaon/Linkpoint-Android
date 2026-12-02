@@ -89,6 +89,15 @@ data class SimObject(
      */
     val mediaTextureIds: List<UUID> = emptyList(),
     /**
+     * The media-version string from the ObjectUpdate `MediaURL` field
+     * (design §6, Phase 5): `x-mv:<10-digit version>/<update uuid>`, or null
+     * when the simulator sent none. It is NOT a playable URL — it is the
+     * trigger for the ObjectMedia cap fetch, which returns the per-face media
+     * entries. The version is compared with [ObjectMedia.isNewerVersion];
+     * only a strictly newer version is fetched.
+     */
+    val mediaVersion: String? = null,
+    /**
      * Light parameters from the ObjectUpdate ExtraParams PARAMS_LIGHT (0x20)
      * block (design §6, E-3). Null when the simulator sent no such block —
      * the object is not a light.

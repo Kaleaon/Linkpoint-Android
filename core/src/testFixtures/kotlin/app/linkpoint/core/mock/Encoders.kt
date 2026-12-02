@@ -291,6 +291,8 @@ class ObjectSpec(
     /** Spot/projection parameters (ExtraParams PARAMS_LIGHT_IMAGE 0x40). */
     val lightImage: app.linkpoint.core.scene.LightImageParams? = null,
     val text: String = "",
+    /** Media-version string from the ObjectUpdate MediaURL field (`x-mv:...`, design §6 Phase 5). */
+    val mediaVersion: String = "",
     val particles: ByteArray? = null,
     val sound: app.linkpoint.core.scene.ObjectSound? = null,
 )
@@ -355,7 +357,7 @@ object ObjectPackets {
         for (i in 4..12) w.u8(q[i] and 0xFF) // shear x/y, twist, twist begin, radius offset, taper x/y, revolutions, skew
         w.u16(q[13]).u16(q[14]).u16(q[15])
         w.bin2(o.textureEntry ?: ByteArray(0)).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
-        w.str1(o.text).bytes(ByteArray(4)).str1("").bin1(o.particles ?: ByteArray(0)).bin1(extra(o))
+        w.str1(o.text).bytes(ByteArray(4)).str1(o.mediaVersion).bin1(o.particles ?: ByteArray(0)).bin1(extra(o))
         val snd = o.sound
         w.uuid(snd?.soundId ?: UUID(0, 0)).uuid(snd?.ownerId ?: UUID(0, 0)).f32(snd?.gain ?: 0f).u8(snd?.flags ?: 0).f32(snd?.radius ?: 0f).u8(0).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
         return w.toByteArray()
@@ -366,6 +368,7 @@ object ObjectPackets {
         var flags = 0L
         if (o.parent != 0L) flags = flags or 0x20
         if (o.text.isNotEmpty()) flags = flags or 0x04
+        if (o.mediaVersion.isNotEmpty()) flags = flags or 0x200
         if (o.particles != null) flags = flags or 0x08
         if (o.sound != null) flags = flags or 0x10
         val q = quant(o.params)
@@ -376,6 +379,7 @@ object ObjectPackets {
         d.u32(flags).uuid(UUID(0, 0))
         if (o.parent != 0L) d.u32(o.parent)
         if (o.text.isNotEmpty()) d.bytes(o.text.toByteArray() + 0).bytes(ByteArray(4))
+        if (o.mediaVersion.isNotEmpty()) d.bytes(o.mediaVersion.toByteArray() + 0)
         if (o.particles != null) d.bytes(o.particles)
         d.bytes(extra(o))
         o.sound?.let { d.uuid(it.soundId).f32(it.gain).u8(it.flags).f32(it.radius) }

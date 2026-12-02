@@ -19,7 +19,40 @@ class SceneStore {
     /** The object with this full id (e.g. our own avatar), without copying the whole scene. */
     fun findByFullId(id: java.util.UUID): SimObject? = objects.values.firstOrNull { it.fullId == id }
 
-    fun clear() { objects.clear(); overrides.clear(); version++ }
+    fun clear() { objects.clear(); overrides.clear(); pendingMedia.clear(); version++ }
+
+    /**
+     * Per-face media (ObjectMedia cap response) for objects not yet known —
+     * applied when the Full update arrives, like the material overrides.
+     * Keyed by full id; the pending entry is applied only when its version
+     * string matches the version the Full update carries, and dropped
+     * otherwise (a newer fetch will come for a newer version).
+     */
+    private val pendingMedia = ConcurrentHashMap<java.util.UUID, PendingMedia>()
+
+    data class PendingMedia(val entries: List<MediaEntry?>, val version: String)
+
+    /**
+     * Apply one ObjectMedia cap response (design §6, Phase 5): the object's
+     * per-face media texture ids are rebuilt from [entries] — faces with media
+     * keep their viewer-local id, faces gaining media get a fresh one, faces
+     * with no media get the null id — and the object's media version is set to
+     * [version]. Bumps [version] so the renderer re-syncs the affected faces.
+     * When the object is not yet known the response is cached in [pendingMedia]
+     * and applied when its Full update arrives.
+     */
+    fun applyObjectMedia(fullId: java.util.UUID, entries: List<MediaEntry?>, version: String) {
+        val obj = findByFullId(fullId)
+        if (obj == null) { pendingMedia[fullId] = PendingMedia(entries, version); return }
+        applyMediaTo(obj, entries, version)
+    }
+
+    private fun applyMediaTo(obj: SimObject, entries: List<MediaEntry?>, versionString: String) {
+        objects.computeIfPresent(obj.localId) { _, o ->
+            o.copy(mediaTextureIds = ObjectMedia.mediaTextureIdsFor(entries, o.mediaTextureIds), mediaVersion = versionString)
+        }
+        version++
+    }
 
     /**
      * Per-face PBR material overrides, keyed by object local id (design §6, step 3a).
@@ -49,7 +82,14 @@ class SceneStore {
         val need = ArrayList<Long>()
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
-                is ObjectChange.Full -> objects[c.obj.localId] = c.obj
+                is ObjectChange.Full -> {
+                    objects[c.obj.localId] = c.obj
+                    // A cap response that arrived before the object did: apply it
+                    // only when its version matches the one the Full update carries.
+                    pendingMedia.remove(c.obj.fullId)?.let { pending ->
+                        if (pending.version == c.obj.mediaVersion) applyMediaTo(c.obj, pending.entries, pending.version)
+                    }
+                }
                 is ObjectChange.Motion -> objects.computeIfPresent(c.localId) { _, o ->
                     o.copy(position = c.position, rotation = c.rotation, textures = c.textures ?: o.textures)
                 } ?: need.add(c.localId) // motion for an object we never heard of: ask for it

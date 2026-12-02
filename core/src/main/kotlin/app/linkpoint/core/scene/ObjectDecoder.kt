@@ -64,7 +64,7 @@ object ObjectDecoder {
             val profileBegin = r.u16(); val profileEnd = r.u16(); val hollow = r.u16()
             val te = r.bin2(); r.bin1() // texture entry, texture animation
             r.bin2(); r.bin2()          // name values, data
-            val text = r.str1(); r.bytes(4); r.str1() // text, text colour, media url
+            val text = r.str1(); r.bytes(4); val mediaUrl = r.str1() // text, text colour, media url (the x-mv: version string, design §6 Phase 5)
             val ps = r.bin1()
             val extra = r.bin1()
             val soundId = r.uuid(); val soundOwner = r.uuid(); val soundGain = r.f32(); val soundFlags = r.u8(); val soundRadius = r.f32()
@@ -85,7 +85,7 @@ object ObjectDecoder {
                         profileBegin * CUT, (50000 - profileEnd) * CUT, hollow * CUT,
                     ),
                     textures = TextureEntry.parse(te), materialIds = ex.materialIds, light = ex.light, lightImage = ex.lightImage,
-                    sculpt = ex.sculpt, hasFlexible = ex.flexible,
+                    sculpt = ex.sculpt, hasFlexible = ex.flexible, mediaVersion = mediaUrl.ifEmpty { null },
                     text = text.ifEmpty { null }, particles = if (ps.isNotEmpty()) ParticleParams.parse(ps) else null,
                     updateFlags = flags,
                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
@@ -146,7 +146,8 @@ object ObjectDecoder {
             if (flags and 0x02 != 0L) c.skip(1) else if (flags and 0x01 != 0L) c.skip(c.u8())
             var text: String? = null
             if (flags and 0x04 != 0L) { text = c.cstring(); c.skip(4) }
-            if (flags and 0x200 != 0L) c.cstring()
+            var mediaVersion: String? = null
+            if (flags and 0x200 != 0L) mediaVersion = c.cstring().ifEmpty { null } // media url (the x-mv: version string, design §6 Phase 5)
             var particles: ParticleParams? = null
             if (flags and 0x08 != 0L) {
                 // The block is 86 bytes in the legacy layout; newer systems are larger. Try the legacy size first.
@@ -176,7 +177,7 @@ object ObjectDecoder {
                     tx * 0.01f, ty * 0.01f, rev * 0.015f + 1f, sk * 0.01f, pb * CUT, (50000 - pe) * CUT, ph * CUT,
                 ),
                 textures = te, materialIds = ex.materialIds, light = ex.light, lightImage = ex.lightImage,
-                sculpt = ex.sculpt, hasFlexible = ex.flexible, text = text?.ifEmpty { null },
+                sculpt = ex.sculpt, hasFlexible = ex.flexible, mediaVersion = mediaVersion, text = text?.ifEmpty { null },
                 particles = particles, updateFlags = updateFlags, sound = sound,
             )
         } catch (_: IndexOutOfBoundsException) {
