@@ -33,14 +33,14 @@ object Msg {
     val AgentAnimation = high(5)
     val AgentRequestSit = high(6)
     val AgentSit = high(7)
-    /** ObjectProperties: High 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
-    val ObjectProperties = high(9)
     val LayerData = high(11)
     val ObjectUpdate = high(12)
     val ObjectUpdateCompressed = high(13)
     val ObjectUpdateCached = high(14)
     val ImprovedTerseObjectUpdate = high(15)
     val KillObject = high(16)
+    val SendXferPacket = high(18)
+    val ConfirmXferPacket = high(19)
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
     val ParcelProperties = high(23)
@@ -48,12 +48,14 @@ object Msg {
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
-    /** ObjectPropertiesFamily: Medium 4, Trusted, Zerocoded (message_template.msg). Hover/inspect object summary. */
-    val ObjectPropertiesFamily = medium(4)
     /** RequestObjectPropertiesFamily: Medium 5, NotTrusted, Zerocoded (message_template.msg). */
     val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
+    /** ObjectProperties: Medium 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
+    val ObjectProperties = medium(9)
+    /** ObjectPropertiesFamily: Medium 10, Trusted, Zerocoded (message_template.msg). Hover/inspect object summary. */
+    val ObjectPropertiesFamily = medium(10)
     val AttachedSound = medium(13)
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
@@ -68,6 +70,9 @@ object Msg {
     val DirGroupsReply = low(41)
     val DirClassifiedQuery = low(42)
     val DirClassifiedReply = low(43)
+    val GroupNoticesListRequest = low(58)
+    val GroupNoticesListReply = low(59)
+    val GroupNoticeRequest = low(60)
     val TeleportRequest = low(62)
     val TeleportLocationRequest = low(63)
     val TeleportLocal = low(64)
@@ -81,10 +86,14 @@ object Msg {
     val TeleportFailed = low(74)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
+    val AgentSetAppearance = low(84)
     val SetAlwaysRun = low(88)
     val ObjectDelete = low(89)
     val ObjectShape = low(98)
     val ObjectExtraParams = low(99)
+    val ObjectBuy = low(102)
+    val ObjectName = low(107)
+    val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
     val ObjectLink = low(115)
@@ -98,6 +107,8 @@ object Msg {
     val RegionHandshakeReply = low(149)
     /** SimulatorViewerTimeMessage: Low 150, Trusted, Unencoded (scripts/messages/message_template.msg:3440-3453, pinned cf58687). A single TimeInfo block, no AgentData. */
     val SimulatorViewerTime = low(150)
+    val RequestXfer = low(156)
+    val AbortXfer = low(157)
     /** AvatarAppearance: Low 158, Trusted, Zerocoded (message_template.msg). Baked TextureEntry, visual shape params, and hover offset for an avatar. */
     val AvatarAppearance = low(158)
     val RequestPayPrice = low(161)
@@ -123,6 +134,8 @@ object Msg {
     val LogoutRequest = low(252)
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
+    val GenericMessage = low(261)
+    val MuteListRequest = low(262)
     val UpdateMuteListEntry = low(263)
     val RemoveMuteListEntry = low(264)
     val MoveInventoryItem = low(268)
@@ -143,9 +156,17 @@ object Msg {
     val MoneyBalanceReply = low(314)
     val ActivateGestures = low(316)
     val DeactivateGestures = low(317)
+    val MuteListUpdate = low(318)
+    val UseCachedMuteList = low(319)
     val GrantUserRights = low(320)
     val OnlineNotification = low(322)
     val OfflineNotification = low(323)
+    val GroupProfileRequest = low(351)
+    val GroupProfileReply = low(352)
+    val ActivateGroup = low(368)
+    val AgentIsNowWearing = low(383)
+    val LeaveGroupRequest = low(393)
+    val LeaveGroupReply = low(394)
     val RezSingleAttachmentFromInv = low(395)
     val DetachAttachmentIntoInv = low(397)
     val MapNameRequest = low(408)
@@ -292,6 +313,7 @@ class WireWriter {
     fun u8(v: Int) = apply { out.write(v and 0xFF) }
     fun bool(v: Boolean) = u8(if (v) 1 else 0)
     fun u16(v: Int) = apply { out.write(v and 0xFF); out.write((v ushr 8) and 0xFF) }
+    fun s16(v: Int) = u16(v)
     fun u32(v: Long) = apply { for (s in 0..24 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
     fun s32(v: Int) = u32(v.toLong() and 0xFFFFFFFFL)
     fun u64(v: Long) = apply { for (s in 0..56 step 8) out.write(((v ushr s) and 0xFF).toInt()) }

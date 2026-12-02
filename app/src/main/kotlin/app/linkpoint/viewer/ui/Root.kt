@@ -24,7 +24,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -32,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
@@ -325,6 +328,65 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     if (showAppearanceSheet) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
+    }
+    ExternalTeleportConfirmDialog(host)
+}
+
+@Composable
+private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingTeleportPrompt.collectAsState()
+    val dest = pending ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = host::dismissPendingTeleport) {
+        ThemedToolPanel(
+            title = "Teleport to SLurl?",
+            subtitle = dest.gridHost?.let { "External link · $it" } ?: "External link",
+            accentColor = cs.primary,
+            onClose = host::dismissPendingTeleport,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("external_teleport_confirm_dialog"),
+        ) {
+            Text(
+                text = dest.toDisplayLabel(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+            )
+            if (!dest.gridHost.isNullOrBlank()) {
+                Text(
+                    text = "Grid host: ${dest.gridHost}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                OutlinedButton(
+                    onClick = host::dismissPendingTeleport,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = host::confirmPendingTeleport,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
+                ) {
+                    Text("Teleport")
+                }
+            }
+        }
     }
 }
 
@@ -1204,6 +1266,122 @@ private fun PressEditorialShell(
             },
         ) { pad ->
             Box(Modifier.padding(pad).fillMaxSize()) { content() }
+        }
+    }
+}
+
+/**
+ * The front of the script-dialog queue (llDialog / llTextBox): object name, owner, prompt,
+ * up to twelve choice buttons or a text box, plus Block/Unblock actions for the scripted
+ * object and its owner.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ScriptDialogCard(host: ViewerHost) {
+    val session = host.session
+    val dialogs by session.dialogs.collectAsState()
+    val dialog = dialogs.firstOrNull() ?: return
+    val mutedIds by session.mutedIds.collectAsState()
+    val muteList by session.muteList.collectAsState()
+    var typed by remember(dialog) { mutableStateOf("") }
+
+    val objectMuted = dialog.objectId in mutedIds ||
+        muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }
+    val ownerId = dialog.ownerId?.takeIf { it != java.util.UUID(0, 0) && it != session.selfId }
+    val ownerMuted = ownerId != null && ownerId in mutedIds
+
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("script_dialog_card"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(dialog.objectName.ifBlank { "Object" }, style = MaterialTheme.typography.titleSmall)
+                if (dialogs.size > 1) {
+                    Text(
+                        "1 of ${dialogs.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (dialog.ownerName.isNotBlank()) {
+                Text(
+                    "by ${dialog.ownerName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (dialog.message.isNotBlank()) {
+                Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (dialog.isTextBox) {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    label = { Text("Response") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
+                        enabled = typed.isNotEmpty(),
+                    ) {
+                        Text("Submit")
+                    }
+                }
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    dialog.visibleButtons.forEachIndexed { i, label ->
+                        FilledTonalButton(onClick = { session.answerDialog(dialog, i) }) { Text(label) }
+                    }
+                }
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    onClick = {
+                        if (objectMuted) {
+                            session.unmuteEntity(dialog.objectId, dialog.objectName)
+                        } else {
+                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { "Object" }, isObject = true)
+                        }
+                    },
+                    modifier = Modifier.testTag("script_dialog_block_object"),
+                ) {
+                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (objectMuted) "Unblock object" else "Block object")
+                }
+                if (ownerId != null) {
+                    TextButton(
+                        onClick = {
+                            if (ownerMuted) {
+                                session.unmuteEntity(ownerId, dialog.ownerName)
+                            } else {
+                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { "Resident" }, isObject = false)
+                            }
+                        },
+                        modifier = Modifier.testTag("script_dialog_block_owner"),
+                    ) {
+                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (ownerMuted) "Unblock owner" else "Block owner")
+                    }
+                }
+                TextButton(
+                    onClick = { session.dismissDialog(dialog) },
+                    modifier = Modifier.testTag("script_dialog_ignore"),
+                ) {
+                    Text("Ignore")
+                }
+            }
         }
     }
 }

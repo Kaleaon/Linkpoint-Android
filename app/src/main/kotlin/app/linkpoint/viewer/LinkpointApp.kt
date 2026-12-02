@@ -20,5 +20,6 @@ class LinkpointApp : Application() {
         runCatching { MobileMaterialCompiler.ensureInitialized() }
             .onFailure { bugReporter.captureException(it, title = "filamat-android mobile init failed") }
         host = ViewerHost(this, prefs, bugReporter)
+        host.streamingCache.installCoilImageLoader()
     }
 }

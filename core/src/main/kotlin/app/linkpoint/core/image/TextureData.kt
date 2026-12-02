@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -86,6 +87,7 @@ class TextureFetcher(
     private val capability: () -> String?,
     private val maxDimension: Int = 512,
     maxConcurrent: Int = 2,
+    private val diskCache: DiskByteCache? = null,
 ) {
     private val gate = Semaphore(maxConcurrent)
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
@@ -103,7 +105,7 @@ class TextureFetcher(
     /**
      * Drop the decoded pixels of a finished texture once they have been uploaded elsewhere (the GPU), so they do not
      * pile up on the heap. Failures are kept so a bad texture is not requested again; a released texture is fetched
-     * again only if it is requested again.
+     * again only if it is requested again (reloaded locally from [diskCache] when present).
      */
     fun release(id: UUID) {
         val d = cache[id] ?: return
@@ -112,17 +114,24 @@ class TextureFetcher(
 
     val pending: Int get() = cache.values.count { !it.isCompleted }
 
-    /** Start the download if it has not started. Returns false while no capability is known yet. */
+    /** Start the download if it has not started. Returns false while no capability is known yet and nothing is cached. */
     fun request(id: UUID): Boolean {
         if (cache.containsKey(id)) return true
-        val cap = capability() ?: return false
+        val cacheKey = "tex_$id"
+        val cap = capability()
+        if (cap == null && diskCache?.contains(cacheKey) != true) return false
         val job = scope.async(Dispatchers.Default) {
             gate.withPermit {
                 runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}texture_id=$id", mapOf("Accept" to "image/x-j2c"), 60_000)
-                    if (!r.ok) throw java.io.IOException("Texture $id: HTTP ${r.status}")
-                    val first = J2kDecoder.decode(r.body, discardLevels = discardFor(r.body))
+                    val rawBytes = diskCache?.get(cacheKey) ?: run {
+                        val activeCap = cap ?: capability() ?: throw java.io.IOException("No GetTexture capability for $id")
+                        val sep = if (activeCap.contains('?')) '&' else '?'
+                        val r = http.get("$activeCap${sep}texture_id=$id", mapOf("Accept" to "image/x-j2c"), 60_000)
+                        if (!r.ok) throw java.io.IOException("Texture $id: HTTP ${r.status}")
+                        diskCache?.put(cacheKey, r.body)
+                        r.body
+                    }
+                    val first = J2kDecoder.decode(rawBytes, discardLevels = discardFor(rawBytes))
                     TextureOps.fromImage(first)
                 }
             }

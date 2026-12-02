@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,8 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -60,6 +65,29 @@ fun MapScreen(host: ViewerHost) {
         }
     }
 
+    val parsedDestination = remember(destination) { SlurlParser.parse(destination) }
+    val triggerTeleport: () -> Unit = {
+        scope.launch {
+            val dest = SlurlParser.parse(destination)
+            if (dest == null) {
+                snack.showSnackbar("Enter a valid region name, Region/x/y/z, or SLurl")
+                return@launch
+            }
+            try {
+                host.session.teleport(
+                    dest.region,
+                    dest.x.toFloat(),
+                    dest.y.toFloat(),
+                    dest.z.toFloat(),
+                )
+            } catch (e: Exception) {
+                if (host.session.teleportSession.value == null) {
+                    snack.showSnackbar(e.message ?: "Teleport failed")
+                }
+            }
+        }
+    }
+
     val controls: @Composable (Modifier) -> Unit = { mod ->
         Column(mod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -68,28 +96,30 @@ fun MapScreen(host: ViewerHost) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    destination,
-                    { destination = it },
-                    Modifier.weight(1f),
-                    label = { Text("Teleport to region") },
+                    value = destination,
+                    onValueChange = { destination = it },
+                    modifier = Modifier.weight(1f).testTag("map_destination_input"),
+                    label = { Text("Teleport to region or SLurl") },
+                    placeholder = { Text("Region/128/128/30 or secondlife://…") },
+                    isError = destination.isNotBlank() && parsedDestination == null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
                     singleLine = true,
                 )
                 Button(
                     enabled = destination.isNotBlank(),
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    onClick = {
-                        scope.launch {
-                            try {
-                                host.session.teleport(destination)
-                            } catch (e: Exception) {
-                                if (host.session.teleportSession.value == null) {
-                                    snack.showSnackbar(e.message ?: "Teleport failed")
-                                }
-                            }
-                        }
-                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
+                    onClick = triggerTeleport,
                 ) { Text("Go") }
+            }
+            if (destination.isNotBlank()) {
+                Text(
+                    text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
+                        ?: "Enter a valid region name, Region/x/y/z, or SLurl",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (parsedDestination != null) cs.onSurfaceVariant else cs.error,
+                )
             }
             OutlinedButton(
                 onClick = { host.session.teleportHome() },

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -15,12 +16,14 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.AlertDialog
@@ -30,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +63,11 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.UUID
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
@@ -99,7 +108,8 @@ internal fun objectGeometryKindLabel(obj: SimObject): String = when {
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
  * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
- * distance, and Touch, Sit/Stand, and Object Details actions, adapting to all 6 Layout Packs.
+ * distance, and Touch, Sit/Stand, Buy, Details, Quick-Touch, Edit, and Block/Unblock actions,
+ * adapting to all 6 Layout Packs.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -116,6 +126,7 @@ fun WorldActionSheet(
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
     val quickTouch by host.quickTouchEnabled.collectAsState()
+    val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
     val cs = MaterialTheme.colorScheme
 
@@ -127,6 +138,7 @@ fun WorldActionSheet(
         null
     }
     val ownerId = props?.ownerId ?: obj.ownerId
+    val creatorId = props?.creatorId
 
     LaunchedEffect(obj.localId, targetId, hit.isAvatar) {
         if (!hit.isAvatar) {
@@ -135,10 +147,9 @@ fun WorldActionSheet(
             session.requestAgentName(targetId)
         }
     }
-    LaunchedEffect(ownerId) {
-        if (ownerId != null) {
-            session.requestAgentName(ownerId)
-        }
+    LaunchedEffect(ownerId, creatorId) {
+        if (ownerId != null) session.requestAgentName(ownerId)
+        if (creatorId != null) session.requestAgentName(creatorId)
     }
 
     val displayName = if (hit.isAvatar) {
@@ -148,18 +159,38 @@ fun WorldActionSheet(
     }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
 
+    val initEuler = remember(hit.obj.localId) {
+        quatToEulerDegrees(obj.rotation.x, obj.rotation.y, obj.rotation.z, obj.rotation.w)
+    }
+
     var showDetails by remember(hit) { mutableStateOf(false) }
     var showPay by remember(hit) { mutableStateOf(false) }
+    var showBuyConfirm by remember(hit) { mutableStateOf(false) }
     var payAmount by remember(hit) { mutableStateOf("10") }
+    var showEdit by remember(hit) { mutableStateOf(false) }
+    var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
+    var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
+    var editX by remember(hit) { mutableStateOf("%.2f".format(obj.position.x)) }
+    var editY by remember(hit) { mutableStateOf("%.2f".format(obj.position.y)) }
+    var editZ by remember(hit) { mutableStateOf("%.2f".format(obj.position.z)) }
+    var rotX by remember(hit) { mutableStateOf("%.1f".format(initEuler.x)) }
+    var rotY by remember(hit) { mutableStateOf("%.1f".format(initEuler.y)) }
+    var rotZ by remember(hit) { mutableStateOf("%.1f".format(initEuler.z)) }
+    var scaleFactor by remember(hit) { mutableStateOf("1.0") }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
 
     ThemedToolPanel(
         title = displayName,
-        subtitle = if (hit.isAvatar) {
-            "Resident · %.1f m".format(hit.distance)
-        } else {
-            "Owner: $ownerName · %.1f m · Face ${hit.faceIndex}".format(hit.distance)
+        subtitle = buildString {
+            if (hit.isAvatar) {
+                append("Resident · %.1f m".format(hit.distance))
+            } else {
+                append("Owner: $ownerName · %.1f m · Face ${hit.faceIndex}".format(hit.distance))
+                if (props?.isForSale == true) {
+                    append(" · For Sale L$${props.salePrice} (${props.saleTypeLabel})")
+                }
+            }
         },
         accentColor = if (hit.isAvatar) cs.secondary else cs.primary,
         onClose = onDismiss,
@@ -236,14 +267,20 @@ fun WorldActionSheet(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                 )
-                if (targetId != null) {
+                if (targetId != null && targetId != session.selfId) {
+                    val isMuted = targetId in mutedIds
                     ThemedHudChip(
-                        label = "Mute",
+                        label = if (isMuted) "Unblock" else "Block",
                         icon = Icons.Filled.Block,
-                        accent = cs.error,
+                        accent = if (isMuted) cs.primary else cs.error,
                         onClick = {
-                            session.muteEntity(targetId, displayName, isObject = false)
-                            statusMsg = "Resident muted"
+                            if (isMuted) {
+                                session.unmuteEntity(targetId, displayName)
+                                statusMsg = "Resident unblocked"
+                            } else {
+                                session.muteEntity(targetId, displayName, isObject = false)
+                                statusMsg = "Resident blocked"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                     )
@@ -276,7 +313,6 @@ fun WorldActionSheet(
             val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
             val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
 
-            // Primary actions: Touch, Sit / Stand, Object Details
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -314,6 +350,21 @@ fun WorldActionSheet(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
                     )
                 }
+                if (props?.isForSale == true) {
+                    ThemedHudChip(
+                        label = "Buy L$${props.salePrice}",
+                        icon = Icons.Filled.ShoppingCart,
+                        accent = cs.secondary,
+                        active = showBuyConfirm,
+                        onClick = {
+                            showBuyConfirm = !showBuyConfirm
+                            showDetails = false
+                            showEdit = false
+                            showPay = false
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
+                    )
+                }
                 ThemedHudChip(
                     label = "Details",
                     icon = Icons.Filled.Info,
@@ -322,6 +373,8 @@ fun WorldActionSheet(
                         showDetails = !showDetails
                         if (showDetails) {
                             showPay = false
+                            showBuyConfirm = false
+                            showEdit = false
                             session.requestObjectProperties(obj.localId, targetId, force = props == null)
                         }
                     },
@@ -359,10 +412,27 @@ fun WorldActionSheet(
                         label = "Pay L$",
                         icon = Icons.Filled.AttachMoney,
                         active = showPay,
-                        onClick = { showPay = !showPay; showDetails = false },
+                        onClick = {
+                            showPay = !showPay
+                            showDetails = false
+                            showEdit = false
+                            showBuyConfirm = false
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
                 }
+                ThemedHudChip(
+                    label = "Edit",
+                    icon = Icons.Filled.Edit,
+                    active = showEdit,
+                    onClick = {
+                        showEdit = !showEdit
+                        showPay = false
+                        showDetails = false
+                        showBuyConfirm = false
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
+                )
                 ThemedHudChip(
                     label = "Take",
                     icon = Icons.Filled.Inventory2,
@@ -383,16 +453,58 @@ fun WorldActionSheet(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
                 )
                 if (targetId != null) {
+                    val isMuted = targetId in mutedIds
                     ThemedHudChip(
-                        label = "Mute",
+                        label = if (isMuted) "Unblock" else "Block",
                         icon = Icons.Filled.Block,
-                        accent = cs.error,
+                        accent = if (isMuted) cs.primary else cs.error,
                         onClick = {
-                            session.muteEntity(targetId, displayName, isObject = true)
-                            statusMsg = "Object muted"
+                            if (isMuted) {
+                                session.unmuteEntity(targetId, displayName)
+                                statusMsg = "Object unblocked"
+                            } else {
+                                session.muteEntity(targetId, displayName, isObject = true)
+                                statusMsg = "Object blocked"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                     )
+                }
+            }
+        }
+
+        // Inline Buy confirmation drawer
+        if (showBuyConfirm && props?.isForSale == true && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Surface(
+                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Buy \"${props.name.ifBlank { displayName }}\"",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "${props.saleTypeLabel} · L$${props.salePrice}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            session.buyObject(obj.localId, props.saleType, props.salePrice)
+                            statusMsg = "Purchase request sent (L$${props.salePrice})"
+                            showBuyConfirm = false
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_buy_confirm"),
+                    ) { Text("Confirm L$${props.salePrice}") }
                 }
             }
         }
@@ -401,11 +513,15 @@ fun WorldActionSheet(
         if (showDetails && !hit.isAvatar) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedSectionTitle("Object Details")
+            val creatorName = creatorId?.let { id ->
+                if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) "—"
+                else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+            } ?: "—"
             ObjectDetailsSummary(
                 hit = hit,
                 props = props,
                 ownerName = ownerName,
-                ownerId = ownerId,
+                creatorName = creatorName,
             )
         }
 
@@ -441,6 +557,146 @@ fun WorldActionSheet(
             }
         }
 
+        // Inline Object Edit (Name/Description + Position/Rotation/Scale)
+        if (showEdit && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Object Name & Description")
+            OutlinedTextField(
+                value = editName,
+                onValueChange = { editName = it.take(63) },
+                label = { Text("Object Name") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .testTag("world_edit_name_input"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = editDesc,
+                    onValueChange = { editDesc = it.take(127) },
+                    label = { Text("Description") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                        .testTag("world_edit_desc_input"),
+                )
+                OutlinedButton(
+                    onClick = {
+                        session.renameObject(obj.localId, editName, editDesc)
+                        statusMsg = "Updated name & description"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
+                ) { Text("Save Info") }
+            }
+
+            ThemedSectionTitle("Position, Rotation (°) & Scale")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = editX,
+                    onValueChange = { editX = it },
+                    label = { Text("Pos X") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+                OutlinedTextField(
+                    value = editY,
+                    onValueChange = { editY = it },
+                    label = { Text("Pos Y") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+                OutlinedTextField(
+                    value = editZ,
+                    onValueChange = { editZ = it },
+                    label = { Text("Pos Z") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = rotX,
+                    onValueChange = { rotX = it },
+                    label = { Text("Rot X°") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+                OutlinedTextField(
+                    value = rotY,
+                    onValueChange = { rotY = it },
+                    label = { Text("Rot Y°") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+                OutlinedTextField(
+                    value = rotZ,
+                    onValueChange = { rotZ = it },
+                    label = { Text("Rot Z°") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = scaleFactor,
+                    onValueChange = { scaleFactor = it },
+                    label = { Text("Scale ×") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                )
+                Button(
+                    onClick = {
+                        val nx = editX.toFloatOrNull() ?: obj.position.x
+                        val ny = editY.toFloatOrNull() ?: obj.position.y
+                        val nz = editZ.toFloatOrNull() ?: obj.position.z
+                        val rx = rotX.toFloatOrNull() ?: initEuler.x
+                        val ry = rotY.toFloatOrNull() ?: initEuler.y
+                        val rz = rotZ.toFloatOrNull() ?: initEuler.z
+                        val packedQuat = eulerDegreesToPackedQuat(rx, ry, rz)
+                        val sf = (scaleFactor.toFloatOrNull() ?: 1f).coerceIn(0.05f, 20f)
+                        val newScale = Vec3(
+                            (obj.scale.x * sf).coerceIn(0.01f, 64f),
+                            (obj.scale.y * sf).coerceIn(0.01f, 64f),
+                            (obj.scale.z * sf).coerceIn(0.01f, 64f),
+                        )
+                        session.editObjectTransform(
+                            obj.localId,
+                            position = Vec3(nx, ny, nz),
+                            rotationXyz = packedQuat,
+                            scale = newScale,
+                        )
+                        statusMsg = "Transform update sent"
+                        showEdit = false
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_apply"),
+                ) { Text("Apply") }
+            }
+        }
+
         statusMsg?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
         }
@@ -456,7 +712,7 @@ internal fun ObjectDetailsSummary(
     hit: PickHit,
     props: ObjectPropertiesInfo?,
     ownerName: String,
-    ownerId: UUID?,
+    creatorName: String = "—",
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
@@ -468,7 +724,7 @@ internal fun ObjectDetailsSummary(
         if (obj.particles != null) add("Particles")
         if (obj.light != null) add("Light")
         if (obj.isAnimesh) add("Animesh")
-        if (props != null && props.saleType != 0) add("For Sale (L$ ${props.salePrice})")
+        if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
     }.joinToString(" · ")
 
     Column(
@@ -476,7 +732,16 @@ internal fun ObjectDetailsSummary(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         DetailRow("Description", description)
-        DetailRow("Owner", if (ownerName != "—") ownerName else (ownerId?.toString() ?: "—"))
+        DetailRow("Owner", ownerName)
+        DetailRow("Creator", creatorName)
+        if (props != null) {
+            DetailRow("Your Perms", formatPermMask(props.ownerMask))
+            DetailRow("Next Owner", formatPermMask(props.nextOwnerMask))
+            DetailRow(
+                "Sale",
+                if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",
+            )
+        }
         DetailRow("Distance", "%.2f m".format(hit.distance))
         DetailRow(
             "Hit Face",
@@ -536,16 +801,22 @@ fun ObjectDetailsDialog(
     val targetId = hit.fullId ?: obj.fullId
     val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     val ownerId = props?.ownerId ?: obj.ownerId
+    val creatorId = props?.creatorId
 
     LaunchedEffect(obj.localId, targetId) {
         session.requestObjectProperties(obj.localId, targetId)
     }
-    LaunchedEffect(ownerId) {
+    LaunchedEffect(ownerId, creatorId) {
         if (ownerId != null) session.requestAgentName(ownerId)
+        if (creatorId != null) session.requestAgentName(creatorId)
     }
 
     val displayName = resolveObjectDisplayName(obj, props, knownNames)
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
+    val creatorName = creatorId?.let { id ->
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) "—"
+        else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+    } ?: "—"
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -563,7 +834,7 @@ fun ObjectDetailsDialog(
                     hit = hit,
                     props = props,
                     ownerName = ownerName,
-                    ownerId = ownerId,
+                    creatorName = creatorName,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -609,4 +880,51 @@ fun ObjectDetailsDialog(
             }
         },
     )
+}
+
+private fun formatPermMask(mask: Long): String {
+    val parts = buildList {
+        if ((mask and 0x00004000L) != 0L) add("Modify")
+        if ((mask and 0x00008000L) != 0L) add("Copy")
+        if ((mask and 0x00002000L) != 0L) add("Transfer")
+    }
+    return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
+}
+
+private fun quatToEulerDegrees(x: Float, y: Float, z: Float, w: Float): Vec3 {
+    val sinr = 2.0 * (w * x + y * z)
+    val cosr = 1.0 - 2.0 * (x * x + y * y)
+    val roll = Math.toDegrees(atan2(sinr, cosr)).toFloat()
+
+    val sinp = 2.0 * (w * y - z * x)
+    val pitch = if (kotlin.math.abs(sinp) >= 1.0) {
+        Math.toDegrees(Math.copySign(Math.PI / 2.0, sinp)).toFloat()
+    } else {
+        Math.toDegrees(asin(sinp)).toFloat()
+    }
+
+    val siny = 2.0 * (w * z + x * y)
+    val cosy = 1.0 - 2.0 * (y * y + z * z)
+    val yaw = Math.toDegrees(atan2(siny, cosy)).toFloat()
+    return Vec3(roll, pitch, yaw)
+}
+
+private fun eulerDegreesToPackedQuat(rxDeg: Float, ryDeg: Float, rzDeg: Float): Vec3 {
+    val hr = Math.toRadians(rxDeg.toDouble()) * 0.5
+    val hp = Math.toRadians(ryDeg.toDouble()) * 0.5
+    val hy = Math.toRadians(rzDeg.toDouble()) * 0.5
+    val cr = cos(hr); val sr = sin(hr)
+    val cp = cos(hp); val sp = sin(hp)
+    val cy = cos(hy); val sy = sin(hy)
+
+    var qw = cr * cp * cy + sr * sp * sy
+    var qx = sr * cp * cy - cr * sp * sy
+    var qy = cr * sp * cy + sr * cp * sy
+    var qz = cr * cp * sy - sr * sp * cy
+    val len = sqrt(qw * qw + qx * qx + qy * qy + qz * qz).takeIf { it > 1e-8 } ?: 1.0
+    qw /= len; qx /= len; qy /= len; qz /= len
+    if (qw < 0.0) {
+        qx = -qx; qy = -qy; qz = -qz
+    }
+    return Vec3(qx.toFloat(), qy.toFloat(), qz.toFloat())
 }

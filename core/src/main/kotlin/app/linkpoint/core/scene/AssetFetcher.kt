@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -21,6 +22,7 @@ class MeshFetcher(
     private val scope: CoroutineScope,
     private val capability: () -> String?,
     maxConcurrent: Int = 4,
+    private val diskCache: DiskByteCache? = null,
 ) {
     private val gate = Semaphore(maxConcurrent)
     /** Raw asset bytes, downloaded once per id. */
@@ -57,14 +59,20 @@ class MeshFetcher(
 
     private fun download(id: UUID): Deferred<Result<ByteArray>>? {
         downloads[id]?.let { return it }
-        val cap = capability() ?: return null
+        val cacheKey = "mesh_$id"
+        val cap = capability()
+        if (cap == null && diskCache?.contains(cacheKey) != true) return null
         val job = scope.async {
             gate.withPermit {
                 runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}mesh_id=$id", mapOf("Accept" to "application/vnd.ll.mesh"), 60_000)
-                    if (!r.ok) throw java.io.IOException("Mesh $id: HTTP ${r.status}")
-                    r.body
+                    diskCache?.get(cacheKey) ?: run {
+                        val activeCap = cap ?: capability() ?: throw java.io.IOException("No GetMesh capability for $id")
+                        val sep = if (activeCap.contains('?')) '&' else '?'
+                        val r = http.get("$activeCap${sep}mesh_id=$id", mapOf("Accept" to "application/vnd.ll.mesh"), 60_000)
+                        if (!r.ok) throw java.io.IOException("Mesh $id: HTTP ${r.status}")
+                        diskCache?.put(cacheKey, r.body)
+                        r.body
+                    }
                 }
             }
         }
@@ -95,6 +103,7 @@ class MaterialFetcher(
     private val scope: CoroutineScope,
     private val capability: () -> String?,
     maxConcurrent: Int = 4,
+    private val diskCache: DiskByteCache? = null,
 ) {
     private val gate = Semaphore(maxConcurrent)
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<GltfMaterial>>>()
@@ -109,14 +118,21 @@ class MaterialFetcher(
     /** Start (or join) the download. Call every frame for visible material faces; it is cheap once started. */
     fun request(id: UUID): Deferred<Result<GltfMaterial>>? {
         cache[id]?.let { return it }
-        val cap = capability() ?: return null
+        val cacheKey = "mat_$id"
+        val cap = capability()
+        if (cap == null && diskCache?.contains(cacheKey) != true) return null
         val job = scope.async {
             gate.withPermit {
                 runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}material_id=$id", emptyMap(), 60_000)
-                    if (!r.ok) throw java.io.IOException("Material $id: HTTP ${r.status}")
-                    GltfMaterial.parseAsset(r.body)
+                    val body = diskCache?.get(cacheKey) ?: run {
+                        val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for material $id")
+                        val sep = if (activeCap.contains('?')) '&' else '?'
+                        val r = http.get("$activeCap${sep}material_id=$id", emptyMap(), 60_000)
+                        if (!r.ok) throw java.io.IOException("Material $id: HTTP ${r.status}")
+                        diskCache?.put(cacheKey, r.body)
+                        r.body
+                    }
+                    GltfMaterial.parseAsset(body)
                 }
             }
         }
@@ -142,6 +158,7 @@ class SculptFetcher(
     private val scope: CoroutineScope,
     private val capability: () -> String?,
     private val maxDimension: Int = 64,
+    private val diskCache: DiskByteCache? = null,
 ) {
     private val gate = Semaphore(2)
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<app.linkpoint.core.image.J2kImage>>>()
@@ -158,17 +175,24 @@ class SculptFetcher(
 
     fun request(id: UUID): Boolean {
         if (cache.containsKey(id)) return true
-        val cap = capability() ?: return false
+        val cacheKey = "sculpt_$id"
+        val cap = capability()
+        if (cap == null && diskCache?.contains(cacheKey) != true) return false
         val job = scope.async(kotlinx.coroutines.Dispatchers.Default) {
             gate.withPermit {
                 runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}texture_id=$id", mapOf("Accept" to "image/x-j2c"), 60_000)
-                    if (!r.ok) throw java.io.IOException("Sculpt map $id: HTTP ${r.status}")
+                    val body = diskCache?.get(cacheKey) ?: run {
+                        val activeCap = cap ?: capability() ?: throw java.io.IOException("No GetTexture capability for sculpt $id")
+                        val sep = if (activeCap.contains('?')) '&' else '?'
+                        val r = http.get("$activeCap${sep}texture_id=$id", mapOf("Accept" to "image/x-j2c"), 60_000)
+                        if (!r.ok) throw java.io.IOException("Sculpt map $id: HTTP ${r.status}")
+                        diskCache?.put(cacheKey, r.body)
+                        r.body
+                    }
                     var d = 0
-                    var m = app.linkpoint.core.image.J2kHeader.size(r.body)?.let { maxOf(it.first, it.second) } ?: 0
+                    var m = app.linkpoint.core.image.J2kHeader.size(body)?.let { maxOf(it.first, it.second) } ?: 0
                     while (m > maxDimension) { m = (m + 1) / 2; d++ }
-                    app.linkpoint.core.image.J2kDecoder.decode(r.body, d)
+                    app.linkpoint.core.image.J2kDecoder.decode(body, d)
                 }
             }
         }

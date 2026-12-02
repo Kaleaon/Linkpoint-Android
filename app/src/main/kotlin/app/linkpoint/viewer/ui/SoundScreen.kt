@@ -55,10 +55,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.model.MediaState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
@@ -451,25 +456,78 @@ fun SoundScreen(host: ViewerHost) {
                     }
                 }
             }
+
+            item(key = "audio_streaming_cache") {
+                val overview by host.cacheOverview.collectAsState()
+                val soundStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.SOUNDS }
+                val streamStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.STREAMING }
+                androidx.compose.runtime.LaunchedEffect(Unit) { host.refreshCacheOverview() }
+                ThemedToolPanel(
+                    title = "Sound & Streaming Disk Caches",
+                    subtitle = "Total budget: ${AssetCacheManager.formatBytes(overview.totalLimitBytes)} (up to 100 GB in Settings)",
+                ) {
+                    Text(
+                        "Local Sounds: ${AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L)} / ${AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L)}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Streaming Media: ${AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L)} / ${AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L)}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { host.clearCacheBucket(CacheBucket.SOUNDS) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
+                        ) { Text("Clear Sounds") }
+                        OutlinedButton(
+                            onClick = { host.clearCacheBucket(CacheBucket.STREAMING) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_streaming_cache"),
+                        ) { Text("Clear Streams") }
+                    }
+                }
+            }
         }
     }
 
     videoPlayerUrl?.let { url ->
-        ParcelVideoPlayerDialog(url = url, volume = cfg.effectiveMediaVolume, onDismiss = { videoPlayerUrl = null })
+        ParcelVideoPlayerDialog(host = host, url = url, volume = cfg.effectiveMediaVolume, onDismiss = { videoPlayerUrl = null })
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun ParcelVideoPlayerDialog(url: String, volume: Float, onDismiss: () -> Unit) {
+private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    var errorMessage by remember(url) { mutableStateOf<String?>(null) }
     val exo = remember(url) {
-        ExoPlayer.Builder(ctx).build().apply {
-            this.volume = volume.coerceIn(0f, 1f)
-            setMediaItem(MediaItem.fromUri(Uri.parse(url)))
-            playWhenReady = true
-            prepare()
-        }
+        val dsFactory = host.streamingCache.buildMediaDataSourceFactory("Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)")
+        ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsFactory))
+            .build()
+            .apply {
+                this.volume = volume.coerceIn(0f, 1f)
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        var cur: Throwable? = error
+                        var code: Int? = null
+                        while (cur != null) {
+                            if (cur is HttpDataSource.InvalidResponseCodeException) {
+                                code = cur.responseCode
+                                break
+                            }
+                            cur = cur.cause
+                        }
+                        errorMessage = if (code != null) {
+                            "Video stream unavailable (HTTP $code)"
+                        } else {
+                            "Video playback error: ${error.errorCodeName}"
+                        }
+                    }
+                })
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                playWhenReady = true
+                prepare()
+            }
     }
     DisposableEffect(exo) {
         onDispose { exo.release() }
@@ -481,6 +539,14 @@ private fun ParcelVideoPlayerDialog(url: String, volume: Float, onDismiss: () ->
             onClose = onDismiss,
             modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).testTag("parcel_video_dialog"),
         ) {
+            errorMessage?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             AndroidView(
                 factory = { context ->
                     PlayerView(context).apply {
