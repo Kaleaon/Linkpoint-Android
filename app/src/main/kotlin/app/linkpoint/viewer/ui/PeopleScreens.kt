@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.ViewerHost
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ViewerHost
 fun FriendsScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
     var profileOf by remember { mutableStateOf<Pair<java.util.UUID, String>?>(null) }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     if (friends.isEmpty()) { Empty("The grid sent no friends list."); return }
@@ -32,14 +35,20 @@ fun FriendsScreen(host: ViewerHost) {
     LazyColumn(Modifier.fillMaxSize()) {
         items(sorted, key = { it.id }) { f ->
             val saved = contacts.any { it.id == f.id.toString() }
+            val blocked = f.id in mutedIds
+            val statusLabel = when (f.online) {
+                true -> "Online"
+                false -> "Offline"
+                null -> "Status unknown"
+            } + if (blocked) " · Blocked" else ""
             ListItem(
                 headlineContent = { Text(f.name ?: "—") },
-                supportingContent = { Text(when (f.online) { true -> "Online"; false -> "Offline"; null -> "Status unknown" }) },
+                supportingContent = { Text(statusLabel) },
                 leadingContent = {
                     Box(Modifier.size(12.dp).clip(CircleShape).background(if (f.online == true) app.linkpoint.viewer.theme.LocalLinkpoint.current.ok else MaterialTheme.colorScheme.outlineVariant))
                 },
                 trailingContent = {
-                  Row {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         enabled = f.id != host.session.selfId,
                         onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
@@ -49,6 +58,16 @@ fun FriendsScreen(host: ViewerHost) {
                         val now = System.currentTimeMillis()
                         host.saveContact(Contact(f.id.toString(), f.name ?: return@IconButton, savedAt = now, updatedAt = now))
                     }) { Icon(Icons.Filled.PersonAdd, if (saved) "Saved to contacts" else "Save to contacts") }
+                    TextButton(
+                        onClick = {
+                            val label = f.name.orEmpty()
+                            if (blocked) host.session.unmuteEntity(f.id, label)
+                            else host.session.muteEntity(f.id, label, isObject = false)
+                        },
+                        modifier = Modifier.testTag("friend_block_${f.id}"),
+                    ) {
+                        Text(if (blocked) "Unblock" else "Block")
+                    }
                   }
                 },
                 modifier = Modifier.clickable(enabled = f.name != null) { host.imTarget.value = f.id to (f.name ?: "") },
@@ -62,6 +81,7 @@ fun FriendsScreen(host: ViewerHost) {
 fun RadarScreen(host: ViewerHost) {
     val nearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
     val cs = MaterialTheme.colorScheme
     val primary = cs.primary
     val outline = cs.outlineVariant
@@ -81,7 +101,7 @@ fun RadarScreen(host: ViewerHost) {
                 drawRect(outline, style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
                 for (a in nearby) {
                     val p = Offset(a.x / 256f * size.width, (1f - a.y / 256f) * size.height)
-                    drawCircle(primary, 7f, p)
+                    drawCircle(if (a.id in mutedIds) outline else primary, 7f, p)
                 }
                 me?.let {
                     val center = Offset(it[0] / 256f * size.width, (1f - it[1] / 256f) * size.height)
@@ -101,11 +121,15 @@ fun RadarScreen(host: ViewerHost) {
             )
             LazyColumn(Modifier.weight(1f)) {
                 items(nearby, key = { it.id }) { a ->
+                    val blocked = a.id in mutedIds
+                    val detail = "x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " +
+                        (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
+                        if (blocked) "  ·  Blocked" else ""
                     ListItem(
                         headlineContent = { Text(a.name ?: "—") },
-                        supportingContent = { Text("x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " + (a.distance?.let { "%.0f m".format(it) } ?: "— m")) },
+                        supportingContent = { Text(detail) },
                         trailingContent = {
-                            Row {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     enabled = a.id != host.session.selfId,
                                     onClick = { host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—")) },
@@ -113,6 +137,20 @@ fun RadarScreen(host: ViewerHost) {
                                 IconButton(
                                     onClick = { profileOf = a.id to (a.name ?: "—") },
                                 ) { Icon(Icons.Filled.Info, "Profile") }
+                                IconButton(
+                                    onClick = {
+                                        val label = a.name.orEmpty()
+                                        if (blocked) host.session.unmuteEntity(a.id, label)
+                                        else host.session.muteEntity(a.id, label, isObject = false)
+                                    },
+                                    modifier = Modifier.testTag("radar_block_${a.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Block,
+                                        contentDescription = if (blocked) "Unblock" else "Block",
+                                        tint = if (blocked) cs.error else cs.onSurfaceVariant,
+                                    )
+                                }
                             }
                         },
                         modifier = Modifier.clickable(enabled = a.name != null) { host.imTarget.value = a.id to (a.name ?: "") },

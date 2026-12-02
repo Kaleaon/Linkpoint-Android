@@ -127,4 +127,135 @@ class LoginTest {
     @Test fun llsdRejectsDoctype() {
         assertThrows(Exception::class.java) { Llsd.parseXml("""<!DOCTYPE llsd [<!ENTITY x "y">]><llsd><string>&x;</string></llsd>""") }
     }
+
+    @Test fun gridInfoXmlParsesAndResolvesCustomGrid() = runBlocking {
+        val gridXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <gridinfo>
+                <gridnick>craftworld</gridnick>
+                <gridname>Craft World &amp; Sandbox</gridname>
+                <login>https://login.craft-example.org:8002</login>
+                <welcome>https://craft-example.org/welcome</welcome>
+                <destination>https://craft-example.org/destinations</destination>
+            </gridinfo>
+        """.trimIndent()
+        val parsed = LoginClient.parseGridInfoXml(gridXml)
+        assertNotNull(parsed)
+        assertEquals("craftworld", parsed!!.gridNick)
+        assertEquals("Craft World & Sandbox", parsed.gridName)
+        assertEquals("https://login.craft-example.org:8002/", parsed.loginUrl)
+        assertEquals("https://craft-example.org/welcome", parsed.splashUrl)
+        assertEquals("https://craft-example.org/destinations", parsed.destinationsUrl)
+
+        val http = FakeHttp { url, _ ->
+            if (url == "http://craft-example.org:8002/get_grid_info") ok(gridXml)
+            else HttpResponse(404, ByteArray(0))
+        }
+        val resolved = LoginClient.resolveCustomGrid(http, "craft-example.org:8002")
+        assertTrue(resolved.isCustom)
+        assertTrue(resolved.key.startsWith("custom-craftworld-"))
+        assertEquals("Craft World & Sandbox", resolved.label)
+        assertEquals("https://login.craft-example.org:8002/", resolved.loginUrl)
+        assertEquals("https://craft-example.org/welcome", resolved.splashUrl)
+        assertEquals("https://craft-example.org/destinations", resolved.destinationsUrl)
+        assertEquals("http://craft-example.org:8002/get_grid_info", resolved.gridInfoUrl)
+
+        // Nickname-only XML uses gridnick when gridname is absent, and rejects DOCTYPE/HTML payloads.
+        val nickOnly = LoginClient.parseGridInfoXml("<gridinfo><gridnick>metropolis</gridnick><login>http://metro.example:8002/</login></gridinfo>")
+        assertEquals("metropolis", nickOnly?.gridNick)
+        assertNull(LoginClient.parseGridInfoXml("<!DOCTYPE gridinfo [<!ENTITY x 'y'>]><gridinfo><gridname>&x;</gridname></gridinfo>"))
+        assertNull(LoginClient.parseGridInfoXml("<html><body>Not a grid info endpoint</body></html>"))
+    }
+
+    @Test fun customGridFallsBackToEnteredLoginUriOn404() = runBlocking {
+        val http = FakeHttp { _, _ -> HttpResponse(404, "Not Found".toByteArray()) }
+
+        val directScript = LoginClient.resolveCustomGrid(http, "http://10.0.2.2:9000/login")
+        assertEquals("http://10.0.2.2:9000/get_grid_info", http.requests[0].first)
+        assertEquals("http://10.0.2.2:9000/login", directScript.loginUrl)
+        assertEquals("10.0.2.2:9000", directScript.label)
+        assertEquals("", directScript.gridInfoUrl)
+
+        val customLabeled = LoginClient.resolveCustomGrid(http, "https://sim.example.org:8002", "My Standalone")
+        assertEquals("https://sim.example.org:8002/", customLabeled.loginUrl)
+        assertEquals("My Standalone", customLabeled.label)
+
+        // Pasting a /get_grid_info URL directly strips the suffix when falling back to loginUrl.
+        val fromGridInfoUrl = LoginClient.resolveCustomGrid(http, "http://hg.example.org:8002/get_grid_info")
+        assertEquals("http://hg.example.org:8002/", fromGridInfoUrl.loginUrl)
+    }
+
+    @Test fun customGridRejectsInvalidSchemesAndMalformedUris() = runBlocking {
+        val http = FakeHttp { _, _ -> error("HTTP should not be called for invalid URIs") }
+        for (bad in listOf(
+            "",
+            "   ",
+            "ftp://grid.example.org:8002/",
+            "secondlife://Ahern/128/128/30",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "http://user:pass@grid.example.org:8002/",
+            "http://grid.example.org:99999/",
+        )) {
+            assertThrows("Expected rejection for '$bad'", IllegalArgumentException::class.java) {
+                runBlocking { LoginClient.resolveCustomGrid(http, bad) }
+            }
+        }
+        assertTrue(http.requests.isEmpty())
+    }
+
+    @Test fun customGridByKeyLookupPersistenceAndMfaScoping() {
+        val gridA = Grid(
+            key = LoginClient.customGridKey("http://alpha.example.org:8002/", "hippogrid"),
+            label = "Alpha Grid",
+            loginUrl = "http://alpha.example.org:8002/",
+        )
+        val gridB = Grid(
+            key = LoginClient.customGridKey("http://beta.example.org:8002/", "hippogrid"),
+            label = "Beta Grid",
+            loginUrl = "http://beta.example.org:8002/",
+        )
+        // Two OpenSim grids sharing default gridnick "hippogrid" still receive distinct keys.
+        assertNotEquals(gridA.key, gridB.key)
+
+        val saved = listOf(gridA, gridB)
+        assertEquals(gridA, Grid.byKey(gridA.key, saved))
+        assertEquals(gridB, Grid.byKey(gridB.key, saved))
+        assertEquals(Grid.OSGRID, Grid.byKey("osgrid", saved))
+        // Deleting a selected custom grid causes byKey to fall back to Agni.
+        assertEquals(Grid.AGNI, Grid.byKey(gridA.key, listOf(gridB)))
+        // Built-in presets cannot be shadowed by a colliding custom entry.
+        val shadowAttempt = Grid(key = "agni", label = "Fake Agni", loginUrl = "http://evil.example.org/")
+        assertEquals(Grid.AGNI, Grid.byKey("agni", listOf(shadowAttempt)))
+
+        // Round-trip custom grid list serialization and untrusted input filtering.
+        val encoded = Grid.encodeCustomList(listOf(gridA, gridB, shadowAttempt))
+        val decoded = Grid.decodeCustomList(encoded)
+        assertEquals(listOf(gridA, gridB), decoded)
+
+        // MFA storage keys keep legacy format for presets and isolate each custom grid key.
+        assertEquals("mfa:" + AccountKey.of("agni", "Test Resident"), AccountKey.mfaStorageKey("agni", "Test Resident"))
+        val mfaA = AccountKey.mfaStorageKey(gridA.key, "Test Resident")
+        val mfaB = AccountKey.mfaStorageKey(gridB.key, "Test Resident")
+        assertTrue(mfaA.startsWith(AccountKey.mfaCustomPrefix(gridA.key)))
+        assertTrue(mfaB.startsWith(AccountKey.mfaCustomPrefix(gridB.key)))
+        assertNotEquals(mfaA, mfaB)
+    }
+
+    @Test fun customGridResolvesOverLoopbackAndLogsIntoMockGrid() = runBlocking {
+        app.linkpoint.core.mock.MockGrid().start().use { mock ->
+            val realHttp = app.linkpoint.core.net.UrlConnectionHttp()
+            val resolved = LoginClient.resolveCustomGrid(realHttp, mock.loginUrl, "Loopback Sim")
+            assertEquals(mock.loginUrl, resolved.loginUrl)
+            assertEquals("Loopback Sim", resolved.label)
+            assertEquals("", resolved.gridInfoUrl)
+
+            val loginResult = LoginClient.login(
+                realHttp,
+                LoginRequest(grid = resolved, username = "Loopback Tester", password = "pw", deviceId = "dev-loop"),
+            )
+            assertEquals(mock.agent.toString(), loginResult.agentId)
+            assertEquals(mock.circuitCode, loginResult.circuitCode)
+        }
+    }
 }

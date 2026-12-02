@@ -39,6 +39,8 @@ object Msg {
     val ObjectUpdateCached = high(14)
     val ImprovedTerseObjectUpdate = high(15)
     val KillObject = high(16)
+    val SendXferPacket = high(18)
+    val ConfirmXferPacket = high(19)
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
     val ParcelProperties = high(23)
@@ -96,6 +98,8 @@ object Msg {
     val RegionHandshakeReply = low(149)
     /** SimulatorViewerTimeMessage: Low 150, Trusted, Unencoded (scripts/messages/message_template.msg:3440-3453, pinned cf58687). A single TimeInfo block, no AgentData. */
     val SimulatorViewerTime = low(150)
+    val RequestXfer = low(156)
+    val AbortXfer = low(157)
     /** AvatarAppearance: Low 158, Trusted, Zerocoded (message_template.msg). Baked TextureEntry, visual shape params, and hover offset for an avatar. */
     val AvatarAppearance = low(158)
     val RequestPayPrice = low(161)
@@ -121,6 +125,8 @@ object Msg {
     val LogoutRequest = low(252)
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
+    val GenericMessage = low(261)
+    val MuteListRequest = low(262)
     val UpdateMuteListEntry = low(263)
     val RemoveMuteListEntry = low(264)
     val MoveInventoryItem = low(268)
@@ -141,6 +147,8 @@ object Msg {
     val MoneyBalanceReply = low(314)
     val ActivateGestures = low(316)
     val DeactivateGestures = low(317)
+    val MuteListUpdate = low(318)
+    val UseCachedMuteList = low(319)
     val GrantUserRights = low(320)
     val OnlineNotification = low(322)
     val OfflineNotification = low(323)
@@ -290,6 +298,7 @@ class WireWriter {
     fun u8(v: Int) = apply { out.write(v and 0xFF) }
     fun bool(v: Boolean) = u8(if (v) 1 else 0)
     fun u16(v: Int) = apply { out.write(v and 0xFF); out.write((v ushr 8) and 0xFF) }
+    fun s16(v: Int) = u16(v)
     fun u32(v: Long) = apply { for (s in 0..24 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
     fun s32(v: Int) = u32(v.toLong() and 0xFFFFFFFFL)
     fun u64(v: Long) = apply { for (s in 0..56 step 8) out.write(((v ushr s) and 0xFF).toInt()) }

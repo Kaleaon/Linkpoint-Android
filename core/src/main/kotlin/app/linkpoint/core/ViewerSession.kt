@@ -117,6 +117,7 @@ class ViewerSession(
      */
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
+    private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
 ) {
     private val ids = AtomicLong(1)
     /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
@@ -169,9 +170,23 @@ class ViewerSession(
     private val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
+    /** Full grid-synchronised mute / block list entries (residents, objects, groups, legacy by-name). */
+    val muteList: StateFlow<List<MuteEntry>> = _muteList
     private val _mutedIds = MutableStateFlow<Set<UUID>>(emptySet())
     /** Blocked / muted resident and object UUIDs. */
     val mutedIds: StateFlow<Set<UUID>> = _mutedIds
+
+    private class PendingMuteXfer(
+        val xferId: Long,
+        val filename: String,
+        var expectedPacket: Int = 0,
+        var declaredSize: Int = -1,
+        val buffer: java.io.ByteArrayOutputStream = java.io.ByteArrayOutputStream(),
+    )
+    private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
+    private val nextXferId = AtomicLong(0x4D555445_00000001L)
+    @Volatile private var muteListSyncedFromServer = false
     private val _alwaysRun = MutableStateFlow(false)
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
     private val _isSeated = MutableStateFlow(false)
@@ -566,6 +581,7 @@ class ViewerSession(
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
         mediaImpls.clear(); mediaFrameQueue.clear()
+        activeMuteXfers.clear(); muteListSyncedFromServer = false
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -577,6 +593,8 @@ class ViewerSession(
             voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
             _knownNames.value = names.toMap()
+            val cachedMutes = muteCacheStore.load(agentId)
+            applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             _inventory.value = InventoryState(
                 rootId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
                 folders = result.inventorySkeleton.associateBy { it.id },
@@ -589,6 +607,7 @@ class ViewerSession(
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability)
             _state.value = ConnectionState.CONNECTED
+            requestMuteListFromServer()
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
             requestNames(_friends.value.map { it.id })
@@ -887,6 +906,9 @@ class ViewerSession(
         // The grid announces the new neighbours (including the region we just left) once we are in.
         closeChildren()
         processPendingChildren()
+        if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
+            requestMuteListFromServer()
+        }
         startCaps(seedCapability)
     }
 
@@ -1075,7 +1097,13 @@ class ViewerSession(
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
             is Incoming.ChatFromSimulator -> if (m.message.isNotBlank()) {
-                if (m.sourceId in _mutedIds.value) return
+                // Never filter simulator system alerts (ChatSourceType == 0, CHAT_SOURCE_SYSTEM).
+                if (m.sourceType != 0) {
+                    val exemptLinden = m.sourceType != 2 && MuteListCodec.isLinden(m.fromName)
+                    val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
+                    val ownerMuted = m.sourceType == 2 && isMuted(m.ownerId, "", MuteFlags.TEXT_CHAT)
+                    if (senderMuted || ownerMuted) return
+                }
                 // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
                 if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled && rlva.isRlvaCommand(m.message)) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
@@ -1083,34 +1111,60 @@ class ViewerSession(
                     dispatchRlvaEffects(effects)
                     return
                 }
-                if (m.sourceType != 2 && !rlva.canReceiveChat()) return
+                if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
                 addChat(
-                    ChatEntry(nextId(), if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock()),
+                    ChatEntry(
+                        nextId(),
+                        when (m.sourceType) {
+                            0 -> ChatKind.SYSTEM
+                            2 -> ChatKind.OBJECT_IM
+                            else -> ChatKind.LOCAL
+                        },
+                        m.sourceId.takeIf { m.sourceType != 0 },
+                        if (m.sourceType == 0 && m.fromName.isBlank()) "System" else m.fromName,
+                        m.message,
+                        m.chatType,
+                        null,
+                        false,
+                        clock(),
+                    ),
                 )
             }
-            is Incoming.InstantMessage -> if (m.fromAgentId !in _mutedIds.value) onInstantMessage(m)
-            is Incoming.ScriptQuestion -> _scriptPermissions.update { queue ->
-                (queue + ScriptPermissionPrompt(
-                    taskId = m.taskId,
-                    itemId = m.itemId,
-                    objectName = m.objectName,
-                    objectOwner = m.objectOwner,
-                    questions = m.questions,
-                    receivedAt = clock(),
-                )).takeLast(MAX_PENDING_DIALOGS)
+            is Incoming.InstantMessage -> {
+                val propFlag = if (m.dialog == 0 || m.dialog == 19) MuteFlags.TEXT_CHAT else 0L
+                val exemptLinden = m.dialog != 19 && MuteListCodec.isLinden(m.fromName)
+                if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) return
+                onInstantMessage(m)
             }
-            is Incoming.ScriptDialog -> _dialogs.update { queue ->
-                (queue + ScriptDialog(
-                    objectId = m.objectId,
-                    objectName = m.objectName,
-                    ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" "),
-                    message = m.message,
-                    channel = m.channel,
-                    imageId = m.imageId,
-                    buttons = m.buttons,
-                    ownerId = m.ownerId,
-                    receivedAt = clock(),
-                )).takeLast(MAX_PENDING_DIALOGS)
+            is Incoming.ScriptQuestion -> {
+                if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
+                _scriptPermissions.update { queue ->
+                    (queue + ScriptPermissionPrompt(
+                        taskId = m.taskId,
+                        itemId = m.itemId,
+                        objectName = m.objectName,
+                        objectOwner = m.objectOwner,
+                        questions = m.questions,
+                        receivedAt = clock(),
+                    )).takeLast(MAX_PENDING_DIALOGS)
+                }
+            }
+            is Incoming.ScriptDialog -> {
+                val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
+                if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
+                _dialogs.update { queue ->
+                    (queue + ScriptDialog(
+                        objectId = m.objectId,
+                        objectName = m.objectName,
+                        ownerName = ownerName,
+                        message = m.message,
+                        channel = m.channel,
+                        imageId = m.imageId,
+                        buttons = m.buttons,
+                        ownerId = m.ownerId,
+                        receivedAt = clock(),
+                    )).takeLast(MAX_PENDING_DIALOGS)
+                }
             }
             is Incoming.RegionHandshake -> {
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
@@ -1138,6 +1192,7 @@ class ViewerSession(
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+                _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
                 coarse?.let { applyCoarse(it) }
             }
             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
@@ -1222,10 +1277,29 @@ class ViewerSession(
                 hoverHeight = m.hoverHeight,
             )
             is Incoming.AvatarAnimation -> scene.applyAvatarAnimation(m.avatarId, m.animations)
-            is Incoming.SoundTrigger -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Trigger(m.soundId, m.objectId, m.ownerId, app.linkpoint.core.scene.Vec3(m.position[0], m.position[1], m.position[2]), m.gain.coerceIn(0f, 1f)))
-            is Incoming.AttachedSound -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Attached(m.soundId, m.objectId, m.gain.coerceIn(0f, 1f), m.flags))
-            is Incoming.AttachedSoundGainChange -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.GainChange(m.objectId, m.gain.coerceIn(0f, 1f)))
-            is Incoming.PreloadSound -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Preload(m.entries.map { it.third }.distinct()))
+            is Incoming.SoundTrigger -> {
+                if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) ||
+                    (m.parentId != MuteListCodec.NULL_UUID && isMuted(m.parentId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) ||
+                    isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)
+                ) return
+                _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Trigger(m.soundId, m.objectId, m.ownerId, app.linkpoint.core.scene.Vec3(m.position[0], m.position[1], m.position[2]), m.gain.coerceIn(0f, 1f)))
+            }
+            is Incoming.AttachedSound -> {
+                if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
+                _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Attached(m.soundId, m.objectId, m.gain.coerceIn(0f, 1f), m.flags))
+            }
+            is Incoming.AttachedSoundGainChange -> {
+                if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
+                _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.GainChange(m.objectId, m.gain.coerceIn(0f, 1f)))
+            }
+            is Incoming.PreloadSound -> {
+                val allowed = m.entries.filterNot { (objId, ownerId, _) ->
+                    isMuted(objId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)
+                }
+                if (allowed.isNotEmpty()) {
+                    _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Preload(allowed.map { it.third }.distinct()))
+                }
+            }
             is Incoming.ParcelMediaUpdate -> {
                 val id = m.mediaId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                 _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
@@ -1266,6 +1340,11 @@ class ViewerSession(
                 }
                 requestNames(resolved.map { it.agentId })
             }
+            is Incoming.MuteListUpdate -> onMuteListUpdate(m)
+            is Incoming.UseCachedMuteList -> onUseCachedMuteList(m)
+            is Incoming.GenericMessage -> onGenericMessage(m)
+            is Incoming.SendXferPacket -> onSendXferPacket(m)
+            is Incoming.AbortXfer -> activeMuteXfers.remove(m.xferId)
             is Incoming.Unhandled -> Unit
         }
     }
@@ -1301,7 +1380,7 @@ class ViewerSession(
             0 -> if (!m.fromGroup) addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
             19 -> addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
             4, 9 -> system("${m.fromName} offered you an item: $text")
-            22 -> { system("${m.fromName} offered you a teleport: $text"); _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text) } }
+            22 -> { system("${m.fromName} offered you a teleport: $text"); _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) } }
             39 -> {
                 system("${m.fromName} accepted your friendship offer")
                 _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
@@ -1309,7 +1388,7 @@ class ViewerSession(
                 _knownNames.value = names.toMap()
             }
             40 -> system("${m.fromName} declined your friendship offer")
-            38, 41 -> { system("${m.fromName} sent a friendship offer: $text"); _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text) } }
+            38, 41 -> { system("${m.fromName} sent a friendship offer: $text"); _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) } }
             else -> Unit // typing indicators, group sessions and other dialogs are not shown
         }
     }
@@ -2121,21 +2200,224 @@ class ViewerSession(
         _scriptPermissions.update { list -> list - prompt }
     }
 
-    /** Block / mute a resident or object and persist to the simulator mute list. */
-    fun muteEntity(id: UUID, name: String, isObject: Boolean = false) {
-        requireConnected()
-        _mutedIds.update { it + id }
-        circuit!!.send(Messages.updateMuteListEntry(agentId, sessionId, id, name, if (isObject) 2 else 1))
-        system("Muted $name")
+    // ---- Grid Mute / Block List Sync & Enforcement --------------------------------------------
+
+    private fun requestMuteListFromServer() {
+        if (!::agentId.isInitialized || !::sessionId.isInitialized) return
+        val cachedCrc = muteCacheStore.load(agentId)?.crc ?: 0L
+        circuit?.send(Messages.muteListRequest(agentId, sessionId, cachedCrc))
     }
 
-    /** Unblock / unmute a resident or object. */
-    fun unmuteEntity(id: UUID, name: String) {
-        requireConnected()
-        _mutedIds.update { it - id }
-        circuit!!.send(Messages.removeMuteListEntry(agentId, sessionId, id, name))
-        system("Unmuted $name")
+    private fun onMuteListUpdate(m: Incoming.MuteListUpdate) {
+        if (!::agentId.isInitialized || m.agentId != agentId) return
+        val cleanFilename = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
+        if (cleanFilename.isEmpty()) return
+        val xferId = nextXferId.getAndIncrement()
+        activeMuteXfers[xferId] = PendingMuteXfer(xferId, cleanFilename)
+        circuit?.send(
+            Messages.requestXfer(
+                xferId = xferId,
+                filename = cleanFilename,
+                filePath = Messages.XFER_FILE_PATH_CACHE,
+                deleteOnCompletion = true,
+                useBigPackets = false,
+            ),
+        )
     }
+
+    private fun onUseCachedMuteList(m: Incoming.UseCachedMuteList) {
+        if (!::agentId.isInitialized) return
+        if (m.agentId != MuteListCodec.NULL_UUID && m.agentId != agentId) return
+        muteListSyncedFromServer = true
+        val cached = muteCacheStore.load(agentId)
+        if (cached != null) {
+            applyMuteEntries(cached.entries, persistToCache = false)
+        }
+    }
+
+    private fun onGenericMessage(m: Incoming.GenericMessage) {
+        if (!m.method.equals("emptymutelist", ignoreCase = true)) return
+        if (!::agentId.isInitialized) return
+        if (m.agentId != MuteListCodec.NULL_UUID && m.agentId != agentId) return
+        muteListSyncedFromServer = true
+        muteCacheStore.save(agentId, "", 0L)
+        applyMuteEntries(emptyList(), persistToCache = false)
+    }
+
+    private fun onSendXferPacket(m: Incoming.SendXferPacket) {
+        val xfer = activeMuteXfers[m.xferId] ?: return
+        val pktNum = m.packetNum
+        if (pktNum != xfer.expectedPacket) {
+            if (pktNum == xfer.expectedPacket - 1) {
+                circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+            }
+            return
+        }
+        if (pktNum == 0) {
+            if (m.data.size < 4) {
+                activeMuteXfers.remove(m.xferId)
+                return
+            }
+            xfer.declaredSize = WireReader(m.data).s32()
+            xfer.buffer.write(m.data, 4, m.data.size - 4)
+        } else {
+            xfer.buffer.write(m.data)
+        }
+        xfer.expectedPacket++
+        circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+        if (m.isLastPacket) {
+            activeMuteXfers.remove(m.xferId)
+            val assembled = xfer.buffer.toByteArray().let { bytes ->
+                if (xfer.declaredSize in 0 until bytes.size) bytes.copyOf(xfer.declaredSize) else bytes
+            }
+            val rawText = String(assembled, Charsets.UTF_8)
+            val parsed = MuteListCodec.parse(rawText)
+            val crc = MuteListCodec.crc32(assembled)
+            if (::agentId.isInitialized) {
+                muteCacheStore.save(agentId, rawText, crc)
+            }
+            muteListSyncedFromServer = true
+            applyMuteEntries(parsed, persistToCache = false)
+        }
+    }
+
+    /** Resolve child prims to their root prim UUID (`get_object_to_mute_from_id` in `llmutelist.cpp`). */
+    private fun resolveMuteTargetId(id: UUID): UUID {
+        val obj = scene.findByFullId(id) ?: return id
+        if (obj.isAvatar || obj.parentId == 0L) return id
+        var cur = obj
+        var hops = 0
+        while (cur.parentId != 0L && hops < 32) {
+            val parent = scene.get(cur.parentId) ?: break
+            if (::agentId.isInitialized && parent.fullId == agentId) break
+            cur = parent
+            hops++
+        }
+        return cur.fullId ?: id
+    }
+
+    /** True when [id] or legacy [name] is muted for [propertyFlag] (`0L` checks any/overall mute). */
+    fun isMuted(id: UUID?, name: String = "", propertyFlag: Long = 0L): Boolean {
+        val entries = _muteList.value
+        if (entries.isEmpty()) {
+            return id != null && id != MuteListCodec.NULL_UUID && id in _mutedIds.value
+        }
+        if (id != null && id != MuteListCodec.NULL_UUID) {
+            val rootId = resolveMuteTargetId(id)
+            val match = entries.firstOrNull {
+                it.type != MuteType.BY_NAME && (it.id == id || it.id == rootId)
+            }
+            if (match != null) return match.blocksProperty(propertyFlag)
+        }
+        val cleanName = name.trim()
+        if (cleanName.isNotEmpty()) {
+            val isKnownAvatar = id != null && scene.findByFullId(id)?.isAvatar == true
+            if (!isKnownAvatar && entries.any { it.type == MuteType.BY_NAME && it.name.equals(cleanName, ignoreCase = true) }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun applyMuteEntries(entries: List<MuteEntry>, persistToCache: Boolean) {
+        val previousVoiceMutes = _muteList.value
+            .filter { it.id != MuteListCodec.NULL_UUID && it.blocksProperty(MuteFlags.VOICE_CHAT) }
+            .map { it.id }
+            .toSet()
+        val enriched = entries.map { e ->
+            if (e.name.isBlank() && e.id != MuteListCodec.NULL_UUID) {
+                names[e.id]?.let { e.copy(name = it) } ?: e
+            } else e
+        }
+        _muteList.value = enriched
+        val uuidSet = enriched
+            .filter { it.id != MuteListCodec.NULL_UUID }
+            .map { it.id }
+            .toSet()
+        _mutedIds.value = uuidSet
+
+        val currentVoiceMutes = enriched
+            .filter { it.id != MuteListCodec.NULL_UUID && it.blocksProperty(MuteFlags.VOICE_CHAT) }
+            .map { it.id }
+            .toSet()
+        for (id in currentVoiceMutes - previousVoiceMutes) voice.setPeerMuted(id, true)
+        for (id in previousVoiceMutes - currentVoiceMutes) voice.setPeerMuted(id, false)
+
+        if (enriched.isNotEmpty()) {
+            purgeMutedPrompts()
+            val unknownAgents = enriched
+                .filter { it.type == MuteType.AGENT && it.id != MuteListCodec.NULL_UUID && it.name.isBlank() }
+                .map { it.id }
+            if (unknownAgents.isNotEmpty()) requestNames(unknownAgents)
+        }
+        if (persistToCache && ::agentId.isInitialized) {
+            val formatted = MuteListCodec.format(enriched)
+            muteCacheStore.save(agentId, formatted, MuteListCodec.crc32(formatted))
+        }
+    }
+
+    private fun purgeMutedPrompts() {
+        _dialogs.update { list ->
+            list.filterNot { d -> isMuted(d.objectId, d.objectName) || isMuted(d.ownerId, d.ownerName) }
+        }
+        _offers.update { list ->
+            list.filterNot { o -> isMuted(o.fromAgentId, o.fromName) }
+        }
+        _scriptPermissions.update { list ->
+            list.filterNot { p -> isMuted(p.taskId, p.objectName) || isMuted(null, p.objectOwner) }
+        }
+    }
+
+    /** Block / mute a resident or object and persist to the simulator mute list. */
+    fun muteEntity(id: UUID, name: String, isObject: Boolean = false, flags: Long = MuteFlags.DEFAULT) {
+        requireConnected()
+        if (!isObject && id == agentId) return
+        if (!isObject && MuteListCodec.isLinden(name) && (flags and MuteFlags.TEXT_CHAT) == 0L) return
+        val targetId = if (isObject && id != MuteListCodec.NULL_UUID) resolveMuteTargetId(id) else id
+        val cleanName = name.trim().ifEmpty { names[targetId].orEmpty() }
+        val type = when {
+            targetId == MuteListCodec.NULL_UUID -> MuteType.BY_NAME
+            isObject -> MuteType.OBJECT
+            else -> MuteType.AGENT
+        }
+        if (type == MuteType.BY_NAME && cleanName.isEmpty()) return
+        val entry = MuteEntry(targetId, cleanName, type, flags and 0xFFFFFFFFL)
+        val updated = _muteList.value.filterNot {
+            if (entry.type == MuteType.BY_NAME) it.type == MuteType.BY_NAME && it.name.equals(entry.name, ignoreCase = true)
+            else it.type != MuteType.BY_NAME && it.id == entry.id
+        } + entry
+        muteListSyncedFromServer = true
+        applyMuteEntries(updated, persistToCache = true)
+        circuit!!.send(Messages.updateMuteListEntry(agentId, sessionId, entry.id, entry.name, entry.type.code, entry.flags))
+        system("Muted ${cleanName.ifBlank { entry.id.toString() }}")
+    }
+
+    /** Legacy name-only mute (`MuteType.BY_NAME`, null UUID). */
+    fun muteByName(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        muteEntity(MuteListCodec.NULL_UUID, clean, isObject = false)
+    }
+
+    /** Unblock / unmute a resident, object, or legacy name mute. */
+    fun unmuteEntity(id: UUID, name: String = "") {
+        requireConnected()
+        val existing = _muteList.value.firstOrNull {
+            if (id == MuteListCodec.NULL_UUID) it.type == MuteType.BY_NAME && it.name.equals(name.trim(), ignoreCase = true)
+            else it.type != MuteType.BY_NAME && it.id == id
+        }
+        val wireName = name.trim().ifEmpty { existing?.name ?: names[id].orEmpty() }
+        val updated = _muteList.value.filterNot {
+            if (id == MuteListCodec.NULL_UUID) it.type == MuteType.BY_NAME && it.name.equals(wireName, ignoreCase = true)
+            else it.type != MuteType.BY_NAME && it.id == id
+        }
+        applyMuteEntries(updated, persistToCache = true)
+        circuit!!.send(Messages.removeMuteListEntry(agentId, sessionId, id, wireName))
+        system("Unmuted ${wireName.ifBlank { id.toString() }}")
+    }
+
+    /** Unblock a [MuteEntry] directly from the Blocked list manager. */
+    fun unmuteEntry(entry: MuteEntry) = unmuteEntity(entry.id, entry.name)
 
     /** Toggle Always Run on the simulator (SetAlwaysRun Low 88). */
     fun setAlwaysRun(enabled: Boolean) {
@@ -2443,6 +2725,8 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
         activeSearchQueryId = null
+        activeMuteXfers.clear()
+        muteListSyncedFromServer = false
         _isSeated.value = false
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()

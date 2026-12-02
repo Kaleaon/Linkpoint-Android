@@ -144,6 +144,26 @@ sealed class Incoming {
     data class DirGroupsReply(val queryId: UUID, val results: List<DirGroupResult>) : Incoming()
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
+    /** MuteListUpdate (Low 318): simulator announces a mute list file ready for Xfer download from LL_PATH_CACHE. */
+    data class MuteListUpdate(val agentId: UUID, val filename: String) : Incoming()
+    /** UseCachedMuteList (Low 319): simulator confirms the viewer's cached MuteCRC is current. */
+    data class UseCachedMuteList(val agentId: UUID) : Incoming()
+    /** GenericMessage (Low 261): method-dispatched simulator message (e.g. `"emptymutelist"`). */
+    data class GenericMessage(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val transactionId: UUID,
+        val method: String,
+        val invoice: UUID,
+        val params: List<String>,
+    ) : Incoming()
+    /** SendXferPacket (High 18): one Xfer chunk; bit 0x80000000 on [packet] marks EOF, and packet 0 prefixes a 4-byte S32 total size. */
+    data class SendXferPacket(val xferId: Long, val packet: Long, val data: ByteArray) : Incoming() {
+        val packetNum: Int get() = (packet and 0x0FFFFFFFL).toInt()
+        val isLastPacket: Boolean get() = (packet and 0x80000000L) != 0L
+    }
+    /** AbortXfer (Low 157): simulator aborted an Xfer transfer. */
+    data class AbortXfer(val xferId: Long, val result: Int) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -151,6 +171,10 @@ data class MapBlockInfo(val x: Int, val y: Int, val name: String, val access: In
 
 object Messages {
     private val NULL_UUID = UUID(0, 0)
+    /** `ELLPath::LL_PATH_CACHE` (`lldir.h`), used by `RequestXfer` when fetching mute list files. */
+    const val XFER_FILE_PATH_CACHE = 4
+    /** EOF flag bit in `SendXferPacket.XferID.Packet` (`LLXferManager::encodePacketNum`). */
+    const val XFER_EOF_FLAG = 0x80000000L
 
     private fun agentData(agentId: UUID, sessionId: UUID) = WireWriter().uuid(agentId).uuid(sessionId)
 
@@ -564,7 +588,18 @@ object Messages {
         true,
     )
 
-    /** Mute / block a resident or object (UpdateMuteListEntry, Low 263). muteType: 1 = resident, 2 = object. */
+    /** Request the resident's mute list from the simulator (`MuteListRequest`, Low 262). */
+    fun muteListRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        muteCrc: Long = 0L,
+    ): Outgoing = Outgoing(
+        Msg.MuteListRequest,
+        agentData(agentId, sessionId).u32(muteCrc).toByteArray(),
+        true,
+    )
+
+    /** Mute / block a resident or object (`UpdateMuteListEntry`, Low 263). muteType: 0 = by-name, 1 = resident, 2 = object, 3 = group. */
     fun updateMuteListEntry(
         agentId: UUID,
         sessionId: UUID,
@@ -578,7 +613,7 @@ object Messages {
         true,
     )
 
-    /** Remove a mute/block entry (RemoveMuteListEntry, Low 264). */
+    /** Remove a mute/block entry (`RemoveMuteListEntry`, Low 264). */
     fun removeMuteListEntry(
         agentId: UUID,
         sessionId: UUID,
@@ -589,6 +624,78 @@ object Messages {
         agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).toByteArray(),
         true,
     )
+
+    /** Announce an updated mute list Xfer filename (`MuteListUpdate`, Low 318). */
+    fun muteListUpdate(agentId: UUID, filename: String): Outgoing = Outgoing(
+        Msg.MuteListUpdate,
+        WireWriter().uuid(agentId).str1(filename.take(254)).toByteArray(),
+        true,
+    )
+
+    /** Confirm the viewer's cached mute list CRC matches (`UseCachedMuteList`, Low 319). */
+    fun useCachedMuteList(agentId: UUID): Outgoing = Outgoing(
+        Msg.UseCachedMuteList,
+        WireWriter().uuid(agentId).toByteArray(),
+        true,
+    )
+
+    /** Request a file or vfile over the Second Life Xfer system (`RequestXfer`, Low 156). */
+    fun requestXfer(
+        xferId: Long,
+        filename: String,
+        filePath: Int = XFER_FILE_PATH_CACHE,
+        deleteOnCompletion: Boolean = true,
+        useBigPackets: Boolean = false,
+        vFileId: UUID = NULL_UUID,
+        vFileType: Int = -1,
+    ): Outgoing = Outgoing(
+        Msg.RequestXfer,
+        WireWriter()
+            .u64(xferId)
+            .str1(filename.take(254))
+            .u8(filePath)
+            .bool(deleteOnCompletion)
+            .bool(useBigPackets)
+            .uuid(vFileId)
+            .s16(vFileType)
+            .toByteArray(),
+        true,
+    )
+
+    /** Acknowledge an Xfer data packet (`ConfirmXferPacket`, High 19). */
+    fun confirmXferPacket(xferId: Long, packet: Long): Outgoing = Outgoing(
+        Msg.ConfirmXferPacket,
+        WireWriter().u64(xferId).u32(packet and 0x0FFFFFFFL).toByteArray(),
+        false,
+    )
+
+    /** Abort an in-flight Xfer (`AbortXfer`, Low 157). */
+    fun abortXfer(xferId: Long, result: Int): Outgoing = Outgoing(
+        Msg.AbortXfer,
+        WireWriter().u64(xferId).s32(result).toByteArray(),
+        true,
+    )
+
+    /** Build a `SendXferPacket` (High 18) frame; when [packetNum] == 0 and [totalSizePrefix] != null, prefixes S32 size. */
+    fun sendXferPacket(
+        xferId: Long,
+        packetNum: Int,
+        payload: ByteArray,
+        isLast: Boolean,
+        totalSizePrefix: Int? = if (packetNum == 0) payload.size else null,
+    ): Outgoing {
+        val wirePacket = (packetNum.toLong() and 0x0FFFFFFFL) or (if (isLast) XFER_EOF_FLAG else 0L)
+        val data = if (totalSizePrefix != null) {
+            WireWriter().s32(totalSizePrefix).bytes(payload).toByteArray()
+        } else {
+            payload
+        }
+        return Outgoing(
+            Msg.SendXferPacket,
+            WireWriter().u64(xferId).u32(wirePacket).bin2(data).toByteArray(),
+            false,
+        )
+    }
 
     fun avatarPropertiesRequest(agentId: UUID, sessionId: UUID, avatarId: UUID) =
         Outgoing(Msg.AvatarPropertiesRequest, agentData(agentId, sessionId).uuid(avatarId).toByteArray(), true)
@@ -1174,6 +1281,20 @@ object Messages {
                 val entries = List(n) { ParcelAccessEntry(r.uuid(), r.s32(), r.u32()) }
                 Incoming.ParcelAccessListReply(localId, flags, entries)
             }
+            Msg.MuteListUpdate -> Incoming.MuteListUpdate(r.uuid(), r.str1())
+            Msg.UseCachedMuteList -> Incoming.UseCachedMuteList(r.uuid())
+            Msg.GenericMessage -> {
+                val aid = r.uuid()
+                val sid = r.uuid()
+                val tid = r.uuid()
+                val method = r.str1()
+                val invoice = r.uuid()
+                val paramCount = r.u8()
+                val params = List(paramCount) { r.str1() }
+                Incoming.GenericMessage(aid, sid, tid, method, invoice, params)
+            }
+            Msg.SendXferPacket -> Incoming.SendXferPacket(r.u64(), r.u32(), r.bin2())
+            Msg.AbortXfer -> Incoming.AbortXfer(r.u64(), r.s32())
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)
         }

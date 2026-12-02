@@ -28,6 +28,8 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -76,6 +78,7 @@ class ViewerHost(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
+        muteCacheStore = prefs.muteCacheStore,
     )
     val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] })
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] })
@@ -98,6 +101,7 @@ class ViewerHost(
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+    val customGrids = MutableStateFlow(prefs.loadCustomGrids())
     val contacts = MutableStateFlow(prefs.loadContacts())
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
@@ -137,6 +141,10 @@ class ViewerHost(
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Active resident or in-world object L$ payment modal target, or null when closed. */
     val paymentTarget = MutableStateFlow<PaymentTarget?>(null)
+    /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
+    val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
+    /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
+    val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
     init {
         session.voice.engine = voiceEngine
@@ -157,6 +165,10 @@ class ViewerHost(
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
+                if (st == ConnectionState.DISCONNECTED) {
+                    pendingTeleportPrompt.value = null
+                    paymentTarget.value = null
+                }
             }
         }
         scope.launch {
@@ -247,6 +259,7 @@ class ViewerHost(
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
+            pendingTeleportPrompt.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
@@ -258,6 +271,46 @@ class ViewerHost(
 
     fun dismissPaymentModal() {
         paymentTarget.value = null
+    }
+
+    /**
+     * Handles an external `ACTION_VIEW` SLurl deep link (`secondlife://`, `sl://`, `hop://`,
+     * `maps.secondlife.com/secondlife/`). Prefills the login start location when disconnected,
+     * or queues a confirmation dialog before triggering an in-session teleport when connected.
+     */
+    fun handleExternalSlurl(rawUri: String): Boolean {
+        val dest = SlurlParser.parseUrl(rawUri) ?: return false
+        bugReporter.recordBreadcrumb("slurl", "External SLurl received: ${dest.toDisplayLabel()}")
+        return when (session.state.value) {
+            ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> {
+                SlurlParser.matchKnownGridKey(dest.gridHost)?.let { prefs.gridKey = it }
+                prefs.startLocation = dest.toStartLocationUri()
+                pendingLoginDestination.value = dest
+                true
+            }
+            ConnectionState.CONNECTING, ConnectionState.CONNECTED -> {
+                pendingTeleportPrompt.value = dest
+                true
+            }
+        }
+    }
+
+    fun consumePendingLoginDestination() {
+        pendingLoginDestination.value = null
+    }
+
+    fun dismissPendingTeleport() {
+        pendingTeleportPrompt.value = null
+    }
+
+    fun confirmPendingTeleport() {
+        val dest = pendingTeleportPrompt.value ?: return
+        pendingTeleportPrompt.value = null
+        scope.launch {
+            runCatching {
+                session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
+            }
+        }
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
@@ -341,6 +394,19 @@ class ViewerHost(
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
         GridInfoClient.fetchLiveInfo(http, grid)
+    }
+
+    suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
+        val grid = LoginClient.resolveCustomGrid(http, rawUri, customLabel)
+        val updated = prefs.addCustomGrid(grid)
+        customGrids.value = updated
+        prefs.gridKey = grid.key
+        grid
+    }
+
+    fun deleteCustomGrid(key: String) {
+        val updated = prefs.removeCustomGrid(key)
+        customGrids.value = updated
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
