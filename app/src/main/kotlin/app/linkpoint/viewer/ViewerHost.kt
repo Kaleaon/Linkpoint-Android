@@ -100,6 +100,7 @@ class ViewerHost(
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+    val customGrids = MutableStateFlow(prefs.loadCustomGrids())
     val contacts = MutableStateFlow(prefs.loadContacts())
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
@@ -380,6 +381,19 @@ class ViewerHost(
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
         GridInfoClient.fetchLiveInfo(http, grid)
+    }
+
+    suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
+        val grid = LoginClient.resolveCustomGrid(http, rawUri, customLabel)
+        val updated = prefs.addCustomGrid(grid)
+        customGrids.value = updated
+        prefs.gridKey = grid.key
+        grid
+    }
+
+    fun deleteCustomGrid(key: String) {
+        val updated = prefs.removeCustomGrid(key)
+        customGrids.value = updated
     }
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
