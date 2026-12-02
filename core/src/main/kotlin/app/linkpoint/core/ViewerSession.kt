@@ -595,8 +595,6 @@ class ViewerSession(
     private var circuitJobs = mutableListOf<Job>()
     private val names = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val names = HashMap<UUID, String>()
-    private val requestedNames = HashSet<UUID>()
     private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
