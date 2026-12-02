@@ -32,6 +32,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
 
 enum class GridSplashTab(val label: String) {
@@ -219,7 +221,7 @@ private fun GridInfoDetails(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (loading) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                 Text("Querying live grid status…", style = MaterialTheme.typography.labelMedium)
             }
         }

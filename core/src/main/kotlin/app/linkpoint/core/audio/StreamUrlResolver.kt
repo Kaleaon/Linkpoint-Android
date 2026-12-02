@@ -164,6 +164,26 @@ object StreamUrlResolver {
         )
     }
 
+    /** True for HTTP client/policy error codes where retrying the same URL will never succeed (e.g., 404 Not Found). */
+    fun isPermanentHttpFailure(statusCode: Int): Boolean =
+        statusCode == 400 || statusCode == 401 || statusCode == 403 ||
+            statusCode == 404 || statusCode == 410 || statusCode == 451
+
+    /** True if the HTTP Content-Type header indicates an unpacked playlist manifest rather than raw audio/video. */
+    fun looksLikePlaylistContentType(contentType: String?): Boolean {
+        val ct = contentType?.lowercase().orEmpty()
+        return ct.contains("mpegurl") ||
+            ct.contains("scpls") ||
+            ct.contains("x-pls") ||
+            ct.contains("xspf") ||
+            ct.contains("audio/x-mpegurl") ||
+            ct.contains("application/pls")
+    }
+
+    /** True if an HTTP endpoint returned an HTML status/error page instead of an audio stream. */
+    fun isHtmlContentType(contentType: String?): Boolean =
+        contentType?.lowercase()?.contains("text/html") == true
+
     private fun resolveRelative(baseUrl: String, entry: String): String? {
         val clean = entry.trim()
         if (clean.isEmpty()) return null

@@ -55,7 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.linkpoint.core.audio.StreamUrlResolver
@@ -463,9 +466,28 @@ fun SoundScreen(host: ViewerHost) {
 @Composable
 private fun ParcelVideoPlayerDialog(url: String, volume: Float, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    var errorMessage by remember(url) { mutableStateOf<String?>(null) }
     val exo = remember(url) {
         ExoPlayer.Builder(ctx).build().apply {
             this.volume = volume.coerceIn(0f, 1f)
+            addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    var cur: Throwable? = error
+                    var code: Int? = null
+                    while (cur != null) {
+                        if (cur is HttpDataSource.InvalidResponseCodeException) {
+                            code = cur.responseCode
+                            break
+                        }
+                        cur = cur.cause
+                    }
+                    errorMessage = if (code != null) {
+                        "Video stream unavailable (HTTP $code)"
+                    } else {
+                        "Video playback error: ${error.errorCodeName}"
+                    }
+                }
+            })
             setMediaItem(MediaItem.fromUri(Uri.parse(url)))
             playWhenReady = true
             prepare()
@@ -481,6 +503,14 @@ private fun ParcelVideoPlayerDialog(url: String, volume: Float, onDismiss: () ->
             onClose = onDismiss,
             modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).testTag("parcel_video_dialog"),
         ) {
+            errorMessage?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             AndroidView(
                 factory = { context ->
                     PlayerView(context).apply {
