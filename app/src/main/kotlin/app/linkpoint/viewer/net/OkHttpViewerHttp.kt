@@ -34,6 +34,20 @@ class OkHttpViewerHttp(
         timeoutMs: Int,
     ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
 
+    override suspend fun put(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse = request("PUT", url, body, contentType, headers, timeoutMs)
+
+    override suspend fun delete(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse = request("DELETE", url, null, null, headers, timeoutMs)
+
     override suspend fun request(
         method: String,
         url: String,

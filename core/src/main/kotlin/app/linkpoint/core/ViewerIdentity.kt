@@ -7,6 +7,9 @@ package app.linkpoint.core
  */
 object ViewerIdentity {
     const val CHANNEL = "Linkpoint Viewer"
-    const val VERSION = "2.0.0"
+    const val BASE_VERSION = "2.0.0"
+    const val BUILD_RUN = 27
+    const val VERSION = "2.0.0.27"
+    const val VERSION_CODE = 1027
     const val IDENTITY = "$CHANNEL $VERSION"
 }

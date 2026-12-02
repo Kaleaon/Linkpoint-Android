@@ -27,6 +27,13 @@ class SceneStore {
         version++
     }
 
+    /** Apply an optimistic local edit (shape, texture entry, flags, transform) to [localId] and bump [version]. */
+    fun updateObjectLocal(localId: Long, transform: (SimObject) -> SimObject) {
+        if (objects.computeIfPresent(localId) { _, obj -> transform(obj) } != null) {
+            version++
+        }
+    }
+
     fun clear() { objects.clear(); overrides.clear(); pendingMedia.clear(); avatarStates.clear(); version++ }
     internal fun putForTest(obj: SimObject) { objects[obj.localId] = obj; version++ }
 

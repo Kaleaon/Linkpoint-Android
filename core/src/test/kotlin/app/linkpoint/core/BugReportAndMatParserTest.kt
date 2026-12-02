@@ -92,6 +92,13 @@ class BugReportAndMatParserTest {
         assertTrue(md.contains("# Linkpoint Bug Report"))
         assertTrue(md.contains("Mobile Compiled (filamat-android)"))
         assertTrue(md.contains("Entered Ahern"))
+
+        val ghUrl = BugReportFormatter.toGitHubIssueUrl(
+            report.copy(severity = BugReportSeverity.FATAL_CRASH, userNotes = "Crashed while teleporting"),
+        )
+        assertTrue(ghUrl.startsWith("https://github.com/Kaleaon/Linkpoint-Android/issues/new?title="))
+        assertTrue(ghUrl.contains("labels=bug%2Ccrash-report"))
+        assertTrue(ghUrl.contains("Crashed+while+teleporting"))
     }
 
     @Test

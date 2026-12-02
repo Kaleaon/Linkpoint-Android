@@ -44,6 +44,20 @@ class CachingHttp(
         timeoutMs: Int,
     ): HttpResponse = delegate.post(url, body, contentType, headers, timeoutMs)
 
+    override suspend fun put(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse = delegate.put(url, body, contentType, headers, timeoutMs)
+
+    override suspend fun delete(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse = delegate.delete(url, headers, timeoutMs)
+
     override suspend fun request(
         method: String,
         url: String,
@@ -54,6 +68,8 @@ class CachingHttp(
     ): HttpResponse = when (method.uppercase()) {
         "GET" -> get(url, headers, timeoutMs)
         "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
+        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
+        "DELETE" -> delete(url, headers, timeoutMs)
         else -> delegate.request(method, url, body, contentType, headers, timeoutMs)
     }
 

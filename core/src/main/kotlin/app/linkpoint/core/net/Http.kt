@@ -25,6 +25,10 @@ class HttpResponse(val status: Int, val body: ByteArray) {
 interface Http {
     suspend fun get(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse
     suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse
+    suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse =
+        post(url, body, contentType, headers, timeoutMs)
+    suspend fun delete(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = 30_000): HttpResponse =
+        HttpResponse(405, ByteArray(0))
 
     suspend fun request(
         method: String,
@@ -36,6 +40,8 @@ interface Http {
     ): HttpResponse = when (method.uppercase()) {
         "GET" -> get(url, headers, timeoutMs)
         "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
+        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
+        "DELETE" -> delete(url, headers, timeoutMs)
         else -> throw UnsupportedOperationException("HTTP method $method is not supported by ${this::class.simpleName}")
     }
 }
@@ -47,6 +53,12 @@ class UrlConnectionHttp : Http {
 
     override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
         request("POST", url, body, contentType, headers, timeoutMs)
+
+    override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+        request("PUT", url, body, contentType, headers, timeoutMs)
+
+    override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int) =
+        request("DELETE", url, null, null, headers, timeoutMs)
 
     override suspend fun request(
         method: String,

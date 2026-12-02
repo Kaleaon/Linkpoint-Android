@@ -31,7 +31,16 @@ class PrimVolumeTest {
 
     @Test fun triangleWindingMatchesNormals() {
         // Every triangle's geometric normal must agree with its vertex normals (front faces are CCW).
-        for (p in listOf(PrimParams(), PrimParams(profileCurve = 0), PrimParams(profileCurve = 0, profileHollow = 0.5f, profileBegin = 0.2f))) {
+        val shapes = listOf(
+            PrimParams(),
+            PrimParams(profileCurve = 0),
+            PrimParams(profileCurve = 0, profileHollow = 0.5f, profileBegin = 0.2f),
+            PrimParams(pathCurve = 0x20, profileCurve = 5), // Sphere
+            PrimParams(pathCurve = 0x20, profileCurve = 5, profileBegin = 0.2f, profileEnd = 0.8f, profileHollow = 0.4f), // Hollow cut sphere
+            PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f), // Torus
+            PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f, pathBegin = 0.25f, pathEnd = 0.75f, profileHollow = 0.4f), // Cut hollow torus
+        )
+        for (p in shapes) {
             val m = PrimVolume.build(p)
             for (f in m.faces) {
                 var i = 0
@@ -42,12 +51,40 @@ class PrimVolumeTest {
                     val gx = uy * vz - uz * vy; val gy = uz * vx - ux * vz; val gz = ux * vy - uy * vx
                     if (gx * gx + gy * gy + gz * gz > 1e-10f) {
                         val dot = gx * f.normals[a] + gy * f.normals[a + 1] + gz * f.normals[a + 2]
-                        assertTrue("inverted triangle in face ${f.faceIndex}", dot > 0f)
+                        assertTrue("inverted triangle in face ${f.faceIndex} for $p", dot > 0f)
                     }
                     i += 3
                 }
             }
         }
+    }
+
+    @Test fun spherePolesAndUvsAreNotUpsideDown() {
+        // Bottom hemisphere (profileBegin=0, profileEnd=0.5) must lie in z <= 0; top hemisphere in z >= 0.
+        val bottomHemi = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5, profileBegin = 0f, profileEnd = 0.5f))
+        val topHemi = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5, profileBegin = 0.5f, profileEnd = 1f))
+        val bottomSide = bottomHemi.faces.first { it.faceIndex == 1 }
+        val topSide = topHemi.faces.first { it.faceIndex == 1 }
+        for (i in 0 until bottomSide.vertexCount) {
+            assertTrue("bottom hemisphere z=${bottomSide.positions[i * 3 + 2]} should be <= 0", bottomSide.positions[i * 3 + 2] <= 1e-3f)
+        }
+        for (i in 0 until topSide.vertexCount) {
+            assertTrue("top hemisphere z=${topSide.positions[i * 3 + 2]} should be >= 0", topSide.positions[i * 3 + 2] >= -1e-3f)
+        }
+        // Full sphere: V near 0 sits at bottom pole (z < 0) and V near 1 sits at top pole (z > 0).
+        val sphere = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5))
+        val side = sphere.faces.first { it.faceIndex == 1 }
+        var avgZLowV = 0f; var countLow = 0
+        var avgZHighV = 0f; var countHigh = 0
+        for (i in 0 until side.vertexCount) {
+            val v = side.uvs[i * 2 + 1]
+            val z = side.positions[i * 3 + 2]
+            if (v < 0.15f) { avgZLowV += z; countLow++ }
+            if (v > 0.85f) { avgZHighV += z; countHigh++ }
+        }
+        assertTrue(countLow > 0 && countHigh > 0)
+        assertTrue("low V avgZ=$avgZLowV should be negative", avgZLowV / countLow < -0.3f)
+        assertTrue("high V avgZ=$avgZHighV should be positive", avgZHighV / countHigh > 0.3f)
     }
 
     @Test fun cylinderHasTopSideBottom() {
