@@ -435,8 +435,8 @@ class GroupAndOffersTest {
             val acceptIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == inviteTx1 } }
             assertEquals(ImDialog.GROUP_INVITATION_ACCEPT, acceptIm.dialog)
             assertEquals(paidGroupId, acceptIm.toAgentId)
-            assertTrue("Accepting group invite should request updated group data", sim.agentDataUpdateRequests.get() >= 1)
-            assertTrue("Accepting paid group invite should refresh L$ balance", sim.moneyBalanceRequests.get() > initialBalanceReqs)
+            eventually { sim.agentDataUpdateRequests.get().takeIf { it >= 1 } }
+            eventually { sim.moneyBalanceRequests.get().takeIf { it > initialBalanceReqs } }
             val joined = s.groups.value.firstOrNull { it.id == paidGroupId }
             assertNotNull("Accepted group must appear in resident group list", joined)
             assertEquals("Mainland Architects", joined!!.name)
