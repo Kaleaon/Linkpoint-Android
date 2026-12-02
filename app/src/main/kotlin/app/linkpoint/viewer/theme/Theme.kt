@@ -186,6 +186,10 @@ fun buildLinkpointExtraColors(
     val effectiveLight = palette.light && !forceVoid
     val bg = if (forceVoid) Color(0xFF000000) else palette.color("bg")
     val surf = if (forceVoid) Color(0xFF0E0E14) else palette.color("surf")
+    // The elevated panel container (== the scheme's surfaceContainerHigh): status tokens
+    // are drawn as text and accents on tool-panel containers, not only on bg/surf, so they
+    // must hold chrome contrast against this third surface too.
+    val surf2 = if (forceVoid) Color(0xFF1A1A24) else palette.color("surf2")
     val ink = ColorContrast.ensureMinContrastAgainstBoth(
         if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink"),
         bg,
@@ -193,10 +197,16 @@ fun buildLinkpointExtraColors(
         ColorContrast.WCAG_AA_TEXT,
     )
 
-    val ok = ColorContrast.ensureMinContrastAgainstBoth(palette.color("ok"), bg, surf, ColorContrast.WCAG_AA_CHROME)
-    val warn = ColorContrast.ensureMinContrastAgainstBoth(palette.color("warn"), bg, surf, ColorContrast.WCAG_AA_CHROME)
-    val info = ColorContrast.ensureMinContrastAgainstBoth(palette.color("info"), bg, surf, ColorContrast.WCAG_AA_CHROME)
-    val badge = ColorContrast.ensureMinContrastAgainstBoth(palette.color("bdg"), bg, surf, ColorContrast.WCAG_AA_CHROME)
+    fun statusToken(raw: Color): Color = ColorContrast.ensureMinContrast(
+        ColorContrast.ensureMinContrastAgainstBoth(raw, bg, surf, ColorContrast.WCAG_AA_CHROME),
+        surf2,
+        ColorContrast.WCAG_AA_CHROME,
+    )
+
+    val ok = statusToken(palette.color("ok"))
+    val warn = statusToken(palette.color("warn"))
+    val info = statusToken(palette.color("info"))
+    val badge = statusToken(palette.color("bdg"))
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, ColorContrast.WCAG_AA_TEXT)
     val onOk = ColorContrast.bestOnColor(ok, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onWarn = ColorContrast.bestOnColor(warn, bg, ink, ColorContrast.WCAG_AA_TEXT)

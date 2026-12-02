@@ -12,6 +12,9 @@
     <string name="inventory_load_failed">Could not load this folder</string>
     <string name="loading_profile">Loading profile…</string>
     <string name="profile_load_failed">The grid did not answer.</string>
+    <string name="loading_pay_price">Loading vendor prices…</string>
+    <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
+    <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
     <string name="error_recovery_reconnecting">Network disconnected. Reconnecting automatically…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
     <string name="action_retry">Retry</string>

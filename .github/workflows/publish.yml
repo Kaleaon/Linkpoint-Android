@@ -19,16 +19,20 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: publish-main
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      version_code: ${{ steps.version.outputs.code }}
+      version_name: ${{ steps.version.outputs.name }}
+      apk_sha256: ${{ steps.apk.outputs.sha256 }}
     steps:
       - name: Check out main
         uses: actions/checkout@v5
@@ -73,16 +77,19 @@ jobs:
 
       - name: Compute version for this publish
         id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           # versionCode must strictly increase so Android accepts each
           # published APK as an update over the last one. The run number
           # never repeats and never goes backwards; the +1000 offset keeps
           # CI codes above the local-build default of 1.
-          CODE=$((1000 + ${{ github.run_number }}))
-          NAME="2.0.0.${{ github.run_number }}"
-          echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          echo "Publishing Linkpoint $NAME (versionCode $CODE) from ${GITHUB_SHA::7}"
+          CODE=$((1000 + RUN_NUMBER))
+          NAME="2.0.0.${RUN_NUMBER}"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
       - name: Make gradlew executable
         # AI Studio imports have stripped this bit before; never let a
@@ -96,35 +103,78 @@ jobs:
         run: ./gradlew :core:test --build-cache --no-daemon --stacktrace
 
       - name: Build release APK
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         run: >-
           ./gradlew :app:assembleRelease --build-cache --no-daemon --stacktrace
-          -PlinkpointVersionCode=${{ steps.version.outputs.code }}
-          -PlinkpointVersionName=${{ steps.version.outputs.name }}
+          "-PlinkpointVersionCode=${VERSION_CODE}"
+          "-PlinkpointVersionName=${VERSION_NAME}"
 
-      - name: Prepare APK for release
+      - name: Prepare APK and SHA-256 checksum
         id: apk
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           SRC="app/build/outputs/apk/release/app-release.apk"
           test -f "$SRC"
-          DEST="Linkpoint-${{ steps.version.outputs.name }}.apk"
+          DEST="Linkpoint-${VERSION_NAME}.apk"
+          CHECKSUM="${DEST}.sha256"
           cp "$SRC" "$DEST"
-          SHA256=$(sha256sum "$DEST" | cut -d' ' -f1)
-          echo "path=$DEST" >> "$GITHUB_OUTPUT"
-          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
-          ls -lh "$DEST"
+          sha256sum "$DEST" > "$CHECKSUM"
+          sha256sum -c "$CHECKSUM"
+          SHA256=$(cut -d' ' -f1 < "$CHECKSUM")
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          ls -lh "$DEST" "$CHECKSUM"
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: linkpoint-release-apk-${{ github.run_number }}
+          path: |
+            Linkpoint-${{ steps.version.outputs.name }}.apk
+            Linkpoint-${{ steps.version.outputs.name }}.apk.sha256
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Download release APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: linkpoint-release-apk-${{ github.run_number }}
+
+      - name: Verify APK checksum
+        env:
+          VERSION_NAME: ${{ needs.build.outputs.version_name }}
+        run: sha256sum -c "Linkpoint-${VERSION_NAME}.apk.sha256"
+
+      - name: Attest APK build provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: Linkpoint-${{ needs.build.outputs.version_name }}.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ steps.version.outputs.name }}
-          name: Linkpoint ${{ steps.version.outputs.name }}
+          tag_name: v${{ needs.build.outputs.version_name }}
+          name: Linkpoint ${{ needs.build.outputs.version_name }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           body: |
             Automatic build of `main` at ${{ github.sha }}.
 
-            **Install:** download `Linkpoint-${{ steps.version.outputs.name }}.apk` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ steps.version.outputs.code }}).
+            **Install:** download `Linkpoint-${{ needs.build.outputs.version_name }}.apk` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ needs.build.outputs.version_code }}).
 
-            **APK SHA-256:** `${{ steps.apk.outputs.sha256 }}`
-          files: ${{ steps.apk.outputs.path }}
+            **APK SHA-256:** `${{ needs.build.outputs.apk_sha256 }}`
+          files: |
+            Linkpoint-${{ needs.build.outputs.version_name }}.apk
+            Linkpoint-${{ needs.build.outputs.version_name }}.apk.sha256
           make_latest: true
           fail_on_unmatched_files: true
