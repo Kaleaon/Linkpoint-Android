@@ -164,11 +164,20 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
             .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
             .usage(usage)
             .build(engine)
-        // Upload level 0 only and generate the mip chain on the GPU: Filament 1.53.4's JNI
-        // nSetImage3D right-shifts the passed height by `level` again, causing a native buffer
-        // overflow abort for any level >= 1 with height >= 2.
+        // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
+        // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
+        // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance).
         val base = d.levels[0]
-        val buf = ByteBuffer.allocateDirect(base.size).order(ByteOrder.nativeOrder()).put(base).also { it.flip() }
+        val rowBytes = d.width * 4
+        val buf = ByteBuffer.allocateDirect(base.size).order(ByteOrder.nativeOrder())
+        if (d.height > 1 && base.size == rowBytes * d.height) {
+            for (y in d.height - 1 downTo 0) {
+                buf.put(base, y * rowBytes, rowBytes)
+            }
+        } else {
+            buf.put(base)
+        }
+        buf.flip()
         t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
         if (levels > 1) t.generateMipmaps(engine)
         return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent)

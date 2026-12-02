@@ -84,6 +84,26 @@ class MeshFetcher(
         decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
             ?: downloads.failure(id)
 
+    /** Snapshot of all currently decoded LLMesh assets in memory, keyed by mesh asset UUID. */
+    fun loadedMeshes(): Map<UUID, LlMesh.Decoded> {
+        val result = LinkedHashMap<UUID, LlMesh.Decoded>()
+        for ((key, deferred) in decoded.entries) {
+            val value = deferred.completedValueOrNull()
+            if (value != null && !result.containsKey(key.first)) {
+                result[key.first] = value
+            }
+        }
+        for ((id, rawBytes) in downloads.completedEntries()) {
+            if (!result.containsKey(id)) {
+                runCatching { LlMesh.decode(rawBytes) }.getOrNull()?.let { dec ->
+                    decoded.putIfAbsent(id to null, CompletableDeferred(Result.success(dec)))
+                    result[id] = dec
+                }
+            }
+        }
+        return result
+    }
+
     fun clear() {
         downloads.clear()
         decoded.clear()
@@ -161,6 +181,9 @@ class SculptFetcher(
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
     fun request(id: UUID): Boolean = cache.request(id) != null
+
+    /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
+    fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()
 
     fun clear() = cache.clear()
 }

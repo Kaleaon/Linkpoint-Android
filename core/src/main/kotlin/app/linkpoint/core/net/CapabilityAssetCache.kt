@@ -59,6 +59,15 @@ internal class CapabilityAssetCache<T>(
 
     fun failure(id: UUID): Throwable? = cache[id]?.completedFailureOrNull()
 
+    fun completedEntries(): Map<UUID, T> {
+        val result = LinkedHashMap<UUID, T>()
+        for ((id, deferred) in cache.entries) {
+            val value = deferred.completedValueOrNull()
+            if (value != null) result[id] = value
+        }
+        return result
+    }
+
     fun release(id: UUID) {
         val d = cache[id] ?: return
         if (d.isCompletedSuccess()) cache.remove(id, d)

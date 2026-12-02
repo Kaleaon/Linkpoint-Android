@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Structural navigation chrome for each of Linkpoint's 6 orthogonal layout packs
+ * Structural navigation chrome for each of Linkpoint's orthogonal layout packs
  * (docs/NEW-VERSION-DESIGN.md §7: Geometry ⊥ colour).
  */
 enum class NavChrome {
@@ -28,11 +28,15 @@ enum class NavChrome {
     LEFT_RAIL,
     /** Serif masthead top bar with editorial rules + ruled bottom index strip. */
     BOTTOM_EDITORIAL,
+    /** Floating translucent canopy + glowing capsule dock tailored for 3D cockpit immersion. */
+    ORBITAL_HUD,
+    /** Ultra-slim spatial dock/rail with compact spacing to maximize 3D viewport space. */
+    COMPACT_DOCK,
 }
 
 /**
  * Immutable structural geometry & typography contract for a layout pack.
- * Any of the 6 layout packs pairs orthogonally with any of the 24 Ktheme palettes.
+ * Every layout pack pairs orthogonally with every Ktheme palette.
  */
 @Immutable
 data class LayoutPack(
@@ -155,7 +159,41 @@ object LayoutPacks {
         headerLetterSpacing = 0.4f,
     )
 
-    val ALL: List<LayoutPack> = listOf(POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS)
+    val ORBITAL = LayoutPack(
+        key = "orbital",
+        name = "Orbital HUD",
+        subtitle = "Floating translucent canopy, capsule chips, wide 3D viewport",
+        navChrome = NavChrome.ORBITAL_HUD,
+        cornerSmall = 14.dp,
+        cornerMedium = 20.dp,
+        cornerLarge = 26.dp,
+        borderWidth = 1.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = true,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 10.dp,
+        headerLetterSpacing = 1.0f,
+    )
+
+    val COMPACT = LayoutPack(
+        key = "compact",
+        name = "Compact Dock",
+        subtitle = "Ultra-slim spatial dock & rail, tight chrome, max world area",
+        navChrome = NavChrome.COMPACT_DOCK,
+        cornerSmall = 6.dp,
+        cornerMedium = 10.dp,
+        cornerLarge = 14.dp,
+        borderWidth = 0.75.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 8.dp,
+        headerLetterSpacing = 0.2f,
+    )
+
+    val ALL: List<LayoutPack> = listOf(POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT)
     val DEFAULT: LayoutPack = POLISHED
 
     fun byKey(key: String?): LayoutPack = ALL.firstOrNull { it.key == key } ?: DEFAULT
@@ -175,7 +213,7 @@ object LayoutPacks {
         val tracking = pack.headerLetterSpacing.sp
         val headlineWeight = when (pack.navChrome) {
             NavChrome.TOP_PIVOT -> FontWeight.Light
-            NavChrome.LCARS_SPLIT_FRAME, NavChrome.BOTTOM_TERMINAL -> FontWeight.Bold
+            NavChrome.LCARS_SPLIT_FRAME, NavChrome.BOTTOM_TERMINAL, NavChrome.ORBITAL_HUD -> FontWeight.Bold
             NavChrome.BOTTOM_EDITORIAL -> FontWeight.SemiBold
             else -> FontWeight.SemiBold
         }
@@ -210,7 +248,7 @@ enum class PaletteFamily(val label: String) {
 
 fun PaletteDef.family(): PaletteFamily = when {
     light -> PaletteFamily.DAYLIGHT
-    key in setOf("ink", "metro", "noir", "aurora", "slatec") -> PaletteFamily.TERMINAL_NEON
-    key in setOf("lcars", "amber", "crimson", "slateg") -> PaletteFamily.CONSOLE_AMBER
+    key in setOf("ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor") -> PaletteFamily.TERMINAL_NEON
+    key in setOf("lcars", "amber", "crimson", "slateg", "obsidian_copper") -> PaletteFamily.CONSOLE_AMBER
     else -> PaletteFamily.METAL_JEWEL
 }

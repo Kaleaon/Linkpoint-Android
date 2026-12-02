@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,7 +41,7 @@ jobs:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
             ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
-          key: android-sdk-${{ runner.os }}-platform-37.0-build-tools-37.0.0
+          key: android-sdk-linux-37.0-37.0.0
 
       - name: Accept Android SDK licenses and install SDK 37 packages
         env:
@@ -51,17 +52,17 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ]; then
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.0" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
             "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
           else
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
-
       - name: Make gradlew executable
         run: chmod +x gradlew
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Run core unit tests and compile mockgrid
         run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
@@ -103,7 +104,7 @@ jobs:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
             ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
-          key: android-sdk-${{ runner.os }}-platform-37.0-build-tools-37.0.0
+          key: android-sdk-linux-37.0-37.0.0
 
       - name: Accept Android SDK licenses and install SDK 37 packages
         env:
@@ -114,20 +115,30 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ]; then
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.0" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
             "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
           else
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
-
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run app unit tests, Android Lint, and assemble debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon --stacktrace
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug APK
+        run: >-
+          ./gradlew
+          :app:testDebugUnitTest
+          :app:checkDebugAarMetadata
+          :app:checkReleaseAarMetadata
+          :app:lintDebug
+          :app:assembleDebug
+          --continue
+          --build-cache
+          --no-daemon
+          --stacktrace
 
       - name: Upload app JUnit XML and Android Lint reports
         if: failure()
