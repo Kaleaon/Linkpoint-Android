@@ -12,21 +12,41 @@ Linkpoint-Android publishes itself. There is no manual release step.
    ("Publish Android release" → "Run workflow").
 2. **Test & Lint** — `./gradlew :core:test`, `./gradlew :app:testDebugUnitTest`,
    and `./gradlew :app:lintDebug` must pass, or nothing is published.
+2. **Test** — `./gradlew :core:test --build-cache --no-daemon` must pass,
+   or nothing is published.
 3. **Version** — the workflow stamps the build with
    `versionName = 2.0.0.<run number>` and
    `versionCode = 1000 + <run number>` (passed to Gradle as
    `-PlinkpointVersionCode` / `-PlinkpointVersionName`; see
    `app/build.gradle.kts`). The code strictly increases, so each APK
    installs as an update over the previous one.
-4. **Build & sign** — `./gradlew :app:assembleRelease`, signed with the
-   shared `debug.keystore` at the repo root (see below).
-5. **Publish** — a GitHub Release tagged `v<versionName>` is created and
-   marked *latest*, with `Linkpoint-<versionName>.apk` attached and its
-   SHA-256 in the release notes. Auto-generated notes list the commits
-   and PRs in the release.
+4. **Build & sign** — `./gradlew :app:assembleRelease --build-cache --no-daemon`,
+   signed with the shared `debug.keystore` at the repo root (see below), runs
+   inside an unprivileged `build` job (`contents: read`). It emits both
+   `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
+   as a versioned workflow artifact (`linkpoint-release-apk-<run number>`).
+5. **Attest & publish** — an isolated `release` job (`contents: write`,
+   `attestations: write`, `id-token: write`, with no repository checkout)
+   generates a SLSA build provenance attestation for
+   `Linkpoint-<versionName>.apk` and creates a GitHub Release tagged
+   `v<versionName>` (marked *latest*) with both
+   `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
+   attached and the SHA-256 in the release notes. Auto-generated notes list
+   the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
+
+## Verifying a release
+
+Download `Linkpoint-<versionName>.apk` and
+`Linkpoint-<versionName>.apk.sha256` into the same directory, then verify
+the SHA-256 checksum and the GitHub SLSA build provenance attestation:
+
+```sh
+sha256sum -c Linkpoint-<versionName>.apk.sha256
+gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
+```
 
 ## Signing key
 
@@ -53,5 +73,9 @@ change.
 Open the failed run in the Actions tab — the step that failed is the
 diagnosis. Common causes: a failing core test (fix the test or the code),
 a missing `gradlew` execute bit (the workflow `chmod +x`s it itself), or
-Maven Central rate-limiting (re-run the workflow; downloads resume from
-cache on GitHub's runners in practice).
+Maven Central rate-limiting on a cold cache (`gradle/actions/setup-gradle`
+persists the Gradle wrapper distribution, Maven artifacts, and `--build-cache`
+task outputs across runs alongside `actions/cache` for Android SDK
+`platforms;android-37.0` and `build-tools;37.0.0`, while SDK licenses are
+re-accepted on every run; re-run the workflow if an initial cold populate
+hits HTTP 429).

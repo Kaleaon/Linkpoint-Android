@@ -1,17 +1,13 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -349,52 +345,31 @@ object AnimDecoder {
  * are cached so each animation UUID is requested once per region session.
  */
 class AnimFetcher(
-    private val http: Http,
-    private val scope: CoroutineScope,
-    private val capability: () -> String?,
+    http: Http,
+    scope: CoroutineScope,
+    capability: () -> String?,
     maxConcurrent: Int = 4,
-    private val diskCache: DiskByteCache? = null,
+    diskCache: DiskByteCache? = null,
 ) {
-    private val gate = Semaphore(maxConcurrent)
-    private val cache = ConcurrentHashMap<UUID, Deferred<Result<KeyframeAnim>>>()
+    private val cache = CapabilityAssetCache(
+        http = http,
+        scope = scope,
+        capability = capability,
+        queryParam = "animation_id",
+        label = "Animation",
+        maxConcurrent = maxConcurrent,
+        headers = emptyMap(),
+        timeoutMs = 30_000,
+        diskCache = diskCache,
+        cacheKeyPrefix = "anim",
+        decode = AnimDecoder::decode,
+    )
 
-    fun peek(id: UUID): KeyframeAnim? {
-        val d = cache[id] ?: return null
-        return if (d.isCompleted) d.getCompleted().getOrNull() else null
-    }
+    fun peek(id: UUID): KeyframeAnim? = cache.peek(id)
 
-    fun request(id: UUID): Deferred<Result<KeyframeAnim>>? {
-        cache[id]?.let { return it }
-        val cacheKey = "anim_$id"
-        val cap = capability()
-        if (cap == null && diskCache?.contains(cacheKey) != true) return null
-        val job = scope.async {
-            gate.withPermit {
-                runCatching {
-                    val body = diskCache?.get(cacheKey) ?: run {
-                        val activeCap = cap ?: capability() ?: throw IOException("No ViewerAsset capability for animation $id")
-                        val sep = if (activeCap.contains('?')) '&' else '?'
-                        val r = http.get("$activeCap${sep}animation_id=$id", emptyMap(), 30_000)
-                        if (!r.ok) throw IOException("Animation $id: HTTP ${r.status}")
-                        diskCache?.put(cacheKey, r.body)
-                        r.body
-                    }
-                    AnimDecoder.decode(body)
-                }
-            }
-        }
-        val prior = cache.putIfAbsent(id, job)
-        if (prior != null) {
-            job.cancel()
-            return prior
-        }
-        return job
-    }
+    fun request(id: UUID): Deferred<Result<KeyframeAnim>>? = cache.request(id)
 
-    fun failure(id: UUID): Throwable? {
-        val d = cache[id] ?: return null
-        return if (d.isCompleted) d.getCompleted().exceptionOrNull() else null
-    }
+    fun failure(id: UUID): Throwable? = cache.failure(id)
 
     fun clear() {
         cache.clear()

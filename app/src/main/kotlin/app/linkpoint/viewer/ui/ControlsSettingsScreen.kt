@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Keyboard
@@ -44,7 +45,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,21 +91,29 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     var captureTarget by remember { mutableStateOf<CaptureTarget?>(null) }
     var conflict by remember { mutableStateOf<PendingConflict?>(null) }
 
+    fun applyCapturedKeyboardChord(target: CaptureTarget.KeyboardSlot, chord: KeyChord) {
+        val existing = config.findKeyConflict(target.action, chord)
+        if (existing != null) {
+            conflict = PendingConflict(target, CapturedInput.Keyboard(chord), existing)
+        } else {
+            host.updateInputConfig(config.withKeyBinding(target.action, chord, target.slot))
+        }
+        captureTarget = null
+    }
+
     // Wire live hardware capture whenever a rebind dialog is open.
-    DisposableEffect(captureTarget) {
+    DisposableEffect(captureTarget, config) {
         val target = captureTarget
         if (target != null) {
+            host.worldInput.captureDialogButtonFocused = false
+            host.worldInput.captureCancelListener = {
+                captureTarget = null
+            }
             host.worldInput.captureListener = { captured ->
                 when (target) {
                     is CaptureTarget.KeyboardSlot -> {
                         if (captured is CapturedInput.Keyboard) {
-                            val existing = config.findKeyConflict(target.action, captured.chord)
-                            if (existing != null) {
-                                conflict = PendingConflict(target, captured, existing)
-                            } else {
-                                host.updateInputConfig(config.withKeyBinding(target.action, captured.chord, target.slot))
-                            }
-                            captureTarget = null
+                            applyCapturedKeyboardChord(target, captured.chord)
                         }
                     }
                     is CaptureTarget.GamepadSlot -> {
@@ -114,9 +131,13 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             }
         } else {
             host.worldInput.captureListener = null
+            host.worldInput.captureCancelListener = null
+            host.worldInput.captureDialogButtonFocused = false
         }
         onDispose {
             host.worldInput.captureListener = null
+            host.worldInput.captureCancelListener = null
+            host.worldInput.captureDialogButtonFocused = false
         }
     }
 
@@ -138,18 +159,35 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     headerActions = {
                         IconButton(
                             onClick = { host.worldInput.refreshConnectedGamepads() },
-                            modifier = Modifier.testTag("controls_refresh_gamepads"),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("controls_refresh_gamepads"),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Scan for controllers")
                         }
                     },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = config.keyboardEnabled,
+                                role = Role.Switch,
+                                onValueChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
+                            )
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (config.keyboardEnabled) "On" else "Off"
+                            }
+                            .testTag("controls_keyboard_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Icon(Icons.Filled.Keyboard, contentDescription = null, tint = cs.primary)
                             Column {
                                 Text("Hardware Keyboard (SL Standard)", style = MaterialTheme.typography.bodyMedium)
@@ -162,15 +200,25 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
                         Switch(
                             checked = config.keyboardEnabled,
-                            onCheckedChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
-                            modifier = Modifier.testTag("controls_keyboard_toggle"),
+                            onCheckedChange = null,
                         )
                     }
 
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = config.gamepadEnabled,
+                                role = Role.Switch,
+                                onValueChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
+                            )
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (config.gamepadEnabled) "On" else "Off"
+                            }
+                            .testTag("controls_gamepad_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -191,8 +239,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
                         Switch(
                             checked = config.gamepadEnabled,
-                            onCheckedChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
-                            modifier = Modifier.testTag("controls_gamepad_toggle"),
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -200,68 +247,109 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             item(key = "controls_tuning") {
                 ThemedToolPanel(title = "Sensitivity & Axes") {
+                    val deadzonePct = (config.stickDeadzone * 100f).roundToInt()
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            "Stick Deadzone: ${(config.stickDeadzone * 100f).roundToInt()}%",
+                            "Stick Deadzone: $deadzonePct%",
                             style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clearAndSetSemantics {},
                         )
                         Slider(
                             value = config.stickDeadzone,
                             onValueChange = { host.updateInputConfig(config.copy(stickDeadzone = it)) },
                             valueRange = 0.04f..0.40f,
-                            modifier = Modifier.testTag("controls_deadzone_slider"),
+                            modifier = Modifier
+                                .semantics {
+                                    contentDescription = "Stick Deadzone"
+                                    stateDescription = "$deadzonePct%"
+                                }
+                                .testTag("controls_deadzone_slider"),
                         )
                     }
 
+                    val sensitivityFormatted = "${"%.2f".format(config.lookSensitivity)}×"
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            "Camera Look Sensitivity: ${"%.2f".format(config.lookSensitivity)}×",
+                            "Camera Look Sensitivity: $sensitivityFormatted",
                             style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clearAndSetSemantics {},
                         )
                         Slider(
                             value = config.lookSensitivity,
                             onValueChange = { host.updateInputConfig(config.copy(lookSensitivity = it)) },
                             valueRange = 0.25f..2.5f,
-                            modifier = Modifier.testTag("controls_sensitivity_slider"),
+                            modifier = Modifier
+                                .semantics {
+                                    contentDescription = "Camera Look Sensitivity"
+                                    stateDescription = sensitivityFormatted
+                                }
+                                .testTag("controls_sensitivity_slider"),
                         )
                     }
 
+                    val turnSpeedFormatted = "${"%.1f".format(config.turnSpeedRadPerSec)} rad/s"
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            "Keyboard Turn Speed: ${"%.1f".format(config.turnSpeedRadPerSec)} rad/s",
+                            "Keyboard Turn Speed: $turnSpeedFormatted",
                             style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clearAndSetSemantics {},
                         )
                         Slider(
                             value = config.turnSpeedRadPerSec,
                             onValueChange = { host.updateInputConfig(config.copy(turnSpeedRadPerSec = it)) },
                             valueRange = 0.8f..4.0f,
-                            modifier = Modifier.testTag("controls_turn_speed_slider"),
+                            modifier = Modifier
+                                .semantics {
+                                    contentDescription = "Keyboard Turn Speed"
+                                    stateDescription = turnSpeedFormatted
+                                }
+                                .testTag("controls_turn_speed_slider"),
                         )
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = config.invertLookY,
+                                role = Role.Switch,
+                                onValueChange = { host.updateInputConfig(config.copy(invertLookY = it)) },
+                            )
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (config.invertLookY) "On" else "Off"
+                            }
+                            .testTag("controls_invert_y_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Invert Look Y (Pitch)", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = config.invertLookY,
-                            onCheckedChange = { host.updateInputConfig(config.copy(invertLookY = it)) },
-                            modifier = Modifier.testTag("controls_invert_y_toggle"),
+                            onCheckedChange = null,
                         )
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .toggleable(
+                                value = config.invertLookX,
+                                role = Role.Switch,
+                                onValueChange = { host.updateInputConfig(config.copy(invertLookX = it)) },
+                            )
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (config.invertLookX) "On" else "Off"
+                            }
+                            .testTag("controls_invert_x_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Invert Look X (Yaw)", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = config.invertLookX,
-                            onCheckedChange = { host.updateInputConfig(config.copy(invertLookX = it)) },
-                            modifier = Modifier.testTag("controls_invert_x_toggle"),
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -280,7 +368,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     )
                     OutlinedButton(
                         onClick = { host.updateInputConfig(InputConfig.DEFAULT) },
-                        modifier = Modifier.testTag("controls_reset_defaults_button"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("controls_reset_defaults_button"),
                     ) {
                         Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -313,16 +403,22 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         }
     }
 
-    // Live hardware key/button capture modal
+    // Live hardware key/button capture modal (Escape/Back cancels; Tab navigates buttons)
     val activeCapture = captureTarget
     if (activeCapture != null) {
+        val focusedButtons = remember(activeCapture) { HashSet<String>() }
+        fun trackButtonFocus(buttonId: String, focused: Boolean) {
+            if (focused) focusedButtons.add(buttonId) else focusedButtons.remove(buttonId)
+            host.worldInput.captureDialogButtonFocused = focusedButtons.isNotEmpty()
+        }
+
         val actionLabel = when (activeCapture) {
             is CaptureTarget.KeyboardSlot -> "${activeCapture.action.label} (${if (activeCapture.slot == 0) "Primary" else "Alt"} Key)"
             is CaptureTarget.GamepadSlot -> "${activeCapture.action.label} (Controller Button)"
         }
         val prompt = when (activeCapture) {
-            is CaptureTarget.KeyboardSlot -> "Press any hardware key or modifier chord (Ctrl / Alt / Shift + Key)…"
-            is CaptureTarget.GamepadSlot -> "Press any button on your connected Bluetooth or USB controller…"
+            is CaptureTarget.KeyboardSlot -> "Press any hardware key or modifier chord (Ctrl / Alt / Shift + Key). Press Esc to cancel or Tab to navigate dialog actions."
+            is CaptureTarget.GamepadSlot -> "Press any button on your connected Bluetooth or USB controller, or press Esc / Back to cancel."
         }
         AlertDialog(
             onDismissRequest = { captureTarget = null },
@@ -335,6 +431,27 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.primary,
                     )
+                    if (activeCapture is CaptureTarget.KeyboardSlot) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_ESCAPE)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
+                                    .testTag("controls_capture_bind_esc"),
+                            ) { Text("Bind Esc") }
+                            OutlinedButton(
+                                onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
+                                    .testTag("controls_capture_bind_tab"),
+                            ) { Text("Bind Tab") }
+                        }
+                    }
                 }
             },
             dismissButton = {
@@ -350,19 +467,25 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
                         captureTarget = null
                     },
-                    modifier = Modifier.testTag("controls_capture_clear"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .onFocusChanged { trackButtonFocus("clear", it.isFocused) }
+                        .testTag("controls_capture_clear"),
                 ) { Text("Clear Binding") }
             },
             confirmButton = {
                 TextButton(
                     onClick = { captureTarget = null },
-                    modifier = Modifier.testTag("controls_capture_cancel"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .onFocusChanged { trackButtonFocus("cancel", it.isFocused) }
+                        .testTag("controls_capture_cancel"),
                 ) { Text("Cancel") }
             },
         )
     }
 
-    // Binding conflict resolution dialog (Overwrite / Swap / Cancel)
+    // Binding conflict resolution dialog (Overwrite / Cancel)
     val activeConflict = conflict
     if (activeConflict != null) {
         val inputDesc = when (val c = activeConflict.captured) {
@@ -379,7 +502,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 )
             },
             dismissButton = {
-                TextButton(onClick = { conflict = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { conflict = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) { Text("Cancel") }
             },
             confirmButton = {
                 Button(
@@ -396,7 +522,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         }
                         conflict = null
                     },
-                    modifier = Modifier.testTag("controls_conflict_overwrite"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("controls_conflict_overwrite"),
                 ) { Text("Overwrite") }
             },
         )
@@ -414,6 +542,10 @@ private fun BindingRow(
     onEditGamepad: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val primaryBoundLabel = primaryKey?.displayLabel() ?: "Unbound"
+    val secondaryBoundLabel = secondaryKey?.displayLabel() ?: "Unbound"
+    val gamepadBoundLabel = if (gamepadCode != 0) KeyChord.keyCodeLabel(gamepadCode) else "Unbound"
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
@@ -430,6 +562,7 @@ private fun BindingRow(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {},
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -444,15 +577,31 @@ private fun BindingRow(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = "${action.label}, Primary Key: $primaryBoundLabel"
+                            role = Role.Button
+                            onClick(label = "Rebind ${action.label} Primary Key") {
+                                onEditPrimary()
+                                true
+                            }
+                        }
                         .testTag("bind_key_primary_${action.name.lowercase()}"),
                 )
                 ThemedHudChip(
                     label = secondaryKey?.displayLabel() ?: "+ Alt",
                     onClick = onEditSecondary,
-                    active = false,
+                    active = secondaryKey != null,
                     modifier = Modifier
                         .weight(0.85f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = "${action.label}, Alternate Key: $secondaryBoundLabel"
+                            role = Role.Button
+                            onClick(label = "Rebind ${action.label} Alternate Key") {
+                                onEditSecondary()
+                                true
+                            }
+                        }
                         .testTag("bind_key_secondary_${action.name.lowercase()}"),
                 )
                 ThemedHudChip(
@@ -464,6 +613,14 @@ private fun BindingRow(
                     modifier = Modifier
                         .weight(0.95f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = "${action.label}, Controller Button: $gamepadBoundLabel"
+                            role = Role.Button
+                            onClick(label = "Rebind ${action.label} Controller Button") {
+                                onEditGamepad()
+                                true
+                            }
+                        }
                         .testTag("bind_gamepad_${action.name.lowercase()}"),
                 )
             }
