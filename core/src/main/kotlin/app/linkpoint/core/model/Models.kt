@@ -55,7 +55,39 @@ data class InventoryItem(
     val id: UUID, val parentId: UUID, val name: String,
     /** Asset type: 0 texture, 1 sound, 3 landmark, 5 clothing, 6 object, 7 notecard, 10 script, 13 body part, 20 animation, 21 gesture, 49 mesh. */
     val assetType: Int, val invType: Int, val description: String, val assetId: UUID?,
-)
+    val flags: Int = 0,
+) {
+    /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
+    val wearableType: WearableType?
+        get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
+}
+
+/** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
+enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolean = false) {
+    SHAPE(0, "Shape", isBodyPart = true),
+    SKIN(1, "Skin", isBodyPart = true),
+    HAIR(2, "Hair", isBodyPart = true),
+    EYES(3, "Eyes", isBodyPart = true),
+    SHIRT(4, "Shirt"),
+    PANTS(5, "Pants"),
+    SHOES(6, "Shoes"),
+    SOCKS(7, "Socks"),
+    JACKET(8, "Jacket"),
+    GLOVES(9, "Gloves"),
+    UNDERSHIRT(10, "Undershirt"),
+    UNDERPANTS(11, "Underpants"),
+    SKIRT(12, "Skirt"),
+    ALPHA(13, "Alpha Mask"),
+    TATTOO(14, "Tattoo"),
+    PHYSICS(15, "Physics"),
+    UNIVERSAL(16, "Universal BoM");
+
+    val isBomLayer: Boolean get() = this == ALPHA || this == TATTOO || this == UNIVERSAL
+
+    companion object {
+        fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
+    }
+}
 
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
@@ -139,7 +171,70 @@ enum class MediaState { STOPPED, PLAYING, PAUSED }
 /** What the simulator has told us about playback of the parcel media (ParcelMediaCommandMessage). */
 data class MediaPlayback(val state: MediaState = MediaState.STOPPED, val timeSeconds: Float = 0f, val loop: Boolean = false)
 
-data class AvatarProfile(val id: UUID, val about: String, val bornOn: String, val partnerId: UUID?, val profileUrl: String, val flags: Long)
+data class AvatarProfile(
+    val id: UUID,
+    val about: String,
+    val bornOn: String,
+    val partnerId: UUID?,
+    val profileUrl: String,
+    val flags: Long,
+    val imageId: UUID? = null,
+)
+
+data class AvatarPickSummary(
+    val pickId: UUID,
+    val name: String,
+)
+
+data class AvatarPickDetail(
+    val pickId: UUID,
+    val creatorId: UUID,
+    val topPick: Boolean,
+    val parcelId: UUID,
+    val name: String,
+    val description: String,
+    val snapshotId: UUID,
+    val userName: String,
+    val originalName: String,
+    val simName: String,
+    val posGlobalX: Double,
+    val posGlobalY: Double,
+    val posGlobalZ: Double,
+    val sortOrder: Int,
+    val enabled: Boolean,
+)
+
+data class AvatarClassifiedSummary(
+    val classifiedId: UUID,
+    val name: String,
+)
+
+data class AvatarClassifiedDetail(
+    val classifiedId: UUID,
+    val creatorId: UUID,
+    val creationDate: Long,
+    val expirationDate: Long,
+    val category: Int,
+    val name: String,
+    val description: String,
+    val parcelId: UUID,
+    val parentEstate: Long,
+    val snapshotId: UUID,
+    val simName: String,
+    val posGlobalX: Double,
+    val posGlobalY: Double,
+    val posGlobalZ: Double,
+    val parcelName: String,
+    val flags: Int,
+    val priceForListing: Int,
+)
+
+data class EstateCovenantInfo(
+    val covenantId: UUID,
+    val timestamp: Long,
+    val estateName: String,
+    val estateOwnerId: UUID,
+)
 
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
@@ -835,3 +930,150 @@ data class GroupNoticeMessage(
     val receivedAt: Long,
 )
 
+/** Standard SL prim presets for the Build Studio rezzer and shape converter. */
+enum class PrimPreset(
+    val label: String,
+    val pathCurve: Int,
+    val profileCurve: Int,
+    val pathScaleX: Int = 100,
+    val pathScaleY: Int = 100,
+) {
+    BOX("Box", pathCurve = 16, profileCurve = 1),
+    CYLINDER("Cylinder", pathCurve = 16, profileCurve = 0),
+    PRISM("Prism", pathCurve = 16, profileCurve = 2),
+    SPHERE("Sphere", pathCurve = 32, profileCurve = 5),
+    TORUS("Torus", pathCurve = 32, profileCurve = 0, pathScaleX = 100, pathScaleY = 175),
+    TUBE("Tube", pathCurve = 32, profileCurve = 1, pathScaleX = 100, pathScaleY = 175),
+    RING("Ring", pathCurve = 32, profileCurve = 2, pathScaleX = 100, pathScaleY = 175),
+}
+
+/** One item inside an in-world object's contents (Task Inventory). */
+data class TaskInventoryItem(
+    val itemId: UUID,
+    val parentId: UUID,
+    val assetId: UUID?,
+    val name: String,
+    val description: String,
+    val assetType: Int,
+    val invType: Int,
+    val flags: Long = 0L,
+    val ownerMask: Long = 0L,
+    val nextOwnerMask: Long = 0L,
+) {
+    val isScript: Boolean get() = assetType == 10
+    val isNotecard: Boolean get() = assetType == 7
+    val typeLabel: String get() = when (assetType) {
+        0 -> "Texture"
+        1 -> "Sound"
+        3 -> "Landmark"
+        5 -> "Clothing"
+        6 -> "Object"
+        7 -> "Notecard"
+        10 -> "LSL Script"
+        13 -> "Body Part"
+        20 -> "Animation"
+        21 -> "Gesture"
+        49 -> "Mesh"
+        56 -> "Settings"
+        else -> "Asset ($assetType)"
+    }
+}
+
+/** Runtime status of an LSL script inside an object (`ScriptRunningReply`). */
+data class ScriptRunStatus(
+    val objectId: UUID,
+    val itemId: UUID,
+    val running: Boolean,
+    val mono: Boolean,
+)
+
+/** Outcome of compiling/saving an LSL script via `UpdateScriptTask` capability. */
+data class ScriptCompileResult(
+    val success: Boolean,
+    val compiled: Boolean,
+    val running: Boolean,
+    val errors: List<String> = emptyList(),
+    val newAssetId: UUID? = null,
+)
+
+/**
+ * Parser for Second Life's ASCII `taskinventory` Xfer file (`inv_item\t0 { ... }` blocks)
+ * produced by `ReplyTaskInventory`.
+ */
+object TaskInventoryParser {
+    private val assetTypeMap = mapOf(
+        "texture" to 0, "sound" to 1, "callcard" to 2, "landmark" to 3,
+        "clothing" to 5, "object" to 6, "notecard" to 7, "lsltext" to 10,
+        "lslbyte" to 11, "bodypart" to 13, "animation" to 20, "gesture" to 21,
+        "mesh" to 49, "settings" to 56,
+    )
+
+    fun parse(rawText: String): List<TaskInventoryItem> {
+        if (rawText.isBlank()) return emptyList()
+        val items = ArrayList<TaskInventoryItem>()
+        var inItem = false
+        var itemId: UUID? = null
+        var parentId = UUID(0, 0)
+        var assetId: UUID? = null
+        var name = ""
+        var desc = ""
+        var assetType = -1
+        var invType = -1
+        var flags = 0L
+        var ownerMask = 0L
+        var nextMask = 0L
+
+        fun flush() {
+            val id = itemId ?: return
+            items += TaskInventoryItem(
+                itemId = id,
+                parentId = parentId,
+                assetId = assetId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                name = name.ifBlank { "Unnamed Item" },
+                description = desc,
+                assetType = assetType,
+                invType = invType,
+                flags = flags,
+                ownerMask = ownerMask,
+                nextOwnerMask = nextMask,
+            )
+            itemId = null; assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
+            flags = 0L; ownerMask = 0L; nextMask = 0L
+        }
+
+        for (raw in rawText.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            when {
+                line.startsWith("inv_item") -> {
+                    flush()
+                    inItem = true
+                }
+                line == "}" && inItem -> {
+                    flush()
+                    inItem = false
+                }
+                inItem -> {
+                    val sep = line.indexOfFirst { it == ' ' || it == '\t' }
+                    if (sep <= 0) continue
+                    val key = line.substring(0, sep).trim()
+                    val value = line.substring(sep + 1).trim()
+                    when (key) {
+                        "item_id" -> itemId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "parent_id" -> parentId = runCatching { UUID.fromString(value) }.getOrDefault(UUID(0, 0))
+                        "asset_id" -> assetId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "name" -> name = value.removeSuffix("|")
+                        "desc" -> desc = value.removeSuffix("|")
+                        "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
+                        "inv_type" -> invType = value.toIntOrNull() ?: -1
+                        "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                    }
+                }
+            }
+        }
+        if (inItem) flush()
+        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy { it.name.lowercase() })
+    }
+}

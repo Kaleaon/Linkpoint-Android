@@ -48,7 +48,6 @@ object Msg {
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
-    /** RequestObjectPropertiesFamily: Medium 5, NotTrusted, Zerocoded (message_template.msg). Queries object name and owner for Pay / inspect. */
     val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
@@ -70,6 +69,11 @@ object Msg {
     val DirGroupsReply = low(41)
     val DirClassifiedQuery = low(42)
     val DirClassifiedReply = low(43)
+    val AvatarClassifiedReply = low(44)
+    val ClassifiedInfoRequest = low(45)
+    val ClassifiedInfoReply = low(46)
+    val ClassifiedInfoUpdate = low(47)
+    val ClassifiedDelete = low(48)
     val GroupNoticesListRequest = low(58)
     val GroupNoticesListReply = low(59)
     val GroupNoticeRequest = low(60)
@@ -89,9 +93,14 @@ object Msg {
     val AgentSetAppearance = low(84)
     val SetAlwaysRun = low(88)
     val ObjectDelete = low(89)
+    val ObjectDuplicate = low(90)
+    val ObjectFlagUpdate = low(94)
+    val ObjectImage = low(96)
     val ObjectShape = low(98)
     val ObjectExtraParams = low(99)
     val ObjectBuy = low(102)
+    val ObjectPermissions = low(105)
+    val ObjectSaleInfo = low(106)
     val ObjectName = low(107)
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
@@ -116,11 +125,21 @@ object Msg {
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
+    val AvatarPropertiesUpdate = low(174)
+    val AvatarNotesReply = low(176)
+    val AvatarNotesUpdate = low(177)
+    val AvatarPicksReply = low(178)
+    val PickInfoReply = low(184)
+    val PickInfoUpdate = low(185)
+    val PickDelete = low(186)
     val ScriptQuestion = low(188)
     val ScriptAnswerYes = low(189)
     val ParcelPropertiesUpdate = low(198)
     val ParcelReturnObjects = low(199)
+    val EstateCovenantRequest = low(203)
+    val EstateCovenantReply = low(204)
     val ParcelBuyPass = low(206)
+    val ParcelDeedToGroup = low(207)
     val ParcelReclaim = low(208)
     val ParcelDivide = low(211)
     val ParcelBuy = low(213)
@@ -131,11 +150,16 @@ object Msg {
     val UUIDNameReply = low(236)
     val UUIDGroupNameRequest = low(237)
     val UUIDGroupNameReply = low(238)
+    val GetScriptRunning = low(243)
+    val SetScriptRunning = low(244)
+    val ScriptRunningReply = low(245)
+    val ScriptReset = low(246)
     val CompleteAgentMovement = low(249)
     val AgentMovementComplete = low(250)
     val LogoutRequest = low(252)
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
+    val EstateOwnerMessage = low(260)
     val GenericMessage = low(261)
     val MuteListRequest = low(262)
     val UpdateMuteListEntry = low(263)
@@ -147,8 +171,13 @@ object Msg {
     val MoveInventoryFolder = low(275)
     val RemoveInventoryFolder = low(276)
     val PurgeInventoryDescendents = low(285)
+    val RemoveTaskInventory = low(287)
+    val MoveTaskInventory = low(288)
+    val RequestTaskInventory = low(289)
+    val ReplyTaskInventory = low(290)
     val DeRezObject = low(291)
     val RezObject = low(293)
+    val UpdateScriptTask = low(337)
     val AcceptFriendship = low(297)
     val DeclineFriendship = low(298)
     val TerminateFriendship = low(300)
@@ -166,7 +195,9 @@ object Msg {
     val GroupProfileRequest = low(351)
     val GroupProfileReply = low(352)
     val ActivateGroup = low(368)
+    val AgentWearablesRequest = low(381)
     val AgentIsNowWearing = low(383)
+    val AgentCachedTexture = low(384)
     val AgentDataUpdateRequest = low(386)
     val AgentGroupDataUpdate = low(389)
     val LeaveGroupRequest = low(393)
@@ -177,6 +208,7 @@ object Msg {
     val MapBlockReply = low(409)
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
+    val LinkInventoryItem = low(429)
     /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */
     val ScriptDialog = low(190)
     /** ScriptDialogReply: Low 191, NotTrusted, Zerocoded (message_template.msg). The viewer's answer to a [ScriptDialog]. Low 431 is ObjectBypassModUpdate, not this. */
@@ -322,12 +354,14 @@ class WireWriter {
     fun s32(v: Int) = u32(v.toLong() and 0xFFFFFFFFL)
     fun u64(v: Long) = apply { for (s in 0..56 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
     fun f32(v: Float) = s32(java.lang.Float.floatToIntBits(v))
+    fun f64(v: Double) = u64(java.lang.Double.doubleToRawLongBits(v))
     fun uuid(v: UUID) = apply {
         // UUIDs travel as 16 raw bytes, most significant first.
         for (s in 56 downTo 0 step 8) out.write(((v.mostSignificantBits ushr s) and 0xFF).toInt())
         for (s in 56 downTo 0 step 8) out.write(((v.leastSignificantBits ushr s) and 0xFF).toInt())
     }
     fun vec3(x: Float, y: Float, z: Float) = apply { f32(x); f32(y); f32(z) }
+    fun vec3d(x: Double, y: Double, z: Double) = apply { f64(x); f64(y); f64(z) }
     /** A packed quaternion: x, y, z only; w is implied. */
     fun quat(x: Float, y: Float, z: Float) = vec3(x, y, z)
     fun bytes(b: ByteArray) = apply { out.write(b) }
@@ -356,6 +390,7 @@ class WireReader(bytes: ByteArray) {
     fun s32() = guard(4) { buf.int }
     fun u64() = guard(8) { buf.long }
     fun f32() = guard(4) { buf.float }
+    fun f64() = guard(8) { buf.double }
     fun uuid(): UUID = guard(16) {
         var msb = 0L; var lsb = 0L
         repeat(8) { msb = (msb shl 8) or (buf.get().toLong() and 0xFF) }
@@ -363,6 +398,7 @@ class WireReader(bytes: ByteArray) {
         UUID(msb, lsb)
     }
     fun vec3(): FloatArray = floatArrayOf(f32(), f32(), f32())
+    fun vec3d(): DoubleArray = doubleArrayOf(f64(), f64(), f64())
     fun bytes(n: Int): ByteArray = guard(n) { ByteArray(n).also { buf.get(it) } }
     fun str1(): String = text(bytes(u8()))
     fun str2(): String = text(bytes(u16()))

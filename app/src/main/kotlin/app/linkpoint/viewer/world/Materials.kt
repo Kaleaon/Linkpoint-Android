@@ -457,13 +457,21 @@ class Materials(private val engine: Engine, private val context: Context) {
      * shader. Returns null if `prim_lit_skinned` failed to compile so callers seamlessly fall back
      * to CPU skinning.
      */
-    fun faceLitSkinned(app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null): MaterialInstance? {
+    fun faceLitSkinned(
+        app: FaceAppearance,
+        texture: Texture?,
+        pbr: ResolvedPbr? = null,
+        normalTexture: Texture? = null,
+        mrTexture: Texture? = null,
+        emissiveTexture: Texture? = null,
+    ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
-        val key = "skinned|${app.glow}|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${resolved.emissive.joinToString(",")}"
+        val key = "skinned|${app.glow}|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${mrTexture?.nativeObject}|${emissiveTexture?.nativeObject}|${resolved.doubleSided}"
         return litSkinnedInstances.getOrPut(key) {
             mat.createInstance().also { mi ->
                 mi.setParameter("baseColorMap", texture ?: white, sampler)
+                mi.setParameter("useBaseColorMap", if (texture != null) 1f else 0f)
                 mi.setParameter(
                     "baseColorFactor",
                     app.color[0] * resolved.baseColor[0],
@@ -476,6 +484,14 @@ class Materials(private val engine: Engine, private val context: Context) {
                 mi.setParameter("emissiveFactor", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
                 mi.setParameter("glowStrength", app.glow)
                 mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+                mi.setParameter("uvRotation", app.rotation)
+                mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
+                mi.setParameter("normalMap", normalTexture ?: white, sampler)
+                mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
+                mi.setParameter("mrMap", mrTexture ?: white, sampler)
+                mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+                mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
+                mi.setDoubleSided(resolved.doubleSided)
             }
         }
     }

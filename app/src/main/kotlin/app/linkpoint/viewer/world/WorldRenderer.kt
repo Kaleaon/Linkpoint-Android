@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.view.ViewConfiguration
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.Amblit
@@ -17,8 +17,10 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 /** What the 3D view reports about itself, for the overlay and diagnostics. */
 data class WorldStats(
@@ -316,6 +318,28 @@ class WorldRenderer(
         hudScaleFactor = 1f
         hudOffsetX = 0f
         hudOffsetY = 0f
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
+    fun adjustHudScale(delta: Float) {
+        hudScaleFactor = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    /** Single-pointer HUD pan adjustment in view units. */
+    fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
+        hudOffsetX = (hudOffsetX + deltaX).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        hudOffsetY = (hudOffsetY + deltaY).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    /** Reset displayed HUD scale and pan offsets to default centered fit. */
+    fun resetHudLayout() {
+        hudScaleFactor = 1f
+        hudOffsetX = 0f
+        hudOffsetY = 0f
+        attachedSurface?.invalidateVirtualNodes()
     }
 
     /**
@@ -375,9 +399,52 @@ class WorldRenderer(
 
     // ---- surface and frame loop ---------------------------------------------------------------
 
-    fun attach(sv: SurfaceView) {
+    @Volatile private var attachedSurface: WorldSurfaceView? = null
+
+    fun attach(sv: WorldSurfaceView) {
+        attachedSurface = sv
         sv.holder.addCallback(this)
+        sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
+        sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
+        sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
         sv.setOnTouchListener(Touch())
+    }
+
+    private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean {
+        val w = hostView.width
+        val h = hostView.height
+        if (w <= 0 || h <= 0) return false
+        if (displayedHudId != null) {
+            return hudRenderer.onTap(tapX, tapY, w, h)
+        }
+        val pose = lastCameraPose
+        val fov = fovDegrees
+        val ignoreId = ownLocalId
+        val gen = pickGeneration.incrementAndGet()
+        pickExecutor.execute {
+            if (destroyed || pickGeneration.get() != gen) return@execute
+            val ray = WorldPicker.screenToRay(
+                normX = (tapX / w).coerceIn(0f, 1f),
+                normY = (tapY / h).coerceIn(0f, 1f),
+                eye = pose.eye,
+                lookAt = pose.center,
+                upHint = pose.up,
+                fovYDegrees = fov,
+                aspect = w.toFloat() / h.coerceAtLeast(1).toFloat(),
+            )
+            val hit = WorldPicker.pick(
+                ray = ray,
+                scene = session.scene,
+                ignoreLocalId = ignoreId,
+                geometryProvider = ::cpuFacesForPick,
+            )
+            if (hit != null && !destroyed && pickGeneration.get() == gen) {
+                hostView.post {
+                    if (!destroyed) onWorldPick?.invoke(hit)
+                }
+            }
+        }
+        return true
     }
 
     fun start() { if (!started) { started = true; Choreographer.getInstance().postFrameCallback(this) } }
@@ -586,8 +653,19 @@ class WorldRenderer(
         stepParticles(dt)
     }
 
+    private data class InteractiveSceneTarget(
+        val obj: SimObject,
+        val worldPos: Vec3,
+        val worldRot: Quat,
+        val distMeters: Float,
+        val label: String,
+        val roleDesc: String,
+    )
+
     @Volatile private var ownLocalId: Long? = null
     private var particleObjects: List<Long> = emptyList()
+    @Volatile private var nearbyInteractiveTargets: List<InteractiveSceneTarget> = emptyList()
+    private var lastA11yTargetsSyncNs: Long = 0L
 
     private fun syncObjects(now: Long) {
         val all = session.scene.snapshot()
@@ -766,6 +844,10 @@ class WorldRenderer(
             val e = it.next()
             if (e.key !in keep) { destroyDrawn(e.value); it.remove() }
         }
+        if (now - lastA11yTargetsSyncNs >= A11Y_SYNC_INTERVAL_NS) {
+            lastA11yTargetsSyncNs = now
+            nearbyInteractiveTargets = selectInteractiveTargets(candidates)
+        }
         stats = stats.copy(
             objectsInRegion = all.size,
             drawn = drawn.size,
@@ -779,6 +861,204 @@ class WorldRenderer(
             jellyDolls = avatarRenderer.jellyDollCount(),
             gpuSkinned = drawn.values.count { it.isGpuSkinned },
         )
+    }
+
+    /**
+     * Select a bounded set (<= [MAX_VIRTUAL_SCENE_NODES]) of nearby frustum-visible avatars and
+     * interactive/named/scripted root objects from the already-sorted [candidates] list (<= 1 Hz)
+     * so 15,000-object scenes never stall TalkBack exploration on the UI thread.
+     */
+    private fun selectInteractiveTargets(candidates: List<DrawCandidate>): List<InteractiveSceneTarget> {
+        val prioritized = ArrayList<InteractiveSceneTarget>(MAX_VIRTUAL_SCENE_NODES)
+        val fallbackPrims = ArrayList<InteractiveSceneTarget>(MAX_VIRTUAL_SCENE_NODES)
+        val self = ownLocalId
+
+        for (c in candidates) {
+            val o = c.obj
+            if (o.localId == self) continue
+            if (c.ownerAvatar != null || c.attachRoot != null) continue
+            if (!o.isAvatar && o.parentId != 0L) continue
+            if (c.distSq > MAX_A11Y_SCENE_DISTANCE * MAX_A11Y_SCENE_DISTANCE) break
+
+            val dist = sqrt(c.distSq)
+            val knownName = o.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
+            val hoverText = o.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(48)
+            val scripted = (o.updateFlags and FLAG_OBJECT_SCRIPTED) != 0L
+
+            if (o.isAvatar) {
+                val avName = knownName ?: hoverText ?: "Resident #${o.localId}"
+                prioritized += InteractiveSceneTarget(
+                    obj = o,
+                    worldPos = c.worldPos,
+                    worldRot = c.worldRot,
+                    distMeters = dist,
+                    label = "$avName, Resident, ${"%.1f".format(dist)} meters",
+                    roleDesc = "Resident",
+                )
+            } else {
+                val baseName = knownName ?: hoverText ?: "Object #${o.localId}"
+                val detail = when {
+                    knownName != null && hoverText != null && !knownName.equals(hoverText, ignoreCase = true) -> "$knownName: $hoverText"
+                    else -> baseName
+                }
+                val suffix = if (scripted) "Interactive object" else "Object"
+                val target = InteractiveSceneTarget(
+                    obj = o,
+                    worldPos = c.worldPos,
+                    worldRot = c.worldRot,
+                    distMeters = dist,
+                    label = "$detail, $suffix, ${"%.1f".format(dist)} meters",
+                    roleDesc = suffix,
+                )
+                if (scripted || knownName != null || hoverText != null) {
+                    prioritized += target
+                } else if (fallbackPrims.size < MAX_VIRTUAL_SCENE_NODES) {
+                    fallbackPrims += target
+                }
+            }
+            if (prioritized.size >= MAX_VIRTUAL_SCENE_NODES) break
+        }
+
+        if (prioritized.size < MAX_VIRTUAL_SCENE_NODES && fallbackPrims.isNotEmpty()) {
+            for (fb in fallbackPrims) {
+                prioritized += fb
+                if (prioritized.size >= MAX_VIRTUAL_SCENE_NODES) break
+            }
+        }
+        return prioritized
+    }
+
+    private fun buildVirtualAccessibilityNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> {
+        if (destroyed || viewWidth <= 0 || viewHeight <= 0) return emptyList()
+        val hudNodes = hudRenderer.virtualNodes(viewWidth, viewHeight)
+        val targets = nearbyInteractiveTargets
+        if (targets.isEmpty()) return hudNodes
+
+        val pose = lastCameraPose
+        val fwd = normalizeVec(pose.center - pose.eye)
+        val right = normalizeVec(crossVec(fwd, pose.up))
+        val camUp = normalizeVec(crossVec(right, fwd))
+        val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
+        val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.2f)
+        val minTargetPx = minOf(48, viewWidth, viewHeight).coerceAtLeast(1)
+        val cornerSigns = floatArrayOf(-1f, 1f)
+
+        val sceneNodes = ArrayList<VirtualWorldNode>(targets.size)
+        for (t in targets) {
+            val relCenter = t.worldPos - pose.eye
+            val centerDepth = dotVec(relCenter, fwd)
+            if (centerDepth <= CAMERA_NEAR) continue
+
+            val o = t.obj
+            val half = if (o.isAvatar) {
+                val h = o.scale.z.coerceIn(0.6f, 4.0f)
+                Vec3(0.32f, 0.38f, h * 0.5f)
+            } else {
+                Vec3(
+                    (o.scale.x * 0.5f).coerceAtLeast(0.08f),
+                    (o.scale.y * 0.5f).coerceAtLeast(0.08f),
+                    (o.scale.z * 0.5f).coerceAtLeast(0.08f),
+                )
+            }
+
+            var minPx = Float.MAX_VALUE
+            var maxPx = -Float.MAX_VALUE
+            var minPy = Float.MAX_VALUE
+            var maxPy = -Float.MAX_VALUE
+            var anyInFront = false
+
+            for (sx in cornerSigns) for (sy in cornerSigns) for (sz in cornerSigns) {
+                val worldCorner = t.worldPos + t.worldRot.rotate(Vec3(sx * half.x, sy * half.y, sz * half.z))
+                val v = worldCorner - pose.eye
+                val zCam = dotVec(v, fwd)
+                if (zCam <= CAMERA_NEAR) continue
+                anyInFront = true
+                val ndcX = dotVec(v, right) / (zCam * safeAspect * tanHalfFov)
+                val ndcY = dotVec(v, camUp) / (zCam * tanHalfFov)
+                val px = (ndcX + 1f) * 0.5f * viewWidth
+                val py = (1f - ndcY) * 0.5f * viewHeight
+                if (px < minPx) minPx = px
+                if (px > maxPx) maxPx = px
+                if (py < minPy) minPy = py
+                if (py > maxPy) maxPy = py
+            }
+
+            if (!anyInFront || maxPx < 0f || minPx > viewWidth.toFloat() || maxPy < 0f || minPy > viewHeight.toFloat()) {
+                continue
+            }
+
+            val centerNdcX = dotVec(relCenter, right) / (centerDepth * safeAspect * tanHalfFov)
+            val centerNdcY = dotVec(relCenter, camUp) / (centerDepth * tanHalfFov)
+            if (abs(centerNdcX) > 1.15f || abs(centerNdcY) > 1.15f) continue
+
+            val cx = ((centerNdcX + 1f) * 0.5f * viewWidth).coerceIn(0f, viewWidth.toFloat())
+            val cy = ((1f - centerNdcY) * 0.5f * viewHeight).coerceIn(0f, viewHeight.toFloat())
+            var left = minPx.roundToInt().coerceIn(0, viewWidth - 1)
+            var rightPx = maxPx.roundToInt().coerceIn(left + 1, viewWidth)
+            var top = minPy.roundToInt().coerceIn(0, viewHeight - 1)
+            var bottom = maxPy.roundToInt().coerceIn(top + 1, viewHeight)
+
+            if (rightPx - left < minTargetPx) {
+                val halfSpan = minTargetPx / 2
+                left = (cx.roundToInt() - halfSpan).coerceIn(0, (viewWidth - minTargetPx).coerceAtLeast(0))
+                rightPx = (left + minTargetPx).coerceAtMost(viewWidth)
+            }
+            if (bottom - top < minTargetPx) {
+                val halfSpan = minTargetPx / 2
+                top = (cy.roundToInt() - halfSpan).coerceIn(0, (viewHeight - minTargetPx).coerceAtLeast(0))
+                bottom = (top + minTargetPx).coerceAtMost(viewHeight)
+            }
+
+            sceneNodes += VirtualWorldNode(
+                virtualId = WorldSurfaceView.sceneVirtualId(o.localId),
+                boundsInParent = Rect(left, top, rightPx, bottom),
+                label = t.label,
+                roleDescription = t.roleDesc,
+                isHudPrim = false,
+                localId = o.localId,
+                centerXPx = cx,
+                centerYPx = cy,
+                hitPriority = -t.distMeters,
+            )
+        }
+
+        if (hudNodes.isEmpty()) return sceneNodes
+        val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)
+        combined.addAll(hudNodes)
+        combined.addAll(sceneNodes)
+        return combined
+    }
+
+    private fun handleVirtualNodeClick(node: VirtualWorldNode, viewWidth: Int, viewHeight: Int): Boolean {
+        if (destroyed) return false
+        if (node.isHudPrim) {
+            return hudRenderer.activateVirtualPrim(node.localId, node.centerXPx, node.centerYPx, viewWidth, viewHeight)
+        }
+        val obj = session.scene.get(node.localId) ?: return false
+        val wt = session.scene.worldTransform(obj) ?: return false
+        val eye = lastCameraPose.eye
+        val dx = wt.first.x - eye.x
+        val dy = wt.first.y - eye.y
+        val dz = wt.first.z - eye.z
+        val dist = sqrt(dx * dx + dy * dy + dz * dz)
+        val picked = pickAtScreen(node.centerXPx, node.centerYPx, viewWidth, viewHeight)
+            ?.takeIf { it.obj.localId == obj.localId }
+            ?: WorldPicker.defaultTouchHit(obj, wt.first, dist)
+        onWorldPick?.invoke(picked)
+        return true
+    }
+
+    private fun dotVec(a: Vec3, b: Vec3): Float = a.x * b.x + a.y * b.y + a.z * b.z
+
+    private fun crossVec(a: Vec3, b: Vec3): Vec3 = Vec3(
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    )
+
+    private fun normalizeVec(v: Vec3): Vec3 {
+        val len = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+        return if (len > 1e-6f) Vec3(v.x / len, v.y / len, v.z / len) else Vec3(1f, 0f, 0f)
     }
 
     /** True when [decoded] can run on the mobile-compiled `prim_lit_skinned` GPU vertex shader. */
@@ -1704,11 +1984,16 @@ class WorldRenderer(
             tapMaxDurationMs = TAP_MAX_MS,
         )
 
+        private var lastDownTimeMs = 0L
+
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
+            val worldSv = v as? WorldSurfaceView
             val hudShown = displayedHudId != null
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    lastDownTimeMs = e.eventTime
                     tapDetector.onDown(e.x, e.y, e.eventTime)
+                    worldSv?.onViewportTouchDown?.invoke()
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
@@ -1747,41 +2032,15 @@ class WorldRenderer(
                     tapDetector.onCancel()
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (tapDetector.onUp(e.x, e.y, e.eventTime)) {
-                        val tapX = e.x
-                        val tapY = e.y
-                        val w = v.width
-                        val h = v.height
-                        if (hudShown) {
-                            hudRenderer.onTap(tapX, tapY, w, h)
-                        } else if (w > 0 && h > 0) {
-                            val pose = lastCameraPose
-                            val fov = fovDegrees
-                            val ignoreId = ownLocalId
-                            val gen = pickGeneration.incrementAndGet()
-                            pickExecutor.execute {
-                                if (destroyed || pickGeneration.get() != gen) return@execute
-                                val ray = WorldPicker.screenToRay(
-                                    normX = (tapX / w).coerceIn(0f, 1f),
-                                    normY = (tapY / h).coerceIn(0f, 1f),
-                                    eye = pose.eye,
-                                    lookAt = pose.center,
-                                    upHint = pose.up,
-                                    fovYDegrees = fov,
-                                    aspect = w.toFloat() / h.coerceAtLeast(1).toFloat(),
-                                )
-                                val hit = WorldPicker.pick(
-                                    ray = ray,
-                                    scene = session.scene,
-                                    ignoreLocalId = ignoreId,
-                                    geometryProvider = ::cpuFacesForPick,
-                                )
-                                if (hit != null && !destroyed && pickGeneration.get() == gen) {
-                                    v.post {
-                                        if (!destroyed) onWorldPick?.invoke(hit)
-                                    }
-                                }
-                            }
+                    val touchExploration = worldSv?.isTouchExplorationEnabled() == true
+                    val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
+                    if (tapDetector.onUp(e.x, e.y, upTimeMs)) {
+                        if (worldSv != null) {
+                            worldSv.recordTapPosition(e.x, e.y)
+                            v.performClick()
+                        } else {
+                            v.performClick()
+                            dispatchViewportTap(v, e.x, e.y)
                         }
                     }
                 }
@@ -1847,6 +2106,10 @@ class WorldRenderer(
         const val MAX_OBJECTS = 1500
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PARTICLE_BATCHES = 12
+        const val MAX_VIRTUAL_SCENE_NODES = 20
+        const val MAX_A11Y_SCENE_DISTANCE = 64f
+        const val A11Y_SYNC_INTERVAL_NS = 1_000_000_000L
+        const val FLAG_OBJECT_SCRIPTED = 0x00000004L
         /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
         const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS
         /** HUD scale bounds (React-Linkpoint's HUD_SIZE range, cross-checked against Lumiya's model). */

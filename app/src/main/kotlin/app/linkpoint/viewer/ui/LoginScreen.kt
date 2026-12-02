@@ -217,6 +217,24 @@ fun LoginScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                 }
+                NavChrome.ORBITAL_HUD -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(cs.primary),
+                        )
+                        Text(
+                            text = "ORBITAL COCKPIT LINK",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                        )
+                    }
+                }
                 else -> Unit
             }
 
@@ -623,6 +641,14 @@ fun LoginScreen(host: ViewerHost) {
 
             Spacer(Modifier.height(12.dp))
 
+            PostCrashLoginBanner(
+                host = host,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = if (wideLayout) 1100.dp else 520.dp)
+                    .padding(bottom = 12.dp),
+            )
+
             if (wideLayout) {
                 Row(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
@@ -699,6 +725,8 @@ fun LoginScreen(host: ViewerHost) {
             }
         }
     }
+
+    CrashDetectedDialog(host)
 
     if (showAppearance) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearance = false })

@@ -84,4 +84,122 @@ class WorldInputTest {
         assertEquals(0.25f, mid, 0.02f)
         assertEquals(-1.0f, InputConfig.shapeAxis(-1.0f, deadzone = 0.15f), 1e-4f)
     }
+
+    @Test
+    fun composeUiFocusAndOverlayOpenPassThroughNavigationKeys() {
+        val cfgWithTab = InputConfig.DEFAULT.withKeyBinding(
+            action = WorldAction.OPEN_QUICK_MENU,
+            chord = KeyChord(KeyEvent.KEYCODE_TAB),
+            slot = 0,
+        )
+        val controller = WorldInputController(cfgWithTab)
+        controller.worldActive = true
+        controller.viewportFocused = false // Compose HUD chip / button holds focus
+
+        val passthroughKeys = listOf(
+            KeyEvent.KEYCODE_TAB,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_ESCAPE,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+        )
+        for (code in passthroughKeys) {
+            assertFalse("Key $code must pass through when Compose UI holds focus", controller.dispatchKeyDirect(code, down = true))
+        }
+        assertFalse("Shift+Tab must pass through when Compose UI holds focus", controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+
+        // Restore viewport focus, then open an overlay drawer/sheet/modal: keys must still pass through.
+        controller.viewportFocused = true
+        controller.overlayOpen = true
+        for (code in passthroughKeys) {
+            assertFalse("Key $code must pass through when an overlay is open", controller.dispatchKeyDirect(code, down = true))
+        }
+        assertFalse("Shift+Tab must pass through when an overlay is open", controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+
+        // Closing the overlay while viewport holds focus re-enables 3D bindings, while Shift+Tab still traverses.
+        controller.overlayOpen = false
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+    }
+
+    @Test
+    fun losingViewportFocusOrOpeningOverlayClearsHeldMovementAxes() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = true))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.moveUp > 0.5f)
+
+        // Losing 3D viewport focus immediately clears held movement axes.
+        controller.viewportFocused = false
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        // Re-focus viewport, hold movement, then open an overlay: axes must also clear immediately.
+        controller.viewportFocused = true
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true))
+        assertTrue(controller.axes.value.turnYaw < -0.5f)
+
+        controller.overlayOpen = true
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+    }
+
+    @Test
+    fun keyRebindCaptureExemptsEscapeBackAndTabWithoutOverwritingBinding() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        var captured: CapturedInput? = null
+        var canceledCount = 0
+
+        controller.captureListener = { captured = it }
+        controller.captureCancelListener = { canceledCount++ }
+
+        // Tab and Shift+Tab must return false and NOT capture so focus can move between "Clear Binding" and "Cancel".
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = false))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+        assertNull(captured)
+        assertEquals(0, canceledCount)
+
+        // When a dialog button holds focus, Enter/Space activate that button instead of capturing.
+        controller.captureDialogButtonFocused = true
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ENTER, down = true))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = true))
+        assertNull(captured)
+        controller.captureDialogButtonFocused = false
+
+        // Escape cancels key-capture immediately without overwriting the binding.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true))
+        assertNull(captured)
+        assertEquals(1, canceledCount)
+
+        // Back also cancels key-capture without overwriting the binding.
+        controller.captureListener = { captured = it }
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BACK, down = true))
+        assertNull(captured)
+        assertEquals(2, canceledCount)
+
+        // Normal key chord captures cleanly when rebind dialog is listening.
+        controller.captureListener = { captured = it }
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_G, down = true, ctrl = true))
+        assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_G, ctrl = true)), captured)
+    }
+
+    @Test
+    fun virtualAccessibilityNodeIdsAreDistinctForHudPrimsAndSceneObjects() {
+        val hudId1 = app.linkpoint.viewer.world.WorldSurfaceView.hudVirtualId(101L)
+        val hudId2 = app.linkpoint.viewer.world.WorldSurfaceView.hudVirtualId(102L)
+        val sceneId1 = app.linkpoint.viewer.world.WorldSurfaceView.sceneVirtualId(101L)
+
+        assertTrue(hudId1 > 0)
+        assertTrue(sceneId1 > 0)
+        assertFalse(hudId1 == hudId2)
+        assertFalse("HUD and 3D scene virtual IDs for the same numeric localId must not collide", hudId1 == sceneId1)
+    }
 }

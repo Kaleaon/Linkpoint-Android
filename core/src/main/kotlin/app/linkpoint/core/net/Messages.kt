@@ -1,16 +1,22 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.model.AvatarClassifiedDetail
+import app.linkpoint.core.model.AvatarClassifiedSummary
+import app.linkpoint.core.model.AvatarPickDetail
+import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.DirClassifiedResult
 import app.linkpoint.core.model.DirEventResult
 import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
@@ -213,6 +219,14 @@ sealed class Incoming {
     data class GroupProfileReply(val profile: GroupProfile) : Incoming()
     data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
     data class LeaveGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
+    data class ReplyTaskInventory(val taskId: UUID, val serial: Int, val filename: String) : Incoming()
+    data class ScriptRunningReply(val objectId: UUID, val itemId: UUID, val running: Boolean, val mono: Boolean) : Incoming()
+    data class AvatarNotesReply(val targetId: UUID, val notes: String) : Incoming()
+    data class AvatarPicksReply(val targetId: UUID, val picks: List<AvatarPickSummary>) : Incoming()
+    data class PickInfoReply(val detail: AvatarPickDetail) : Incoming()
+    data class AvatarClassifiedReply(val targetId: UUID, val classifieds: List<AvatarClassifiedSummary>) : Incoming()
+    data class ClassifiedInfoReply(val detail: AvatarClassifiedDetail) : Incoming()
+    data class EstateCovenantReply(val info: EstateCovenantInfo) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -1214,6 +1228,158 @@ object Messages {
         true,
     )
 
+    // ---- Build Studio, Shape, Flags, TextureEntry, Task Inventory, & LSL Scripts ----
+
+    fun objectShape(agentId: UUID, sessionId: UUID, localId: Long, params: PrimParams): Outgoing {
+        val pathBegin = (params.pathBegin / 0.00002f).toInt().coerceIn(0, 50000)
+        val pathEnd = (50000 - (params.pathEnd / 0.00002f).toInt()).coerceIn(0, 50000)
+        val pathScaleX = (200 - (params.pathScaleX * 100f).toInt()).coerceIn(0, 200)
+        val pathScaleY = (200 - (params.pathScaleY * 100f).toInt()).coerceIn(0, 200)
+        val pathShearX = (params.shearX * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathShearY = (params.shearY * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTwist = (params.twist * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTwistBegin = (params.twistBegin * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathRadiusOffset = (params.radiusOffset * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTaperX = (params.taperX * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTaperY = (params.taperY * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathRevolutions = (((params.revolutions - 1f) / 0.015f).toInt()).coerceIn(0, 255)
+        val pathSkew = (params.skew * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val profileBegin = (params.profileBegin / 0.00002f).toInt().coerceIn(0, 50000)
+        val profileEnd = (50000 - (params.profileEnd / 0.00002f).toInt()).coerceIn(0, 50000)
+        val profileHollow = (params.profileHollow / 0.00002f).toInt().coerceIn(0, 50000)
+
+        return Outgoing(
+            Msg.ObjectShape,
+            agentData(agentId, sessionId)
+                .u8(1)
+                .u32(localId)
+                .u8(params.pathCurve)
+                .u8(params.profileCurve)
+                .u16(pathBegin)
+                .u16(pathEnd)
+                .u8(pathScaleX)
+                .u8(pathScaleY)
+                .u8(pathShearX)
+                .u8(pathShearY)
+                .u8(pathTwist)
+                .u8(pathTwistBegin)
+                .u8(pathRadiusOffset)
+                .u8(pathTaperX)
+                .u8(pathTaperY)
+                .u8(pathRevolutions)
+                .u8(pathSkew)
+                .u16(profileBegin)
+                .u16(profileEnd)
+                .u16(profileHollow)
+                .toByteArray(),
+            true,
+        )
+    }
+
+    fun objectFlagUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        usePhysics: Boolean,
+        isTemporary: Boolean,
+        isPhantom: Boolean,
+        castShadows: Boolean,
+    ): Outgoing = Outgoing(
+        Msg.ObjectFlagUpdate,
+        agentData(agentId, sessionId)
+            .u32(localId)
+            .bool(usePhysics)
+            .bool(isTemporary)
+            .bool(isPhantom)
+            .bool(castShadows)
+            .u8(0) // ExtraPhysics block count
+            .toByteArray(),
+        true,
+    )
+
+    fun objectImage(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        textureEntry: ByteArray,
+        mediaUrl: String = "",
+    ): Outgoing = Outgoing(
+        Msg.ObjectImage,
+        agentData(agentId, sessionId)
+            .u8(1)
+            .u32(localId)
+            .str1(mediaUrl.take(254))
+            .bin2(textureEntry)
+            .toByteArray(),
+        true,
+    )
+
+    fun objectDuplicate(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        offset: Vec3,
+        dupFlags: Long = 0L,
+        groupId: UUID = NULL_UUID,
+    ): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .vec3(offset.x, offset.y, offset.z)
+            .u32(dupFlags)
+            .u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
+    }
+
+    fun objectDelink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDelink, w.toByteArray(), true)
+    }
+
+    fun objectSaleInfo(agentId: UUID, sessionId: UUID, localId: Long, saleType: Int, salePrice: Int): Outgoing = Outgoing(
+        Msg.ObjectSaleInfo,
+        agentData(agentId, sessionId)
+            .u8(1)
+            .u32(localId)
+            .u8(saleType and 0xFF)
+            .s32(salePrice)
+            .toByteArray(),
+        true,
+    )
+
+    fun requestTaskInventory(agentId: UUID, sessionId: UUID, localId: Long): Outgoing = Outgoing(
+        Msg.RequestTaskInventory,
+        agentData(agentId, sessionId).u32(localId).toByteArray(),
+        true,
+    )
+
+    fun removeTaskInventory(agentId: UUID, sessionId: UUID, localId: Long, itemId: UUID): Outgoing = Outgoing(
+        Msg.RemoveTaskInventory,
+        agentData(agentId, sessionId).u32(localId).uuid(itemId).toByteArray(),
+        true,
+    )
+
+    fun getScriptRunning(agentId: UUID, sessionId: UUID, objectId: UUID, itemId: UUID): Outgoing = Outgoing(
+        Msg.GetScriptRunning,
+        agentData(agentId, sessionId).uuid(objectId).uuid(itemId).toByteArray(),
+        true,
+    )
+
+    fun setScriptRunning(agentId: UUID, sessionId: UUID, objectId: UUID, itemId: UUID, running: Boolean): Outgoing = Outgoing(
+        Msg.SetScriptRunning,
+        agentData(agentId, sessionId).uuid(objectId).uuid(itemId).bool(running).toByteArray(),
+        true,
+    )
+
+    fun scriptReset(agentId: UUID, sessionId: UUID, objectId: UUID, itemId: UUID): Outgoing = Outgoing(
+        Msg.ScriptReset,
+        agentData(agentId, sessionId).uuid(objectId).uuid(itemId).toByteArray(),
+        true,
+    )
+
     // ---- Avatar Appearance & Wearables ----
 
     fun agentSetAppearance(
@@ -1248,6 +1414,254 @@ object Messages {
             w.uuid(itemId).u8(wearableType and 0xFF)
         }
         return Outgoing(Msg.AgentIsNowWearing, w.toByteArray(), true)
+    }
+
+    fun linkInventoryItem(
+        agentId: UUID,
+        sessionId: UUID,
+        folderId: UUID,
+        oldItemId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String = "",
+        callbackId: Long = 0L,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.LinkInventoryItem,
+        agentData(agentId, sessionId)
+            .u32(callbackId)
+            .uuid(folderId)
+            .uuid(transactionId)
+            .uuid(oldItemId)
+            .u8(assetType and 0xFF)
+            .u8(invType and 0xFF)
+            .str1(name.take(254))
+            .str1(description.take(254))
+            .toByteArray(),
+        true,
+    )
+
+    fun agentWearablesRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.AgentWearablesRequest,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
+    fun agentCachedTexture(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Int,
+        wearables: List<Pair<Int, UUID>>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId).s32(serialNum).u8(list.size)
+        for ((wearableIdx, textureId) in list) {
+            w.uuid(textureId).u8(wearableIdx and 0xFF)
+        }
+        return Outgoing(Msg.AgentCachedTexture, w.toByteArray(), true)
+    }
+
+    // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions ----
+
+    fun genericMessage(
+        agentId: UUID,
+        sessionId: UUID,
+        method: String,
+        params: List<String> = emptyList(),
+        invoice: UUID = NULL_UUID,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val w = agentData(agentId, sessionId)
+            .uuid(transactionId)
+            .str1(method.take(254))
+            .uuid(invoice)
+            .u8(params.size.coerceAtMost(255))
+        for (p in params.take(255)) {
+            w.str1(p.take(254))
+        }
+        return Outgoing(Msg.GenericMessage, w.toByteArray(), true)
+    }
+
+    fun avatarPropertiesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        imageId: UUID,
+        flImageId: UUID = NULL_UUID,
+        aboutText: String,
+        flAboutText: String = "",
+        allowPublish: Boolean = true,
+        maturePublish: Boolean = false,
+        profileUrl: String = "",
+    ): Outgoing = Outgoing(
+        Msg.AvatarPropertiesUpdate,
+        agentData(agentId, sessionId)
+            .uuid(imageId)
+            .uuid(flImageId)
+            .str2(aboutText.take(4096))
+            .str1(flAboutText.take(254))
+            .bool(allowPublish)
+            .bool(maturePublish)
+            .str1(profileUrl.take(254))
+            .toByteArray(),
+        true,
+    )
+
+    fun avatarNotesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        notes: String,
+    ): Outgoing = Outgoing(
+        Msg.AvatarNotesUpdate,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .str2(notes.take(4096))
+            .toByteArray(),
+        true,
+    )
+
+    fun pickInfoUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        pickId: UUID,
+        creatorId: UUID,
+        topPick: Boolean = false,
+        parcelId: UUID = NULL_UUID,
+        name: String,
+        desc: String,
+        snapshotId: UUID = NULL_UUID,
+        posGlobalX: Double,
+        posGlobalY: Double,
+        posGlobalZ: Double,
+        sortOrder: Int = 0,
+        enabled: Boolean = true,
+    ): Outgoing = Outgoing(
+        Msg.PickInfoUpdate,
+        agentData(agentId, sessionId)
+            .uuid(pickId)
+            .uuid(creatorId)
+            .bool(topPick)
+            .uuid(parcelId)
+            .str1(name.take(254))
+            .str2(desc.take(4096))
+            .uuid(snapshotId)
+            .vec3d(posGlobalX, posGlobalY, posGlobalZ)
+            .s32(sortOrder)
+            .bool(enabled)
+            .toByteArray(),
+        true,
+    )
+
+    fun pickDelete(agentId: UUID, sessionId: UUID, pickId: UUID): Outgoing = Outgoing(
+        Msg.PickDelete,
+        agentData(agentId, sessionId).uuid(pickId).toByteArray(),
+        true,
+    )
+
+    fun classifiedInfoRequest(agentId: UUID, sessionId: UUID, classifiedId: UUID): Outgoing = Outgoing(
+        Msg.ClassifiedInfoRequest,
+        agentData(agentId, sessionId).uuid(classifiedId).toByteArray(),
+        true,
+    )
+
+    fun classifiedInfoUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        classifiedId: UUID,
+        category: Long = 1L,
+        name: String,
+        desc: String,
+        parcelId: UUID = NULL_UUID,
+        parentEstate: Long = 0L,
+        snapshotId: UUID = NULL_UUID,
+        posGlobalX: Double,
+        posGlobalY: Double,
+        posGlobalZ: Double,
+        classifiedFlags: Int = 0,
+        priceForListing: Int = 50,
+    ): Outgoing = Outgoing(
+        Msg.ClassifiedInfoUpdate,
+        agentData(agentId, sessionId)
+            .uuid(classifiedId)
+            .u32(category)
+            .str1(name.take(254))
+            .str2(desc.take(4096))
+            .uuid(parcelId)
+            .u32(parentEstate)
+            .uuid(snapshotId)
+            .vec3d(posGlobalX, posGlobalY, posGlobalZ)
+            .u8(classifiedFlags and 0xFF)
+            .s32(priceForListing)
+            .toByteArray(),
+        true,
+    )
+
+    fun classifiedDelete(agentId: UUID, sessionId: UUID, classifiedId: UUID): Outgoing = Outgoing(
+        Msg.ClassifiedDelete,
+        agentData(agentId, sessionId).uuid(classifiedId).toByteArray(),
+        true,
+    )
+
+    fun parcelDeedToGroup(agentId: UUID, sessionId: UUID, groupId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelDeedToGroup,
+        agentData(agentId, sessionId).uuid(groupId).s32(localId).toByteArray(),
+        true,
+    )
+
+    fun parcelBuy(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Int,
+        price: Int,
+        area: Int,
+        groupId: UUID = NULL_UUID,
+        finalBuy: Boolean = true,
+        isGroupOwned: Boolean = false,
+        removeContribution: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.ParcelBuy,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .bool(finalBuy)
+            .bool(isGroupOwned)
+            .bool(removeContribution)
+            .s32(localId)
+            .s32(area)
+            .s32(price)
+            .toByteArray(),
+        true,
+    )
+
+    fun parcelReclaim(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelReclaim,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        true,
+    )
+
+    fun estateCovenantRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.EstateCovenantRequest,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
+    fun estateOwnerMessage(
+        agentId: UUID,
+        sessionId: UUID,
+        method: String,
+        params: List<String> = emptyList(),
+        invoice: UUID = NULL_UUID,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val w = agentData(agentId, sessionId)
+            .uuid(transactionId)
+            .str1(method.take(254))
+            .uuid(invoice)
+            .u8(params.size.coerceAtMost(255))
+        for (p in params.take(255)) {
+            w.str1(p.take(254))
+        }
+        return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
     }
 
     // ---- Groups (Active Tag, Profile, Notices, Leave) ----
@@ -1738,6 +2152,121 @@ object Messages {
                 r.uuid() // AgentID
                 Incoming.LeaveGroupReply(groupId = r.uuid(), success = r.bool())
             }
+            Msg.ReplyTaskInventory -> Incoming.ReplyTaskInventory(
+                taskId = r.uuid(),
+                serial = r.s16(),
+                filename = r.str1(),
+            )
+            Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
+                objectId = r.uuid(),
+                itemId = r.uuid(),
+                running = r.bool(),
+                mono = r.bool(),
+            )
+            Msg.AvatarNotesReply -> {
+                r.uuid() // AgentID
+                Incoming.AvatarNotesReply(targetId = r.uuid(), notes = r.str2())
+            }
+            Msg.AvatarPicksReply -> {
+                r.uuid() // AgentID
+                val targetId = r.uuid()
+                val n = r.u8()
+                Incoming.AvatarPicksReply(
+                    targetId = targetId,
+                    picks = List(n) { AvatarPickSummary(r.uuid(), r.str1()) },
+                )
+            }
+            Msg.PickInfoReply -> {
+                r.uuid() // AgentID
+                val pickId = r.uuid()
+                val creatorId = r.uuid()
+                val topPick = r.bool()
+                val parcelId = r.uuid()
+                val name = r.str1()
+                val desc = r.str2()
+                val snapshotId = r.uuid()
+                val userName = r.str1()
+                val originalName = r.str1()
+                val simName = r.str1()
+                val pos = r.vec3d()
+                val sortOrder = r.s32()
+                val enabled = r.bool()
+                Incoming.PickInfoReply(
+                    AvatarPickDetail(
+                        pickId = pickId,
+                        creatorId = creatorId,
+                        topPick = topPick,
+                        parcelId = parcelId,
+                        name = name,
+                        description = desc,
+                        snapshotId = snapshotId,
+                        userName = userName,
+                        originalName = originalName,
+                        simName = simName,
+                        posGlobalX = pos[0],
+                        posGlobalY = pos[1],
+                        posGlobalZ = pos[2],
+                        sortOrder = sortOrder,
+                        enabled = enabled,
+                    ),
+                )
+            }
+            Msg.AvatarClassifiedReply -> {
+                r.uuid() // AgentID
+                val targetId = r.uuid()
+                val n = r.u8()
+                Incoming.AvatarClassifiedReply(
+                    targetId = targetId,
+                    classifieds = List(n) { AvatarClassifiedSummary(r.uuid(), r.str1()) },
+                )
+            }
+            Msg.ClassifiedInfoReply -> {
+                r.uuid() // AgentID
+                val classifiedId = r.uuid()
+                val creatorId = r.uuid()
+                val creationDate = r.u32()
+                val expirationDate = r.u32()
+                val category = r.u32().toInt()
+                val name = r.str1()
+                val desc = r.str2()
+                val parcelId = r.uuid()
+                val parentEstate = r.u32()
+                val snapshotId = r.uuid()
+                val simName = r.str1()
+                val pos = r.vec3d()
+                val parcelName = r.str1()
+                val flags = r.u8()
+                val priceForListing = r.s32()
+                Incoming.ClassifiedInfoReply(
+                    AvatarClassifiedDetail(
+                        classifiedId = classifiedId,
+                        creatorId = creatorId,
+                        creationDate = creationDate,
+                        expirationDate = expirationDate,
+                        category = category,
+                        name = name,
+                        description = desc,
+                        parcelId = parcelId,
+                        parentEstate = parentEstate,
+                        snapshotId = snapshotId,
+                        simName = simName,
+                        posGlobalX = pos[0],
+                        posGlobalY = pos[1],
+                        posGlobalZ = pos[2],
+                        parcelName = parcelName,
+                        flags = flags,
+                        priceForListing = priceForListing,
+                    ),
+                )
+            }
+            Msg.EstateCovenantReply -> Incoming.EstateCovenantReply(
+                EstateCovenantInfo(
+                    covenantId = r.uuid(),
+                    timestamp = r.u32(),
+                    estateName = r.str1(),
+                    estateOwnerId = r.uuid(),
+                ),
+            )
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)
         }

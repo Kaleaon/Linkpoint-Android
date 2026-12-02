@@ -12,6 +12,12 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.diagnostics.StitchKthemeCodec
+import app.linkpoint.core.diagnostics.StitchKthemePayload
+import app.linkpoint.core.diagnostics.StitchLoopService
+import app.linkpoint.core.diagnostics.StitchLoopTelemetryBundle
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -52,6 +58,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.world.MobileMaterialCompiler
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -638,5 +645,102 @@ class ViewerHost(
     fun deleteContact(id: String) {
         val list = contacts.value.filterNot { it.id == id }
         contacts.value = list; prefs.saveContacts(list)
+    }
+
+    /**
+     * Scans all currently loaded 3D meshes, sculpts, and scene objects for reversed normals,
+     * inverted UV coordinates, and negative scaling issues.
+     */
+    fun scanLoaded3DMeshes(
+        includePrimsAndAvatar: Boolean = true,
+    ): SceneMeshScanSummary {
+        val propsByUuid = session.objectProperties.value
+        val namesByLocalId = session.scene.snapshot().mapNotNull { obj ->
+            val name = obj.fullId?.let { propsByUuid[it]?.name }?.takeIf { it.isNotBlank() }
+            if (name != null) obj.localId to name else null
+        }.toMap()
+        val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
+            scene = session.scene,
+            meshFetcher = meshes,
+            sculptFetcher = sculpts,
+            objectNames = namesByLocalId,
+            includePrimsAndAvatar = includePrimsAndAvatar,
+        )
+        bugReporter.recordBreadcrumb(
+            "mesh_scan",
+            "Scanned ${summary.totalAssetsScanned} 3D assets: ${summary.flaggedCount} flagged " +
+                "(revNormals=${summary.reversedNormalsCount}, invUV=${summary.invertedUvsCount}, negScale=${summary.negativeScalingCount})",
+        )
+        return summary
+    }
+
+    /**
+     * Builds the Stitch-compatible Ktheme token payload for the currently active Palette × Layout Pack.
+     */
+    fun buildActiveKthemePayload(): StitchKthemePayload {
+        val activePal = Palettes.byKey(palette.value)
+        val activeLay = LayoutPacks.byKey(layout.value)
+        return StitchKthemeCodec.buildPayload(
+            key = activePal.key,
+            name = activePal.name,
+            light = activePal.light,
+            note = activePal.note,
+            pairedLayoutKey = activeLay.key,
+            colorMap = activePal.c,
+        )
+    }
+
+    fun exportActiveKthemeJson(): String =
+        StitchKthemeCodec.exportKthemeJson(buildActiveKthemePayload())
+
+    /**
+     * Builds a complete, sanitized [StitchLoopTelemetryBundle] for `https://stitch.google.com/loop/`
+     * covering live crashes, 3D mesh/shader integrity, WCAG contrast matrix, and Ktheme tokens.
+     */
+    fun buildStitchLoopBundle(
+        lastMeshScan: SceneMeshScanSummary? = null,
+    ): StitchLoopTelemetryBundle {
+        val meshSummary = lastMeshScan ?: scanLoaded3DMeshes(includePrimsAndAvatar = true)
+        val ov = cacheOverview.value
+        return StitchLoopService.buildBundle(
+            appVersion = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            filamentVersion = MobileMaterialCompiler.FILAMENT_VERSION,
+            activeLayoutPack = layout.value,
+            activePalette = palette.value,
+            totalLayoutPacks = LayoutPacks.ALL.size,
+            totalPalettes = Palettes.ALL.size,
+            connectionState = session.state.value.name,
+            regionName = session.region.value?.name ?: "—",
+            capabilitiesCount = session.capabilities.value.size,
+            cacheUsedBytes = ov.totalBytesUsed,
+            cacheLimitBytes = ov.totalLimitBytes,
+            bugReports = bugReporter.reports.value,
+            materialRecords = MobileMaterialCompiler.records.value,
+            meshScan = meshSummary,
+            activeKtheme = buildActiveKthemePayload(),
+        )
+    }
+
+    /**
+     * Copies the sanitized Stitch Loop telemetry brief & JSON bundle to the clipboard and launches
+     * `https://stitch.google.com/loop/` in the browser.
+     */
+    fun openStitchLoop(
+        ctx: android.content.Context,
+        bundle: StitchLoopTelemetryBundle = buildStitchLoopBundle(),
+    ) {
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(
+            android.content.ClipData.newPlainText(
+                "Linkpoint Stitch Loop Bundle",
+                StitchLoopService.toMarkdown(bundle) + "\n\n```json\n" + StitchLoopService.toJson(bundle) + "\n```",
+            ),
+        )
+        val launchUrl = StitchLoopService.buildStitchLoopLaunchUrl(bundle)
+        bugReporter.recordBreadcrumb("stitch_loop", "Launched Stitch Loop (${bundle.appVersion} / ${bundle.versionCode})")
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(launchUrl))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(intent) }
     }
 }
