@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -65,6 +66,7 @@ fun LinkpointApp(host: ViewerHost) {
                 else -> Main(host, state)
             }
             CrashDetectedDialog(host)
+            UpdateGate(host)
         }
     }
 }
@@ -115,6 +117,13 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
+            tab = Tab.CHAT
+            zenMode = false
+        }
+    }
+    val groupTarget by host.groupTarget.collectAsState()
+    LaunchedEffect(groupTarget) {
+        if (groupTarget != null) {
             tab = Tab.CHAT
             zenMode = false
         }

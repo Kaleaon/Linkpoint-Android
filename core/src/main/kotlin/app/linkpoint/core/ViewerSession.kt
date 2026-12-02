@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.ParcelEnvironmentTracker
@@ -31,10 +32,13 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.NotecardParser
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.tools.SlurlDestination
 import java.net.InetSocketAddress
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
@@ -61,6 +65,15 @@ private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 
 /** Unanswered script dialogs kept in the queue; the oldest are dropped past this (React-Linkpoint's cap). */
 private const val MAX_PENDING_DIALOGS = 25
+
+/** Maximum concurrent active group chat sessions kept joined at once so large group lists never stall mobile networks. */
+internal const val MAX_ACTIVE_GROUP_SESSIONS = 16
+
+/** Maximum received group notices retained in session memory. */
+private const val MAX_GROUP_NOTICES = 100
+
+/** Maximum lines retained per open group chat session. */
+private const val MAX_GROUP_CHAT_PER_SESSION = 500
 
 /** ObjectMedia cap fetches launched per object batch; the next batch picks up the rest. */
 private const val MAX_MEDIA_FETCHES_PER_SYNC = 8
@@ -118,6 +131,7 @@ class ViewerSession(
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
+    private val assetDiskCache: DiskByteCache? = null,
 ) {
     private val ids = AtomicLong(1)
     /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
@@ -160,6 +174,15 @@ class ViewerSession(
     val inventory: StateFlow<InventoryState> = _inventory
     private val _groups = MutableStateFlow<List<GroupInfo>>(emptyList())
     val groups: StateFlow<List<GroupInfo>> = _groups
+    private val _groupChat = MutableStateFlow<Map<UUID, List<GroupChatEntry>>>(emptyMap())
+    /** Per-group chat session history keyed by group UUID, isolated from 1-to-1 resident IMs in [chat]. */
+    val groupChat: StateFlow<Map<UUID, List<GroupChatEntry>>> = _groupChat
+    private val _activeGroupSessions = MutableStateFlow<Set<UUID>>(emptySet())
+    /** Lazily started group chat sessions currently active (bounded by [MAX_ACTIVE_GROUP_SESSIONS]). */
+    val activeGroupSessions: StateFlow<Set<UUID>> = _activeGroupSessions
+    private val _groupNotices = MutableStateFlow<List<GroupNotice>>(emptyList())
+    /** Received group notices (`IM_GROUP_NOTICE`, dialog = 32), newest first. */
+    val groupNotices: StateFlow<List<GroupNotice>> = _groupNotices
     private val _parcel = MutableStateFlow<ParcelInfo?>(null)
     val parcel: StateFlow<ParcelInfo?> = _parcel
     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
@@ -217,7 +240,20 @@ class ViewerSession(
     val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> = _parcelAllowedList
     private val _parcelBannedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>> = _parcelBannedList
+    private val _objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+    /** Full metadata/permissions/sale details received via `ObjectProperties` (Low 9). */
+    val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>> = _objectProperties
+    private val _activeGroupId = MutableStateFlow<UUID?>(null)
+    val activeGroupId: StateFlow<UUID?> = _activeGroupId
+    private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
+    val groupProfiles: StateFlow<Map<UUID, GroupProfile>> = _groupProfiles
+    private val _groupNoticeSummaries = MutableStateFlow<Map<UUID, List<GroupNoticeSummary>>>(emptyMap())
+    /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
+    val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
+    private val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
+    val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
     @Volatile private var activeSearchQueryId: UUID? = null
+    private val appearanceSerial = AtomicLong(1L)
 
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
     private val payPriceWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<ObjectPayPrice>>()
@@ -559,6 +595,12 @@ class ViewerSession(
     private var circuitJobs = mutableListOf<Job>()
     private val names = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val names = HashMap<UUID, String>()
+    private val requestedNames = HashSet<UUID>()
+    private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+    private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val groupSessionOrder = LinkedHashSet<UUID>()
     private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
     private var mapReply: CompletableDeferred<List<MapBlockInfo>>? = null
@@ -577,9 +619,16 @@ class ViewerSession(
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
         _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
+        _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
+        groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
+        synchronized(groupSessionOrder) { groupSessionOrder.clear() }
+        _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList(); _scriptPermissions.value = emptyList()
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
+        _objectProperties.value = emptyMap(); _activeGroupId.value = null
+        _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
+        activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); muteListSyncedFromServer = false
         try {
@@ -869,6 +918,7 @@ class ViewerSession(
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         mediaImpls.clear(); mediaFrameQueue.clear()
+        startedGroupSessions.clear()
 
         if (initialPosition != null) {
             _region.update { it?.copy(position = initialPosition) }
@@ -985,9 +1035,35 @@ class ViewerSession(
             "AgentGroupDataUpdate" -> {
                 val list = e.body["GroupData"].asLlsdList().orEmpty().mapNotNull { g ->
                     val m = g.asLlsdMap() ?: return@mapNotNull null
-                    GroupInfo(m["GroupID"] as? UUID ?: return@mapNotNull null, m["GroupName"]?.toString() ?: "", m["AcceptNotices"] == true)
+                    val gid = m["GroupID"] as? UUID ?: return@mapNotNull null
+                    if (gid == UUID(0, 0)) return@mapNotNull null
+                    GroupInfo(gid, m["GroupName"]?.toString() ?: "", m["AcceptNotices"] == true)
                 }
-                if (list.isNotEmpty()) _groups.value = list.sortedBy { it.name.lowercase() }
+                if (list.isNotEmpty()) applyAgentGroupList(list)
+            }
+            "ChatterBoxInvitation" -> {
+                val gid = e.body["session_id"] as? UUID ?: return
+                (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }?.let { applyGroupNames(mapOf(gid to it)) }
+                val imParams = e.body["instantmessage"].asLlsdMap()?.get("message_params").asLlsdMap()
+                val senderName = (imParams?.get("from_name") ?: e.body["from_name"])?.toString().orEmpty().ifBlank { "—" }
+                val senderId = (imParams?.get("from_id") as? UUID)?.takeIf { it != UUID(0, 0) }
+                val msgText = (imParams?.get("message") ?: e.body["message"])?.toString().orEmpty().trim()
+                val senderMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.TEXT_CHAT)
+                val groupMuted = isMuted(gid, propertyFlag = MuteFlags.TEXT_CHAT)
+                if (!senderMuted && !groupMuted) {
+                    if (gid in _activeGroupSessions.value) {
+                        startedGroupSessions.add(gid)
+                        _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+                            scope.launch { postChatSessionRequest(capUrl, "accept invitation", gid) }
+                        }
+                    }
+                    if (msgText.isNotEmpty()) {
+                        appendGroupChatEntry(gid, senderId, senderName, msgText, outgoing = senderId == agentId)
+                    }
+                }
+            }
+            "ChatterBoxSessionStartReply", "ChatterBoxSessionEventReply" -> {
+                (e.body["session_id"] as? UUID)?.let { startedGroupSessions.add(it) }
             }
             "ParcelProperties" -> {
                 val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
@@ -1131,8 +1207,8 @@ class ViewerSession(
                 )
             }
             is Incoming.InstantMessage -> {
-                val propFlag = if (m.dialog == 0 || m.dialog == 19) MuteFlags.TEXT_CHAT else 0L
-                val exemptLinden = m.dialog != 19 && MuteListCodec.isLinden(m.fromName)
+                val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
+                val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
                 if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) return
                 onInstantMessage(m)
             }
@@ -1194,6 +1270,13 @@ class ViewerSession(
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
                 coarse?.let { applyCoarse(it) }
+            }
+            is Incoming.UuidGroupNames -> {
+                val updates = m.names.filter { it.first != UUID(0, 0) && it.second.isNotBlank() }.toMap()
+                if (updates.isNotEmpty()) applyGroupNames(updates)
+            }
+            is Incoming.AgentGroupData -> {
+                if (m.groups.isNotEmpty()) applyAgentGroupList(m.groups)
             }
             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
             is Incoming.MoneyBalance -> onMoneyBalance(m)
@@ -1322,6 +1405,8 @@ class ViewerSession(
                 }
             }
             is Incoming.DirGroupsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                val updates = m.results.filter { it.groupName.isNotBlank() }.associate { it.groupId to it.groupName }
+                if (updates.isNotEmpty()) applyGroupNames(updates)
                 _gridSearch.update { st ->
                     st.copy(searching = false, groups = (st.groups + m.results).distinctBy { it.groupId })
                 }
@@ -1345,6 +1430,37 @@ class ViewerSession(
             is Incoming.GenericMessage -> onGenericMessage(m)
             is Incoming.SendXferPacket -> onSendXferPacket(m)
             is Incoming.AbortXfer -> activeMuteXfers.remove(m.xferId)
+            is Incoming.ObjectProperties -> {
+                _objectProperties.update { map -> map + m.items.associateBy { it.objectId } }
+                for (prop in m.items) {
+                    if (prop.name.isNotBlank()) names[prop.objectId] = prop.name
+                }
+                requestNames(
+                    m.items.flatMap { listOf(it.creatorId, it.ownerId, it.lastOwnerId) }
+                        .filter { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                )
+            }
+            is Incoming.GroupProfileReply -> {
+                _groupProfiles.update { it + (m.profile.groupId to m.profile) }
+                if (m.profile.groupId != UUID(0, 0) && m.profile.name.isNotBlank()) {
+                    applyGroupNames(mapOf(m.profile.groupId to m.profile.name))
+                }
+            }
+            is Incoming.GroupNoticesListReply -> {
+                _groupNoticeSummaries.update { it + (m.groupId to m.notices.sortedByDescending { n -> n.timestamp }) }
+            }
+            is Incoming.LeaveGroupReply -> {
+                if (m.success) {
+                    if (_state.value == ConnectionState.CONNECTED) leaveGroupSession(m.groupId)
+                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
+                    _groupProfiles.update { it - m.groupId }
+                    _groupNoticeSummaries.update { it - m.groupId }
+                    if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
+                    system("Left group")
+                } else {
+                    _notices.tryEmit(ViewerNotice.Error("Could not leave group"))
+                }
+            }
             is Incoming.Unhandled -> Unit
         }
     }
@@ -1377,20 +1493,130 @@ class ViewerSession(
         val from = m.fromAgentId
         val text = m.message
         when (m.dialog) {
-            0 -> if (!m.fromGroup) addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
-            19 -> addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
-            4, 9 -> system("${m.fromName} offered you an item: $text")
-            22 -> { system("${m.fromName} offered you a teleport: $text"); _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) } }
-            39 -> {
+            ImDialog.MESSAGE_FROM_AGENT -> {
+                if (!m.fromGroup) {
+                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
+                } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
+                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                }
+            }
+            ImDialog.SESSION_SEND -> {
+                if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
+                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                }
+            }
+            ImDialog.MESSAGE_FROM_OBJECT -> addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
+            ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
+                val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
+                val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
+                val offer = PendingOffer.InventoryOffer(
+                    id = offerId,
+                    fromName = m.fromName,
+                    text = text,
+                    fromId = from,
+                    assetType = parsed.assetType,
+                    objectId = parsed.objectId,
+                    isTaskOffer = m.dialog == ImDialog.TASK_INVENTORY_OFFERED,
+                    fromGroup = m.fromGroup,
+                )
+                system("${m.fromName} offered you an item: $text")
+                _offers.update { list -> if (list.any { it.id == offer.id }) list else list + offer }
+            }
+            ImDialog.GROUP_INVITATION -> {
+                val parsed = Messages.parseGroupInvitationBucket(m.binaryBucket)
+                val groupId = from
+                val knownGroupName = resolveGroupNameOrNull(groupId) ?: Messages.extractGroupNameFromInvitationText(text)
+                if (knownGroupName != null && groupId != UUID(0, 0)) {
+                    groupNames[groupId] = knownGroupName
+                } else if (groupId != UUID(0, 0)) {
+                    requestGroupNames(listOf(groupId))
+                }
+                val displayGroup = knownGroupName ?: "—"
+                val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
+                val invite = PendingOffer.GroupInvitation(
+                    id = offerId,
+                    fromName = m.fromName,
+                    text = text,
+                    groupId = groupId,
+                    groupName = displayGroup,
+                    membershipFee = parsed.membershipFee,
+                    roleId = parsed.roleId,
+                    useOfflineCap = parsed.useOfflineCap,
+                )
+                system("${m.fromName} invited you to join group $displayGroup")
+                _offers.update { list -> if (list.any { it.id == invite.id }) list else list + invite }
+            }
+            ImDialog.GROUP_NOTICE -> {
+                // Ignore non-group synthetic packets without notice delimiter or notice binary bucket.
+                if (!m.fromGroup && m.binaryBucket.size < 18 && !text.contains('|')) return
+                val parsed = Messages.parseGroupNoticePayload(from, text, m.binaryBucket)
+                val resolvedGroupName = resolveGroupNameOrNull(parsed.groupId) ?: run {
+                    if (parsed.groupId != UUID(0, 0)) requestGroupNames(listOf(parsed.groupId))
+                    "—"
+                }
+                val noticeId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
+                val tsMs = if (m.timestamp > 0L) m.timestamp * 1000L else clock()
+                val notice = GroupNotice(
+                    id = noticeId,
+                    groupId = parsed.groupId,
+                    groupName = resolvedGroupName,
+                    senderName = m.fromName.ifBlank { "—" },
+                    subject = parsed.subject.ifBlank { "Group Notice" },
+                    body = parsed.body,
+                    timestampMs = tsMs,
+                    hasAttachment = parsed.hasAttachment,
+                    attachmentAssetType = parsed.attachmentAssetType,
+                    attachmentName = parsed.attachmentName,
+                )
+                _groupNotices.update { list ->
+                    (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
+                }
+            }
+            ImDialog.LURE_USER -> {
+                system("${m.fromName} offered you a teleport: $text")
+                _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) }
+            }
+            ImDialog.FRIENDSHIP_ACCEPTED -> {
                 system("${m.fromName} accepted your friendship offer")
                 _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
                 names[from] = m.fromName
                 _knownNames.value = names.toMap()
             }
-            40 -> system("${m.fromName} declined your friendship offer")
-            38, 41 -> { system("${m.fromName} sent a friendship offer: $text"); _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) } }
-            else -> Unit // typing indicators, group sessions and other dialogs are not shown
+            ImDialog.FRIENDSHIP_DECLINED -> system("${m.fromName} declined your friendship offer")
+            ImDialog.GROUP_NOTICE_REQUESTED -> onGroupNoticeIm(m)
+            ImDialog.FRIENDSHIP_OFFERED -> if (m.fromGroup) {
+                onGroupNoticeIm(m)
+            } else {
+                system("${m.fromName} sent a friendship offer: $text")
+                _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) }
+            }
+            ImDialog.TYPING_START -> {
+                system("${m.fromName} sent a friendship offer: $text")
+                _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) }
+            }
+            else -> Unit // typing stop and other dialogs are not shown
         }
+    }
+
+    private fun onGroupNoticeIm(m: Incoming.InstantMessage) {
+        val groupId = if (m.binaryBucket.size >= 18) {
+            val bb = ByteBuffer.wrap(m.binaryBucket, 2, 16)
+            UUID(bb.long, bb.long)
+        } else {
+            m.fromAgentId
+        }
+        val pipeIdx = m.message.indexOf('|')
+        val subject = if (pipeIdx >= 0) m.message.substring(0, pipeIdx).ifBlank { "Group Notice" } else "Group Notice"
+        val body = if (pipeIdx >= 0) m.message.substring(pipeIdx + 1) else m.message
+        val entry = GroupNoticeMessage(
+            groupId = groupId,
+            subject = subject,
+            message = body,
+            fromName = m.fromName,
+            receivedAt = clock(),
+        )
+        _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
+        system("[Group Notice] ${m.fromName}: $subject")
     }
 
     /** Ask [toId] to be friends. The answer arrives later as a friendship accepted/declined message. */
@@ -1434,6 +1660,86 @@ class ViewerSession(
         for (chunk in fresh.chunked(50)) circuit?.send(Messages.uuidNameRequest(chunk))
     }
 
+    private fun requestGroupNames(wanted: List<UUID>) {
+        val fresh = wanted.filter { it != UUID(0, 0) && !groupNames.containsKey(it) && requestedGroupNames.add(it) }
+        for (chunk in fresh.chunked(50)) circuit?.send(Messages.uuidGroupNameRequest(chunk))
+    }
+
+    private fun resolveGroupNameOrNull(groupId: UUID): String? =
+        groupNames[groupId]?.takeIf { it.isNotBlank() && it != "—" }
+            ?: _groups.value.firstOrNull { it.id == groupId }?.name?.takeIf { it.isNotBlank() && it != "—" }
+
+    private fun applyAgentGroupList(list: List<GroupInfo>) {
+        val nameUpdates = list.filter { it.name.isNotBlank() }.associate { it.id to it.name }
+        if (nameUpdates.isNotEmpty()) groupNames.putAll(nameUpdates)
+        val merged = list.map { g ->
+            val resolved = g.name.ifBlank { groupNames[g.id] ?: "—" }
+            g.copy(name = resolved)
+        }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+        _groups.value = merged
+        if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates)
+    }
+
+    private fun applyGroupNames(updates: Map<UUID, String>) {
+        groupNames.putAll(updates)
+        _groups.update { list ->
+            list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
+        }
+        _offers.update { list ->
+            list.map { o ->
+                if (o is PendingOffer.GroupInvitation && updates.containsKey(o.groupId)) {
+                    o.copy(groupName = updates.getValue(o.groupId))
+                } else o
+            }
+        }
+        _groupNotices.update { list ->
+            list.map { n ->
+                if (updates.containsKey(n.groupId)) n.copy(groupName = updates.getValue(n.groupId)) else n
+            }
+        }
+    }
+
+    private fun appendGroupChatEntry(
+        groupId: UUID,
+        fromId: UUID?,
+        fromName: String,
+        text: String,
+        outgoing: Boolean,
+        fromLocalSend: Boolean = false,
+    ) {
+        val now = clock()
+        _groupChat.update { cur ->
+            val existing = cur[groupId].orEmpty()
+            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back.
+            if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
+                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in 0..10_000L }
+                if (recentSelf != null) return@update cur
+            }
+            val updated = (existing + GroupChatEntry(
+                id = nextId(),
+                groupId = groupId,
+                fromId = fromId,
+                fromName = fromName.ifBlank { "—" },
+                text = text,
+                outgoing = outgoing,
+                timestampMs = now,
+            )).takeLast(MAX_GROUP_CHAT_PER_SESSION)
+            cur + (groupId to updated)
+        }
+    }
+
+    private suspend fun postChatSessionRequest(capUrl: String, method: String, groupSessionId: UUID): Boolean {
+        val payload = Llsd.toXml(mapOf("method" to method, "session-id" to groupSessionId))
+        return try {
+            val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
+            r.ok
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     // ---- actions ---------------------------------------------------------------------------------
 
     fun sendChat(text: String, chatType: Int = 1, channel: Int = 0) {
@@ -1468,13 +1774,18 @@ class ViewerSession(
     }
 
     private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
-        val cap = _capabilities.value["ViewerAsset"] ?: return null
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}gesture_id=$assetId"
+        val cacheKey = "gesture_$assetId"
         return try {
-            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
-            if (!r.ok || r.body.isEmpty()) return null
-            val parsed = GestureEngine.parseAsset(r.body) ?: return null
+            val bytes = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) } ?: run {
+                val cap = _capabilities.value["ViewerAsset"] ?: return null
+                val sep = if ('?' in cap) '&' else '?'
+                val url = "${cap}${sep}gesture_id=$assetId"
+                val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+                if (!r.ok || r.body.isEmpty()) return null
+                withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+                r.body
+            }
+            val parsed = GestureEngine.parseAsset(bytes) ?: return null
             val updated = ActiveGesture(
                 itemId = itemId,
                 assetId = assetId,
@@ -1709,6 +2020,25 @@ class ViewerSession(
 
     fun trashFolderId(): UUID? =
         _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id
+
+    /** Resolve the resident's preferred destination folder for an incoming asset type, falling back to inventory root. */
+    fun defaultFolderForAssetType(assetType: Int): UUID {
+        val inv = _inventory.value
+        if (assetType == 8) return inv.rootId ?: UUID(0, 0)
+        if (assetType >= 0) {
+            inv.folders.values.firstOrNull { it.typeDefault == assetType }?.id?.let { return it }
+        }
+        if (assetType == 49) {
+            inv.folders.values.firstOrNull { it.typeDefault == 6 }?.id?.let { return it }
+        }
+        return inv.rootId ?: UUID(0, 0)
+    }
+
+    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean {
+        if (id == UUID(0, 0) || id == inv.rootId) return true
+        val folder = inv.folders[id] ?: return false
+        return folder.typeDefault >= 0
+    }
 
     fun createInventoryFolder(parentId: UUID, name: String): UUID {
         requireConnected()
@@ -2132,6 +2462,158 @@ class ViewerSession(
         circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
     }
 
+    /** Request full `ObjectProperties` (Low 9) metadata for [localId] via `ObjectSelect` (Low 110). */
+    fun inspectObject(localId: Long) {
+        requireConnected()
+        circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
+    }
+
+    fun deselectObject(localId: Long) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
+    }
+
+    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). */
+    fun buyObject(localId: Long, saleType: Int, salePrice: Int) {
+        requireConnected()
+        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
+        system("Purchase request sent (L$$salePrice)")
+    }
+
+    /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
+    fun renameObject(localId: Long, name: String, description: String) {
+        requireConnected()
+        val cleanName = name.trim().take(63)
+        val cleanDesc = description.trim().take(127)
+        if (cleanName.isNotEmpty()) {
+            circuit!!.send(Messages.objectName(agentId, sessionId, localId, cleanName))
+        }
+        circuit!!.send(Messages.objectDescription(agentId, sessionId, localId, cleanDesc))
+        scene.get(localId)?.fullId?.let { oid ->
+            if (cleanName.isNotEmpty()) names[oid] = cleanName
+            _objectProperties.update { map ->
+                val cur = map[oid] ?: return@update map
+                map + (oid to cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc))
+            }
+        }
+        system("Updated object metadata")
+    }
+
+    // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
+
+    /** Standard SL Current Outfit Folder (`typeDefault == 46`). */
+    fun currentOutfitFolderId(): UUID? =
+        _inventory.value.folders.values.firstOrNull { it.typeDefault == 46 }?.id
+
+    /** Standard SL My Outfits folder (`typeDefault == 48`). */
+    fun myOutfitsFolderId(): UUID? =
+        _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+
+    /** Wear an outfit folder (fetching contents if needed), optionally replacing non-bodypart attachments in COF. */
+    suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean {
+        requireConnected()
+        if (!rlva.canModifyOutfit()) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+            return false
+        }
+        if (folderId !in _inventory.value.loaded) {
+            fetchInventoryFolder(folderId)
+        }
+        if (replace) {
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                if (cofId !in _inventory.value.loaded) {
+                    runCatching { fetchInventoryFolder(cofId) }
+                }
+                for (existing in _inventory.value.items[cofId].orEmpty()) {
+                    if (existing.assetType == 6 || existing.assetType == 5) {
+                        detachInventoryItem(existing.id)
+                    }
+                }
+            }
+        }
+        val itemsToWear = _inventory.value.items[folderId].orEmpty()
+            .filter { it.assetType == 5 || it.assetType == 6 || it.assetType == 13 }
+        for (item in itemsToWear) {
+            attachInventoryItem(item, 0)
+        }
+        val wearables = itemsToWear
+            .filter { it.assetType == 5 || it.assetType == 13 }
+            .mapIndexed { idx, it -> it.id to idx }
+        if (wearables.isNotEmpty()) {
+            circuit?.send(Messages.agentIsNowWearing(agentId, sessionId, wearables))
+        }
+        val folderName = _inventory.value.folders[folderId]?.name ?: "Outfit"
+        system("Applied outfit \"$folderName\" (${itemsToWear.size} items)")
+        return true
+    }
+
+    /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84). */
+    fun syncAvatarAppearance(visualParams: ByteArray) {
+        requireConnected()
+        val serial = appearanceSerial.getAndIncrement()
+        circuit!!.send(
+            Messages.agentSetAppearance(
+                agentId = agentId,
+                sessionId = sessionId,
+                serialNum = serial,
+                visualParams = visualParams,
+            ),
+        )
+        system("Synced body shape appearance to grid")
+    }
+
+    /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
+    suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
+        val cacheKey = "notecard_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        val bytes = if (cached != null) {
+            cached
+        } else {
+            requireConnected()
+            val cap = _capabilities.value["ViewerAsset"]
+                ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}notecard_id=$assetId"
+            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+            if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
+            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            r.body
+        }
+        val text = NotecardParser.parseText(bytes)
+        return text to NotecardParser.extractSlurls(text)
+    }
+
+    /** Activate a group title/tag (`groupId = null` activates "none"). */
+    fun activateGroup(groupId: UUID?) {
+        requireConnected()
+        circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
+        _activeGroupId.value = groupId
+        val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
+        system("Active group: $label")
+    }
+
+    fun requestGroupProfile(groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
+    }
+
+    fun requestGroupNotices(groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupNoticesListRequest(agentId, sessionId, groupId))
+    }
+
+    fun requestGroupNoticeBody(noticeId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupNoticeRequest(agentId, sessionId, noticeId))
+    }
+
+    fun leaveGroup(groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.leaveGroupRequest(agentId, sessionId, groupId))
+    }
+
     /** Wear / attach an inventory item to [attachmentPt] (0 = Default). */
     fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0): Boolean {
         requireConnected()
@@ -2537,6 +3019,162 @@ class ViewerSession(
         addChat(ChatEntry(nextId(), ChatKind.IM, toId, login!!.fullName, t, 1, sid, true, clock()))
     }
 
+    /**
+     * Lazily start a group chat session on demand (bounded by [MAX_ACTIVE_GROUP_SESSIONS]).
+     * Uses the region's `ChatSessionRequest` capability when advertised, falling back to UDP
+     * `IM_SESSION_GROUP_START` (`dialog = 15`).
+     */
+    fun startGroupSession(groupId: UUID) {
+        requireConnected()
+        if (groupId == UUID(0, 0)) return
+        var evicted: UUID? = null
+        synchronized(groupSessionOrder) {
+            groupSessionOrder.remove(groupId)
+            groupSessionOrder.add(groupId)
+            if (groupSessionOrder.size > MAX_ACTIVE_GROUP_SESSIONS) {
+                val oldest = groupSessionOrder.iterator().next()
+                groupSessionOrder.remove(oldest)
+                evicted = oldest
+            }
+            _activeGroupSessions.value = groupSessionOrder.toSet()
+        }
+        evicted?.let { oldId ->
+            startedGroupSessions.remove(oldId)
+            circuit?.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = login!!.fullName,
+                    toId = oldId,
+                    text = "",
+                    dialog = ImDialog.SESSION_LEAVE,
+                    sessionIdForIm = oldId,
+                ),
+            )
+        }
+        if (!startedGroupSessions.add(groupId)) return
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+        if (capUrl != null) {
+            scope.launch {
+                val ok = postChatSessionRequest(capUrl, "start session", groupId)
+                if (!ok && _state.value == ConnectionState.CONNECTED) {
+                    circuit?.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = login!!.fullName,
+                            toId = groupId,
+                            text = "",
+                            dialog = ImDialog.SESSION_GROUP_START,
+                            sessionIdForIm = groupId,
+                        ),
+                    )
+                }
+            }
+        } else {
+            circuit!!.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = login!!.fullName,
+                    toId = groupId,
+                    text = "",
+                    dialog = ImDialog.SESSION_GROUP_START,
+                    sessionIdForIm = groupId,
+                ),
+            )
+        }
+    }
+
+    /** Send a message to a group chat session (`IM_SESSION_SEND`, dialog = 17), starting the session lazily if needed. */
+    fun sendGroupChat(groupId: UUID, text: String) {
+        requireConnected()
+        if (groupId == UUID(0, 0)) return
+        val t = text.trim()
+        if (t.isEmpty()) return
+        if (groupId !in _activeGroupSessions.value || groupId !in startedGroupSessions) {
+            startGroupSession(groupId)
+        }
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = groupId,
+                text = t,
+                dialog = ImDialog.SESSION_SEND,
+                sessionIdForIm = groupId,
+            ),
+        )
+        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
+    }
+
+    /** Explicitly leave an active group chat session (`IM_SESSION_LEAVE`, dialog = 18). */
+    fun leaveGroupSession(groupId: UUID) {
+        requireConnected()
+        val wasActive = synchronized(groupSessionOrder) {
+            val removed = groupSessionOrder.remove(groupId)
+            _activeGroupSessions.value = groupSessionOrder.toSet()
+            removed
+        }
+        startedGroupSessions.remove(groupId)
+        if (wasActive) {
+            circuit!!.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = login!!.fullName,
+                    toId = groupId,
+                    text = "",
+                    dialog = ImDialog.SESSION_LEAVE,
+                    sessionIdForIm = groupId,
+                ),
+            )
+        }
+    }
+
+    /** Accept the inventory attachment on a received [GroupNotice] (`IM_GROUP_NOTICE_INVENTORY_ACCEPTED`, dialog = 33). */
+    fun acceptGroupNoticeAttachment(notice: GroupNotice) {
+        requireConnected()
+        if (!notice.hasAttachment || notice.attachmentState != NoticeAttachmentState.AVAILABLE) return
+        val targetFolder = defaultFolderForAssetType(notice.attachmentAssetType ?: -1)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = notice.groupId,
+                text = "",
+                dialog = ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED,
+                sessionIdForIm = notice.id,
+                binaryBucket = Messages.uuidBytes(targetFolder),
+            ),
+        )
+        _groupNotices.update { list ->
+            list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
+        }
+    }
+
+    /** Decline the inventory attachment on a received [GroupNotice] (`IM_GROUP_NOTICE_INVENTORY_DECLINED`, dialog = 34). */
+    fun declineGroupNoticeAttachment(notice: GroupNotice) {
+        requireConnected()
+        if (!notice.hasAttachment || notice.attachmentState != NoticeAttachmentState.AVAILABLE) return
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = notice.groupId,
+                text = "",
+                dialog = ImDialog.GROUP_NOTICE_INVENTORY_DECLINED,
+                sessionIdForIm = notice.id,
+            ),
+        )
+        _groupNotices.update { list ->
+            list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.DECLINED) else it }
+        }
+    }
+
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
     suspend fun fetchInventoryFolder(folderId: UUID) {
         requireConnected()
@@ -2594,13 +3232,141 @@ class ViewerSession(
                 val cards = inv.folders.values.firstOrNull { it.typeDefault == 2 }?.id ?: inv.rootId ?: UUID(0, 0)
                 circuit!!.send(Messages.acceptFriendship(agentId, sessionId, offer.id, cards))
             }
+            is PendingOffer.InventoryOffer -> {
+                if (offer.isTaskOffer) {
+                    val destFolder = defaultFolderForAssetType(offer.assetType)
+                    circuit!!.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = login!!.fullName,
+                            toId = offer.fromId,
+                            text = "",
+                            dialog = ImDialog.TASK_INVENTORY_ACCEPTED,
+                            sessionIdForIm = offer.id,
+                            binaryBucket = Messages.uuidBytes(destFolder),
+                        ),
+                    )
+                } else {
+                    circuit!!.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = login!!.fullName,
+                            toId = offer.fromId,
+                            text = "",
+                            dialog = ImDialog.INVENTORY_ACCEPTED,
+                            sessionIdForIm = offer.id,
+                        ),
+                    )
+                }
+            }
+            is PendingOffer.GroupInvitation -> {
+                circuit!!.send(
+                    Messages.instantMessage(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        fromName = login!!.fullName,
+                        toId = offer.groupId,
+                        text = "",
+                        dialog = ImDialog.GROUP_INVITATION_ACCEPT,
+                        sessionIdForIm = offer.id,
+                    ),
+                )
+                if (offer.useOfflineCap) {
+                    _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+                        scope.launch { postChatSessionRequest(capUrl, "accept invitation", offer.id) }
+                    }
+                }
+                if (offer.groupId != UUID(0, 0)) {
+                    val resolvedName = resolveGroupNameOrNull(offer.groupId) ?: offer.groupName
+                    _groups.update { list ->
+                        if (list.any { it.id == offer.groupId }) list
+                        else (list + GroupInfo(offer.groupId, resolvedName, acceptNotices = true)).sortedBy { it.name.lowercase() }
+                    }
+                    if (resolvedName == "—") requestGroupNames(listOf(offer.groupId))
+                }
+                circuit!!.send(Messages.agentDataUpdateRequest(agentId, sessionId))
+                if (offer.membershipFee > 0) {
+                    circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+                }
+            }
         }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
     }
 
     fun declineOffer(offer: PendingOffer) {
         requireConnected()
-        if (offer is PendingOffer.Friend) circuit!!.send(Messages.declineFriendship(agentId, sessionId, offer.id))
+        when (offer) {
+            is PendingOffer.Lure -> {
+                // Lure refusal requires no TeleportLureRequest; remove from banner cleanly.
+            }
+            is PendingOffer.Friend -> {
+                circuit!!.send(Messages.declineFriendship(agentId, sessionId, offer.id))
+            }
+            is PendingOffer.InventoryOffer -> {
+                if (offer.isTaskOffer) {
+                    circuit!!.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = login!!.fullName,
+                            toId = offer.fromId,
+                            text = "",
+                            dialog = ImDialog.TASK_INVENTORY_DECLINED,
+                            sessionIdForIm = offer.id,
+                        ),
+                    )
+                } else {
+                    circuit!!.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = login!!.fullName,
+                            toId = offer.fromId,
+                            text = "",
+                            dialog = ImDialog.INVENTORY_DECLINED,
+                            sessionIdForIm = offer.id,
+                        ),
+                    )
+                    // Avatar inventory offers are pre-placed in the recipient's inventory by the simulator;
+                    // move refused non-system items/folders to Trash without touching root or system folders.
+                    val oid = offer.objectId
+                    val inv = _inventory.value
+                    val trashId = trashFolderId()
+                    if (oid != null && trashId != null && oid != trashId && !isProtectedSystemFolder(oid, inv)) {
+                        if (offer.assetType == 8 || inv.folders.containsKey(oid)) {
+                            circuit!!.send(Messages.moveInventoryFolder(agentId, sessionId, oid, trashId))
+                            inv.folders[oid]?.let { existing ->
+                                _inventory.update { st ->
+                                    st.copy(folders = st.folders + (oid to existing.copy(parentId = trashId)))
+                                }
+                            }
+                        } else {
+                            moveInventoryItem(oid, trashId)
+                        }
+                    }
+                }
+            }
+            is PendingOffer.GroupInvitation -> {
+                circuit!!.send(
+                    Messages.instantMessage(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        fromName = login!!.fullName,
+                        toId = offer.groupId,
+                        text = "",
+                        dialog = ImDialog.GROUP_INVITATION_DECLINE,
+                        sessionIdForIm = offer.id,
+                    ),
+                )
+                if (offer.useOfflineCap) {
+                    _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+                        scope.launch { postChatSessionRequest(capUrl, "decline invitation", offer.id) }
+                    }
+                }
+            }
+        }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
     }
 
@@ -2719,11 +3485,23 @@ class ViewerSession(
         _objectOwners.value = emptyMap()
         _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
+        _groupChat.value = emptyMap()
+        _activeGroupSessions.value = emptySet()
+        _groupNotices.value = emptyList()
+        groupNames.clear()
+        requestedGroupNames.clear()
+        startedGroupSessions.clear()
+        synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _scriptPermissions.value = emptyList()
         _activeGestures.value = emptyList()
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _objectProperties.value = emptyMap()
+        _activeGroupId.value = null
+        _groupProfiles.value = emptyMap()
+        _groupNoticeSummaries.value = emptyMap()
+        _receivedGroupNotices.value = emptyList()
         activeSearchQueryId = null
         activeMuteXfers.clear()
         muteListSyncedFromServer = false

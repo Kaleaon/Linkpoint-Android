@@ -1,0 +1,278 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsConfiguration
+import androidx.compose.ui.semantics.SemanticsModifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
+import app.linkpoint.viewer.ui.crystal.LinkpointCrystalDefaults
+import app.linkpoint.viewer.ui.crystal.TeleportCrystalHeroDefaults
+import app.linkpoint.viewer.ui.crystal.crystalImageSemantics
+import app.linkpoint.viewer.ui.logo.LinkpointLogoColours
+import app.linkpoint.viewer.ui.logo.LinkpointLogoSpec
+import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
+import app.linkpoint.viewer.ui.logo.linkpointLogoSemantics
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.UUID
+
+class MapRadarLogoAccessibilityTest {
+
+    private fun resolveAppFile(relativePath: String): File {
+        val direct = File(relativePath)
+        if (direct.exists()) return direct
+        return File("app/$relativePath")
+    }
+
+    @Test
+    fun testMapGridSummarySemanticsAndFallbackFormatting() {
+        assertEquals(
+            "5 by 5 region map centered on current region Ahern",
+            MapScreenAccessibility.formatMapGridDescription("Ahern", 997, 1002),
+        )
+        assertEquals(
+            "5 by 5 region map centered on current region 1000, 1001",
+            MapScreenAccessibility.formatMapGridDescription(null, 1000, 1001),
+        )
+        assertEquals(
+            "5 by 5 region map centered on current region 1000, 1001",
+            MapScreenAccessibility.formatMapGridDescription("   ", 1000, 1001),
+        )
+
+        val modifier = Modifier.mapGridSummarySemantics(
+            "5 by 5 region map centered on current region Ahern",
+        )
+        val semanticsConfig = (modifier as SemanticsModifier).semanticsConfiguration
+        assertTrue(
+            "Map grid must clear descendant tile semantics so TalkBack does not traverse 25 stops",
+            semanticsConfig.isClearingSemantics,
+        )
+        assertEquals(Role.Image, semanticsConfig[SemanticsProperties.Role])
+        assertEquals(
+            listOf("5 by 5 region map centered on current region Ahern"),
+            semanticsConfig[SemanticsProperties.ContentDescription],
+        )
+    }
+
+    @Test
+    fun testMapScreenTileSemanticsCenterMarkerAndImeActionInSource() {
+        val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt").readText()
+        assertTrue(source.contains("contentDescription = null"))
+        assertFalse(source.contains("contentDescription = \"Region \${t.x}, \${t.y}\""))
+        assertTrue(source.contains("map_center_reticle"))
+        assertTrue(source.contains("map_center_badge"))
+        assertTrue(source.contains("ImeAction.Go"))
+        assertTrue(source.contains("label = { Text(\"Teleport to region or SLurl\") }"))
+    }
+
+    @Test
+    fun testRadarCompassBearingsAllEightSectors() {
+        assertEquals("North", RadarAccessibility.compassBearing(dx = 0.0, dy = 20.0))
+        assertEquals("North-East", RadarAccessibility.compassBearing(dx = 15.0, dy = 15.0))
+        assertEquals("East", RadarAccessibility.compassBearing(dx = 20.0, dy = 0.0))
+        assertEquals("South-East", RadarAccessibility.compassBearing(dx = 15.0, dy = -15.0))
+        assertEquals("South", RadarAccessibility.compassBearing(dx = 0.0, dy = -20.0))
+        assertEquals("South-West", RadarAccessibility.compassBearing(dx = -15.0, dy = -15.0))
+        assertEquals("West", RadarAccessibility.compassBearing(dx = -20.0, dy = 0.0))
+        assertEquals("North-West", RadarAccessibility.compassBearing(dx = -15.0, dy = 15.0))
+
+        // Verify sector boundary transitions around North (337.5°..22.5°)
+        assertEquals("North", RadarAccessibility.compassBearing(dx = 3.5, dy = 10.0))       // ~19.3°
+        assertEquals("North-East", RadarAccessibility.compassBearing(dx = 5.0, dy = 10.0))  // ~26.6°
+        assertEquals("North", RadarAccessibility.compassBearing(dx = -3.5, dy = 10.0))      // ~340.7°
+        assertEquals("North-West", RadarAccessibility.compassBearing(dx = -5.0, dy = 10.0)) // ~333.4°
+    }
+
+    @Test
+    fun testRadarSpatialSummaryFormattingAndEdgeCases() {
+        val selfPos = floatArrayOf(128f, 128f, 25f)
+
+        // Empty nearby list
+        assertEquals(
+            "Region radar: 0 other avatars nearby",
+            RadarAccessibility.summarizeRadar(emptyList(), selfPos),
+        )
+
+        // Multiple avatars: picks nearest and reports rounded distance + compass bearing
+        val avatars = listOf(
+            NearbyAvatar(UUID(0L, 1L), "Far Resident", x = 200, y = 128, z = 25, distance = 72.0),
+            NearbyAvatar(UUID(0L, 2L), "Nearest Resident", x = 136, y = 136, z = 25, distance = 12.1),
+            NearbyAvatar(UUID(0L, 3L), "Mid Resident", x = 100, y = 100, z = 25, distance = 39.6),
+        )
+        assertEquals(
+            "Region radar: 3 avatars nearby, nearest 12 meters North-East",
+            RadarAccessibility.summarizeRadar(avatars, selfPos),
+        )
+
+        // Singular avatar + singular 1 meter unit + fallback distance computation when distance is null
+        val singleAvatar = listOf(
+            NearbyAvatar(UUID(0L, 4L), "Solo Resident", x = 128, y = 127, z = 25, distance = null),
+        )
+        assertEquals(
+            "Region radar: 1 avatar nearby, nearest 1 meter South",
+            RadarAccessibility.summarizeRadar(singleAvatar, selfPos),
+        )
+
+        // Same horizontal coordinates (dx = 0, dy = 0)
+        val overheadAvatar = listOf(
+            NearbyAvatar(UUID(0L, 5L), "Skyplatform Resident", x = 128, y = 128, z = 45, distance = 20.0),
+        )
+        assertEquals(
+            "Region radar: 1 avatar nearby, nearest 20 meters at current position",
+            RadarAccessibility.summarizeRadar(overheadAvatar, selfPos),
+        )
+
+        // Unknown self position: never invents a compass bearing (FAKE_DATA_POLICY)
+        assertEquals(
+            "Region radar: 3 avatars nearby, nearest 12 meters",
+            RadarAccessibility.summarizeRadar(avatars, selfPosition = null),
+        )
+        assertEquals(
+            "Region radar: 1 avatar nearby",
+            RadarAccessibility.summarizeRadar(singleAvatar, selfPosition = null),
+        )
+
+        // Verify Role.Image + contentDescription on Canvas semantics
+        val summary = RadarAccessibility.summarizeRadar(avatars, selfPos)
+        val config = SemanticsConfiguration().apply(RadarAccessibility.buildRadarCanvasSemantics(summary))
+        assertEquals(Role.Image, config[SemanticsProperties.Role])
+        assertEquals(listOf(summary), config[SemanticsProperties.ContentDescription])
+
+        // Verify clickable resident rows carry Role.Button in PeopleScreens.kt
+        val peopleSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        assertEquals(
+            "Both FriendsScreen and RadarScreen clickable resident rows should specify role = Role.Button",
+            2,
+            Regex("""role\s*=\s*Role\.Button""").findAll(peopleSource).count(),
+        )
+    }
+
+    @Test
+    fun testLinkpointLogo200PercentFontScalingWithoutDivision() {
+        val (titleSp, subtitleSp) = LinkpointLogoSpec.lockupFontSizesSp(containerWidthDp = 240f)
+        assertTrue("Title sp must be readable (>= 14sp)", titleSp >= 14f)
+        assertTrue("Subtitle sp must be readable (>= 11sp)", subtitleSp >= 11f)
+
+        val density = 2.75f
+        val titlePx100 = LinkpointLogoSpec.scaledTextPx(titleSp, density = density, fontScale = 1.0f)
+        val titlePx200 = LinkpointLogoSpec.scaledTextPx(titleSp, density = density, fontScale = 2.0f)
+        assertEquals(titlePx100 * 2f, titlePx200, 0.001f)
+
+        val subtitlePx100 = LinkpointLogoSpec.scaledTextPx(subtitleSp, density = density, fontScale = 1.0f)
+        val subtitlePx200 = LinkpointLogoSpec.scaledTextPx(subtitleSp, density = density, fontScale = 2.0f)
+        assertEquals(subtitlePx100 * 2f, subtitlePx200, 0.001f)
+
+        // Confirm LinkpointLogo.kt no longer divides by fontScale and uses composable Text nodes
+        val logoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/logo/LinkpointLogo.kt").readText()
+        assertFalse(
+            "LinkpointLogo must not cancel system font scaling by dividing by fontScale",
+            logoSource.contains("/ (density * fontScale)") || logoSource.contains("/ fontScale"),
+        )
+        assertFalse(
+            "Canvas drawLogoLockup must be replaced by composable Text nodes",
+            logoSource.contains("fun DrawScope.drawLogoLockup"),
+        )
+        assertTrue("LinkpointLogo Full variant must render composable Text nodes", logoSource.contains("Text("))
+    }
+
+    @Test
+    fun testLinkpointLogoLockupContrastAcrossAll144ThemeCombinations() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val s = buildLinkpointColorScheme(palette, layout)
+                val colours = LinkpointLogoColours(
+                    pri = s.primary,
+                    priC = s.primaryContainer,
+                    sec = s.secondary,
+                    sec2 = s.tertiary,
+                    outv = s.outline,
+                    surf = s.surface,
+                    ink = s.onSurface,
+                    ink2 = s.onSurfaceVariant,
+                    bg = s.background,
+                )
+                val (titleColor, subtitleColor) = LinkpointLogoSpec.resolveLockupTextColours(colours)
+                val tag = "${palette.key} × ${layout.key}"
+                assertTrue(
+                    "$tag lockup title contrast vs bg < 4.5",
+                    ColorContrast.contrastRatio(titleColor, colours.bg) >= 4.45,
+                )
+                assertTrue(
+                    "$tag lockup title contrast vs surf < 4.5",
+                    ColorContrast.contrastRatio(titleColor, colours.surf) >= 4.45,
+                )
+                assertTrue(
+                    "$tag lockup subtitle contrast vs bg < 4.5",
+                    ColorContrast.contrastRatio(subtitleColor, colours.bg) >= 4.45,
+                )
+                assertTrue(
+                    "$tag lockup subtitle contrast vs surf < 4.5",
+                    ColorContrast.contrastRatio(subtitleColor, colours.surf) >= 4.45,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun testLogoAndCrystalSemanticsAndReducedMotionHelpers() {
+        // Mark default semantics -> Role.Image + "Linkpoint logo"
+        val markMod = Modifier.linkpointLogoSemantics(
+            LinkpointLogoVariant.Mark,
+            LinkpointLogoSpec.DEFAULT_CONTENT_DESCRIPTION,
+        )
+        val markConfig = (markMod as SemanticsModifier).semanticsConfiguration
+        assertTrue(markConfig.isClearingSemantics)
+        assertEquals(Role.Image, markConfig[SemanticsProperties.Role])
+        assertEquals(listOf("Linkpoint logo"), markConfig[SemanticsProperties.ContentDescription])
+
+        // Full default semantics -> Role.Image + "Linkpoint, SecondLife Communicator" (merged)
+        val fullMod = Modifier.linkpointLogoSemantics(
+            LinkpointLogoVariant.Full,
+            LinkpointLogoSpec.DEFAULT_CONTENT_DESCRIPTION,
+        )
+        val fullConfig = (fullMod as SemanticsModifier).semanticsConfiguration
+        assertTrue(fullConfig.isMergingSemanticsOfDescendants)
+        assertEquals(Role.Image, fullConfig[SemanticsProperties.Role])
+        assertEquals(
+            listOf("Linkpoint, SecondLife Communicator"),
+            fullConfig[SemanticsProperties.ContentDescription],
+        )
+
+        // Decorative null contentDescription -> clears semantics with no Role or description
+        val decorativeMod = Modifier.linkpointLogoSemantics(LinkpointLogoVariant.Mark, contentDescription = null)
+        val decorativeConfig = (decorativeMod as SemanticsModifier).semanticsConfiguration
+        assertTrue(decorativeConfig.isClearingSemantics)
+        assertFalse(decorativeConfig.contains(SemanticsProperties.ContentDescription))
+        assertFalse(decorativeConfig.contains(SemanticsProperties.Role))
+
+        // CrystalLoader / LinkpointCrystal / TeleportCrystalHero Role.Image semantics
+        val crystalMod = Modifier.crystalImageSemantics(CrystalLoaderDefaults.DEFAULT_CONTENT_DESCRIPTION)
+        val crystalConfig = (crystalMod as SemanticsModifier).semanticsConfiguration
+        assertEquals(Role.Image, crystalConfig[SemanticsProperties.Role])
+        assertEquals(listOf("Loading"), crystalConfig[SemanticsProperties.ContentDescription])
+
+        val heroMod = Modifier.crystalImageSemantics(TeleportCrystalHeroDefaults.DEFAULT_CONTENT_DESCRIPTION)
+        val heroConfig = (heroMod as SemanticsModifier).semanticsConfiguration
+        assertEquals(Role.Image, heroConfig[SemanticsProperties.Role])
+        assertEquals(listOf("Teleport transition progress"), heroConfig[SemanticsProperties.ContentDescription])
+
+        // Reduced motion static gates (ANIMATOR_DURATION_SCALE == 0f)
+        assertTrue(CrystalLoaderDefaults.isReducedMotion(0f))
+        assertFalse(CrystalLoaderDefaults.isReducedMotion(1f))
+        assertFalse(LinkpointLogoSpec.shouldAnimate(animated = true, animatorDurationScale = 0f))
+        assertFalse(LinkpointLogoSpec.shouldAnimate(animated = false, animatorDurationScale = 1f))
+        assertTrue(LinkpointLogoSpec.shouldAnimate(animated = true, animatorDurationScale = 1f))
+        assertFalse(LinkpointCrystalDefaults.shouldAnimate(animated = true, animatorDurationScale = 0f))
+        assertFalse(LinkpointCrystalDefaults.shouldAnimate(animated = false, animatorDurationScale = 1f))
+        assertTrue(LinkpointCrystalDefaults.shouldAnimate(animated = true, animatorDurationScale = 1f))
+    }
+}
