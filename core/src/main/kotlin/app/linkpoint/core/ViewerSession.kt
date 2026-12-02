@@ -595,8 +595,6 @@ class ViewerSession(
     private var circuitJobs = mutableListOf<Job>()
     private val names = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val names = HashMap<UUID, String>()
-    private val requestedNames = HashSet<UUID>()
     private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
@@ -618,7 +616,6 @@ class ViewerSession(
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
-        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
@@ -1298,6 +1295,7 @@ class ViewerSession(
                 } else if (m.groupId != nilId) {
                     _objectOwners.update { it + (m.objectId to m.groupId) }
                     _groupOwnedObjects.update { it + m.objectId }
+                    requestGroupNames(listOf(m.groupId))
                 }
             }
             is Incoming.TeleportStart -> {
@@ -1432,9 +1430,15 @@ class ViewerSession(
             is Incoming.AbortXfer -> activeMuteXfers.remove(m.xferId)
             is Incoming.ObjectProperties -> {
                 _objectProperties.update { map -> map + m.items.associateBy { it.objectId } }
+                val nilId = UUID(0, 0)
                 for (prop in m.items) {
                     if (prop.name.isNotBlank()) names[prop.objectId] = prop.name
+                    if (prop.ownerId != nilId) {
+                        _objectOwners.update { it + (prop.objectId to prop.ownerId) }
+                        scene.applyObjectOwner(prop.objectId, prop.ownerId)
+                    }
                 }
+                _knownNames.value = names.toMap()
                 requestNames(
                     m.items.flatMap { listOf(it.creatorId, it.ownerId, it.lastOwnerId) }
                         .filter { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
@@ -2365,8 +2369,8 @@ class ViewerSession(
             ?: fallbackOwnerId?.takeIf { it != nilId }
             ?: scene.findByFullId(objectId)?.ownerId?.takeIf { it != nilId }
             ?: return null
-        if (ownerId in _groupOwnedObjects.value) {
-            return _groups.value.firstOrNull { it.id == ownerId }?.name?.let { "$it (Group)" } ?: "Group-owned"
+        if (objectId in _groupOwnedObjects.value) {
+            return resolveGroupNameOrNull(ownerId)?.let { "$it (Group)" } ?: "Group-owned"
         }
         return names[ownerId]
     }
@@ -2491,7 +2495,10 @@ class ViewerSession(
         }
         circuit!!.send(Messages.objectDescription(agentId, sessionId, localId, cleanDesc))
         scene.get(localId)?.fullId?.let { oid ->
-            if (cleanName.isNotEmpty()) names[oid] = cleanName
+            if (cleanName.isNotEmpty()) {
+                names[oid] = cleanName
+                _knownNames.value = names.toMap()
+            }
             _objectProperties.update { map ->
                 val cur = map[oid] ?: return@update map
                 map + (oid to cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc))
