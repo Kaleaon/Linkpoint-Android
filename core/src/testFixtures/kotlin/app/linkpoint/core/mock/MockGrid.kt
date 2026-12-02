@@ -51,6 +51,11 @@ class MockGrid(
     val soundRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** ExtEnvironment request query strings (`?parcelid=...`, or null for the region default), in arrival order. */
     val envQueries = java.util.concurrent.CopyOnWriteArrayList<String?>()
+    @Volatile var currentBalance: Int = 1234
+    data class RecordedTransfer(val sourceId: UUID, val destId: UUID, val amount: Int, val transactionType: Int, val description: String)
+    val moneyTransfers = java.util.concurrent.CopyOnWriteArrayList<RecordedTransfer>()
+    val payPriceConfigs = java.util.concurrent.ConcurrentHashMap<UUID, Pair<Int, List<Int>>>()
+    val objectMetadata = java.util.concurrent.ConcurrentHashMap<UUID, Triple<UUID, String, String>>()
 
     companion object {
         val TEX_CHECKER = UUID.fromString("c0c0c0c0-0000-4000-8000-000000000001")
@@ -288,7 +293,63 @@ class MockGrid(
                     Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureAccepted += r.uuid() }
                     Msg.AcceptFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipAccepted += r.uuid() }
                     Msg.DeclineFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipDeclined += r.uuid() }
-                    Msg.MoneyBalanceRequest -> send(Msg.MoneyBalanceReply, WireWriter().uuid(agent).uuid(UUID(0, 0)).bool(true).s32(1234).s32(0).s32(0).str1("").s32(0).uuid(UUID(0, 0)).bool(false).uuid(UUID(0, 0)).bool(false).s32(0).str1("").toByteArray())
+                    Msg.RequestPayPrice -> {
+                        val r = WireReader(p.body)
+                        val objectId = r.uuid()
+                        val (defaultPrice, buttons) = payPriceConfigs[objectId] ?: (-2 to listOf(-2, -2, -2, -2))
+                        val w = WireWriter().uuid(objectId).s32(defaultPrice).u8(buttons.size)
+                        buttons.forEach { w.s32(it) }
+                        send(Msg.PayPriceReply, w.toByteArray())
+                    }
+                    Msg.RequestObjectPropertiesFamily -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val reqFlags = r.u32()
+                        val objectId = r.uuid()
+                        val (ownerId, name, desc) = objectMetadata[objectId] ?: Triple(FRIEND, "Mock Vendor", "Scripted vendor")
+                        val w = WireWriter()
+                            .u32(reqFlags)
+                            .uuid(objectId)
+                            .uuid(ownerId)
+                            .uuid(UUID(0, 0))
+                        repeat(5) { w.u32(0x7FFFFFFFL) }
+                        w.s32(10).u8(0).s32(0).u32(0).uuid(ownerId).str1(name).str1(desc)
+                        send(Msg.ObjectPropertiesFamily, w.toByteArray())
+                    }
+                    Msg.MoneyTransferRequest -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val sourceId = r.uuid()
+                        val destId = r.uuid()
+                        r.u8() // Flags
+                        val amount = r.s32()
+                        r.u8(); r.u8() // AggregatePermNextOwner, AggregatePermInventory
+                        val txType = r.s32()
+                        val desc = r.str1()
+                        moneyTransfers += RecordedTransfer(sourceId, destId, amount, txType, desc)
+                        val txId = UUID.randomUUID()
+                        if (amount in 1..currentBalance) {
+                            currentBalance -= amount
+                            send(
+                                Msg.MoneyBalanceReply,
+                                WireWriter()
+                                    .uuid(agent).uuid(txId).bool(true).s32(currentBalance).s32(0).s32(0)
+                                    .str1("You paid L$$amount.")
+                                    .s32(txType).uuid(sourceId).bool(false).uuid(destId).bool(false).s32(amount).str1(desc)
+                                    .toByteArray(),
+                            )
+                        } else {
+                            send(
+                                Msg.MoneyBalanceReply,
+                                WireWriter()
+                                    .uuid(agent).uuid(txId).bool(false).s32(currentBalance).s32(0).s32(0)
+                                    .str1("Insufficient funds")
+                                    .s32(txType).uuid(sourceId).bool(false).uuid(destId).bool(false).s32(amount).str1(desc)
+                                    .toByteArray(),
+                            )
+                        }
+                    }
+                    Msg.MoneyBalanceRequest -> send(Msg.MoneyBalanceReply, WireWriter().uuid(agent).uuid(UUID(0, 0)).bool(true).s32(currentBalance).s32(0).s32(0).str1("").s32(0).uuid(UUID(0, 0)).bool(false).uuid(UUID(0, 0)).bool(false).s32(0).str1("").toByteArray())
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
             } catch (_: java.net.SocketTimeoutException) {

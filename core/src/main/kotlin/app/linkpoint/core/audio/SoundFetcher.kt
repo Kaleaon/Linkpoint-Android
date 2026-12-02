@@ -1,5 +1,6 @@
 package app.linkpoint.core.audio
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.net.Http
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -13,7 +14,7 @@ class Sound(val id: UUID, val bytes: ByteArray, val info: OggInfo)
 
 /**
  * Downloads sound assets through the region's ViewerAsset capability (`?sound_id=<uuid>`), checks they are Ogg Vorbis and
- * keeps them in a size-limited cache (least recently used first out). [request] is cheap to call every tick.
+ * keeps them in a size-limited memory LRU cache backed by an optional persistent [diskCache]. [request] is cheap to call every tick.
  * A failed download is remembered for [retryAfterMs] so a missing asset is not hammered, then tried again.
  */
 class SoundFetcher(
@@ -25,6 +26,7 @@ class SoundFetcher(
     private val retryAfterMs: Long = 30_000,
     private val clock: () -> Long = System::currentTimeMillis,
     maxConcurrent: Int = 4,
+    private val diskCache: DiskByteCache? = null,
 ) : SoundAssets {
     private val gate = Semaphore(maxConcurrent)
     private val lock = Any()
@@ -39,7 +41,9 @@ class SoundFetcher(
     override fun isReady(soundId: UUID) = peek(soundId) != null
 
     override fun request(soundId: UUID) {
-        val cap = capability() ?: return
+        val cacheKey = "sound_$soundId"
+        val cap = capability()
+        if (cap == null && diskCache?.contains(cacheKey) != true) return
         val mine = CompletableDeferred<Result<Sound>>()
         val entry: Entry
         synchronized(lock) {
@@ -55,11 +59,19 @@ class SoundFetcher(
         scope.async {
             val result = gate.withPermit {
                 runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}sound_id=$soundId", mapOf("Accept" to "application/ogg"), 30_000)
-                    if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
-                    if (r.body.size > maxBytesPerSound) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $maxBytesPerSound limit")
-                    Sound(soundId, r.body, OggInfo.parse(r.body))
+                    val cached = diskCache?.get(cacheKey)
+                    if (cached != null) {
+                        Sound(soundId, cached, OggInfo.parse(cached))
+                    } else {
+                        val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for sound $soundId")
+                        val sep = if (activeCap.contains('?')) '&' else '?'
+                        val r = http.get("$activeCap${sep}sound_id=$soundId", mapOf("Accept" to "application/ogg"), 30_000)
+                        if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
+                        if (r.body.size > maxBytesPerSound) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $maxBytesPerSound limit")
+                        val parsed = OggInfo.parse(r.body)
+                        diskCache?.put(cacheKey, r.body)
+                        Sound(soundId, r.body, parsed)
+                    }
                 }
             }
             synchronized(lock) {

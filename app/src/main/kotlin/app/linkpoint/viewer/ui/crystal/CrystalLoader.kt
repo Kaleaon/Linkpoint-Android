@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.crystal
 
+import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,7 +14,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,16 +31,46 @@ enum class CrystalLoaderVariant {
     Block
 }
 
+object CrystalLoaderDefaults {
+    const val DEFAULT_CONTENT_DESCRIPTION = "Loading"
+    const val STATIC_CONVERGENCE_PROGRESS = 1f
+
+    fun isReducedMotion(animatorDurationScale: Float): Boolean = animatorDurationScale <= 0f
+
+    fun buildSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
+        role = Role.Image
+        contentDescription = description
+    }
+}
+
+internal fun Modifier.crystalImageSemantics(contentDescription: String?): Modifier =
+    if (contentDescription != null) {
+        this.semantics(properties = CrystalLoaderDefaults.buildSemantics(contentDescription))
+    } else {
+        this.clearAndSetSemantics {}
+    }
+
 /**
  * Animated crystal loading indicator matching `src/components/CrystalLoader.jsx`.
  * Two pyramid halves converge into the octahedron with a pulsing core and expanding ring.
+ * Respects Android reduced motion (`Settings.Global.ANIMATOR_DURATION_SCALE == 0f`) by
+ * rendering the converged static crystal frame without starting infinite transitions.
  */
 @Composable
 fun CrystalLoader(
     modifier: Modifier = Modifier,
     size: Dp? = null,
-    variant: CrystalLoaderVariant = CrystalLoaderVariant.Block
+    variant: CrystalLoaderVariant = CrystalLoaderVariant.Block,
+    contentDescription: String? = CrystalLoaderDefaults.DEFAULT_CONTENT_DESCRIPTION,
 ) {
+    val context = LocalContext.current
+    val animatorScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+    }
+    val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+
     val colorScheme = MaterialTheme.colorScheme
     val localColors = LocalLinkpoint.current
 
@@ -76,32 +112,37 @@ fun CrystalLoader(
     val ridgeStroke = remember { Stroke(width = 1f) }
     val ringStroke = remember { Stroke(width = 1f) }
 
-    // Hardware-accelerated infinite transition over 2.6s (2600ms) cycle
-    val transition = rememberInfiniteTransition(label = "CrystalLoaderTransition")
-    val convergenceProgress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 2600
-                0f at 0 using FastOutSlowInEasing
-                0f at 312 using FastOutSlowInEasing
-                1f at 1040 using FastOutSlowInEasing
-                1f at 1612 using FastOutSlowInEasing
-                0f at 2288 using FastOutSlowInEasing
-                0f at 2600 using FastOutSlowInEasing
-            },
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "convergenceProgress"
-    )
+    // Hardware-accelerated infinite transition over 2.6s (2600ms) cycle unless reduced motion is enabled
+    val convergenceProgress = if (reducedMotion) {
+        CrystalLoaderDefaults.STATIC_CONVERGENCE_PROGRESS
+    } else {
+        val transition = rememberInfiniteTransition(label = "CrystalLoaderTransition")
+        val animatedProgress by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = 2600
+                    0f at 0 using FastOutSlowInEasing
+                    0f at 312 using FastOutSlowInEasing
+                    1f at 1040 using FastOutSlowInEasing
+                    1f at 1612 using FastOutSlowInEasing
+                    0f at 2288 using FastOutSlowInEasing
+                    0f at 2600 using FastOutSlowInEasing
+                },
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "convergenceProgress"
+        )
+        animatedProgress
+    }
 
     val defaultDp = if (variant == CrystalLoaderVariant.Inline) 16.dp else 88.dp
     val targetDp = size ?: defaultDp
     val effectiveModifier = modifier
         .defaultMinSize(minWidth = targetDp, minHeight = targetDp)
         .let { if (size != null) it.size(size) else it }
-        .semantics { contentDescription = "Loading" }
+        .crystalImageSemantics(contentDescription)
 
     val paths = CrystalGeometry.paths
 

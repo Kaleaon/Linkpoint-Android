@@ -277,13 +277,113 @@ data class MediaPlayback(val state: MediaState = MediaState.STOPPED, val timeSec
 
 data class AvatarProfile(val id: UUID, val about: String, val bornOn: String, val partnerId: UUID?, val profileUrl: String, val flags: Long)
 
-/** Something another resident asked of us that needs an answer. */
+/** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {
     abstract val id: UUID
     abstract val fromName: String
     abstract val text: String
-    data class Lure(override val id: UUID, override val fromName: String, override val text: String) : PendingOffer()
-    data class Friend(override val id: UUID, override val fromName: String, override val text: String) : PendingOffer()
+    abstract val fromAgentId: UUID?
+
+    data class Lure(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        override val fromAgentId: UUID? = null,
+    ) : PendingOffer()
+
+    data class Friend(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        override val fromAgentId: UUID? = null,
+    ) : PendingOffer()
+
+    /**
+     * An incoming inventory offer from another resident (`dialog = 4`, [isTaskOffer] = false)
+     * or a scripted in-world object (`dialog = 9`, [isTaskOffer] = true).
+     */
+    data class InventoryOffer(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val fromId: UUID,
+        val assetType: Int = -1,
+        val objectId: UUID? = null,
+        val isTaskOffer: Boolean = false,
+        val fromGroup: Boolean = false,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = fromId
+        val assetTypeLabel: String get() = assetTypeLabelFor(assetType)
+    }
+
+    /**
+     * An incoming group invitation (`dialog = 3`). [membershipFee] is the enrollment fee in `L$`
+     * decoded from the binary bucket (`0` when free to join).
+     */
+    data class GroupInvitation(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val groupId: UUID,
+        val groupName: String,
+        val membershipFee: Int = 0,
+        val roleId: UUID? = null,
+        val useOfflineCap: Boolean = false,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = groupId
+    }
+
+    companion object {
+        fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
+            0 -> "Texture"
+            1 -> "Sound"
+            2 -> "Calling Card"
+            3 -> "Landmark"
+            5 -> "Clothing"
+            6 -> "Object"
+            7 -> "Notecard"
+            8 -> "Folder"
+            10 -> "Script"
+            13 -> "Body Part"
+            20 -> "Animation"
+            21 -> "Gesture"
+            49 -> "Mesh"
+            56 -> "Settings"
+            57 -> "Material"
+            else -> "Item"
+        }
+    }
+}
+
+/** One line in a group chat session (`IM_SESSION_SEND` / `ChatterBox`), kept separate from 1-to-1 resident IMs. */
+data class GroupChatEntry(
+    val id: Long,
+    val groupId: UUID,
+    val fromId: UUID?,
+    val fromName: String,
+    val text: String,
+    val outgoing: Boolean = false,
+    val timestampMs: Long,
+)
+
+enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }
+
+/** A received group notice (`IM_GROUP_NOTICE`, dialog = 32) with optional inventory attachment metadata. */
+data class GroupNotice(
+    val id: UUID,
+    val groupId: UUID,
+    val groupName: String,
+    val senderName: String,
+    val subject: String,
+    val body: String,
+    val timestampMs: Long,
+    val hasAttachment: Boolean = false,
+    val attachmentAssetType: Int? = null,
+    val attachmentName: String? = null,
+    val attachmentState: NoticeAttachmentState = NoticeAttachmentState.AVAILABLE,
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(attachmentAssetType ?: -1) else null
 }
 
 /**
@@ -511,5 +611,359 @@ data class GridSearchState(
     val people: List<DirPeopleResult> = emptyList(),
     val classifieds: List<DirClassifiedResult> = emptyList(),
 )
+
+/**
+ * Scripted object pay-price configuration from `PayPriceReply` (Low 162, `llSetPayPrice`),
+ * matching Official Viewer `llfloaterpay.cpp` / `llpayinfo.h`.
+ */
+data class ObjectPayPrice(
+    val objectId: UUID,
+    val defaultPayPrice: Int,
+    val rawButtons: List<Int>,
+) {
+    /** True unless `DefaultPayPrice == PAY_HIDE` (-1). */
+    val allowCustomAmount: Boolean get() = defaultPayPrice != PAY_HIDE
+
+    /** Pre-filled positive custom amount when `DefaultPayPrice > 0`, else null. */
+    val suggestedCustomAmount: Int? get() = defaultPayPrice.takeIf { it > 0 }
+
+    /**
+     * Resolved quick-pay preset amounts in wire order (`llfloaterpay.cpp` `processPayPriceReply`):
+     * slots marked [PAY_HIDE] (-1) or non-positive are omitted; slots marked [PAY_DEFAULT] (-2)
+     * resolve to [DEFAULT_BUTTONS] at the same index.
+     */
+    val visiblePresetButtons: List<Int>
+        get() = rawButtons.take(MAX_PAY_BUTTONS).mapIndexedNotNull { index, raw ->
+            when {
+                raw == PAY_HIDE -> null
+                raw == PAY_DEFAULT -> DEFAULT_BUTTONS.getOrNull(index)
+                raw > 0 -> raw
+                else -> null
+            }
+        }
+
+    /** True when at least one preset button or custom amount entry is available. */
+    val isPayable: Boolean get() = allowCustomAmount || visiblePresetButtons.isNotEmpty()
+
+    companion object {
+        const val PAY_HIDE = -1
+        const val PAY_DEFAULT = -2
+        const val MAX_PAY_BUTTONS = 4
+        val DEFAULT_BUTTONS: List<Int> = listOf(1, 5, 10, 20)
+    }
+}
+
+/** Local pre-flight validation result for an L$ transfer before enabling confirmation or sending packets. */
+sealed class PaymentValidationResult {
+    data class Valid(val amount: Int) : PaymentValidationResult()
+    data object EmptyAmount : PaymentValidationResult()
+    data object InvalidAmount : PaymentValidationResult()
+    data object BalanceUnavailable : PaymentValidationResult()
+    data class InsufficientBalance(val available: Int, val requested: Int) : PaymentValidationResult()
+    data object SelfTransferNotAllowed : PaymentValidationResult()
+    data object CustomAmountHidden : PaymentValidationResult()
+    data object ObjectNotPayable : PaymentValidationResult()
+}
+
+object PaymentValidator {
+    /** Official Viewer `MoneyTransferRequest` transaction types (`lltransactiontypes.h`). */
+    const val TRANS_GIFT = 5001
+    const val TRANS_PAY_OBJECT = 5008
+
+    /** Variable 1 UTF-8 budget excluding the trailing NUL byte written by `WireWriter.str1`. */
+    const val MAX_DESCRIPTION_BYTES = 254
+
+    /** Parse a strictly positive integer L$ amount (`>= 1`), rejecting zero, negatives, decimals, and overflow. */
+    fun parsePositiveAmount(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || !trimmed.all(Char::isDigit)) return null
+        val value = trimmed.toIntOrNull() ?: return null
+        return value.takeIf { it >= 1 }
+    }
+
+    /** Validate a proposed L$ payment against the current session balance and optional `PayPriceReply` rules. */
+    fun validate(
+        amount: Int?,
+        rawInputEmpty: Boolean = amount == null,
+        currentBalance: Int?,
+        isResident: Boolean,
+        targetId: UUID,
+        selfId: UUID?,
+        payPrice: ObjectPayPrice? = null,
+        usingCustomInput: Boolean = false,
+    ): PaymentValidationResult {
+        if (isResident && selfId != null && targetId == selfId) {
+            return PaymentValidationResult.SelfTransferNotAllowed
+        }
+        if (!isResident && payPrice != null) {
+            if (!payPrice.isPayable) return PaymentValidationResult.ObjectNotPayable
+            if (usingCustomInput && !payPrice.allowCustomAmount) return PaymentValidationResult.CustomAmountHidden
+        }
+        if (amount == null) {
+            return if (rawInputEmpty) PaymentValidationResult.EmptyAmount else PaymentValidationResult.InvalidAmount
+        }
+        if (amount < 1) return PaymentValidationResult.InvalidAmount
+        if (currentBalance == null) return PaymentValidationResult.BalanceUnavailable
+        if (amount > currentBalance) return PaymentValidationResult.InsufficientBalance(currentBalance, amount)
+        return PaymentValidationResult.Valid(amount)
+    }
+
+    /** Truncate a UTF-8 description cleanly on code-point/character boundaries within [maxBytes]. */
+    fun sanitizeDescription(description: String, maxBytes: Int = MAX_DESCRIPTION_BYTES): String {
+        val trimmed = description.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.toByteArray(Charsets.UTF_8).size <= maxBytes) return trimmed
+        val sb = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < trimmed.length) {
+            val cp = trimmed.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val chunk = trimmed.substring(i, i + charCount)
+            val chunkBytes = chunk.toByteArray(Charsets.UTF_8).size
+            if (used + chunkBytes > maxBytes) break
+            sb.append(chunk)
+            used += chunkBytes
+            i += charCount
+        }
+        return sb.toString()
+    }
+}
+
+enum class PaymentDirection { OUTGOING, INCOMING, SYSTEM }
+
+enum class PaymentStatus { SENT, CONFIRMED, RECEIVED, FAILED }
+
+/** Session-scoped record of an L$ transfer or simulator `MoneyBalanceReply` payment notice. */
+data class PaymentNotice(
+    val id: Long,
+    val direction: PaymentDirection,
+    val status: PaymentStatus,
+    val targetId: UUID?,
+    val targetName: String,
+    val isResident: Boolean,
+    val ownerName: String? = null,
+    val amount: Int,
+    val description: String = "",
+    val simulatorMessage: String = "",
+    val balanceAfter: Int? = null,
+    val timestampMs: Long,
+)
+
+/** Outcome of `ViewerSession.submitConfirmedPayment`. */
+sealed class PaymentSubmissionResult {
+    data class Sent(val notice: PaymentNotice) : PaymentSubmissionResult()
+    data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
+    data object Disconnected : PaymentSubmissionResult()
+}
+
+/** Official Second Life mute entry types (`LLMute::EType` in `llmutelist.h`). */
+enum class MuteType(val code: Int, val label: String) {
+    BY_NAME(0, "By name"),
+    AGENT(1, "Resident"),
+    OBJECT(2, "Object"),
+    GROUP(3, "Group"),
+    EXTERNAL(4, "External");
+
+    companion object {
+        fun fromCode(code: Int): MuteType = entries.firstOrNull { it.code == code } ?: BY_NAME
+    }
+}
+
+/**
+ * Official Second Life mute property bitmask (`LLMute::EFlags` in `llmutelist.h`).
+ * For backwards compatibility with pre-flags viewers, `0` means *all* properties are muted;
+ * setting a flag bit *allows* (does NOT mute) that specific property.
+ */
+object MuteFlags {
+    const val DEFAULT = 0L
+    const val TEXT_CHAT = 0x1L
+    const val VOICE_CHAT = 0x2L
+    const val PARTICLES = 0x4L
+    const val OBJECT_SOUNDS = 0x8L
+    const val ALL = 0xFL
+}
+
+/** One entry in the resident's grid-synchronised mute / block list. */
+data class MuteEntry(
+    val id: UUID,
+    val name: String,
+    val type: MuteType = MuteType.AGENT,
+    val flags: Long = MuteFlags.DEFAULT,
+) {
+    /**
+     * Returns true when this entry blocks [propertyFlag] (`llmutelist.cpp:L798-L804`).
+     * Passing `0L` checks whether the entry is muted as a whole.
+     */
+    fun blocksProperty(propertyFlag: Long = 0L): Boolean =
+        if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
+}
+
+/** Cached mute list text and its `LLCRC` (CRC-32) for `MuteListRequest` / `UseCachedMuteList`. */
+data class CachedMuteList(
+    val rawText: String,
+    val crc: Long,
+    val entries: List<MuteEntry> = MuteListCodec.parse(rawText),
+)
+
+/** Persistence hook for per-agent cached mute list files and CRCs. */
+interface MuteCacheStore {
+    fun load(agentId: UUID): CachedMuteList?
+    fun save(agentId: UUID, rawText: String, crc: Long)
+}
+
+/** Default in-memory [MuteCacheStore] so standalone [app.linkpoint.core.ViewerSession] instances work without Android Prefs. */
+class InMemoryMuteCacheStore : MuteCacheStore {
+    private val map = java.util.concurrent.ConcurrentHashMap<UUID, CachedMuteList>()
+    override fun load(agentId: UUID): CachedMuteList? = map[agentId]
+    override fun save(agentId: UUID, rawText: String, crc: Long) {
+        map[agentId] = CachedMuteList(rawText, crc and 0xFFFFFFFFL)
+    }
+}
+
+/**
+ * Codec for Second Life pipe-delimited mute xfer files and `LLCRC` checksums
+ * (`LLMuteList::loadFromFile`, `LLMuteList::saveToFile`, `LLCRC`).
+ */
+object MuteListCodec {
+    val NULL_UUID: UUID = UUID(0L, 0L)
+
+    /**
+     * Parse a pipe-delimited mute file (`"%d %s %s|%u\n"`, or legacy `"0 <null-uuid> Name|\n"`).
+     * Malformed lines are skipped rather than failing the whole list.
+     */
+    fun parse(text: String): List<MuteEntry> {
+        if (text.isBlank()) return emptyList()
+        val ordered = LinkedHashMap<String, MuteEntry>()
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trimEnd('\r').trimStart()
+            if (line.isEmpty()) continue
+            val sp1 = line.indexOfFirst { it == ' ' || it == '\t' }
+            if (sp1 <= 0) continue
+            val typeCode = line.substring(0, sp1).toIntOrNull() ?: continue
+            val afterType = line.substring(sp1 + 1).trimStart(' ', '\t')
+            val sp2 = afterType.indexOfFirst { it == ' ' || it == '\t' }
+            if (sp2 <= 0) continue
+            val uuid = runCatching { UUID.fromString(afterType.substring(0, sp2)) }.getOrNull() ?: continue
+            val afterId = afterType.substring(sp2 + 1).trimStart(' ', '\t')
+            val pipeIdx = afterId.indexOf('|')
+            if (pipeIdx < 0) continue
+            val name = afterId.substring(0, pipeIdx)
+            val flagsToken = afterId.substring(pipeIdx + 1).trim()
+            val flags = if (flagsToken.isEmpty()) 0L else (flagsToken.toLongOrNull()?.and(0xFFFFFFFFL) ?: 0L)
+            if (uuid == NULL_UUID || typeCode == MuteType.BY_NAME.code) {
+                if (name.isNotEmpty()) {
+                    val key = "name:${name.lowercase()}"
+                    ordered.remove(key)
+                    ordered[key] = MuteEntry(NULL_UUID, name, MuteType.BY_NAME, 0L)
+                }
+            } else {
+                val key = "id:$uuid"
+                ordered.remove(key)
+                ordered[key] = MuteEntry(uuid, name, MuteType.fromCode(typeCode), flags)
+            }
+        }
+        return ArrayList(ordered.values)
+    }
+
+    /** Format mute entries in canonical `LLMuteList::saveToFile` pipe-delimited syntax. */
+    fun format(entries: List<MuteEntry>): String {
+        if (entries.isEmpty()) return ""
+        val sb = StringBuilder()
+        for (e in entries) {
+            when {
+                e.type == MuteType.EXTERNAL -> Unit
+                e.type == MuteType.BY_NAME || e.id == NULL_UUID -> {
+                    if (e.name.isNotEmpty()) {
+                        sb.append(MuteType.BY_NAME.code).append(' ').append(NULL_UUID).append(' ').append(e.name).append("|\n")
+                    }
+                }
+                else -> {
+                    sb.append(e.type.code).append(' ').append(e.id).append(' ').append(e.name)
+                        .append('|').append(e.flags and 0xFFFFFFFFL).append('\n')
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    /** Compute `LLCRC` (standard IEEE 802.3 CRC-32, unsigned 32-bit `0..0xFFFFFFFF`). Empty input yields `0L`. */
+    fun crc32(bytes: ByteArray): Long {
+        if (bytes.isEmpty()) return 0L
+        return java.util.zip.CRC32().apply { update(bytes) }.value and 0xFFFFFFFFL
+    }
+
+    fun crc32(text: String): Long = crc32(text.toByteArray(Charsets.UTF_8))
+
+    /** Official Viewer `LLMuteList::isLinden` check: residents with last name `"Linden"` cannot be text-muted. */
+    fun isLinden(name: String): Boolean {
+        val tokens = name.replace('.', ' ').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return tokens.size >= 2 && tokens[1].equals("linden", ignoreCase = true)
+    }
+}
+
+/** Detailed properties returned by `ObjectSelect` -> `ObjectProperties` (Low 9). */
+data class ObjectInspectInfo(
+    val objectId: UUID,
+    val creatorId: UUID,
+    val ownerId: UUID,
+    val groupId: UUID,
+    val lastOwnerId: UUID,
+    val baseMask: Long,
+    val ownerMask: Long,
+    val groupMask: Long,
+    val everyoneMask: Long,
+    val nextOwnerMask: Long,
+    val saleType: Int,
+    val salePrice: Int,
+    val name: String,
+    val description: String,
+    val touchName: String,
+    val sitName: String,
+) {
+    val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
+    val saleTypeLabel: String get() = when (saleType) {
+        1 -> "Original"
+        2 -> "Copy"
+        3 -> "Contents"
+        else -> "Not for sale"
+    }
+}
+
+/** Detailed group metadata returned by `GroupProfileReply` (Low 352). */
+data class GroupProfile(
+    val groupId: UUID,
+    val name: String,
+    val charter: String,
+    val memberTitle: String,
+    val founderId: UUID,
+    val insigniaId: UUID,
+    val membershipFee: Int,
+    val openEnrollment: Boolean,
+    val memberCount: Int,
+    val roleCount: Int,
+)
+
+/** One summary row returned by `GroupNoticesListReply` (Low 59). */
+data class GroupNoticeSummary(
+    val groupId: UUID,
+    val noticeId: UUID,
+    val timestamp: Long,
+    val fromName: String,
+    val subject: String,
+    val hasAttachment: Boolean,
+    val assetType: Int,
+)
+
+/** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
+data class GroupNoticeMessage(
+    val groupId: UUID,
+    val subject: String,
+    val message: String,
+    val fromName: String,
+    val receivedAt: Long,
+)
+
+
 
 

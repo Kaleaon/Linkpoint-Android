@@ -1,15 +1,12 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Http
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /** A texture ready for the GPU: RGBA8 mip levels, level 0 first, each level's first row being the *bottom* of the image (v = 0). */
 class TextureData(
@@ -81,71 +78,64 @@ object TextureOps {
  * textures are decoded at reduced resolution ([maxDimension]); results and failures are remembered.
  */
 class TextureFetcher(
-    private val http: Http,
-    private val scope: CoroutineScope,
-    private val capability: () -> String?,
+    http: Http,
+    scope: CoroutineScope,
+    capability: () -> String?,
     private val maxDimension: Int = 512,
     maxConcurrent: Int = 2,
+    diskCache: DiskByteCache? = null,
 ) {
-    private val gate = Semaphore(maxConcurrent)
-    private val cache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
-
-    fun peek(id: UUID): TextureData? {
-        val d = cache[id] ?: return null
-        return if (d.isCompleted) d.getCompleted().getOrNull() else null
+    private val cache = CapabilityAssetCache(
+        http = http,
+        scope = scope,
+        capability = capability,
+        queryParam = "texture_id",
+        label = "Texture",
+        maxConcurrent = maxConcurrent,
+        headers = mapOf("Accept" to "image/x-j2c"),
+        timeoutMs = 60_000,
+        dispatcher = Dispatchers.Default,
+        diskCache = diskCache,
+        cacheKeyPrefix = "tex",
+    ) { rawBytes ->
+        val first = J2kDecoder.decode(rawBytes, discardLevels = J2kHeader.discardLevelsFor(rawBytes, maxDimension))
+        TextureOps.fromImage(first)
     }
 
-    fun failure(id: UUID): Throwable? {
-        val d = cache[id] ?: return null
-        return if (d.isCompleted) d.getCompleted().exceptionOrNull() else null
-    }
+    fun peek(id: UUID): TextureData? = cache.peek(id)
+
+    fun failure(id: UUID): Throwable? = cache.failure(id)
 
     /**
      * Drop the decoded pixels of a finished texture once they have been uploaded elsewhere (the GPU), so they do not
      * pile up on the heap. Failures are kept so a bad texture is not requested again; a released texture is fetched
-     * again only if it is requested again.
+     * again only if it is requested again (reloaded locally from disk cache when present).
      */
-    fun release(id: UUID) {
-        val d = cache[id] ?: return
-        if (d.isCompleted && d.getCompleted().isSuccess) cache.remove(id, d)
-    }
+    fun release(id: UUID) = cache.release(id)
 
-    val pending: Int get() = cache.values.count { !it.isCompleted }
+    val pending: Int get() = cache.pending
 
-    /** Start the download if it has not started. Returns false while no capability is known yet. */
-    fun request(id: UUID): Boolean {
-        if (cache.containsKey(id)) return true
-        val cap = capability() ?: return false
-        val job = scope.async(Dispatchers.Default) {
-            gate.withPermit {
-                runCatching {
-                    val sep = if (cap.contains('?')) '&' else '?'
-                    val r = http.get("$cap${sep}texture_id=$id", mapOf("Accept" to "image/x-j2c"), 60_000)
-                    if (!r.ok) throw java.io.IOException("Texture $id: HTTP ${r.status}")
-                    val first = J2kDecoder.decode(r.body, discardLevels = discardFor(r.body))
-                    TextureOps.fromImage(first)
-                }
-            }
-        }
-        val prior = cache.putIfAbsent(id, job)
-        if (prior != null) job.cancel()
-        return true
-    }
+    /** Start the download if it has not started. Returns false while no capability is known yet and nothing is cached. */
+    fun request(id: UUID): Boolean = cache.request(id) != null
 
-    /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
-    private fun discardFor(body: ByteArray): Int {
-        val (w, h) = J2kHeader.size(body) ?: return 0
-        var d = 0
-        var m = max(w, h)
-        while (m > maxDimension) { m = (m + 1) / 2; d++ }
-        return d
-    }
-
-    fun clear() { cache.clear() }
+    fun clear() = cache.clear()
 }
 
 /** Reads just the image size from a codestream or JP2 file. */
 object J2kHeader {
+    /** How many resolution levels to drop so the larger side is at most [maxDimension]. */
+    internal fun discardLevelsFor(b: ByteArray, maxDimension: Int): Int {
+        val (w, h) = size(b) ?: return 0
+        val target = max(1, maxDimension)
+        var d = 0
+        var m = max(w, h)
+        while (m > target) {
+            m = (m + 1) / 2
+            d++
+        }
+        return d
+    }
+
     fun size(b: ByteArray): Pair<Int, Int>? {
         fun u16(p: Int) = ((b[p].toInt() and 0xFF) shl 8) or (b[p + 1].toInt() and 0xFF)
         fun u32(p: Int) = (u16(p) shl 16) or u16(p + 2)
