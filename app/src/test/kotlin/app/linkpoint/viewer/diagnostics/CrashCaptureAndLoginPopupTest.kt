@@ -343,7 +343,7 @@ class CrashCaptureAndLoginPopupTest {
 
         val reportsDir = Files.createTempDirectory("linkpoint-manual-github").toFile()
         try {
-            val sp = CrashTestSharedPreferences()
+            val sp = CrashTestSharedPreferences(dropAsyncApply = true)
             val launchedUrls = mutableListOf<String>()
             val reporter = AutoBugReporter(
                 context = null,
@@ -353,6 +353,51 @@ class CrashCaptureAndLoginPopupTest {
                 urlLauncher = { _, url -> launchedUrls.add(url); true },
             )
 
+            // Startup Android 11+ NATIVE_OR_ANR historical exit capture must synchronously update unacknowledgedCrashId
+            reporter.ingestHistoricalExitRecords(
+                listOf(
+                    AutoBugReporter.HistoricalExitRecord(
+                        reason = android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
+                        status = 11,
+                        timestampMs = 1_733_100_000_000L,
+                        processName = "app.linkpoint.viewer",
+                        description = "SIGSEGV in libfilament-jni.so with cap=https://sim.agni.lindenlab.com:12043/cap/secret-native-cap",
+                        traceText = "backtrace:\n  #00 pc 00042a10 libfilament-jni.so",
+                    ),
+                ),
+            )
+
+            val capturedNative = reporter.pendingCrashPrompt.value
+            assertNotNull("Startup NATIVE_OR_ANR exit must populate pendingCrashPrompt", capturedNative)
+            assertEquals(BugReportSeverity.NATIVE_OR_ANR, capturedNative!!.severity)
+            assertEquals(
+                "unacknowledgedCrashId in Prefs must be synchronously set for NATIVE_OR_ANR exits",
+                capturedNative.id,
+                Prefs(sp).unacknowledgedCrashId,
+            )
+            assertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(capturedNative))
+
+            // Even if persistAndPublish is invoked via captureEvent(syncToDisk = false) for NATIVE_OR_ANR,
+            // unacknowledgedCrashId and disk file must stay consistent
+            reporter.dismissCrashPrompt(capturedNative.id)
+            assertNull(Prefs(sp).unacknowledgedCrashId)
+            val retriggeredAnr = reporter.captureEvent(
+                severity = BugReportSeverity.NATIVE_OR_ANR,
+                title = "ANR on main thread",
+                message = "Input dispatching timed out",
+            )
+            assertNotNull(retriggeredAnr)
+            assertEquals(retriggeredAnr!!.id, Prefs(sp).unacknowledgedCrashId)
+            assertEquals(retriggeredAnr.id, reporter.pendingCrashPrompt.value?.id)
+
+            // Dismiss and verify reopenCrashPrompt restores unacknowledged prompt state cleanly
+            reporter.dismissCrashPrompt(retriggeredAnr.id)
+            assertNull(reporter.pendingCrashPrompt.value)
+            reporter.reopenCrashPrompt(retriggeredAnr.id)
+            assertNotNull(reporter.pendingCrashPrompt.value)
+            assertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(reporter.pendingCrashPrompt.value))
+            assertEquals(retriggeredAnr.id, Prefs(sp).unacknowledgedCrashId)
+
             val payload = reporter.createAndSendManualBugReportToGitHub(
                 ctx = null,
                 summary = "Avatar bake texture missing",
@@ -361,7 +406,11 @@ class CrashCaptureAndLoginPopupTest {
             assertEquals(1, launchedUrls.size)
             assertTrue(payload.issueUrl.startsWith("https://github.com/Kaleaon/Linkpoint-Android/issues/new?title="))
             assertFalse(payload.issueUrl.contains("mySecretToken123"))
-            assertEquals(BugReportStatus.SENT, reporter.reports.value.first().status)
+            assertNull("Sending report clears unacknowledgedCrashId", Prefs(sp).unacknowledgedCrashId)
+            assertEquals(
+                BugReportStatus.SENT,
+                reporter.reports.value.first { it.severity == BugReportSeverity.USER_FEEDBACK }.status,
+            )
         } finally {
             reportsDir.deleteRecursively()
         }

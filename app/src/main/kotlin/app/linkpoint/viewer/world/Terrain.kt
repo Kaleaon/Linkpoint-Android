@@ -76,7 +76,11 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
         val bytes = TerrainComposition.toBytes(values)
         composition?.let { engine.destroyTexture(it) }
         val tex = Texture.Builder().width(n).height(n).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
+        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+        for (j in n - 1 downTo 0) {
+            buf.put(bytes, j * n, n)
+        }
+        buf.flip()
         tex.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.R, Texture.Type.UBYTE))
         composition = tex
         instance.setParameter("uComposition", tex, clampSampler)

@@ -62,6 +62,11 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
+import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
+import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.diagnostics.StitchLoopService
+import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -82,8 +87,8 @@ private fun formatReportTime(ms: Long): String = runCatching {
 /**
  * Automatically displayed on LoginScreen (and at startup) whenever an unacknowledged fatal JVM crash
  * or Android 11+ native/ANR crash was captured from the previous launch. Styled natively across all
- * 6 Linkpoint Layout Packs and 24 palettes with a prominent one-tap "Send bug report" button that
- * opens a pre-filled GitHub issue on `Kaleaon/Linkpoint-Android`.
+ * 8 Linkpoint Layout Packs and 30 Ktheme palettes with a prominent one-tap "Send bug report" button
+ * that opens a pre-filled GitHub issue on `Kaleaon/Linkpoint-Android`.
  */
 @Composable
 fun CrashDetectedDialog(
@@ -179,6 +184,10 @@ fun CrashDetectedDialog(
                         additionalNotes = notes,
                     )
                 },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -188,7 +197,7 @@ fun CrashDetectedDialog(
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Send bug report")
+                Text("Send bug report", fontWeight = FontWeight.SemiBold)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -268,6 +277,82 @@ fun CrashDetectedDialog(
 }
 
 /**
+ * Post-crash alert banner shown directly on the Login Screen when a crash was captured from a
+ * previous run, giving the resident a one-tap "Send Bug Report" button to report the issue to
+ * GitHub or re-open the crash details popup.
+ */
+@Composable
+fun PostCrashLoginBanner(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
+    val allReports by host.bugReporter.reports.collectAsState()
+    val crashReport = pendingCrash ?: remember(allReports) {
+        allReports.firstOrNull {
+            (it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR) &&
+                it.status == BugReportStatus.PENDING
+        }
+    } ?: return
+
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+
+    ThemedToolPanel(
+        title = "Crash Detected — Send Bug Report",
+        subtitle = "${crashReport.severity.label} · ${formatReportTime(crashReport.timestampMs)}",
+        accentColor = cs.error,
+        onClose = { host.bugReporter.dismissCrashPrompt(crashReport.id) },
+        modifier = modifier.testTag("login_post_crash_banner"),
+    ) {
+        Text(
+            text = crashReport.title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = cs.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "A sanitized crash report is ready. Send it to GitHub Issues in one tap (the full stack trace is also copied to your clipboard).",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = { host.bugReporter.sendBugReportToGitHub(ctx, crashReport) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Send bug report to GitHub" }
+                    .testTag("login_banner_send_bug_report_button"),
+            ) {
+                Icon(Icons.Filled.BugReport, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Send bug report")
+            }
+            OutlinedButton(
+                onClick = { host.bugReporter.reopenCrashPrompt(crashReport.id) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("login_review_crash_button"),
+            ) {
+                Text("Details")
+            }
+        }
+    }
+}
+
+/**
  * Full Diagnostics, Mobile `.filamat` Shader Status, and Automatic Bug Reporting console.
  * Adapts to all 6 Linkpoint Layout Packs via [ThemedToolPanel] and [ThemedSectionTitle].
  */
@@ -321,6 +406,13 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         color = cs.onSurfaceVariant,
                     )
                 }
+            }
+
+            item(key = "stitch_loop_integration") {
+                StitchLoopIntegrationPanel(
+                    host = host,
+                    onStatusNotice = { statusNotice = it },
+                )
             }
 
             item(key = "mobile_filamat_status") {
@@ -381,6 +473,13 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         Text("Clear Mobile .filamat Shader Cache")
                     }
                 }
+            }
+
+            item(key = "mesh_asset_integrity_scanner") {
+                MeshAssetIntegrityScannerPanel(
+                    host = host,
+                    onStatusNotice = { statusNotice = it },
+                )
             }
 
             item(key = "bug_reporting_settings") {
@@ -640,7 +739,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             statusNotice = if (payload.isTruncated) {
                                 "Opened GitHub issue for ${report.fingerprint} (full report copied to clipboard)."
                             } else {
-                                "Opened GitHub issue for ${report.fingerprint}."
+                                "Opened GitHub issue for ${report.fingerprint} (full Markdown copied)."
                             }
                         },
                         onShare = { host.bugReporter.shareReport(ctx, report) },
@@ -775,6 +874,486 @@ private fun BugReportCard(
             }
             IconButton(onClick = onDelete, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
                 Icon(Icons.Filled.Delete, contentDescription = "Delete report", tint = cs.error)
+            }
+        }
+    }
+}
+
+private enum class MeshScanFilter(val label: String) {
+    ALL("All"),
+    FLAGGED("Flagged"),
+    REVERSED_NORMALS("Reversed Normals"),
+    INVERTED_UVS("Inverted UVs"),
+    NEGATIVE_SCALE("Negative Scale"),
+}
+
+@Composable
+fun MeshAssetIntegrityScannerPanel(
+    host: ViewerHost,
+    onStatusNotice: (String) -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    var includePrimsAndAvatar by remember { mutableStateOf(true) }
+    var scanSummary by remember { mutableStateOf<SceneMeshScanSummary?>(null) }
+    var filter by remember { mutableStateOf(MeshScanFilter.ALL) }
+    var expandedAssetId by remember { mutableStateOf<String?>(null) }
+
+    val summary = scanSummary
+    val subtitle = if (summary == null) {
+        "Audit loaded LLMesh, Sculpt, Prim & Avatar geometry for reversed normals, inverted UVs & negative scale"
+    } else {
+        "${summary.totalAssetsScanned} scanned · ${summary.flaggedCount} flagged · " +
+            "Normals: ${summary.reversedNormalsCount} · UVs: ${summary.invertedUvsCount} · Scale: ${summary.negativeScalingCount}"
+    }
+
+    ThemedToolPanel(
+        title = "3D Asset Metadata & Mesh Integrity Scanner",
+        subtitle = subtitle,
+        accentColor = if (summary != null && summary.flaggedCount > 0) cs.error else cs.tertiary,
+        modifier = Modifier.fillMaxWidth().testTag("mesh_diag_scanner_panel"),
+    ) {
+        Text(
+            text = "Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = {
+                    val result = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
+                    scanSummary = result
+                    onStatusNotice(
+                        "Scanned ${result.totalAssetsScanned} 3D asset(s): ${result.flaggedCount} flagged, ${result.healthyCount} healthy.",
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("mesh_diag_scan_button"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (summary == null) "Scan Loaded 3D Meshes" else "Re-Scan 3D Assets")
+            }
+            ThemedHudChip(
+                label = if (includePrimsAndAvatar) "Prims + Rig: ON" else "Meshes Only",
+                active = includePrimsAndAvatar,
+                onClick = {
+                    includePrimsAndAvatar = !includePrimsAndAvatar
+                    if (scanSummary != null) {
+                        scanSummary = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
+                    }
+                },
+                modifier = Modifier.testTag("mesh_diag_include_prims_chip"),
+            )
+        }
+
+        if (summary != null) {
+            Surface(
+                color = cs.surfaceContainerLowest,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Total Scanned: ${summary.totalAssetsScanned}   ·   Healthy: ${summary.healthyCount}   ·   Flagged: ${summary.flaggedCount}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (summary.flaggedCount > 0) cs.error else extra.ok,
+                    )
+                    Text(
+                        text = "• Reversed Normals / Winding: ${summary.reversedNormalsCount}\n" +
+                            "• Inverted UV Coordinates: ${summary.invertedUvsCount}\n" +
+                            "• Negative Scaling / Bind-Shape Determinant: ${summary.negativeScalingCount}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = cs.onSurface,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (f in MeshScanFilter.entries) {
+                    val count = when (f) {
+                        MeshScanFilter.ALL -> summary.reports.size
+                        MeshScanFilter.FLAGGED -> summary.flaggedCount
+                        MeshScanFilter.REVERSED_NORMALS -> summary.reversedNormalsCount
+                        MeshScanFilter.INVERTED_UVS -> summary.invertedUvsCount
+                        MeshScanFilter.NEGATIVE_SCALE -> summary.negativeScalingCount
+                    }
+                    ThemedHudChip(
+                        label = "${f.label} ($count)",
+                        active = filter == f,
+                        onClick = { filter = f },
+                        modifier = Modifier.testTag("mesh_diag_filter_${f.name.lowercase()}"),
+                    )
+                }
+            }
+
+            val visibleReports = remember(summary, filter) {
+                when (filter) {
+                    MeshScanFilter.ALL -> summary.reports
+                    MeshScanFilter.FLAGGED -> summary.reports.filter { !it.isHealthy }
+                    MeshScanFilter.REVERSED_NORMALS -> summary.reports.filter { it.hasReversedNormals }
+                    MeshScanFilter.INVERTED_UVS -> summary.reports.filter { it.hasInvertedUvs }
+                    MeshScanFilter.NEGATIVE_SCALE -> summary.reports.filter { it.hasNegativeScaling }
+                }
+            }
+
+            if (visibleReports.isEmpty()) {
+                Text(
+                    text = "No 3D assets matched the active filter (${filter.label}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (item in visibleReports.take(25)) {
+                        MeshAssetReportRow(
+                            report = item,
+                            expanded = expandedAssetId == item.assetId,
+                            onToggleExpand = {
+                                expandedAssetId = if (expandedAssetId == item.assetId) null else item.assetId
+                            },
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
+                        val created = host.bugReporter.captureEvent(
+                            severity = BugReportSeverity.RENDERER_ERROR,
+                            title = "3D Mesh Integrity Scan (${summary.flaggedCount} flagged / ${summary.totalAssetsScanned} scanned)",
+                            message = "Reversed Normals: ${summary.reversedNormalsCount}, Inverted UVs: ${summary.invertedUvsCount}, Negative Scale: ${summary.negativeScalingCount}",
+                            details = md,
+                        )
+                        if (created != null) {
+                            host.bugReporter.copyReportToClipboard(ctx, created)
+                            onStatusNotice("Copied 3D mesh diagnostic report (${created.fingerprint}) to clipboard.")
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mesh_diag_copy_button"),
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy Report")
+                }
+                Button(
+                    onClick = {
+                        val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
+                        val created = host.bugReporter.captureEvent(
+                            severity = BugReportSeverity.RENDERER_ERROR,
+                            title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
+                            message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
+                            details = md,
+                        )
+                        if (created != null) {
+                            host.bugReporter.sendBugReportToGitHub(ctx, created)
+                            onStatusNotice("Opened pre-filled GitHub issue with 3D mesh metadata scan.")
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mesh_diag_send_github_button"),
+                ) {
+                    Icon(Icons.Filled.BugReport, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Send Bug Report")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshAssetReportRow(
+    report: MeshAssetDiagnosticReport,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val borderColor = if (report.isHealthy) cs.outlineVariant else cs.error
+
+    Surface(
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, borderColor),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mesh_diag_asset_${report.assetId}"),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = report.name,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (report.isHealthy) cs.onSurface else cs.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${report.sourceKind.label} · LOD ${report.lod} · ${report.faceReports.size} face(s) · ${report.totalVertices}v / ${report.totalTriangles}t",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                TextButton(
+                    onClick = onToggleExpand,
+                    modifier = Modifier.heightIn(min = 48.dp).defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Text(if (expanded) "Hide" else "Metadata")
+                }
+            }
+            Text(
+                text = report.summaryMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (report.isHealthy) extra.ok else cs.error,
+            )
+            if (expanded) {
+                HorizontalDivider(color = cs.outlineVariant)
+                Text(
+                    text = "Asset ID: ${report.assetId}\n" +
+                        "Scale: (${String.format(java.util.Locale.US, "%.3f", report.objectScale.x)}, " +
+                        "${String.format(java.util.Locale.US, "%.3f", report.objectScale.y)}, " +
+                        "${String.format(java.util.Locale.US, "%.3f", report.objectScale.z)})" +
+                        (report.bindShapeDeterminant?.let {
+                            " · Bind-Shape Det: ${String.format(java.util.Locale.US, "%.3f", it)}"
+                        } ?: "") +
+                        (if (report.negativeInverseBindJoints.isNotEmpty()) {
+                            "\nNegative Inv-Bind Joints: ${report.negativeInverseBindJoints.joinToString()}"
+                        } else "") +
+                        (if (report.negativeTextureRepeatFaces.isNotEmpty()) {
+                            "\nInverted TextureEntry Repeat Faces: ${report.negativeTextureRepeatFaces.joinToString()}"
+                        } else ""),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = cs.onSurface,
+                )
+                for (f in report.faceReports) {
+                    Text(
+                        text = "Face ${f.faceIndex}: ${f.vertexCount}v/${f.triangleCount}t (degen=${f.degenerateTriangleCount}) · " +
+                            "revNormals=${String.format(java.util.Locale.US, "%.1f%%", f.reversedNormalRatio * 100f)} " +
+                            "(mismatch=${f.windingMismatchTriangleCount}, inward=${f.inwardCentroidTriangleCount}) · " +
+                            "invUVs=${String.format(java.util.Locale.US, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
+                            "UV=[${String.format(java.util.Locale.US, "%.2f", f.uvMin[0])},${String.format(java.util.Locale.US, "%.2f", f.uvMin[1])}].." +
+                            "[${String.format(java.util.Locale.US, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.US, "%.2f", f.uvMax[1])}]",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                        ),
+                        color = if (f.hasReversedNormals || f.hasInvertedUvs) cs.error else cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StitchLoopIntegrationPanel(
+    host: ViewerHost,
+    onStatusNotice: (String) -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val activeLayout by host.layout.collectAsState()
+    val activePalette by host.palette.collectAsState()
+    val reports by host.bugReporter.reports.collectAsState()
+    var bundle by remember(activeLayout, activePalette, reports.size) {
+        mutableStateOf(host.buildStitchLoopBundle())
+    }
+    var showPayloadPreview by remember { mutableStateOf(false) }
+
+    ThemedToolPanel(
+        title = "Google Stitch Loop Integration",
+        subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${StitchLoopService.STITCH_LOOP_URL}",
+        accentColor = if (bundle.allPillarsHealthy) cs.primary else extra.warn,
+        modifier = Modifier.fillMaxWidth().testTag("stitch_loop_panel"),
+    ) {
+        Text(
+            text = "Connects Linkpoint v${BuildConfig.VERSION_NAME} (${StitchLoopService.GITHUB_REPOSITORY}) with Google Stitch Loop for continuous 4-step optimization (Suggestions → Solutions → Build → Monitor) across crash telemetry, 3D mesh/shader integrity, WCAG contrast, and Ktheme tokens.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+
+        Surface(
+            color = cs.surfaceContainerLowest,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth().testTag("stitch_loop_pillars_box"),
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Loop Health Score: ${bundle.overallScorePercent}% · Active Tokens: ${bundle.activeLayoutPack} × ${bundle.activePalette}",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (bundle.allPillarsHealthy) extra.ok else extra.warn,
+                )
+                for (ev in bundle.pillarEvaluations) {
+                    val badge = if (ev.healthy) "PASS" else "ATTN"
+                    Text(
+                        text = "• [$badge ${ev.scorePercent}%] ${ev.pillar.label}: ${ev.summary}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = if (ev.healthy) cs.onSurface else cs.error,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = {
+                    val fresh = host.buildStitchLoopBundle()
+                    bundle = fresh
+                    host.openStitchLoop(ctx, fresh)
+                    onStatusNotice("Opened ${StitchLoopService.STITCH_LOOP_URL} and copied v${fresh.appVersion} Loop bundle to clipboard.")
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("stitch_loop_open_button"),
+            ) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Open Stitch Loop")
+            }
+            OutlinedButton(
+                onClick = {
+                    bundle = host.buildStitchLoopBundle()
+                    onStatusNotice("Refreshed Stitch Loop telemetry bundle (${bundle.overallScorePercent}% health).")
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("stitch_loop_refresh_button"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("Refresh")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val fresh = host.buildStitchLoopBundle()
+                    bundle = fresh
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(
+                        android.content.ClipData.newPlainText(
+                            "Stitch Loop JSON",
+                            StitchLoopService.toJson(fresh),
+                        ),
+                    )
+                    onStatusNotice("Copied Stitch Loop JSON telemetry bundle (v${fresh.appVersion}) to clipboard.")
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("stitch_loop_copy_json_button"),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("Copy Loop JSON")
+            }
+            OutlinedButton(
+                onClick = {
+                    val kthemeJson = host.exportActiveKthemeJson()
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(
+                        android.content.ClipData.newPlainText(
+                            "Linkpoint Ktheme JSON",
+                            kthemeJson,
+                        ),
+                    )
+                    onStatusNotice("Exported active Ktheme JSON (${bundle.activePalette} × ${bundle.activeLayoutPack}) to clipboard for Stitch.")
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("stitch_loop_export_ktheme_button"),
+            ) {
+                Icon(Icons.Filled.Share, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("Export Ktheme")
+            }
+        }
+
+        TextButton(
+            onClick = { showPayloadPreview = !showPayloadPreview },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("stitch_loop_toggle_preview"),
+        ) {
+            Text(if (showPayloadPreview) "Hide Stitch Loop Brief & JSON" else "Inspect Stitch Loop Brief & JSON")
+        }
+
+        if (showPayloadPreview) {
+            Surface(
+                color = cs.surfaceContainerLowest,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 200.dp),
+            ) {
+                Text(
+                    text = StitchLoopService.toMarkdown(bundle) + "\n\n" + StitchLoopService.toJson(bundle),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                    ),
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(8.dp),
+                )
             }
         }
     }

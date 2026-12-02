@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,8 +13,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.LockReset
@@ -21,17 +29,21 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,13 +52,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -79,6 +102,92 @@ private fun sliderPositionToMb(pos: Float): Int {
         .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
 }
 
+internal object CacheLimitInputCodec {
+    /**
+     * Parses a user-entered cache size in GB ([inGb] = true) or MB ([inGb] = false) and returns
+     * the equivalent MiB value if within `[256 MB, 100 GB (102,400 MB)]`, or `null` if invalid
+     * or out of range.
+     */
+    fun parseToMb(raw: String, inGb: Boolean): Int? {
+        val cleaned = raw.trim().replace(',', '.')
+        if (cleaned.isEmpty()) return null
+        val parsed = cleaned.toDoubleOrNull() ?: return null
+        if (!parsed.isFinite() || parsed <= 0.0) return null
+        val mbDouble = if (inGb) parsed * 1024.0 else parsed
+        val rounded = mbDouble.roundToInt()
+        if (mbDouble < AssetCacheManager.MIN_TOTAL_CACHE_MB - 0.5 ||
+            mbDouble > AssetCacheManager.MAX_TOTAL_CACHE_MB + 0.5
+        ) {
+            return null
+        }
+        return rounded.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
+    }
+
+    fun formatForInput(mb: Int, inGb: Boolean): String {
+        return if (!inGb) {
+            mb.toString()
+        } else {
+            val gb = mb.toDouble() / 1024.0
+            if (mb % 1024 == 0) {
+                (mb / 1024).toString()
+            } else {
+                String.format(Locale.US, "%.2f", gb).trimEnd('0').trimEnd('.')
+            }
+        }
+    }
+}
+
+private fun bucketAccentColor(bucket: CacheBucket, cs: ColorScheme): Color = when (bucket) {
+    CacheBucket.SOUNDS -> cs.primary
+    CacheBucket.STREAMING -> cs.secondary
+    CacheBucket.TEXTURES -> cs.tertiary
+    CacheBucket.MESHES_ASSETS -> cs.primary.copy(alpha = 0.55f)
+    CacheBucket.DOWNLOADS -> cs.secondary.copy(alpha = 0.55f)
+}
+
+@Composable
+private fun CacheStackedUsageChart(
+    buckets: List<BucketStats>,
+    totalLimitBytes: Long,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val trackColor = cs.surfaceVariant
+    val segmentColors = remember(cs) {
+        CacheBucket.entries.associateWith { bucketAccentColor(it, cs) }
+    }
+    val totalUsed = buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
+    val denom = maxOf(totalLimitBytes, totalUsed, 1L).toDouble()
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(16.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .semantics {
+                contentDescription = "Cache storage breakdown chart showing ${AssetCacheManager.formatBytes(totalUsed)} used of ${AssetCacheManager.formatBytes(totalLimitBytes)}"
+            }
+            .testTag("settings_cache_stacked_chart"),
+    ) {
+        drawRect(color = trackColor, topLeft = Offset.Zero, size = size)
+        var cursorX = 0f
+        val minNonZeroPx = 3.dp.toPx()
+        for (stat in buckets) {
+            if (stat.bytesUsed <= 0L || cursorX >= size.width) continue
+            val rawW = ((stat.bytesUsed.toDouble() / denom) * size.width).toFloat()
+            val w = maxOf(minNonZeroPx, rawW).coerceAtMost(size.width - cursorX)
+            if (w > 0f) {
+                drawRect(
+                    color = segmentColors[stat.bucket] ?: cs.primary,
+                    topLeft = Offset(cursorX, 0f),
+                    size = Size(w, size.height),
+                )
+                cursorX += w
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
     item(key = "divider_storage_caches") {
@@ -96,24 +205,37 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         val limitMb by host.cacheTotalLimitMb.collectAsState()
         val savedPwdCount by host.savedPasswordCount.collectAsState()
         var sliderMb by remember(limitMb) { mutableStateOf(limitMb) }
+        var inputInGb by remember { mutableStateOf(true) }
+        var limitInput by remember(limitMb, inputInGb) {
+            mutableStateOf(CacheLimitInputCodec.formatForInput(limitMb, inputInGb))
+        }
         var confirmClearAll by remember { mutableStateOf(false) }
         var confirmClearPasswords by remember { mutableStateOf(false) }
         val cs = MaterialTheme.colorScheme
+        val keyboard = LocalSoftwareKeyboardController.current
 
         LaunchedEffect(Unit) {
             host.refreshCacheOverview()
         }
 
+        val parsedInputMb = remember(limitInput, inputInGb) {
+            CacheLimitInputCodec.parseToMb(limitInput, inputInGb)
+        }
+        val inputInvalid = limitInput.isNotBlank() && parsedInputMb == null
         val totalLimitBytes = sliderMb.toLong() * AssetCacheManager.BYTES_PER_MIB
-        val ratio = if (overview.totalLimitBytes > 0L) {
-            (overview.totalBytesUsed.toFloat() / overview.totalLimitBytes.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
+
+        val applyTypedLimit: () -> Unit = {
+            parsedInputMb?.let { targetMb ->
+                sliderMb = targetMb
+                host.setCacheTotalLimitMb(targetMb)
+                limitInput = CacheLimitInputCodec.formatForInput(targetMb, inputInGb)
+                keyboard?.hide()
+            }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemedToolPanel(
-                title = "Cache Budget & Location",
+                title = "Disk Cache Usage & Budget (Up to 100 GB)",
                 subtitle = "${AssetCacheManager.formatBytes(overview.totalBytesUsed)} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
                 accentColor = cs.primary,
                 headerActions = {
@@ -125,16 +247,41 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     }
                 },
             ) {
-                LinearProgressIndicator(
-                    progress = { ratio },
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                CacheStackedUsageChart(
+                    buckets = overview.buckets,
+                    totalLimitBytes = totalLimitBytes,
                 )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (stat in overview.buckets) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(bucketAccentColor(stat.bucket, cs)),
+                            )
+                            Text(
+                                text = "${stat.bucket.label}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = cs.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        "Max Total: ${AssetCacheManager.formatMbBudget(sliderMb)} (up to 100 GB)",
+                        "Max Total Limit: ${AssetCacheManager.formatMbBudget(sliderMb)}",
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Text(
@@ -152,10 +299,71 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 }
                 Slider(
                     value = mbToSliderPosition(sliderMb),
-                    onValueChange = { pos -> sliderMb = sliderPositionToMb(pos) },
+                    onValueChange = { pos ->
+                        val nextMb = sliderPositionToMb(pos)
+                        sliderMb = nextMb
+                        limitInput = CacheLimitInputCodec.formatForInput(nextMb, inputInGb)
+                    },
                     onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
                     modifier = Modifier.testTag("settings_cache_budget_slider"),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = limitInput,
+                        onValueChange = { limitInput = it },
+                        label = { Text(if (inputInGb) "Cache limit (GB, max 100)" else "Cache limit (MB, max 102400)") },
+                        singleLine = true,
+                        isError = inputInvalid,
+                        supportingText = {
+                            Text(
+                                if (inputInvalid) {
+                                    if (inputInGb) "Enter 0.25 to 100 GB" else "Enter 256 to 102400 MB"
+                                } else {
+                                    "Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)"
+                                },
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { applyTypedLimit() }),
+                        modifier = Modifier.weight(1f).testTag("settings_cache_limit_input"),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilterChip(
+                                selected = inputInGb,
+                                onClick = {
+                                    inputInGb = true
+                                    limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
+                                },
+                                label = { Text("GB") },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
+                            )
+                            FilterChip(
+                                selected = !inputInGb,
+                                onClick = {
+                                    inputInGb = false
+                                    limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
+                                },
+                                label = { Text("MB") },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
+                            )
+                        }
+                        Button(
+                            onClick = applyTypedLimit,
+                            enabled = parsedInputMb != null && parsedInputMb != limitMb,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
+                        ) {
+                            Text("Apply")
+                        }
+                    }
+                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -167,6 +375,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             active = sliderMb == presetMb,
                             onClick = {
                                 sliderMb = presetMb
+                                limitInput = CacheLimitInputCodec.formatForInput(presetMb, inputInGb)
                                 host.setCacheTotalLimitMb(presetMb)
                             },
                             modifier = Modifier.testTag("settings_cache_preset_${presetMb}"),
@@ -228,6 +437,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 for ((idx, bucketStat) in overview.buckets.withIndex()) {
                     if (idx > 0) HorizontalDivider(color = cs.outlineVariant)
                     val bucket = bucketStat.bucket
+                    val bucketColor = bucketAccentColor(bucket, cs)
                     val bucketRatio = if (bucketStat.limitBytes > 0L) {
                         (bucketStat.bytesUsed.toFloat() / bucketStat.limitBytes.toFloat()).coerceIn(0f, 1f)
                     } else {
@@ -244,6 +454,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                 modifier = Modifier.testTag("settings_cache_toggle_${bucket.dirName}"),
                             )
                             Spacer(Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(bucketColor),
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(bucket.label, style = MaterialTheme.typography.titleSmall)
                                 Text(
@@ -261,7 +478,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         }
                         LinearProgressIndicator(
                             progress = { bucketRatio },
-                            modifier = Modifier.fillMaxWidth().height(4.dp),
+                            color = bucketColor,
+                            trackColor = cs.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
                         )
                         val statsLine = buildString {
                             append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.diagnostics
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.ClipData
@@ -249,10 +250,27 @@ class AutoBugReporter(
         }
     }
 
+    /** Re-opens the crash report popup dialog on the login screen for [reportId] (or the most recent crash). */
+    fun reopenCrashPrompt(reportId: String? = null) {
+        synchronized(storeLock) {
+            val target = if (reportId != null) {
+                _reports.value.firstOrNull { it.id == reportId }
+            } else {
+                _reports.value.firstOrNull { isCrashSeverity(it.severity) }
+            } ?: return
+            val reopenedStatus = if (target.status == BugReportStatus.DISMISSED) BugReportStatus.PENDING else target.status
+            val reopened = target.copy(reviewed = false, status = reopenedStatus)
+                .also { writeReportFile(it, forceSync = true) }
+            _reports.value = _reports.value.map { if (it.id == reopened.id) reopened else it }
+            _pendingCrashPrompt.value = reopened
+            prefs.setUnacknowledgedCrashIdSync(reopened.id)
+        }
+    }
+
     /**
      * Builds a sanitized, URL-encoded GitHub new-issue URL for `Kaleaon/Linkpoint-Android`,
-     * copies the full Markdown report to the clipboard when truncated, opens the browser/GitHub
-     * app, and marks the crash acknowledged so the popup will not repeat.
+     * copies the full sanitized Markdown report to the clipboard, opens the browser/GitHub app,
+     * and marks the crash acknowledged so the popup will not repeat.
      */
     fun sendBugReportToGitHub(
         ctx: Context?,
@@ -271,13 +289,13 @@ class AutoBugReporter(
             additionalNotes = additionalNotes,
             maxEncodedUrlLength = maxEncodedUrlLength,
         )
-        if (payload.isTruncated && ctx != null) {
+        if (ctx != null) {
             copyTextToClipboard(ctx, "Linkpoint Bug Report", payload.fullMarkdown)
         }
         val launched = urlLauncher?.invoke(ctx, payload.issueUrl)
             ?: (ctx != null && launchBrowserUrl(ctx, payload.issueUrl))
-        if (!launched && ctx != null && !payload.isTruncated) {
-            copyTextToClipboard(ctx, "Linkpoint Bug Report", payload.fullMarkdown)
+        if (!launched && urlLauncher == null && ctx != null) {
+            runCatching { shareReport(ctx, latest) }
         }
 
         synchronized(storeLock) {
@@ -486,9 +504,18 @@ class AutoBugReporter(
         }
     }
 
+    internal data class HistoricalExitRecord(
+        val reason: Int,
+        val status: Int = 0,
+        val timestampMs: Long,
+        val processName: String,
+        val description: String? = null,
+        val traceText: String = "",
+    )
+
     /**
-     * On Android 11+ (API 30+), inspect OS process exit history so native C++ Filament/WebRTC
-     * SIGSEGV crashes and ANRs from the previous launch are captured automatically.
+     * On Android 11+ (API 30+), inspect OS process exit history so JVM crashes, native C++
+     * Filament/WebRTC SIGSEGV crashes, and ANRs from the previous launch are captured automatically.
      */
     private fun inspectPreviousProcessExitReasons() {
         val ctx = context ?: return
@@ -497,40 +524,70 @@ class AutoBugReporter(
         try {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
             val reasons = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)
-            val lastSeenTs = prefs.bugLastExitTimestampMs
-            var newestTs = lastSeenTs
-            for (info in reasons) {
-                if (info.timestamp <= lastSeenTs) continue
-                val interesting = info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
-                    info.reason == ApplicationExitInfo.REASON_ANR ||
-                    info.reason == ApplicationExitInfo.REASON_LOW_MEMORY
-                if (!interesting) continue
-                if (info.timestamp > newestTs) newestTs = info.timestamp
-                val reasonLabel = when (info.reason) {
-                    ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native Crash (SIG${info.status})"
-                    ApplicationExitInfo.REASON_ANR -> "Application Not Responding (ANR)"
-                    ApplicationExitInfo.REASON_LOW_MEMORY -> "Low Memory Kill (LMK)"
-                    else -> "Process Exit (${info.reason})"
-                }
+            val records = reasons.map { info ->
                 val traceText = runCatching {
                     info.traceInputStream?.bufferedReader()?.use { it.readText().take(6_000) }.orEmpty()
                 }.getOrDefault("")
-                val report = buildReport(
-                    severity = BugReportSeverity.NATIVE_OR_ANR,
-                    title = "$reasonLabel in ${info.processName}",
-                    exceptionClass = reasonLabel,
-                    message = info.description ?: "Process terminated by Android ($reasonLabel, status=${info.status})",
-                    stackTrace = traceText,
-                    threadName = "native/system",
+                HistoricalExitRecord(
+                    reason = info.reason,
+                    status = info.status,
                     timestampMs = info.timestamp,
+                    processName = info.processName.ifBlank { ctx.packageName },
+                    description = info.description,
+                    traceText = traceText,
                 )
-                persistAndPublish(report, syncToDisk = true)
             }
-            if (newestTs > lastSeenTs) {
-                prefs.bugLastExitTimestampMs = newestTs
-            }
+            ingestHistoricalExitRecords(records)
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to inspect historical process exit reasons", t)
+        }
+    }
+
+    @SuppressLint("InlinedApi")
+    internal fun ingestHistoricalExitRecords(records: List<HistoricalExitRecord>) {
+        if (!autoCaptureEnabled.value) return
+        val lastSeenTs = prefs.bugLastExitTimestampMs
+        var newestTs = lastSeenTs
+        for (info in records) {
+            if (info.timestampMs <= lastSeenTs) continue
+            val interesting = info.reason == ApplicationExitInfo.REASON_CRASH ||
+                info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                info.reason == ApplicationExitInfo.REASON_ANR ||
+                info.reason == ApplicationExitInfo.REASON_LOW_MEMORY
+            if (!interesting) continue
+            if (info.timestampMs > newestTs) newestTs = info.timestampMs
+            // If UncaughtExceptionHandler already persisted a FATAL_CRASH right around this exit, skip duplicate
+            val alreadyCapturedJvmCrash = info.reason == ApplicationExitInfo.REASON_CRASH &&
+                _reports.value.any {
+                    it.severity == BugReportSeverity.FATAL_CRASH &&
+                        kotlin.math.abs(it.timestampMs - info.timestampMs) < 15_000L
+                }
+            if (alreadyCapturedJvmCrash) continue
+            val reasonLabel = when (info.reason) {
+                ApplicationExitInfo.REASON_CRASH -> "App Crash"
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native Crash (SIG${info.status})"
+                ApplicationExitInfo.REASON_ANR -> "Application Not Responding (ANR)"
+                ApplicationExitInfo.REASON_LOW_MEMORY -> "Low Memory Kill (LMK)"
+                else -> "Process Exit (${info.reason})"
+            }
+            val severity = if (info.reason == ApplicationExitInfo.REASON_CRASH) {
+                BugReportSeverity.FATAL_CRASH
+            } else {
+                BugReportSeverity.NATIVE_OR_ANR
+            }
+            val report = buildReport(
+                severity = severity,
+                title = "$reasonLabel in ${info.processName}",
+                exceptionClass = reasonLabel,
+                message = info.description ?: "Process terminated by Android ($reasonLabel, status=${info.status})",
+                stackTrace = info.traceText,
+                threadName = "native/system",
+                timestampMs = info.timestampMs,
+            )
+            persistAndPublish(report, syncToDisk = true)
+        }
+        if (newestTs > lastSeenTs) {
+            prefs.bugLastExitTimestampMs = newestTs
         }
     }
 
@@ -626,23 +683,30 @@ class AutoBugReporter(
                 File(reportsDir, "${removed.id}.json").delete()
             }
             _reports.value = existingList
-            if (isUnacknowledgedCrash(saved)) {
+            val unacknowledgedCrash = isUnacknowledgedCrash(saved)
+            val shouldSyncNow = syncToDisk || unacknowledgedCrash
+            if (unacknowledgedCrash) {
                 _pendingCrashPrompt.value = saved
             }
-            if (syncToDisk) {
+            if (shouldSyncNow) {
                 writeReportFile(saved, forceSync = true)
-                if (isUnacknowledgedCrash(saved)) {
+                if (unacknowledgedCrash) {
                     prefs.setUnacknowledgedCrashIdSync(saved.id)
                 }
             }
         }
 
-        if (!syncToDisk) {
+        val shouldSyncNow = syncToDisk || isUnacknowledgedCrash(saved)
+        if (!shouldSyncNow) {
             scope.launch {
                 writeReportFile(saved, forceSync = false)
                 if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
                     uploadSingleReport(saved, uploadEndpoint.value.trim())
                 }
+            }
+        } else if (!syncToDisk && autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
+            scope.launch {
+                uploadSingleReport(saved, uploadEndpoint.value.trim())
             }
         }
         return saved
