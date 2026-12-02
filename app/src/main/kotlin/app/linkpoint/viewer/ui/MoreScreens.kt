@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
@@ -31,11 +33,17 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
+import kotlin.math.roundToInt
 
 private enum class MoreScreen(val label: String) {
     GRID_SEARCH("Grid search"),
@@ -66,7 +74,7 @@ fun MoreScreen(host: ViewerHost) {
                 ListItem(
                     headlineContent = { Text(m.label) },
                     modifier = Modifier
-                        .clickable { screen = m }
+                        .clickable(role = Role.Button) { screen = m }
                         .testTag("more_item_${m.name.lowercase()}"),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -121,7 +129,7 @@ private fun ContactsScreen(host: ViewerHost) {
                 headlineContent = { Text(c.name) },
                 supportingContent = { Text(listOf(c.note.takeIf { it.isNotBlank() }, c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · ").ifBlank { "No note or links" }, maxLines = 2) },
                 trailingContent = { IconButton({ host.deleteContact(c.id) }) { Icon(Icons.Filled.Delete, "Delete") } },
-                modifier = Modifier.clickable { editing = c },
+                modifier = Modifier.clickable(role = Role.Button) { editing = c },
             )
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (l in c.links.filter { it.url != null }) AssistChip(onClick = {
@@ -148,10 +156,25 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
             Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
             TextButton({ links = links - l }) { Text("Remove") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             for (s in LinkService.entries) FilterChip(service == s, { service = s }, label = { Text(s.name.lowercase()) })
         }
-        OutlinedTextField(input, { input = it; error = null }, label = { Text("Username, id or address") }, singleLine = true, isError = error != null, supportingText = { error?.let { Text(it) } }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it; error = null },
+            label = { Text("Username, id or address") },
+            singleLine = true,
+            isError = error != null,
+            supportingText = {
+                error?.let {
+                    Text(it, modifier = Modifier.linkpointPoliteStatus())
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
         OutlinedButton({
             when (val r = Contacts.normalizeLink(service, input)) {
                 is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
@@ -181,7 +204,13 @@ private fun CalendarScreen() {
         OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("Length in minutes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(where, { where = it }, label = { Text("Where (region / SLurl)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(details, { details = it }, label = { Text("Details") }, modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
         Button(enabled = title.isNotBlank() && start.isNotBlank(), onClick = {
             try {
                 val startAt = LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant()
@@ -279,181 +308,119 @@ internal fun SettingsScreen(
                 Text("Graphics & Performance", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             }
             item(key = "setting_sky_ibl") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Switch(skyIbl, { on -> host.setDynamicSkyIbl(on) })
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Dynamic sky lighting")
-                        Text(
-                            if (skyIbl) "Sky, reflections and light follow the region's day cycle"
-                            else "Off — flat sky, legacy lighting",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                ThemedSwitchRow(
+                    title = "Dynamic sky lighting",
+                    summary = if (skyIbl) "Sky, reflections and light follow the region's day cycle"
+                    else "Off — flat sky, legacy lighting",
+                    checked = skyIbl,
+                    onCheckedChange = { on -> host.setDynamicSkyIbl(on) },
+                )
             }
             item(key = "setting_shadow_detail") {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Shadow detail")
-                    for ((v, label, note) in listOf(
-                        Triple(0, "None", "No shadows"),
-                        Triple(1, "Sun/Moon", "4-cascade PCF directional Sun/Moon shadow maps"),
-                        Triple(2, "Sun/Moon + Projectors", "Sun/Moon CSM + contact shadows + spot projectors"),
-                    )) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { host.setShadowDetail(v) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            RadioButton(shadowDetail == v, { host.setShadowDetail(v) })
-                            Column {
-                                Text(label)
-                                Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Shadow detail", style = MaterialTheme.typography.labelLarge)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for ((v, label, note) in listOf(
+                            Triple(0, "None", "No shadows"),
+                            Triple(1, "Sun/Moon", "4-cascade PCF directional Sun/Moon shadow maps"),
+                            Triple(2, "Sun/Moon + Projectors", "Sun/Moon CSM + contact shadows + spot projectors"),
+                        )) {
+                            ThemedRadioRow(
+                                title = label,
+                                summary = note,
+                                selected = shadowDetail == v,
+                                onClick = { host.setShadowDetail(v) },
+                            )
                         }
                     }
                     if (shadowDetail >= 1) {
                         Spacer(Modifier.height(4.dp))
-                        Text("Shadow Map Resolution Scale: %.2fx".format(shadowScale))
-                        Slider(
+                        ThemedLabeledSlider(
+                            label = "Shadow Map Resolution Scale",
                             value = shadowScale,
                             onValueChange = { host.setShadowResolutionScale(it) },
                             valueRange = 0.5f..1.5f,
-                            modifier = Modifier.testTag("settings_shadow_scale_slider"),
+                            unit = SliderValueUnit.MULTIPLIER,
+                            sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
                         )
                     }
                 }
             }
             item(key = "setting_gpu_skinning") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Switch(
-                        checked = gpuSkinning,
-                        onCheckedChange = { host.setGpuSkinningEnabled(it) },
-                        modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("GPU Hardware Bone Skinning")
-                        Text(
-                            if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
-                            else "Off — CPU vertex skinning fallback for all rigged meshes",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                ThemedSwitchRow(
+                    title = "GPU Hardware Bone Skinning",
+                    summary = if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
+                    else "Off — CPU vertex skinning fallback for all rigged meshes",
+                    checked = gpuSkinning,
+                    onCheckedChange = { host.setGpuSkinningEnabled(it) },
+                    modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
+                )
             }
             item(key = "setting_glow") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Switch(glowOn, { on -> host.setGlowOn(on) })
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Glow / bloom")
-                        Text(
-                            if (glowOn) "Glowing faces bloom — bright faces soften into the scene"
-                            else "Off — no bloom post-processing",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                ThemedSwitchRow(
+                    title = "Glow / bloom",
+                    summary = if (glowOn) "Glowing faces bloom — bright faces soften into the scene"
+                    else "Off — no bloom post-processing",
+                    checked = glowOn,
+                    onCheckedChange = { on -> host.setGlowOn(on) },
+                )
             }
             item(key = "setting_vram_budget") {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("GPU Texture VRAM Budget: $vramBudgetMb MB")
-                    Text(
-                        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Slider(
-                        value = vramBudgetMb.toFloat(),
-                        onValueChange = { host.setVramBudgetMb(it.toInt()) },
-                        valueRange = 64f..1024f,
-                        modifier = Modifier.testTag("settings_vram_slider"),
-                    )
-                }
+                ThemedLabeledSlider(
+                    label = "GPU Texture VRAM Budget",
+                    summary = "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+                    value = vramBudgetMb.toFloat(),
+                    onValueChange = { host.setVramBudgetMb(it.toInt()) },
+                    valueRange = 64f..1024f,
+                    unit = SliderValueUnit.MEGABYTES,
+                    sliderModifier = Modifier.testTag("settings_vram_slider"),
+                )
             }
             item(key = "setting_max_arc") {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Max Avatar Complexity (ARC): $maxArc")
-                    Text(
-                        "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Slider(
-                        value = maxArc.toFloat(),
-                        onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
-                        valueRange = 20_000f..350_000f,
-                        modifier = Modifier.testTag("settings_arc_slider"),
-                    )
-                }
+                ThemedLabeledSlider(
+                    label = "Max Avatar Complexity (ARC)",
+                    summary = "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate",
+                    value = maxArc.toFloat(),
+                    onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
+                    valueRange = 20_000f..350_000f,
+                    unit = SliderValueUnit.INTEGER,
+                    valueFormatter = { "${it.roundToInt()} ARC" },
+                    sliderModifier = Modifier.testTag("settings_arc_slider"),
+                )
             }
             item(key = "setting_stereo_xr") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = stereoPreview,
-                            onCheckedChange = { host.setStereoPreviewEnabled(it) },
-                            modifier = Modifier.testTag("settings_stereo_toggle"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("OpenXR / Stereo Dual-Eye Mode")
-                            Text(
-                                "Runtime: ${xrStatus.runtimeName}" +
-                                    if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ThemedSwitchRow(
+                        title = "OpenXR / Stereo Dual-Eye Mode",
+                        summary = "Runtime: ${xrStatus.runtimeName}" +
+                            if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
+                        checked = stereoPreview,
+                        onCheckedChange = { host.setStereoPreviewEnabled(it) },
+                        modifier = Modifier.testTag("settings_stereo_toggle"),
+                    )
                     if (stereoPreview) {
-                        Text("Interpupillary Distance (IPD): %.1f mm".format(xrIpdMm), style = MaterialTheme.typography.labelMedium)
-                        Slider(
+                        ThemedLabeledSlider(
+                            label = "Interpupillary Distance (IPD)",
                             value = xrIpdMm,
                             onValueChange = { host.setXrIpdMm(it) },
                             valueRange = 55f..74f,
-                            modifier = Modifier.testTag("settings_xr_ipd_slider"),
+                            unit = SliderValueUnit.MILLIMETERS,
+                            sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Switch(
-                                checked = xrHeadTracking,
-                                onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
-                                enabled = xrStatus.hasRotationSensor,
-                                modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("Hardware IMU Head Tracking")
-                                Text(
-                                    if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
-                                    else "No rotation-vector sensor detected on this device",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        ThemedSwitchRow(
+                            title = "Hardware IMU Head Tracking",
+                            summary = if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
+                            else "No rotation-vector sensor detected on this device",
+                            checked = xrHeadTracking,
+                            onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
+                            enabled = xrStatus.hasRotationSensor,
+                            modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
+                        )
                     }
                 }
             }
@@ -465,26 +432,14 @@ internal fun SettingsScreen(
             }
             item(key = "setting_rlva") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = rlvaEnabled,
-                            onCheckedChange = { host.setRlvaEnabled(it) },
-                            modifier = Modifier.testTag("settings_rlva_toggle"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Enable RLVa (RestrainedLove API)")
-                            Text(
-                                if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
-                                else "Off by default — all scripted viewer restrictions are ignored",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ThemedSwitchRow(
+                        title = "Enable RLVa (RestrainedLove API)",
+                        summary = if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                        else "Off by default — all scripted viewer restrictions are ignored",
+                        checked = rlvaEnabled,
+                        onCheckedChange = { host.setRlvaEnabled(it) },
+                        modifier = Modifier.testTag("settings_rlva_toggle"),
+                    )
                     if (rlvaEnabled) {
                         OutlinedButton(
                             onClick = { showRlvaAudit = !showRlvaAudit },
@@ -508,26 +463,14 @@ internal fun SettingsScreen(
                 val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
                 val reportCount by host.bugReporter.reports.collectAsState()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = autoCapture,
-                            onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
-                            modifier = Modifier.testTag("settings_bug_capture_toggle"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Automatic Crash & Error Capture")
-                            Text(
-                                if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
-                                else "Disabled — crashes will not be automatically recorded",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ThemedSwitchRow(
+                        title = "Automatic Crash & Error Capture",
+                        summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
+                        else "Disabled — crashes will not be automatically recorded",
+                        checked = autoCapture,
+                        onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
+                        modifier = Modifier.testTag("settings_bug_capture_toggle"),
+                    )
                     OutlinedButton(
                         onClick = onOpenBugReports,
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_bug_reports"),
@@ -583,13 +526,18 @@ internal fun BlockedListScreen(host: ViewerHost) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (f in BlockFilter.entries) {
-                    FilterChip(
-                        selected = filter == f,
-                        onClick = { filter = f },
-                        label = { Text(f.label) },
-                        modifier = Modifier.testTag("blocked_filter_${f.name.lowercase()}"),
-                    )
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (f in BlockFilter.entries) {
+                        FilterChip(
+                            selected = filter == f,
+                            onClick = { filter = f },
+                            label = { Text(f.label) },
+                            modifier = Modifier.testTag("blocked_filter_${f.name.lowercase()}"),
+                        )
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(
@@ -673,7 +621,10 @@ private fun AddBlockDialog(
         title = { Text("Add to block list") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
                         FilterChip(
                             selected = selectedType == t,
@@ -698,7 +649,14 @@ private fun AddBlockDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+                error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
             }
         },
         confirmButton = {

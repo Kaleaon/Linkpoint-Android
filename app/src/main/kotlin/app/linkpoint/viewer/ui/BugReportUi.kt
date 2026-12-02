@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,7 +62,9 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import java.time.Instant
 import java.time.ZoneId
@@ -336,45 +337,21 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     subtitle = "${reports.size} captured · Credentials & IPs redacted",
                     accentColor = cs.primary,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = autoCapture,
-                            onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
-                            modifier = Modifier.testTag("bug_auto_capture_switch"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Automatic Crash, ANR & Error Capture", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ThemedSwitchRow(
+                        title = "Automatic Crash, ANR & Error Capture",
+                        summary = "Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically.",
+                        checked = autoCapture,
+                        onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
+                        modifier = Modifier.testTag("bug_auto_capture_switch"),
+                    )
                     HorizontalDivider(color = cs.outlineVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = autoUpload,
-                            onCheckedChange = { host.bugReporter.setAutoUploadEnabled(it) },
-                            modifier = Modifier.testTag("bug_auto_upload_switch"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Auto-Upload to Collector Endpoint", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "Automatically POSTs sanitized JSON bug reports in the background when an HTTPS endpoint is configured.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ThemedSwitchRow(
+                        title = "Auto-Upload to Collector Endpoint",
+                        summary = "Automatically POSTs sanitized JSON bug reports in the background when an HTTPS endpoint is configured.",
+                        checked = autoUpload,
+                        onCheckedChange = { host.bugReporter.setAutoUploadEnabled(it) },
+                        modifier = Modifier.testTag("bug_auto_upload_switch"),
+                    )
                     OutlinedTextField(
                         value = endpointDraft,
                         onValueChange = { endpointDraft = it },
@@ -384,7 +361,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         isError = endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft),
                         supportingText = {
                             if (endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft)) {
-                                Text("Endpoint must start with https:// (or http://localhost for local testing).")
+                                Text(
+                                    text = "Endpoint must start with https:// (or http://localhost for local testing).",
+                                    modifier = Modifier.linkpointPoliteStatus(),
+                                )
                             }
                         },
                         modifier = Modifier
@@ -424,7 +404,12 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                     }
                     statusNotice?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.labelSmall, color = extra.ok)
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.ok,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
                     }
                 }
             }
@@ -581,6 +566,7 @@ private fun BugReportCard(
                 text = "Last upload error: ${report.lastUploadError}",
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
+                modifier = Modifier.linkpointPoliteStatus(),
             )
         }
         if (expanded) {

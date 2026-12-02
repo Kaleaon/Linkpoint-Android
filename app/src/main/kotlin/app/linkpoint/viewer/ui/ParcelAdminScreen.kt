@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -21,9 +22,14 @@ import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
 private enum class ParcelAdminTab(val label: String) {
@@ -57,6 +63,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var brushSize by remember { mutableIntStateOf(1) }
     var brushRadius by remember { mutableFloatStateOf(4f) }
 
+    DisposableEffect(host.worldInput) {
+        onDispose {
+            host.worldInput.textInputFocused = false
+        }
+    }
+
     LaunchedEffect(activeTab, p?.localId) {
         if (activeTab == ParcelAdminTab.ACCESS && p != null && p.localId >= 0) {
             runCatching { host.session.requestParcelAccessLists() }
@@ -74,6 +86,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     "Waiting for parcel data from the region…",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
                 )
                 return@ThemedToolPanel
             }
@@ -113,7 +126,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
 
             statusText?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
             }
 
             Column(
@@ -129,28 +147,37 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             onValueChange = { name = it },
                             label = { Text("Parcel Name") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("parcel_name_input"),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("parcel_name_input"),
                         )
                         OutlinedTextField(
                             value = description,
                             onValueChange = { description = it },
                             label = { Text("Description") },
                             minLines = 2,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         OutlinedTextField(
                             value = musicUrl,
                             onValueChange = { musicUrl = it },
                             label = { Text("Parcel Music Stream URL") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         OutlinedTextField(
                             value = mediaUrl,
                             onValueChange = { mediaUrl = it },
                             label = { Text("Parcel Media URL") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         Button(
                             onClick = {
@@ -181,19 +208,13 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                         for ((bit, label) in flagDefs) {
                             val checked = (flags and bit) != 0L
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                Switch(
-                                    checked = checked,
-                                    onCheckedChange = { on ->
-                                        flags = if (on) (flags or bit) else (flags and bit.inv())
-                                    },
-                                )
-                            }
+                            ThemedSwitchRow(
+                                title = label,
+                                checked = checked,
+                                onCheckedChange = { on ->
+                                    flags = if (on) (flags or bit) else (flags and bit.inv())
+                                },
+                            )
                         }
                         Button(
                             onClick = {
@@ -213,7 +234,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             onValueChange = { addUuidText = it },
                             label = { Text("Resident UUID to add") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
@@ -292,7 +315,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (act in TerraformAction.entries) {
@@ -304,13 +330,21 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             }
                         }
                         Text("Brush Size: ${when (brushSize) { 0 -> "Small"; 1 -> "Medium"; else -> "Large" }}", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             listOf(0 to "Small", 1 to "Medium", 2 to "Large").forEach { (sz, lbl) ->
                                 FilterChip(selected = brushSize == sz, onClick = { brushSize = sz }, label = { Text(lbl) })
                             }
                         }
-                        Text("Brush Radius: %.1f m".format(brushRadius), style = MaterialTheme.typography.labelMedium)
-                        Slider(value = brushRadius, onValueChange = { brushRadius = it }, valueRange = 2f..12f)
+                        ThemedLabeledSlider(
+                            label = "Brush Radius",
+                            value = brushRadius,
+                            onValueChange = { brushRadius = it },
+                            valueRange = 2f..12f,
+                            unit = SliderValueUnit.METERS,
+                        )
                         Button(
                             onClick = {
                                 host.session.terraformLand(terraformAction, brushSize = brushSize, radiusMeters = brushRadius)

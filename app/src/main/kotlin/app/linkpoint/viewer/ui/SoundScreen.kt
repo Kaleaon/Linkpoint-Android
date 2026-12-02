@@ -34,8 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,8 +64,12 @@ import app.linkpoint.core.model.MediaState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
 /**
@@ -117,11 +119,13 @@ fun SoundScreen(host: ViewerHost) {
                         }
                     },
                 ) {
-                    Slider(
+                    ThemedLabeledSlider(
+                        label = "Master volume",
                         value = cfg.masterVolume,
                         onValueChange = { v -> host.setAudio { it.copy(masterVolume = v, masterMuted = false) } },
                         enabled = !cfg.masterMuted,
-                        modifier = Modifier.testTag("sound_master_slider"),
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("sound_master_slider"),
                     )
                 }
             }
@@ -138,24 +142,20 @@ fun SoundScreen(host: ViewerHost) {
                     },
                     accentColor = MaterialTheme.colorScheme.secondary,
                 ) {
+                    val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Switch(
+                        ThemedSwitchRow(
+                            title = "Music stream",
+                            summary = "Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS & .pls/.m3u",
                             checked = cfg.musicOn,
                             onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
-                            modifier = Modifier.testTag("sound_music_switch"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("sound_music_switch"),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Music stream (${(cfg.musicVolume * 100).roundToInt()}%)")
-                            Text(
-                                "Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS & .pls/.m3u",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                         if (activeUrl != null) {
                             IconButton(
                                 onClick = { host.parcelAudio.reconnectMusic() },
@@ -165,11 +165,19 @@ fun SoundScreen(host: ViewerHost) {
                             }
                         }
                     }
-                    Slider(
+                    ThemedLabeledSlider(
+                        label = "Music stream volume",
                         value = cfg.musicVolume,
                         onValueChange = { v -> host.setAudio { it.copy(musicVolume = v) } },
                         enabled = cfg.effectiveMusicOn,
-                        modifier = Modifier.testTag("sound_music_slider"),
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("sound_music_slider"),
+                    )
+                    Text(
+                        text = "Stream status: $musicStatusLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (audio.music == StreamStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.linkpointPoliteStatus(),
                     )
                     if (!meta.nowPlaying.isNullOrBlank() || !meta.station.isNullOrBlank()) {
                         Row(
@@ -204,6 +212,14 @@ fun SoundScreen(host: ViewerHost) {
                         placeholder = { Text("https://stream.example.com/listen.pls") },
                         singleLine = true,
                         isError = customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                        supportingText = {
+                            if (customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)) {
+                                Text(
+                                    text = "Enter an http:// or https:// stream URL.",
+                                    modifier = Modifier.linkpointPoliteStatus(),
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,51 +252,29 @@ fun SoundScreen(host: ViewerHost) {
                     title = "3D In-World Local Sounds",
                     subtitle = if (cfg.effectiveSoundOn) "$playing active channel(s) · Short & 30s loops" else "Off",
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = cfg.soundOn,
-                            onCheckedChange = { on -> host.setAudio { it.copy(soundOn = on) } },
-                            modifier = Modifier.testTag("sound_3d_switch"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("3D object & ambient sounds (${(cfg.soundVolume * 100).roundToInt()}%)")
-                            Text(
-                                "Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Slider(
+                    ThemedSwitchRow(
+                        title = "3D object & ambient sounds",
+                        summary = "Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.",
+                        checked = cfg.soundOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(soundOn = on) } },
+                        modifier = Modifier.testTag("sound_3d_switch"),
+                    )
+                    ThemedLabeledSlider(
+                        label = "3D object and ambient sound volume",
                         value = cfg.soundVolume,
                         onValueChange = { v -> host.setAudio { it.copy(soundVolume = v) } },
                         enabled = cfg.effectiveSoundOn,
-                        modifier = Modifier.testTag("sound_3d_slider"),
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("sound_3d_slider"),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = cfg.earsAtCamera,
-                            onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
-                            modifier = Modifier.testTag("sound_ears_camera_switch"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Spatialize from Camera (Ears at Camera)")
-                            Text(
-                                if (cfg.earsAtCamera) "3D panning follows your camera position & look direction"
-                                else "3D panning follows your avatar body position & facing",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ThemedSwitchRow(
+                        title = "Spatialize from Camera (Ears at Camera)",
+                        summary = if (cfg.earsAtCamera) "3D panning follows your camera position & look direction"
+                        else "3D panning follows your avatar body position & facing",
+                        checked = cfg.earsAtCamera,
+                        onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
+                        modifier = Modifier.testTag("sound_ears_camera_switch"),
+                    )
                     if (activeSources.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text("Active Nearby Sound Sources", style = MaterialTheme.typography.labelLarge)
@@ -325,30 +319,20 @@ fun SoundScreen(host: ViewerHost) {
                     title = "Local UI & Feedback Sounds",
                     subtitle = if (cfg.effectiveUiOn) "On (${(cfg.uiSoundsVolume * 100).roundToInt()}%)" else "Off",
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = cfg.uiSoundsOn,
-                            onCheckedChange = { on -> host.setAudio { it.copy(uiSoundsOn = on) } },
-                            modifier = Modifier.testTag("sound_ui_switch"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Viewer UI & alert chimes")
-                            Text(
-                                "Local chimes for teleports, IMs, alerts, and camera snapshots.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Slider(
+                    ThemedSwitchRow(
+                        title = "Viewer UI & alert chimes",
+                        summary = "Local chimes for teleports, IMs, alerts, and camera snapshots.",
+                        checked = cfg.uiSoundsOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(uiSoundsOn = on) } },
+                        modifier = Modifier.testTag("sound_ui_switch"),
+                    )
+                    ThemedLabeledSlider(
+                        label = "Viewer UI and alert chimes volume",
                         value = cfg.uiSoundsVolume,
                         onValueChange = { v -> host.setAudio { it.copy(uiSoundsVolume = v) } },
                         enabled = cfg.effectiveUiOn,
-                        modifier = Modifier.testTag("sound_ui_slider"),
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("sound_ui_slider"),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -379,23 +363,19 @@ fun SoundScreen(host: ViewerHost) {
                     title = "Parcel Media (Audio & Video)",
                     subtitle = if (media == null) "None on parcel" else statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Switch(
-                            checked = cfg.mediaOn,
-                            onCheckedChange = { on -> host.setAudio { it.copy(mediaOn = on) } },
-                            modifier = Modifier.testTag("sound_media_switch"),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text("Parcel media volume (${(cfg.mediaVolume * 100).roundToInt()}%)")
-                    }
-                    Slider(
+                    ThemedSwitchRow(
+                        title = "Parcel media audio & video",
+                        checked = cfg.mediaOn,
+                        onCheckedChange = { on -> host.setAudio { it.copy(mediaOn = on) } },
+                        modifier = Modifier.testTag("sound_media_switch"),
+                    )
+                    ThemedLabeledSlider(
+                        label = "Parcel media volume",
                         value = cfg.mediaVolume,
                         onValueChange = { v -> host.setAudio { it.copy(mediaVolume = v) } },
                         enabled = cfg.effectiveMediaOn,
-                        modifier = Modifier.testTag("sound_media_slider"),
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("sound_media_slider"),
                     )
                     if (media == null) {
                         Text("This parcel has no media stream.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -417,6 +397,7 @@ fun SoundScreen(host: ViewerHost) {
                             } + if (playback.timeSeconds > 0f) " at %.0f s".format(playback.timeSeconds) else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
                         )
                         if (media.isAudioOnly && media.url.isNotBlank()) {
                             Button(
@@ -508,7 +489,9 @@ private fun ParcelVideoPlayerDialog(url: String, volume: Float, onDismiss: () ->
                     text = err,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .linkpointPoliteStatus(),
                 )
             }
             AndroidView(

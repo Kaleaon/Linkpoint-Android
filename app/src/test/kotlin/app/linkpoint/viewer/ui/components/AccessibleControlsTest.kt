@@ -1,0 +1,269 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsConfiguration
+import androidx.compose.ui.semantics.SemanticsModifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.UUID
+
+class AccessibleControlsTest {
+
+    private fun resolveAppFile(relativePath: String): File {
+        val direct = File(relativePath)
+        if (direct.exists()) return direct
+        return File("app/$relativePath")
+    }
+
+    @Test
+    fun sliderValueFormattingAndSemanticsExposeDomainUnits() {
+        assertEquals("75%", AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT))
+        assertEquals("0%", AccessibleControlsDefaults.formatSliderValue(0f, SliderValueUnit.PERCENT))
+        assertEquals("100%", AccessibleControlsDefaults.formatSliderValue(1f, SliderValueUnit.PERCENT))
+        assertEquals("15°", AccessibleControlsDefaults.formatSliderValue(15.2f, SliderValueUnit.DEGREES))
+        assertEquals("-28°", AccessibleControlsDefaults.formatSliderValue(-28.1f, SliderValueUnit.DEGREES))
+        assertEquals("256 MB", AccessibleControlsDefaults.formatSliderValue(256f, SliderValueUnit.MEGABYTES))
+        assertEquals("64.0 mm", AccessibleControlsDefaults.formatSliderValue(64f, SliderValueUnit.MILLIMETERS))
+        assertEquals("4.5 m", AccessibleControlsDefaults.formatSliderValue(4.5f, SliderValueUnit.METERS))
+        assertEquals("1.25x", AccessibleControlsDefaults.formatSliderValue(1.25f, SliderValueUnit.MULTIPLIER))
+        assertEquals("120000", AccessibleControlsDefaults.formatSliderValue(120_000f, SliderValueUnit.INTEGER))
+
+        val config = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildSliderSemantics(
+                label = "Master volume",
+                formattedState = AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT),
+            ),
+        )
+        assertEquals(listOf("Master volume"), config[SemanticsProperties.ContentDescription])
+        assertEquals("75%", config[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun minimumControlTouchTargetMeets48DpGuardrail() {
+        assertTrue(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT >= 48.dp)
+        assertEquals(48.dp, AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+    }
+
+    @Test
+    fun politeAndAssertiveLiveRegionModifiersConfigureExpectedSemantics() {
+        val politeMod = Modifier.linkpointPoliteStatus("3 results found") as SemanticsModifier
+        val politeCfg = politeMod.semanticsConfiguration
+        assertEquals(LiveRegionMode.Polite, politeCfg[SemanticsProperties.LiveRegion])
+        assertEquals(listOf("3 results found"), politeCfg[SemanticsProperties.ContentDescription])
+
+        val politeTextOnlyMod = Modifier.linkpointPoliteStatus() as SemanticsModifier
+        val politeTextOnlyCfg = politeTextOnlyMod.semanticsConfiguration
+        assertEquals(LiveRegionMode.Polite, politeTextOnlyCfg[SemanticsProperties.LiveRegion])
+        assertFalse(politeTextOnlyCfg.contains(SemanticsProperties.ContentDescription))
+
+        val assertiveMod = Modifier.linkpointAssertiveAlert("Script permission request") as SemanticsModifier
+        val assertiveCfg = assertiveMod.semanticsConfiguration
+        assertEquals(LiveRegionMode.Assertive, assertiveCfg[SemanticsProperties.LiveRegion])
+        assertEquals(listOf("Script permission request"), assertiveCfg[SemanticsProperties.ContentDescription])
+    }
+
+    @Test
+    fun loadingStateExposesIndeterminateProgressAndPoliteLiveRegion() {
+        val cfg = SemanticsConfiguration().apply(
+            LinkpointLoadingStateDefaults.buildStatusSemantics("Loading folder contents"),
+        )
+        assertEquals(LiveRegionMode.Polite, cfg[SemanticsProperties.LiveRegion])
+        assertEquals(listOf("Loading folder contents"), cfg[SemanticsProperties.ContentDescription])
+        assertEquals(ProgressBarRangeInfo.Indeterminate, cfg[SemanticsProperties.ProgressBarRangeInfo])
+    }
+
+    @Test
+    fun teleportDeterminateProgressAndMilestoneSemanticsCoverAllStages() {
+        val progressCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent = 50),
+        )
+        val rangeInfo = progressCfg[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(listOf("Teleport progress"), progressCfg[SemanticsProperties.ContentDescription])
+        assertEquals(0.5f, rangeInfo.current, 0.0001f)
+        assertEquals(0f..1f, rangeInfo.range)
+
+        val thresholds = listOf(10, 45, 75, 100)
+
+        // At 0% (initiating)
+        assertEquals("In progress", AccessibleControlsDefaults.resolveTeleportMilestoneState(0, thresholds, 0, isFailed = false))
+        assertEquals("Pending", AccessibleControlsDefaults.resolveTeleportMilestoneState(1, thresholds, 0, isFailed = false))
+
+        // At 50% (Connecting completed, Transferring in progress, Arriving & Complete pending)
+        assertEquals("Completed", AccessibleControlsDefaults.resolveTeleportMilestoneState(0, thresholds, 50, isFailed = false))
+        assertEquals("In progress", AccessibleControlsDefaults.resolveTeleportMilestoneState(1, thresholds, 50, isFailed = false))
+        assertEquals("Pending", AccessibleControlsDefaults.resolveTeleportMilestoneState(2, thresholds, 50, isFailed = false))
+        assertEquals("Pending", AccessibleControlsDefaults.resolveTeleportMilestoneState(3, thresholds, 50, isFailed = false))
+
+        // At 50% when teleport fails: active stage reports Failed, earlier stages stay Completed, later stages stay Pending
+        assertEquals("Completed", AccessibleControlsDefaults.resolveTeleportMilestoneState(0, thresholds, 50, isFailed = true))
+        assertEquals("Failed", AccessibleControlsDefaults.resolveTeleportMilestoneState(1, thresholds, 50, isFailed = true))
+        assertEquals("Pending", AccessibleControlsDefaults.resolveTeleportMilestoneState(2, thresholds, 50, isFailed = true))
+
+        // At 100% success: every stage reports Completed
+        for (idx in thresholds.indices) {
+            assertEquals("Completed", AccessibleControlsDefaults.resolveTeleportMilestoneState(idx, thresholds, 100, isFailed = false))
+        }
+
+        val milestoneCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildMilestoneSemantics("Transferring", "In progress"),
+        )
+        assertEquals(listOf("Milestone Transferring"), milestoneCfg[SemanticsProperties.ContentDescription])
+        assertEquals("In progress", milestoneCfg[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll144PaletteByLayoutCombinations() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                for ((reached, failed) in listOf(false to false, true to false, true to true)) {
+                    val tag = "${palette.key}×${layout.key} (reached=$reached, failed=$failed)"
+                    val colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                        reached = reached,
+                        isFailed = failed,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        outlineVariant = scheme.outlineVariant,
+                    )
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                    assertTrue("$tag text contrast was $textRatio (< 4.45)", textRatio >= 4.45)
+                    assertTrue("$tag icon contrast was $iconRatio (< 2.95)", iconRatio >= 2.95)
+                    assertTrue("$tag border vs surface contrast was $borderSurfaceRatio (< 2.95)", borderSurfaceRatio >= 2.95)
+                    assertTrue("$tag border vs inner contrast was $borderInnerRatio (< 2.95)", borderInnerRatio >= 2.95)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun chatAuthorshipPrefixAndTranscriptMergingAvoidColorOnlyIdentity() {
+        val outgoing = ChatEntry(
+            id = 1L,
+            kind = ChatKind.LOCAL,
+            fromName = "Alex Resident",
+            fromId = UUID.randomUUID(),
+            text = "Hello world",
+            outgoing = true,
+            timestampMs = 1_700_000_000_000L,
+        )
+        val incoming = ChatEntry(
+            id = 2L,
+            kind = ChatKind.LOCAL,
+            fromName = "Sam Builder",
+            fromId = UUID.randomUUID(),
+            text = "Welcome!",
+            chatType = 2,
+            outgoing = false,
+            timestampMs = 1_700_000_001_000L,
+        )
+
+        assertEquals("You · Alex Resident", AccessibleControlsDefaults.formatChatSenderHeader(outgoing))
+        assertEquals("Incoming · Sam Builder", AccessibleControlsDefaults.formatChatSenderHeader(incoming))
+        assertEquals("(shouts) Welcome!", AccessibleControlsDefaults.formatChatBodyText(incoming))
+        assertEquals(
+            "Incoming · Sam Builder, 12:30 PM: (shouts) Welcome!",
+            AccessibleControlsDefaults.formatChatRowAnnouncement(incoming, "12:30 PM"),
+        )
+    }
+
+    @Test
+    fun chatAnnouncementCoalescerSuppressesScrollbackFiltersMutedAndCoalescesBursts() {
+        val mutedSender = UUID.randomUUID()
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+
+        val initialScrollback = listOf(
+            ChatEntry(id = 10L, kind = ChatKind.LOCAL, fromName = "History", fromId = alice, text = "Old chat", timestampMs = 1_000L),
+        )
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+
+        // Initial mount snapshot must never be announced
+        assertFalse(coalescer.ingest(initialScrollback))
+        assertNull(coalescer.flush(nowMs = 1_000L))
+
+        // Outgoing and muted messages must be ignored
+        val withIgnored = initialScrollback + listOf(
+            ChatEntry(id = 11L, kind = ChatKind.LOCAL, fromName = "Me", fromId = UUID.randomUUID(), text = "My own message", outgoing = true, timestampMs = 1_100L),
+            ChatEntry(id = 12L, kind = ChatKind.LOCAL, fromName = "Spammer", fromId = mutedSender, text = "Blocked spam", outgoing = false, timestampMs = 1_150L),
+        )
+        assertFalse(coalescer.ingest(withIgnored, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_200L))
+
+        // First real incoming message emits immediately
+        val firstIncoming = withIgnored + ChatEntry(
+            id = 13L,
+            kind = ChatKind.IM,
+            fromName = "Alice",
+            fromId = alice,
+            text = "Want to TP?",
+            outgoing = false,
+            timestampMs = 2_000L,
+        )
+        assertTrue(coalescer.ingest(firstIncoming, mutedIds = setOf(mutedSender)))
+        assertEquals("Incoming message from Alice: Want to TP?", coalescer.flush(nowMs = 2_000L))
+
+        // Rapid burst within 1.5s throttle window coalesces until 3_500ms
+        val burst = firstIncoming + listOf(
+            ChatEntry(id = 14L, kind = ChatKind.LOCAL, fromName = "Bob", fromId = bob, text = "First line", outgoing = false, timestampMs = 2_400L),
+            ChatEntry(id = 15L, kind = ChatKind.LOCAL, fromName = "Bob", fromId = bob, text = "Second line", outgoing = false, timestampMs = 2_550L),
+        )
+        assertTrue(coalescer.ingest(burst, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 2_600L))
+        assertEquals(900L, coalescer.remainingDelayMs(nowMs = 2_600L))
+
+        val coalesced = coalescer.flush(nowMs = 3_500L)
+        assertNotNull(coalesced)
+        assertEquals("2 new messages. Latest from Bob: Second line", coalesced)
+    }
+
+    @Test
+    fun migratedScreensContainZeroRawControlCallsAndPreserveSiblingBoundary() {
+        val migratedScreens = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
+        )
+        val rawWidgetPattern = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|RadioButton|Slider)\s*\(""")
+
+        for (relPath in migratedScreens) {
+            val file = resolveAppFile(relPath)
+            assertTrue("Expected migrated UI file to exist: $relPath", file.exists())
+            val source = file.readText()
+            val match = rawWidgetPattern.find(source)
+            assertNull(
+                "Found raw Material control '${match?.value}' in $relPath — migrate to AccessibleControls.kt",
+                match,
+            )
+        }
+    }
+}

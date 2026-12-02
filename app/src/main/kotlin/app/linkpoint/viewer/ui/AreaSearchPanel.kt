@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +48,8 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 
 /**
@@ -122,6 +123,7 @@ fun AreaSearchPanel(
         OutlinedTextField(
             value = queryText,
             onValueChange = { queryText = it },
+            label = { Text("Search nearby objects & avatars") },
             placeholder = { Text("Search name, hover text, owner, UUID…") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
@@ -134,7 +136,7 @@ fun AreaSearchPanel(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                .worldTextInputFocus(host.worldInput)
                 .testTag("area_search_input"),
         )
 
@@ -192,7 +194,9 @@ fun AreaSearchPanel(
                 text = "No matching objects or residents nearby.",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier
+                    .padding(vertical = 8.dp)
+                    .linkpointPoliteStatus(),
             )
         } else {
             LazyColumn(

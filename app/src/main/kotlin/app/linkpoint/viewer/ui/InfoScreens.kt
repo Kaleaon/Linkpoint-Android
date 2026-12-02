@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +34,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
 private fun assetTypeName(type: Int) = when (type) {
@@ -134,11 +137,13 @@ fun InventoryScreen(host: ViewerHost) {
         OutlinedTextField(
             value = filterQuery,
             onValueChange = { filterQuery = it },
+            label = { Text("Filter this folder") },
             placeholder = { Text("Filter this folder…") },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
+                .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
         error?.let { errText ->
@@ -159,7 +164,7 @@ fun InventoryScreen(host: ViewerHost) {
                 var menuOpen by remember { mutableStateOf(false) }
                 ListItem(
                     headlineContent = { Text(f.name) },
-                    leadingContent = { Icon(Icons.Filled.Folder, null) },
+                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
                     trailingContent = {
                         if (f.typeDefault == -1) {
                             Box {
@@ -195,7 +200,7 @@ fun InventoryScreen(host: ViewerHost) {
                             }
                         }
                     },
-                    modifier = Modifier.clickable { path = path + f.id },
+                    modifier = Modifier.clickable(role = Role.Button) { path = path + f.id },
                 )
             }
             items(items, key = { it.id }) { i ->
@@ -374,7 +379,14 @@ fun ParcelScreen(host: ViewerHost) {
     val p = parcel
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Region: ${region?.name ?: "—"}", style = MaterialTheme.typography.titleSmall)
-        if (p == null) { Text("Waiting for parcel data from the region.", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+        if (p == null) {
+            Text(
+                "Waiting for parcel data from the region.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+            return@Column
+        }
         Text(p.name.ifBlank { "Unnamed parcel" }, style = MaterialTheme.typography.titleLarge)
         if (p.description.isNotBlank()) Text(p.description)
         Text("Area: ${p.areaSqm} m²")
@@ -462,7 +474,11 @@ fun OffersBanner(host: ViewerHost) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             val what = if (first is app.linkpoint.core.model.PendingOffer.Lure) "teleport offer" else "friend request"
-            Text("${first.fromName}: $what" + if (first.text.isNotBlank()) " — ${first.text}" else "", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = "${first.fromName}: $what" + if (first.text.isNotBlank()) " — ${first.text}" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ host.session.acceptOffer(first) }) { Text("Accept") }
                 OutlinedButton({ host.session.declineOffer(first) }) { Text("Decline") }

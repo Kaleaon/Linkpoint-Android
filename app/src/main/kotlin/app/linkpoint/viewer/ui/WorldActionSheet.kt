@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 /**
  * Contextual 3D interaction panel shown when the resident taps an in-world prim, mesh, or avatar
@@ -92,6 +95,12 @@ fun WorldActionSheet(
     var scaleFactor by remember(hit) { mutableStateOf("1.0") }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
+
+    DisposableEffect(host.worldInput) {
+        onDispose {
+            host.worldInput.textInputFocused = false
+        }
+    }
 
     ThemedToolPanel(
         title = displayName,
@@ -202,7 +211,10 @@ fun WorldActionSheet(
                 } ?: "Avatar Rendering Override"
                 ThemedSectionTitle(arcLabel)
                 val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     for ((ov, lbl) in listOf(
                         AvatarRenderOverride.AUTO to "Auto",
                         AvatarRenderOverride.ALWAYS_RENDER to "Always Render",
@@ -341,7 +353,7 @@ fun WorldActionSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("world_pay_amount_input"),
                 )
                 Button(
@@ -369,7 +381,7 @@ fun WorldActionSheet(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        .worldTextInputFocus(host.worldInput),
                 )
                 OutlinedTextField(
                     value = editY,
@@ -378,7 +390,7 @@ fun WorldActionSheet(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        .worldTextInputFocus(host.worldInput),
                 )
                 OutlinedTextField(
                     value = editZ,
@@ -387,7 +399,7 @@ fun WorldActionSheet(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        .worldTextInputFocus(host.worldInput),
                 )
             }
             Row(
@@ -402,7 +414,7 @@ fun WorldActionSheet(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        .worldTextInputFocus(host.worldInput),
                 )
                 Button(
                     onClick = {
@@ -425,7 +437,12 @@ fun WorldActionSheet(
         }
 
         statusMsg?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
         }
     }
 
