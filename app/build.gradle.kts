@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
@@ -71,6 +71,14 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { unitTests.isReturnDefaultValues = true }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        informational += "LintBaseline"
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 dependencies {
@@ -94,16 +102,6 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     testImplementation(libs.junit)
     debugImplementation(libs.compose.ui.tooling)
-}
-
-// Filament 1.81's AAR metadata demands compileSdk 37+, while this build
-// environment provides Android SDK 36 (AGP 9.1.1 / Gradle 9.3.1). Keep
-// Filament 1.81.0 so precompiled .filamat assets match the runtime and
-// waive the AAR metadata SDK check here.
-tasks.configureEach {
-    if (name.startsWith("check") && name.endsWith("AarMetadata")) {
-        enabled = false
-    }
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
