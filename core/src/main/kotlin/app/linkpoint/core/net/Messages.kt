@@ -111,7 +111,7 @@ sealed class Incoming {
         val defaultPayPrice: Int,
         val buttons: List<Int>,
     ) : Incoming()
-    /** ObjectPropertiesFamily (Medium 9): object name, description, owner, group, permissions, and sale metadata. */
+    /** ObjectPropertiesFamily (Medium 10): object name, description, owner, group, permissions, and sale metadata. */
     data class ObjectPropertiesFamily(
         val requestFlags: Long,
         val objectId: UUID,
