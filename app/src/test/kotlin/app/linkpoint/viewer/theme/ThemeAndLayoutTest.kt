@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.ui.components.activeAccentForeground
+import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.panelHeaderColors
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,36 +85,99 @@ class ThemeAndLayoutTest {
                     assertEquals("$tag should match palette light polarity", palette.light, extra.isLight)
                 }
 
-                // WCAG AA text contrast (>= 4.5:1)
-                assertContrast("$tag onBackground vs background", scheme.onBackground, scheme.background, 4.45)
-                assertContrast("$tag onSurface vs surface", scheme.onSurface, scheme.surface, 4.45)
-                assertContrast("$tag onSurfaceVariant vs background", scheme.onSurfaceVariant, scheme.background, 4.45)
-                assertContrast("$tag onSurfaceVariant vs surface", scheme.onSurfaceVariant, scheme.surface, 4.45)
-                assertContrast("$tag onPrimary vs primary", scheme.onPrimary, scheme.primary, 4.45)
-                assertContrast("$tag onPrimaryContainer vs primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer, 4.45)
-                assertContrast("$tag onSecondary vs secondary", scheme.onSecondary, scheme.secondary, 4.45)
-                assertContrast("$tag onSecondaryContainer vs secondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer, 4.45)
-                assertContrast("$tag onTertiary vs tertiary", scheme.onTertiary, scheme.tertiary, 4.45)
-                assertContrast("$tag onTertiaryContainer vs tertiaryContainer", scheme.onTertiaryContainer, scheme.tertiaryContainer, 4.45)
-                assertContrast("$tag error vs background", scheme.error, scheme.background, 4.45)
-                assertContrast("$tag error vs surface", scheme.error, scheme.surface, 4.45)
-                assertContrast("$tag onError vs error", scheme.onError, scheme.error, 4.45)
-                assertContrast("$tag onErrorContainer vs errorContainer", scheme.onErrorContainer, scheme.errorContainer, 4.45)
-                assertContrast("$tag inverseOnSurface vs inverseSurface", scheme.inverseOnSurface, scheme.inverseSurface, 4.45)
-                assertContrast("$tag onBadge vs badge", extra.onBadge, extra.badge, 4.45)
-                assertContrast("$tag onOk vs ok", extra.onOk, extra.ok, 4.45)
-                assertContrast("$tag onWarn vs warn", extra.onWarn, extra.warn, 4.45)
-                assertContrast("$tag onInfo vs info", extra.onInfo, extra.info, 4.45)
+                // WCAG 2.2 AA text contrast (>= 4.5:1) against both background and surface
+                assertContrast("$tag onBackground vs background", scheme.onBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onBackground vs surface", scheme.onBackground, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurface vs background", scheme.onSurface, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurface vs surface", scheme.onSurface, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurfaceVariant vs background", scheme.onSurfaceVariant, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurfaceVariant vs surface", scheme.onSurfaceVariant, scheme.surface, ColorContrast.WCAG_AA_TEXT)
 
-                // WCAG AA chrome contrast (>= 3.0:1) against both bg and surf
-                assertContrast("$tag primary vs background", scheme.primary, scheme.background, 2.95)
-                assertContrast("$tag primary vs surface", scheme.primary, scheme.surface, 2.95)
-                assertContrast("$tag ok vs background", extra.ok, scheme.background, 2.95)
-                assertContrast("$tag ok vs surface", extra.ok, scheme.surface, 2.95)
-                assertContrast("$tag warn vs background", extra.warn, scheme.background, 2.95)
-                assertContrast("$tag warn vs surface", extra.warn, scheme.surface, 2.95)
-                assertContrast("$tag info vs background", extra.info, scheme.background, 2.95)
-                assertContrast("$tag info vs surface", extra.info, scheme.surface, 2.95)
+                // Semantic text-bearing accent tokens (>= 4.5:1 against both background and surface)
+                assertContrast("$tag primary vs background", scheme.primary, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag primary vs surface", scheme.primary, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag secondary vs background", scheme.secondary, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag secondary vs surface", scheme.secondary, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag tertiary vs background", scheme.tertiary, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag tertiary vs surface", scheme.tertiary, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag error vs background", scheme.error, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag error vs surface", scheme.error, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag ok vs background", extra.ok, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag ok vs surface", extra.ok, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag warn vs background", extra.warn, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag warn vs surface", extra.warn, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag info vs background", extra.info, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag info vs surface", extra.info, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+
+                // Filled container / on-accent pairs (>= 4.5:1)
+                assertContrast("$tag onPrimary vs primary", scheme.onPrimary, scheme.primary, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onPrimaryContainer vs primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSecondary vs secondary", scheme.onSecondary, scheme.secondary, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSecondaryContainer vs secondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onTertiary vs tertiary", scheme.onTertiary, scheme.tertiary, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onTertiaryContainer vs tertiaryContainer", scheme.onTertiaryContainer, scheme.tertiaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onError vs error", scheme.onError, scheme.error, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onErrorContainer vs errorContainer", scheme.onErrorContainer, scheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag inverseOnSurface vs inverseSurface", scheme.inverseOnSurface, scheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onBadge vs badge", extra.onBadge, extra.badge, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onOk vs ok", extra.onOk, extra.ok, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onWarn vs warn", extra.onWarn, extra.warn, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onInfo vs info", extra.onInfo, extra.info, ColorContrast.WCAG_AA_TEXT)
+
+                // Active ThemedHudChip & ThemedToolPanel foregrounds (>= 4.5:1) across all semantic accents
+                val chipAccents = listOf(
+                    "primary" to scheme.primary,
+                    "secondary" to scheme.secondary,
+                    "tertiary" to scheme.tertiary,
+                    "error" to scheme.error,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                    "info" to extra.info,
+                )
+                for ((accentName, accentColor) in chipAccents) {
+                    val activeChipFg = activeAccentForeground(accentColor, scheme)
+                    assertContrast(
+                        "$tag active ThemedHudChip ($accentName)",
+                        activeChipFg,
+                        accentColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val (inactiveChipFg, inactiveChipBg) = hudChipColors(
+                        active = false,
+                        accent = accentColor,
+                        navChrome = layout.navChrome,
+                        colorScheme = scheme,
+                    )
+                    assertContrast(
+                        "$tag inactive ThemedHudChip ($accentName)",
+                        inactiveChipFg,
+                        inactiveChipBg,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val (panelFg, panelBg) = panelHeaderColors(layout.navChrome, accentColor, scheme)
+                    assertContrast(
+                        "$tag ThemedToolPanel header ($accentName)",
+                        panelFg,
+                        panelBg,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // Hue identity preservation on chromatic accents after AA text clamping
+                assertHuePreserved("$tag primary hue", Color(palette.c.getValue("pri")), scheme.primary)
+                assertHuePreserved("$tag secondary hue", Color(palette.c.getValue("sec")), scheme.secondary)
+                assertHuePreserved("$tag tertiary hue", Color(palette.c.getValue("sec2")), scheme.tertiary)
+                assertHuePreserved("$tag ok hue", Color(palette.c.getValue("ok")), extra.ok)
+                assertHuePreserved("$tag warn hue", Color(palette.c.getValue("warn")), extra.warn)
+                assertHuePreserved("$tag info hue", Color(palette.c.getValue("info")), extra.info)
+
+                // WCAG 2.2 SC 1.4.11 non-text contrast (>= 3.0:1) for interactive borders & badges
+                assertContrast("$tag outline vs background", scheme.outline, scheme.background, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag outline vs surface", scheme.outline, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag outlineVariant vs background", scheme.outlineVariant, scheme.background, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag outlineVariant vs surface", scheme.outlineVariant, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag badge vs background", extra.badge, scheme.background, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag badge vs surface", extra.badge, scheme.surface, ColorContrast.WCAG_AA_CHROME)
             }
         }
     }
@@ -123,6 +190,32 @@ class ThemeAndLayoutTest {
 
         val nonDaylight = Palettes.ALL.filter { it.family() != PaletteFamily.DAYLIGHT }
         assertTrue(nonDaylight.all { !it.light })
+    }
+
+    private fun hueDegrees(color: Color): Float? {
+        val r = color.red
+        val g = color.green
+        val b = color.blue
+        val maxC = maxOf(r, g, b)
+        val minC = minOf(r, g, b)
+        val delta = maxC - minC
+        if (delta < 0.02f) return null // Achromatic / neutral gray
+        val raw = when (maxC) {
+            r -> 60f * (((g - b) / delta) % 6f)
+            g -> 60f * (((b - r) / delta) + 2f)
+            else -> 60f * (((r - g) / delta) + 4f)
+        }
+        return (raw + 360f) % 360f
+    }
+
+    private fun assertHuePreserved(label: String, raw: Color, clamped: Color) {
+        val rawHue = hueDegrees(raw) ?: return
+        val clampedHue = hueDegrees(clamped) ?: return
+        val diff = abs(rawHue - clampedHue).let { if (it > 180f) 360f - it else it }
+        assertTrue(
+            "$label drifted by ${"%.2f".format(diff)}° (raw=${"%.1f".format(rawHue)}°, clamped=${"%.1f".format(clampedHue)}°)",
+            diff <= 15.0f,
+        )
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

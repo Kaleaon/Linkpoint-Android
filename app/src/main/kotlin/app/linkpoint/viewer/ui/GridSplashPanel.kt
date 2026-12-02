@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
@@ -20,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,20 +88,25 @@ fun GridSplashPanel(
         headerActions = {
             IconButton(
                 onClick = { refreshNonce++ },
-                modifier = Modifier.size(36.dp).testTag("grid_splash_refresh"),
+                modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh grid info", modifier = Modifier.size(18.dp))
             }
         },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ThemedHudChip(
                 label = GridSplashTab.SPLASH.label,
                 icon = Icons.Filled.Public,
                 active = activeTab == GridSplashTab.SPLASH,
+                selected = activeTab == GridSplashTab.SPLASH,
+                role = Role.Tab,
                 onClick = { activeTab = GridSplashTab.SPLASH },
                 modifier = Modifier.testTag("grid_splash_tab_splash"),
             )
@@ -107,6 +114,8 @@ fun GridSplashPanel(
                 label = GridSplashTab.DESTINATIONS.label,
                 icon = Icons.Filled.Explore,
                 active = activeTab == GridSplashTab.DESTINATIONS,
+                selected = activeTab == GridSplashTab.DESTINATIONS,
+                role = Role.Tab,
                 onClick = { activeTab = GridSplashTab.DESTINATIONS },
                 modifier = Modifier.testTag("grid_splash_tab_destinations"),
             )
@@ -114,6 +123,8 @@ fun GridSplashPanel(
                 label = GridSplashTab.INFO.label,
                 icon = Icons.Filled.Info,
                 active = activeTab == GridSplashTab.INFO,
+                selected = activeTab == GridSplashTab.INFO,
+                role = Role.Tab,
                 onClick = { activeTab = GridSplashTab.INFO },
                 modifier = Modifier.testTag("grid_splash_tab_info"),
             )
@@ -282,7 +293,7 @@ private fun GridInfoDetails(
 
         OutlinedButton(
             onClick = onRefresh,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
