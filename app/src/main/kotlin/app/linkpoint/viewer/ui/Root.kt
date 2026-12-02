@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,9 +103,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     var tab by rememberSaveable { mutableStateOf(Tab.CHAT) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
+    var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
+    val paymentTarget by host.paymentTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
@@ -230,6 +233,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     } else {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 680.dp
+            val onOpenBalancePill: () -> Unit = {
+                session.refreshBalance()
+                showBalanceDialog = true
+            }
             when (layout.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
                     title = formattedTitle,
@@ -240,6 +247,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -254,6 +262,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -269,6 +278,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -284,6 +294,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -299,6 +310,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -314,6 +326,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     snack = snack,
                     host = host,
                     onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -326,20 +339,55 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     if (showAppearanceSheet) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
     }
+    if (showBalanceDialog) {
+        BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
+    }
+    paymentTarget?.let { target ->
+        LindenPaymentModal(
+            host = host,
+            target = target,
+            onDismiss = host::dismissPaymentModal,
+        )
+    }
 }
 
 @Composable
 private fun HeaderActionIcons(
     balance: String,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Text(
-        text = balance,
-        modifier = Modifier.padding(end = 2.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = cs.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .padding(end = 2.dp)
+            .minimumInteractiveComponentSize()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Refresh L$ balance and view payments",
+                onClick = onOpenBalance,
+            )
+            .testTag("topbar_balance_pill"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = balance,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                maxLines = 1,
+            )
+        }
+    }
     IconButton(
         onClick = onOpenAppearance,
         modifier = Modifier.testTag("topbar_appearance_button"),
@@ -366,6 +414,7 @@ private fun PolishedGlassShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -411,7 +460,7 @@ private fun PolishedGlassShell(
                                 }
                             }
                         },
-                        actions = { HeaderActionIcons(balance, onOpenAppearance, onLogout) },
+                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout) },
                     )
                 }
             },
@@ -491,6 +540,7 @@ private fun TerminalWireframeShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -577,7 +627,7 @@ private fun TerminalWireframeShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                 }
@@ -652,6 +702,7 @@ private fun LcarsSplitFrameShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -758,7 +809,7 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                 }
             }
@@ -843,6 +894,7 @@ private fun MetroPivotShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -884,7 +936,7 @@ private fun MetroPivotShell(
                             )
                         }
                     }
-                    HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                    HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                 }
                 // Classic Metro horizontal pivot strip (oversized typography, 0dp accent bar)
                 Row(
@@ -947,6 +999,7 @@ private fun RuleAndRailShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1047,7 +1100,7 @@ private fun RuleAndRailShell(
                                 Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                     // Signature double hairline architectural rule
                     HorizontalDivider(thickness = 1.dp, color = cs.primary)
@@ -1072,6 +1125,7 @@ private fun PressEditorialShell(
     snack: SnackbarHostState,
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
+    onOpenBalance: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1142,7 +1196,7 @@ private fun PressEditorialShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp))
                     Spacer(Modifier.height(2.dp))

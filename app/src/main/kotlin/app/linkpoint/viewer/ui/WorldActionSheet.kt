@@ -82,8 +82,6 @@ fun WorldActionSheet(
             ?: if (hit.isAvatar) "Resident #${obj.localId}" else "Object #${obj.localId}"
     }
 
-    var showPay by remember(hit) { mutableStateOf(false) }
-    var payAmount by remember(hit) { mutableStateOf("10") }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editX by remember(hit) { mutableStateOf("%.2f".format(obj.position.x)) }
     var editY by remember(hit) { mutableStateOf("%.2f".format(obj.position.y)) }
@@ -151,13 +149,16 @@ fun WorldActionSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
                     )
-                    ThemedHudChip(
-                        label = "Pay L$",
-                        icon = Icons.Filled.AttachMoney,
-                        active = showPay,
-                        onClick = { showPay = !showPay },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
-                    )
+                    if (targetId != session.selfId) {
+                        ThemedHudChip(
+                            label = "Pay L$",
+                            icon = Icons.Filled.AttachMoney,
+                            onClick = {
+                                host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                        )
+                    }
                 }
                 ThemedHudChip(
                     label = "Focus",
@@ -266,8 +267,17 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Pay L$",
                         icon = Icons.Filled.AttachMoney,
-                        active = showPay,
-                        onClick = { showPay = !showPay; showEdit = false },
+                        onClick = {
+                            showEdit = false
+                            host.openPaymentModal(
+                                PaymentTarget.InWorldObject(
+                                    id = targetId,
+                                    name = displayName,
+                                    localId = obj.localId,
+                                    ownerId = obj.ownerId,
+                                ),
+                            )
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
                 }
@@ -275,7 +285,7 @@ fun WorldActionSheet(
                     label = "Edit",
                     icon = Icons.Filled.Edit,
                     active = showEdit,
-                    onClick = { showEdit = !showEdit; showPay = false },
+                    onClick = { showEdit = !showEdit },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
                 )
                 ThemedHudChip(
@@ -309,38 +319,6 @@ fun WorldActionSheet(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                     )
                 }
-            }
-        }
-
-        // Inline Pay L$ drawer
-        if (showPay && targetId != null) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = payAmount,
-                    onValueChange = { payAmount = it.filter(Char::isDigit).take(7) },
-                    label = { Text("L$ Amount") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                        .testTag("world_pay_amount_input"),
-                )
-                Button(
-                    enabled = (payAmount.toIntOrNull() ?: 0) > 0,
-                    onClick = {
-                        val amt = payAmount.toIntOrNull() ?: return@Button
-                        session.payObject(targetId, amt, isResident = hit.isAvatar, description = displayName)
-                        statusMsg = "Paid L$ $amt"
-                        showPay = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_pay_confirm"),
-                ) { Text("Pay") }
             }
         }
 

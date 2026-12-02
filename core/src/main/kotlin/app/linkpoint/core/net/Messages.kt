@@ -6,6 +6,7 @@ import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.ParcelAccessEntry
+import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
@@ -56,7 +57,32 @@ sealed class Incoming {
     data class OnlineStatus(val ids: List<UUID>, val online: Boolean) : Incoming()
     data class UuidNames(val names: List<Triple<UUID, String, String>>) : Incoming()
     data class CoarseLocations(val locations: List<IntArray>, val youIndex: Int, val ids: List<UUID>) : Incoming()
-    data class MoneyBalance(val balance: Int, val success: Boolean, val description: String) : Incoming()
+    data class MoneyBalance(
+        val balance: Int,
+        val success: Boolean,
+        val description: String,
+        val transactionId: UUID = UUID(0, 0),
+        val transactionType: Int = 0,
+        val sourceId: UUID = UUID(0, 0),
+        val destId: UUID = UUID(0, 0),
+        val amount: Int = 0,
+        val itemDescription: String = "",
+    ) : Incoming()
+    /** PayPriceReply (Low 162): configured default L$ pay price and quick-pay button slots for an object. */
+    data class PayPriceReply(
+        val objectId: UUID,
+        val defaultPayPrice: Int,
+        val buttons: List<Int>,
+    ) : Incoming()
+    /** ObjectPropertiesFamily (Medium 9): object name, description, owner, and group metadata. */
+    data class ObjectPropertiesFamily(
+        val requestFlags: Long,
+        val objectId: UUID,
+        val ownerId: UUID,
+        val groupId: UUID,
+        val name: String,
+        val description: String,
+    ) : Incoming()
     data class TeleportStart(val flags: Long) : Incoming()
     data class TeleportProgress(val flags: Long, val message: String) : Incoming()
     data class TeleportFailed(val reason: String) : Incoming()
@@ -347,6 +373,22 @@ object Messages {
     fun setAlwaysRun(agentId: UUID, sessionId: UUID, alwaysRun: Boolean): Outgoing =
         Outgoing(Msg.SetAlwaysRun, agentData(agentId, sessionId).bool(alwaysRun).toByteArray(), true)
 
+    /** Query an object's scripted L$ pay buttons and default price (RequestPayPrice, Low 161). */
+    fun requestPayPrice(objectId: UUID): Outgoing =
+        Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
+
+    /** Query an object's name, owner, and group metadata (RequestObjectPropertiesFamily, Medium 5). */
+    fun requestObjectPropertiesFamily(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        requestFlags: Long = 0L,
+    ): Outgoing = Outgoing(
+        Msg.RequestObjectPropertiesFamily,
+        agentData(agentId, sessionId).u32(requestFlags).uuid(objectId).toByteArray(),
+        true,
+    )
+
     /** Pay L$ to an object or resident (MoneyTransferRequest, Low 311). */
     fun moneyTransferRequest(
         agentId: UUID,
@@ -365,7 +407,7 @@ object Messages {
             .u8(0)
             .u8(0)
             .s32(transactionType)
-            .str1(description.take(254))
+            .str1(PaymentValidator.sanitizeDescription(description))
             .toByteArray(),
         true,
     )
@@ -902,9 +944,47 @@ object Messages {
                 Incoming.CoarseLocations(locs, you, List(count) { r.uuid() })
             }
             Msg.MoneyBalanceReply -> {
-                r.uuid(); r.uuid()
+                r.uuid() // AgentID
+                val txId = r.uuid()
                 val ok = r.bool(); val bal = r.s32(); r.s32(); r.s32()
-                Incoming.MoneyBalance(bal, ok, r.str1())
+                val desc = r.str1()
+                if (r.remaining >= 43) {
+                    val txType = r.s32()
+                    val sourceId = r.uuid()
+                    r.bool() // IsSourceGroup
+                    val destId = r.uuid()
+                    r.bool() // IsDestGroup
+                    val amt = r.s32()
+                    val itemDesc = r.str1()
+                    Incoming.MoneyBalance(bal, ok, desc, txId, txType, sourceId, destId, amt, itemDesc)
+                } else {
+                    Incoming.MoneyBalance(bal, ok, desc, txId)
+                }
+            }
+            Msg.PayPriceReply -> {
+                val objectId = r.uuid()
+                val defaultPrice = r.s32()
+                val buttonCount = if (r.remaining >= 1) r.u8() else 0
+                val buttons = ArrayList<Int>(buttonCount)
+                repeat(buttonCount) {
+                    if (r.remaining >= 4) buttons += r.s32()
+                }
+                Incoming.PayPriceReply(objectId, defaultPrice, buttons)
+            }
+            Msg.ObjectPropertiesFamily -> {
+                val reqFlags = r.u32()
+                val objectId = r.uuid()
+                val ownerId = r.uuid()
+                val groupId = r.uuid()
+                repeat(5) { r.u32() } // BaseMask, OwnerMask, GroupMask, EveryoneMask, NextOwnerMask
+                r.s32() // OwnershipCost
+                r.u8()  // SaleType
+                r.s32() // SalePrice
+                r.u32() // Category
+                r.uuid() // LastOwnerID
+                val name = r.str1()
+                val desc = r.str1()
+                Incoming.ObjectPropertiesFamily(reqFlags, objectId, ownerId, groupId, name, desc)
             }
             Msg.TeleportStart -> Incoming.TeleportStart(r.u32())
             Msg.TeleportProgress -> { r.uuid(); Incoming.TeleportProgress(r.u32(), r.str1()) }

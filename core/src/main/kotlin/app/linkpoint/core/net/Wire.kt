@@ -46,8 +46,12 @@ object Msg {
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
+    /** RequestObjectPropertiesFamily: Medium 5, NotTrusted, Zerocoded (message_template.msg). Queries object name and owner for Pay / inspect. */
+    val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
+    /** ObjectPropertiesFamily: Medium 9, Trusted, Zerocoded (message_template.msg). Simulator reply with object name, description, owner, and group. */
+    val ObjectPropertiesFamily = medium(9)
     val AttachedSound = medium(13)
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)

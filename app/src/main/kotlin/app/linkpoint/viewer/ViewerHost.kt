@@ -40,6 +40,7 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -134,6 +135,8 @@ class ViewerHost(
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Active resident or in-world object L$ payment modal target, or null when closed. */
+    val paymentTarget = MutableStateFlow<PaymentTarget?>(null)
 
     init {
         session.voice.engine = voiceEngine
@@ -243,9 +246,18 @@ class ViewerHost(
     fun logout() {
         scope.launch {
             activeBeacon.value = null
+            paymentTarget.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
+    }
+
+    fun openPaymentModal(target: PaymentTarget) {
+        paymentTarget.value = target
+    }
+
+    fun dismissPaymentModal() {
+        paymentTarget.value = null
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {

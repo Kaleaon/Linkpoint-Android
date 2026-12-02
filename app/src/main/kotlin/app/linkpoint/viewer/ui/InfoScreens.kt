@@ -424,9 +424,24 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
         profile = try { host.session.requestProfile(id) } catch (_: Exception) { null }
         failed = profile == null
     }
+    val canPayResident = host.session.selfId != id
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onDismiss) { Text("Close") } },
+        confirmButton = {
+            if (canPayResident) {
+                Button(
+                    onClick = {
+                        onDismiss()
+                        host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
+                    },
+                ) { Text("Pay L$") }
+            } else {
+                TextButton(onDismiss) { Text("Close") }
+            }
+        },
+        dismissButton = if (canPayResident) {
+            { TextButton(onDismiss) { Text("Close") } }
+        } else null,
         title = { Text(name) },
         text = {
             val p = profile

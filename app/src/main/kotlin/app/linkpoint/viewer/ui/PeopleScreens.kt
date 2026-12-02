@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.*
@@ -39,6 +40,10 @@ fun FriendsScreen(host: ViewerHost) {
                 },
                 trailingContent = {
                   Row {
+                    IconButton(
+                        enabled = f.id != host.session.selfId,
+                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
+                    ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
                     IconButton(enabled = f.name != null, onClick = { profileOf = f.id to (f.name ?: "") }) { Icon(Icons.Filled.Info, "Profile") }
                     IconButton(enabled = !saved && f.name != null, onClick = {
                         val now = System.currentTimeMillis()
@@ -63,6 +68,8 @@ fun RadarScreen(host: ViewerHost) {
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val me = region?.position
+    var profileOf by remember { mutableStateOf<Pair<java.util.UUID, String>?>(null) }
+    profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
 
     val radarPlot: @Composable (Modifier) -> Unit = { mod ->
         Surface(
@@ -97,6 +104,17 @@ fun RadarScreen(host: ViewerHost) {
                     ListItem(
                         headlineContent = { Text(a.name ?: "—") },
                         supportingContent = { Text("x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " + (a.distance?.let { "%.0f m".format(it) } ?: "— m")) },
+                        trailingContent = {
+                            Row {
+                                IconButton(
+                                    enabled = a.id != host.session.selfId,
+                                    onClick = { host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—")) },
+                                ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
+                                IconButton(
+                                    onClick = { profileOf = a.id to (a.name ?: "—") },
+                                ) { Icon(Icons.Filled.Info, "Profile") }
+                            }
+                        },
                         modifier = Modifier.clickable(enabled = a.name != null) { host.imTarget.value = a.id to (a.name ?: "") },
                     )
                     HorizontalDivider(color = cs.outlineVariant)

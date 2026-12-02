@@ -376,4 +376,150 @@ data class GridSearchState(
     val classifieds: List<DirClassifiedResult> = emptyList(),
 )
 
+/**
+ * Scripted object pay-price configuration from `PayPriceReply` (Low 162, `llSetPayPrice`),
+ * matching Official Viewer `llfloaterpay.cpp` / `llpayinfo.h`.
+ */
+data class ObjectPayPrice(
+    val objectId: UUID,
+    val defaultPayPrice: Int,
+    val rawButtons: List<Int>,
+) {
+    /** True unless `DefaultPayPrice == PAY_HIDE` (-1). */
+    val allowCustomAmount: Boolean get() = defaultPayPrice != PAY_HIDE
+
+    /** Pre-filled positive custom amount when `DefaultPayPrice > 0`, else null. */
+    val suggestedCustomAmount: Int? get() = defaultPayPrice.takeIf { it > 0 }
+
+    /**
+     * Resolved quick-pay preset amounts in wire order (`llfloaterpay.cpp` `processPayPriceReply`):
+     * slots marked [PAY_HIDE] (-1) or non-positive are omitted; slots marked [PAY_DEFAULT] (-2)
+     * resolve to [DEFAULT_BUTTONS] at the same index.
+     */
+    val visiblePresetButtons: List<Int>
+        get() = rawButtons.take(MAX_PAY_BUTTONS).mapIndexedNotNull { index, raw ->
+            when {
+                raw == PAY_HIDE -> null
+                raw == PAY_DEFAULT -> DEFAULT_BUTTONS.getOrNull(index)
+                raw > 0 -> raw
+                else -> null
+            }
+        }
+
+    /** True when at least one preset button or custom amount entry is available. */
+    val isPayable: Boolean get() = allowCustomAmount || visiblePresetButtons.isNotEmpty()
+
+    companion object {
+        const val PAY_HIDE = -1
+        const val PAY_DEFAULT = -2
+        const val MAX_PAY_BUTTONS = 4
+        val DEFAULT_BUTTONS: List<Int> = listOf(1, 5, 10, 20)
+    }
+}
+
+/** Local pre-flight validation result for an L$ transfer before enabling confirmation or sending packets. */
+sealed class PaymentValidationResult {
+    data class Valid(val amount: Int) : PaymentValidationResult()
+    data object EmptyAmount : PaymentValidationResult()
+    data object InvalidAmount : PaymentValidationResult()
+    data object BalanceUnavailable : PaymentValidationResult()
+    data class InsufficientBalance(val available: Int, val requested: Int) : PaymentValidationResult()
+    data object SelfTransferNotAllowed : PaymentValidationResult()
+    data object CustomAmountHidden : PaymentValidationResult()
+    data object ObjectNotPayable : PaymentValidationResult()
+}
+
+object PaymentValidator {
+    /** Official Viewer `MoneyTransferRequest` transaction types (`lltransactiontypes.h`). */
+    const val TRANS_GIFT = 5001
+    const val TRANS_PAY_OBJECT = 5008
+
+    /** Variable 1 UTF-8 budget excluding the trailing NUL byte written by `WireWriter.str1`. */
+    const val MAX_DESCRIPTION_BYTES = 254
+
+    /** Parse a strictly positive integer L$ amount (`>= 1`), rejecting zero, negatives, decimals, and overflow. */
+    fun parsePositiveAmount(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || !trimmed.all(Char::isDigit)) return null
+        val value = trimmed.toIntOrNull() ?: return null
+        return value.takeIf { it >= 1 }
+    }
+
+    /** Validate a proposed L$ payment against the current session balance and optional `PayPriceReply` rules. */
+    fun validate(
+        amount: Int?,
+        rawInputEmpty: Boolean = amount == null,
+        currentBalance: Int?,
+        isResident: Boolean,
+        targetId: UUID,
+        selfId: UUID?,
+        payPrice: ObjectPayPrice? = null,
+        usingCustomInput: Boolean = false,
+    ): PaymentValidationResult {
+        if (isResident && selfId != null && targetId == selfId) {
+            return PaymentValidationResult.SelfTransferNotAllowed
+        }
+        if (!isResident && payPrice != null) {
+            if (!payPrice.isPayable) return PaymentValidationResult.ObjectNotPayable
+            if (usingCustomInput && !payPrice.allowCustomAmount) return PaymentValidationResult.CustomAmountHidden
+        }
+        if (amount == null) {
+            return if (rawInputEmpty) PaymentValidationResult.EmptyAmount else PaymentValidationResult.InvalidAmount
+        }
+        if (amount < 1) return PaymentValidationResult.InvalidAmount
+        if (currentBalance == null) return PaymentValidationResult.BalanceUnavailable
+        if (amount > currentBalance) return PaymentValidationResult.InsufficientBalance(currentBalance, amount)
+        return PaymentValidationResult.Valid(amount)
+    }
+
+    /** Truncate a UTF-8 description cleanly on code-point/character boundaries within [maxBytes]. */
+    fun sanitizeDescription(description: String, maxBytes: Int = MAX_DESCRIPTION_BYTES): String {
+        val trimmed = description.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.toByteArray(Charsets.UTF_8).size <= maxBytes) return trimmed
+        val sb = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < trimmed.length) {
+            val cp = trimmed.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val chunk = trimmed.substring(i, i + charCount)
+            val chunkBytes = chunk.toByteArray(Charsets.UTF_8).size
+            if (used + chunkBytes > maxBytes) break
+            sb.append(chunk)
+            used += chunkBytes
+            i += charCount
+        }
+        return sb.toString()
+    }
+}
+
+enum class PaymentDirection { OUTGOING, INCOMING, SYSTEM }
+
+enum class PaymentStatus { SENT, CONFIRMED, RECEIVED, FAILED }
+
+/** Session-scoped record of an L$ transfer or simulator `MoneyBalanceReply` payment notice. */
+data class PaymentNotice(
+    val id: Long,
+    val direction: PaymentDirection,
+    val status: PaymentStatus,
+    val targetId: UUID?,
+    val targetName: String,
+    val isResident: Boolean,
+    val ownerName: String? = null,
+    val amount: Int,
+    val description: String = "",
+    val simulatorMessage: String = "",
+    val balanceAfter: Int? = null,
+    val timestampMs: Long,
+)
+
+/** Outcome of `ViewerSession.submitConfirmedPayment`. */
+sealed class PaymentSubmissionResult {
+    data class Sent(val notice: PaymentNotice) : PaymentSubmissionResult()
+    data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
+    data object Disconnected : PaymentSubmissionResult()
+}
+
+
 
