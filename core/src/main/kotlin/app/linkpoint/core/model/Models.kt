@@ -75,7 +75,55 @@ data class ParcelInfo(
     val maxPrims: Int?, val totalPrims: Int?, val musicUrl: String, val mediaUrl: String,
     /** The parcel's media settings, or null when it has no media. */
     val media: ParcelMedia? = null,
+    /** Standard SL ParcelFlags bitmask (fly, scripts, build, push, voice, access/ban lists). */
+    val parcelFlags: Long = 0L,
+    val groupId: UUID? = null,
+    val salePrice: Int = 0,
+    val passPrice: Int = 0,
+    val passHours: Float = 0f,
+    val landingType: Int = 0,
 )
+
+/** Official Second Life ParcelFlags bits (llparcel.h). */
+object ParcelFlags {
+    const val ALLOW_FLY = 0x00000001L
+    const val ALLOW_OTHER_SCRIPTS = 0x00000002L
+    const val FOR_SALE = 0x00000008L
+    const val ALLOW_LANDMARK = 0x00000010L
+    const val ALLOW_TERRAFORM = 0x00000020L
+    const val ALLOW_DAMAGE = 0x00000040L
+    const val CREATE_OBJECTS = 0x00000080L
+    const val USE_ACCESS_GROUP = 0x00000100L
+    const val USE_ACCESS_LIST = 0x00000200L
+    const val USE_BAN_LIST = 0x00000400L
+    const val SHOW_DIRECTORY = 0x00002000L
+    const val ALLOW_DEED_TO_GROUP = 0x00008000L
+    const val RESTRICT_PUSHOBJECT = 0x00200000L
+    const val ALLOW_ALL_OBJECT_ENTRY = 0x00800000L
+    const val ALLOW_GROUP_OBJECT_ENTRY = 0x01000000L
+    const val ALLOW_GROUP_SCRIPTS = 0x02000000L
+    const val CREATE_GROUP_OBJECTS = 0x04000000L
+    const val ALLOW_VOICE_CHAT = 0x08000000L
+    const val USE_ESTATE_VOICE_CHAN = 0x10000000L
+}
+
+/** One entry in a parcel's Allowed Residents (flags=1) or Banned Residents (flags=2) list. */
+data class ParcelAccessEntry(
+    val agentId: UUID,
+    val time: Int = 0,
+    val flags: Long = 0L,
+    val name: String = "",
+)
+
+/** Official Second Life `ModifyLand` (Low 124) terrain brush operations. */
+enum class TerraformAction(val code: Int, val label: String) {
+    FLATTEN(0, "Flatten"),
+    RAISE(1, "Raise"),
+    LOWER(2, "Lower"),
+    SMOOTH(3, "Smooth"),
+    NOISE(4, "Roughen"),
+    REVERT(5, "Revert"),
+}
 
 /** A parcel's media: [url] is a stream or page, [mediaId] is the texture the media replaces on objects that use it. */
 data class ParcelMedia(
@@ -174,3 +222,158 @@ data class TeleportSessionState(
      */
     val attemptId: Long = 0,
 )
+
+/** A script runtime permission request (llRequestPermissions / ScriptQuestion Low 188). */
+data class ScriptPermissionPrompt(
+    val taskId: UUID,
+    val itemId: UUID,
+    val objectName: String,
+    val objectOwner: String,
+    val questions: Int,
+    val receivedAt: Long = 0L,
+) {
+    /** Human-readable list of requested LSL permission flags. */
+    val permissionLabels: List<String> get() {
+        val out = ArrayList<String>()
+        if (questions and 0x0002 != 0) out += "Debit L$"
+        if (questions and 0x0004 != 0) out += "Take Controls"
+        if (questions and 0x0010 != 0) out += "Animate Avatar"
+        if (questions and 0x0020 != 0) out += "Attach to Avatar"
+        if (questions and 0x0100 != 0) out += "Change Links"
+        if (questions and 0x0400 != 0) out += "Track Camera"
+        if (questions and 0x0800 != 0) out += "Control Camera"
+        if (questions and 0x1000 != 0) out += "Teleport"
+        if (questions and 0x4000 != 0) out += "Override Animations"
+        if (questions and 0x8000 != 0) out += "Return Objects"
+        if (out.isEmpty()) out += "Script Permission (0x${questions.toString(16)})"
+        return out
+    }
+}
+
+/** Standard Second Life attachment point IDs (0 = Default/Last worn, 1..55). */
+object AttachmentPoints {
+    val ALL: List<Pair<Int, String>> = listOf(
+        0 to "Default",
+        1 to "Chest",
+        2 to "Skull",
+        3 to "Left Shoulder",
+        4 to "Right Shoulder",
+        5 to "Left Hand",
+        6 to "Right Hand",
+        7 to "Left Foot",
+        8 to "Right Foot",
+        9 to "Spine",
+        10 to "Pelvis",
+        11 to "Mouth",
+        12 to "Chin",
+        13 to "Left Ear",
+        14 to "Right Ear",
+        15 to "Left Eyeball",
+        16 to "Right Eyeball",
+        17 to "Nose",
+        18 to "Right Upper Arm",
+        19 to "Right Forearm",
+        20 to "Left Upper Arm",
+        21 to "Left Forearm",
+        22 to "Right Hip",
+        23 to "Right Upper Leg",
+        24 to "Right Lower Leg",
+        25 to "Left Hip",
+        26 to "Left Upper Leg",
+        27 to "Left Lower Leg",
+        28 to "Stomach",
+        29 to "Left Pec",
+        30 to "Right Pec",
+        31 to "HUD Center 2",
+        32 to "HUD Top Right",
+        33 to "HUD Top",
+        34 to "HUD Top Left",
+        35 to "HUD Center",
+        36 to "HUD Bottom Left",
+        37 to "HUD Bottom",
+        38 to "HUD Bottom Right",
+        39 to "Neck",
+        40 to "Avatar Center",
+        41 to "Left Ring Finger",
+        42 to "Right Ring Finger",
+        43 to "Tail Base",
+        44 to "Tail Tip",
+        45 to "Left Wing",
+        46 to "Right Wing",
+        47 to "Jaw",
+        48 to "Alt Left Ear",
+        49 to "Alt Right Ear",
+        50 to "Alt Left Eye",
+        51 to "Alt Right Eye",
+        52 to "Tongue",
+        53 to "Groin",
+        54 to "Left Hind Foot",
+        55 to "Right Hind Foot",
+    )
+
+    fun nameOf(point: Int): String = ALL.firstOrNull { it.first == point }?.second ?: "Point $point"
+}
+
+/** Category tabs for Grid Directory Search (Dir*Query / Dir*Reply). */
+enum class GridSearchTab(val label: String) {
+    PLACES("Places"),
+    EVENTS("Events"),
+    GROUPS("Groups"),
+    PEOPLE("People"),
+    CLASSIFIEDS("Classifieds"),
+}
+
+data class DirPlaceResult(
+    val parcelId: UUID,
+    val name: String,
+    val forSale: Boolean,
+    val auction: Boolean,
+    val dwell: Float,
+)
+
+data class DirEventResult(
+    val ownerId: UUID,
+    val name: String,
+    val eventId: Long,
+    val date: String,
+    val unixTime: Long,
+    val eventFlags: Long,
+)
+
+data class DirGroupResult(
+    val groupId: UUID,
+    val groupName: String,
+    val members: Int,
+    val searchOrder: Float,
+)
+
+data class DirPeopleResult(
+    val agentId: UUID,
+    val firstName: String,
+    val lastName: String,
+    val online: Boolean,
+) {
+    val fullName: String get() = "$firstName $lastName".trim()
+}
+
+data class DirClassifiedResult(
+    val classifiedId: UUID,
+    val name: String,
+    val creationDate: Long,
+    val expirationDate: Long,
+    val priceForListing: Int,
+)
+
+data class GridSearchState(
+    val queryId: UUID? = null,
+    val tab: GridSearchTab = GridSearchTab.PLACES,
+    val query: String = "",
+    val searching: Boolean = false,
+    val places: List<DirPlaceResult> = emptyList(),
+    val events: List<DirEventResult> = emptyList(),
+    val groups: List<DirGroupResult> = emptyList(),
+    val people: List<DirPeopleResult> = emptyList(),
+    val classifieds: List<DirClassifiedResult> = emptyList(),
+)
+
+

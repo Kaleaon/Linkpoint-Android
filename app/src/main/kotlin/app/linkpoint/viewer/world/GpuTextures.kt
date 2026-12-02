@@ -12,7 +12,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 /** The uploaded texture plus its decoded width (the spot-projector pass needs the width for `PROJECTOR_LOD` = log2(width) — design §6, E-3 material pass, session 246; the fetcher releases decoded pixels after upload, so the width is remembered here). */
-class GpuTexture(val texture: Texture, val hasAlpha: Boolean, val width: Int)
+class GpuTexture(val texture: Texture, val hasAlpha: Boolean, val width: Int, val isFullyTransparent: Boolean = false)
 
 /**
  * Turns fetched, decoded textures into Filament textures (with their mip chains) on first use.
@@ -41,6 +41,8 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     private var frame = 0L
     private var bytesUsed = 0L
     private var uploadsThisFrame = 0
+    /** Configurable GPU texture VRAM cap in bytes (updated live from Settings -> VRAM Budget). */
+    @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
 
     /** Media textures, by viewer-local media id (design §6, Phase 5 playback). */
     private val mediaTextures = HashMap<UUID, GpuTexture>()
@@ -144,7 +146,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     /** Evict least-recently-used textures not used this frame until admitting [incomingBytes] fits. */
     private fun evictFor(incomingBytes: Long) {
         val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
-        for (victim in TextureEviction.selectVictims(entries, incomingBytes, TextureEviction.DEFAULT_BUDGET_BYTES, usedThisFrame)) {
+        for (victim in TextureEviction.selectVictims(entries, incomingBytes, budgetBytes, usedThisFrame)) {
             textures.remove(victim)?.let { engine.destroyTexture(it.texture) }
             bytesUsed -= bytes.remove(victim) ?: 0L
             lastUsed.remove(victim)
@@ -153,8 +155,15 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
 
     private fun upload(d: TextureData): GpuTexture {
         val levels = d.levels.size.coerceAtLeast(1)
+        val usage = if (levels > 1) {
+            Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE
+        } else {
+            Texture.Usage.DEFAULT
+        }
         val t = Texture.Builder().width(d.width).height(d.height).levels(levels)
-            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine)
+            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
+            .usage(usage)
+            .build(engine)
         // Upload level 0 only and generate the mip chain on the GPU: Filament 1.53.4's JNI
         // nSetImage3D right-shifts the passed height by `level` again, causing a native buffer
         // overflow abort for any level >= 1 with height >= 2.
@@ -162,7 +171,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         val buf = ByteBuffer.allocateDirect(base.size).order(ByteOrder.nativeOrder()).put(base).also { it.flip() }
         t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
         if (levels > 1) t.generateMipmaps(engine)
-        return GpuTexture(t, d.hasAlpha, d.width)
+        return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent)
     }
 
     fun destroy() {

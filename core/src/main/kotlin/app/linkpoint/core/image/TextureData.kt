@@ -12,7 +12,14 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /** A texture ready for the GPU: RGBA8 mip levels, level 0 first, each level's first row being the *bottom* of the image (v = 0). */
-class TextureData(val width: Int, val height: Int, val hasAlpha: Boolean, val levels: List<ByteArray>) {
+class TextureData(
+    val width: Int,
+    val height: Int,
+    val hasAlpha: Boolean,
+    val levels: List<ByteArray>,
+    /** True when the image carries an alpha channel and every single pixel has alpha == 0 (e.g. full-body avatar alpha mask). */
+    val isFullyTransparent: Boolean = false,
+) {
     fun levelWidth(l: Int) = max(1, width shr l)
     fun levelHeight(l: Int) = max(1, height shr l)
 }
@@ -23,6 +30,7 @@ object TextureOps {
         val w = img.width; val h = img.height; val c = img.components
         val rgba = ByteArray(w * h * 4)
         var hasAlpha = false
+        var hasOpaque = false
         for (y in 0 until h) {
             val srcRow = h - 1 - y // flip: SL texture space has v = 0 at the bottom
             for (x in 0 until w) {
@@ -34,10 +42,15 @@ object TextureOps {
                     3 -> { rgba[d] = img.data[s]; rgba[d + 1] = img.data[s + 1]; rgba[d + 2] = img.data[s + 2]; rgba[d + 3] = -1 }
                     else -> { rgba[d] = img.data[s]; rgba[d + 1] = img.data[s + 1]; rgba[d + 2] = img.data[s + 2]; rgba[d + 3] = img.data[s + 3] }
                 }
-                if (c == 2 || c == 4) if (rgba[d + 3] != (-1).toByte()) hasAlpha = true
+                if (c == 2 || c == 4) {
+                    val a = rgba[d + 3]
+                    if (a != (-1).toByte()) hasAlpha = true
+                    if (a != 0.toByte()) hasOpaque = true
+                }
             }
         }
-        return TextureData(w, h, hasAlpha, mipChain(rgba, w, h))
+        val fullyTransparent = (c == 2 || c == 4) && w > 0 && h > 0 && !hasOpaque
+        return TextureData(w, h, hasAlpha, mipChain(rgba, w, h), fullyTransparent)
     }
 
     /** Box-filtered mip chain down to 1x1. */

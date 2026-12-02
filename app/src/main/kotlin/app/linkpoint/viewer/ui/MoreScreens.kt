@@ -29,11 +29,27 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.viewer.xr.OpenXrSessionManager
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
 
-private enum class MoreScreen(val label: String) { INVENTORY("Inventory"), GROUPS("Groups"), PARCEL("Parcel"), SOUND("Sound & media"), OBJECTS("Nearby objects"), CONTACTS("Contacts"), CALENDAR("Calendar event (.ics)"), SETTINGS("Settings & appearance"), DIAGNOSTICS("Diagnostics") }
+private enum class MoreScreen(val label: String) {
+    GRID_SEARCH("Grid search"),
+    OUTFITS("Outfits, wear & shape"),
+    INVENTORY("Inventory"),
+    GESTURES("Gestures"),
+    AREA_SEARCH("Area search"),
+    CONTROLS("Controls & keybindings"),
+    GROUPS("Groups"),
+    PARCEL("Land & parcel admin"),
+    SOUND("Sound, voice & media"),
+    OBJECTS("Nearby objects"),
+    CONTACTS("Contacts"),
+    CALENDAR("Calendar event (.ics)"),
+    SETTINGS("Settings & appearance"),
+    DIAGNOSTICS("Diagnostics & bug reports"),
+}
 
 @Composable
 fun MoreScreen(host: ViewerHost) {
@@ -64,14 +80,23 @@ fun MoreScreen(host: ViewerHost) {
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
+            MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
+            MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
             MoreScreen.INVENTORY -> InventoryScreen(host)
+            MoreScreen.GESTURES -> GesturesScreen(host)
+            MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+            MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
             MoreScreen.GROUPS -> GroupsScreen(host)
-            MoreScreen.PARCEL -> ParcelScreen(host)
+            MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
             MoreScreen.OBJECTS -> ObjectsScreen(host)
             MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
-            MoreScreen.SETTINGS -> SettingsScreen(host)
+            MoreScreen.SETTINGS -> SettingsScreen(
+                host,
+                onOpenControls = { screen = MoreScreen.CONTROLS },
+                onOpenBugReports = { screen = MoreScreen.DIAGNOSTICS },
+            )
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
         }
     }
@@ -172,12 +197,28 @@ private fun share(ctx: Context, name: String, ics: String) {
 }
 
 @Composable
-private fun SettingsScreen(host: ViewerHost) {
+internal fun SettingsScreen(
+    host: ViewerHost,
+    onOpenControls: () -> Unit = {},
+    onOpenBugReports: () -> Unit = {},
+) {
+    val ctx = LocalContext.current
     val currentPalette by host.palette.collectAsState()
     val currentLayout by host.layout.collectAsState()
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     val shadowDetail by host.shadowDetail.collectAsState()
+    val shadowScale by host.shadowResolutionScale.collectAsState()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val vramBudgetMb by host.vramBudgetMb.collectAsState()
+    val maxArc by host.maxAvatarComplexity.collectAsState()
+    val stereoPreview by host.stereoPreviewEnabled.collectAsState()
+    val xrIpdMm by host.xrIpdMm.collectAsState()
+    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
+    val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    var showRlvaAudit by remember { mutableStateOf(false) }
     var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -212,11 +253,25 @@ private fun SettingsScreen(host: ViewerHost) {
                 onSelectLayout = host::setLayout,
                 onSelectPalette = host::setPalette,
             )
+            item(key = "divider_controls") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            item(key = "header_controls") {
+                Text("Controls & Input", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            item(key = "setting_open_controls") {
+                OutlinedButton(
+                    onClick = onOpenControls,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_controls"),
+                ) {
+                    Text("Edit Keyboard (SL Defaults) & Game Controller Bindings")
+                }
+            }
             item(key = "divider_graphics") {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             item(key = "header_graphics") {
-                Text("Graphics", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text("Graphics & Performance", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             }
             item(key = "setting_sky_ibl") {
                 Row(
@@ -241,8 +296,8 @@ private fun SettingsScreen(host: ViewerHost) {
                     Text("Shadow detail")
                     for ((v, label, note) in listOf(
                         Triple(0, "None", "No shadows"),
-                        Triple(1, "Sun/Moon", "Reserved — sun shadows not built yet"),
-                        Triple(2, "Sun/Moon + Projectors", "Spot lights cast shadows"),
+                        Triple(1, "Sun/Moon", "4-cascade PCF directional Sun/Moon shadow maps"),
+                        Triple(2, "Sun/Moon + Projectors", "Sun/Moon CSM + contact shadows + spot projectors"),
                     )) {
                         Row(
                             Modifier
@@ -258,6 +313,38 @@ private fun SettingsScreen(host: ViewerHost) {
                                 Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                    }
+                    if (shadowDetail >= 1) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Shadow Map Resolution Scale: %.2fx".format(shadowScale))
+                        Slider(
+                            value = shadowScale,
+                            onValueChange = { host.setShadowResolutionScale(it) },
+                            valueRange = 0.5f..1.5f,
+                            modifier = Modifier.testTag("settings_shadow_scale_slider"),
+                        )
+                    }
+                }
+            }
+            item(key = "setting_gpu_skinning") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Switch(
+                        checked = gpuSkinning,
+                        onCheckedChange = { host.setGpuSkinningEnabled(it) },
+                        modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("GPU Hardware Bone Skinning")
+                        Text(
+                            if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
+                            else "Off — CPU vertex skinning fallback for all rigged meshes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -279,21 +366,176 @@ private fun SettingsScreen(host: ViewerHost) {
                     }
                 }
             }
+            item(key = "setting_vram_budget") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("GPU Texture VRAM Budget: $vramBudgetMb MB")
+                    Text(
+                        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = vramBudgetMb.toFloat(),
+                        onValueChange = { host.setVramBudgetMb(it.toInt()) },
+                        valueRange = 64f..1024f,
+                        modifier = Modifier.testTag("settings_vram_slider"),
+                    )
+                }
+            }
+            item(key = "setting_max_arc") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Max Avatar Complexity (ARC): $maxArc")
+                    Text(
+                        "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = maxArc.toFloat(),
+                        onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
+                        valueRange = 20_000f..350_000f,
+                        modifier = Modifier.testTag("settings_arc_slider"),
+                    )
+                }
+            }
+            item(key = "setting_stereo_xr") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Switch(
+                            checked = stereoPreview,
+                            onCheckedChange = { host.setStereoPreviewEnabled(it) },
+                            modifier = Modifier.testTag("settings_stereo_toggle"),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("OpenXR / Stereo Dual-Eye Mode")
+                            Text(
+                                "Runtime: ${xrStatus.runtimeName}" +
+                                    if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (stereoPreview) {
+                        Text("Interpupillary Distance (IPD): %.1f mm".format(xrIpdMm), style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = xrIpdMm,
+                            onValueChange = { host.setXrIpdMm(it) },
+                            valueRange = 55f..74f,
+                            modifier = Modifier.testTag("settings_xr_ipd_slider"),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Switch(
+                                checked = xrHeadTracking,
+                                onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
+                                enabled = xrStatus.hasRotationSensor,
+                                modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Hardware IMU Head Tracking")
+                                Text(
+                                    if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
+                                    else "No rotation-vector sensor detected on this device",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "divider_advanced") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            item(key = "header_advanced") {
+                Text("Advanced & RLVa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            item(key = "setting_rlva") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Switch(
+                            checked = rlvaEnabled,
+                            onCheckedChange = { host.setRlvaEnabled(it) },
+                            modifier = Modifier.testTag("settings_rlva_toggle"),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Enable RLVa (RestrainedLove API)")
+                            Text(
+                                if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                                else "Off by default — all scripted viewer restrictions are ignored",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (rlvaEnabled) {
+                        OutlinedButton(
+                            onClick = { showRlvaAudit = !showRlvaAudit },
+                            modifier = Modifier.testTag("settings_rlva_audit_button"),
+                        ) {
+                            Text(if (showRlvaAudit) "Hide Active Restrictions" else "Inspect Active Restrictions (${rlvaRestrictions.size})")
+                        }
+                    }
+                    if (showRlvaAudit) {
+                        RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
+                    }
+                }
+            }
+            item(key = "divider_bug_reporting") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            item(key = "header_bug_reporting") {
+                Text("Diagnostics & Automatic Bug Reporting", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            item(key = "setting_bug_reporting") {
+                val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
+                val reportCount by host.bugReporter.reports.collectAsState()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Switch(
+                            checked = autoCapture,
+                            onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
+                            modifier = Modifier.testTag("settings_bug_capture_toggle"),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Automatic Crash & Error Capture")
+                            Text(
+                                if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
+                                else "Disabled — crashes will not be automatically recorded",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenBugReports,
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_bug_reports"),
+                    ) {
+                        Text("Open Bug Reports & Mobile .filamat Shader Diagnostics (${reportCount.size})")
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun DiagnosticsScreen(host: ViewerHost) {
-    val s = host.session
-    val state by s.state.collectAsState()
-    val region by s.region.collectAsState()
-    val caps by s.capabilities.collectAsState()
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("State: $state")
-        Text("Viewer: ${ViewerIdentity.IDENTITY}")
-        Text("Circuit: ${s.currentCircuit?.remote ?: "—"}")
-        Text("Region: ${region?.name ?: "—"} (handle ${region?.handle ?: "—"})")
-        Text("Capabilities: ${if (caps.isEmpty()) "none loaded" else caps.keys.sorted().joinToString()}")
-    }
+    DiagnosticsAndBugReportsContent(host)
 }

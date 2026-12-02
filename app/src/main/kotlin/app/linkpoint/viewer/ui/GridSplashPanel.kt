@@ -1,0 +1,343 @@
+package app.linkpoint.viewer.ui
+
+import android.annotation.SuppressLint
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.SlurlDestination
+import app.linkpoint.core.login.SlurlParser
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.launch
+
+enum class GridSplashTab(val label: String) {
+    SPLASH("Splash"),
+    DESTINATIONS("Destinations"),
+    INFO("Grid Info"),
+}
+
+/**
+ * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
+ * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
+ * the Splash or Destinations guide calls [onSelectDestination] so Login's "Start at" location
+ * automatically locks onto that region and coordinates.
+ */
+@Composable
+fun GridSplashPanel(
+    host: ViewerHost,
+    grid: Grid,
+    selectedDestination: SlurlDestination?,
+    onSelectDestination: (SlurlDestination) -> Unit,
+    onClearDestination: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var activeTab by rememberSaveable { mutableStateOf(GridSplashTab.SPLASH) }
+    var liveInfo by remember(grid.key) { mutableStateOf<GridLiveInfo?>(null) }
+    var loadingInfo by remember(grid.key) { mutableStateOf(false) }
+    var refreshNonce by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+
+    LaunchedEffect(grid.key, refreshNonce) {
+        loadingInfo = true
+        liveInfo = runCatching { host.fetchGridLiveInfo(grid) }.getOrNull()
+        loadingInfo = false
+    }
+
+    val splashTargetUrl = remember(grid, liveInfo) {
+        liveInfo?.welcomeUrl?.takeIf { it.startsWith("http") }
+            ?: grid.splashUrl.takeIf { it.isNotBlank() }
+            ?: grid.destinationsUrl
+    }
+    val destinationsTargetUrl = remember(grid) {
+        grid.destinationsUrl.takeIf { it.isNotBlank() } ?: grid.splashUrl
+    }
+
+    ThemedToolPanel(
+        title = grid.label,
+        subtitle = liveInfo?.statusDescription ?: "Live Grid Splash & Destinations",
+        modifier = modifier.testTag("grid_splash_panel"),
+        headerActions = {
+            IconButton(
+                onClick = { refreshNonce++ },
+                modifier = Modifier.size(36.dp).testTag("grid_splash_refresh"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh grid info", modifier = Modifier.size(18.dp))
+            }
+        },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ThemedHudChip(
+                label = GridSplashTab.SPLASH.label,
+                icon = Icons.Filled.Public,
+                active = activeTab == GridSplashTab.SPLASH,
+                onClick = { activeTab = GridSplashTab.SPLASH },
+                modifier = Modifier.testTag("grid_splash_tab_splash"),
+            )
+            ThemedHudChip(
+                label = GridSplashTab.DESTINATIONS.label,
+                icon = Icons.Filled.Explore,
+                active = activeTab == GridSplashTab.DESTINATIONS,
+                onClick = { activeTab = GridSplashTab.DESTINATIONS },
+                modifier = Modifier.testTag("grid_splash_tab_destinations"),
+            )
+            ThemedHudChip(
+                label = GridSplashTab.INFO.label,
+                icon = Icons.Filled.Info,
+                active = activeTab == GridSplashTab.INFO,
+                onClick = { activeTab = GridSplashTab.INFO },
+                modifier = Modifier.testTag("grid_splash_tab_info"),
+            )
+        }
+
+        if (selectedDestination != null) {
+            Surface(
+                color = cs.primaryContainer,
+                contentColor = cs.onPrimaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Start destination selected",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            selectedDestination.toDisplayLabel(),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(onClick = onClearDestination) { Text("Clear") }
+                }
+            }
+        }
+
+        when (activeTab) {
+            GridSplashTab.SPLASH -> {
+                if (splashTargetUrl.isBlank()) {
+                    Text(
+                        "This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        "Tap any destination or SLurl link below to set your login region.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    SlurlWebView(
+                        url = splashTargetUrl,
+                        reloadKey = "${grid.key}:splash:$refreshNonce",
+                        onSlurlSelected = onSelectDestination,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                            .testTag("grid_splash_webview"),
+                    )
+                }
+            }
+            GridSplashTab.DESTINATIONS -> {
+                if (destinationsTargetUrl.isBlank()) {
+                    Text(
+                        "No Destinations Guide URL is configured for ${grid.label}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        "Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    SlurlWebView(
+                        url = destinationsTargetUrl,
+                        reloadKey = "${grid.key}:dest:$refreshNonce",
+                        onSlurlSelected = onSelectDestination,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                            .testTag("grid_destinations_webview"),
+                    )
+                }
+            }
+            GridSplashTab.INFO -> {
+                GridInfoDetails(
+                    grid = grid,
+                    info = liveInfo,
+                    loading = loadingInfo,
+                    onRefresh = { scope.launch { refreshNonce++ } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridInfoDetails(
+    grid: Grid,
+    info: GridLiveInfo?,
+    loading: Boolean,
+    onRefresh: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (loading) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text("Querying live grid status…", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        ThemedSectionTitle("Live Grid Status")
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = cs.surfaceContainerHighest.copy(alpha = 0.6f),
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = info?.gridName ?: grid.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.primary,
+                )
+                val statusText = info?.statusDescription ?: if (loading) "Checking…" else "—"
+                val statusColor = when (info?.statusIndicator) {
+                    "none" -> cs.primary
+                    "minor", "major", "critical" -> cs.error
+                    else -> cs.onSurfaceVariant
+                }
+                Text("Status: $statusText", style = MaterialTheme.typography.bodySmall, color = statusColor)
+                if (!info?.error.isNullOrBlank()) {
+                    Text(
+                        "Note: ${info?.error}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (!info?.activeIncidents.isNullOrEmpty()) {
+            ThemedSectionTitle("Active Grid Notices & Incidents")
+            for (incident in info!!.activeIncidents) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.errorContainer.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = incident,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+            }
+        }
+
+        ThemedSectionTitle("Endpoints")
+        InfoKeyValue("Login URI", grid.loginUrl)
+        InfoKeyValue("Splash URL", info?.welcomeUrl?.ifBlank { null } ?: grid.splashUrl.ifBlank { "—" })
+        InfoKeyValue("Destinations", grid.destinationsUrl.ifBlank { "—" })
+        if (!info?.helpUrl.isNullOrBlank()) InfoKeyValue("Help", info!!.helpUrl)
+        if (!info?.registerUrl.isNullOrBlank()) InfoKeyValue("Sign Up", info!!.registerUrl)
+
+        OutlinedButton(
+            onClick = onRefresh,
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp),
+        ) {
+            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Refresh Live Grid Info")
+        }
+    }
+}
+
+@Composable
+private fun InfoKeyValue(label: String, value: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun SlurlWebView(
+    url: String,
+    reloadKey: String,
+    onSlurlSelected: (SlurlDestination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestCallback by rememberUpdatedState(onSlurlSelected)
+    var lastLoaded by remember { mutableStateOf("") }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val target = request?.url?.toString() ?: return false
+                        val parsed = SlurlParser.parse(target)
+                        if (parsed != null) {
+                            latestCallback(parsed)
+                            return true
+                        }
+                        return !(target.startsWith("https://") || target.startsWith("http://"))
+                    }
+                }
+            }
+        },
+        update = { webView ->
+            val key = "$reloadKey|$url"
+            if (lastLoaded != key && url.isNotBlank()) {
+                lastLoaded = key
+                webView.loadUrl(url)
+            }
+        },
+    )
+}

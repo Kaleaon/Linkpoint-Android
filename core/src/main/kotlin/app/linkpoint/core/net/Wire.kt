@@ -39,6 +39,8 @@ object Msg {
     val ObjectUpdateCached = high(14)
     val ImprovedTerseObjectUpdate = high(15)
     val KillObject = high(16)
+    /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
+    val AvatarAnimation = high(20)
     val ParcelProperties = high(23)
     val SoundTrigger = high(29)
     val ObjectAdd = medium(1)
@@ -50,6 +52,16 @@ object Msg {
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
     val UseCircuitCode = low(3)
+    val DirPlacesQuery = low(33)
+    val DirPlacesReply = low(35)
+    val DirPeopleQuery = low(36)
+    val DirPeopleReply = low(37)
+    val DirEventsQuery = low(38)
+    val DirEventsReply = low(39)
+    val DirGroupsQuery = low(40)
+    val DirGroupsReply = low(41)
+    val DirClassifiedQuery = low(42)
+    val DirClassifiedReply = low(43)
     val TeleportRequest = low(62)
     val TeleportLocationRequest = low(63)
     val TeleportLocal = low(64)
@@ -63,6 +75,7 @@ object Msg {
     val TeleportFailed = low(74)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
+    val SetAlwaysRun = low(88)
     val ObjectDelete = low(89)
     val ObjectShape = low(98)
     val ObjectExtraParams = low(99)
@@ -73,21 +86,30 @@ object Msg {
     val ObjectGrab = low(117)
     val ObjectGrabUpdate = low(118)
     val ObjectDeGrab = low(119)
+    val ModifyLand = low(124)
     val ChatFromSimulator = low(139)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)
     /** SimulatorViewerTimeMessage: Low 150, Trusted, Unencoded (scripts/messages/message_template.msg:3440-3453, pinned cf58687). A single TimeInfo block, no AgentData. */
     val SimulatorViewerTime = low(150)
+    /** AvatarAppearance: Low 158, Trusted, Zerocoded (message_template.msg). Baked TextureEntry, visual shape params, and hover offset for an avatar. */
+    val AvatarAppearance = low(158)
     val RequestPayPrice = low(161)
     val PayPriceReply = low(162)
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
+    val ScriptQuestion = low(188)
+    val ScriptAnswerYes = low(189)
     val ParcelPropertiesUpdate = low(198)
+    val ParcelReturnObjects = low(199)
     val ParcelBuyPass = low(206)
     val ParcelReclaim = low(208)
     val ParcelDivide = low(211)
     val ParcelBuy = low(213)
+    val ParcelAccessListRequest = low(215)
+    val ParcelAccessListReply = low(216)
+    val ParcelAccessListUpdate = low(217)
     val UUIDNameRequest = low(235)
     val UUIDNameReply = low(236)
     val CompleteAgentMovement = low(249)
@@ -95,7 +117,17 @@ object Msg {
     val LogoutRequest = low(252)
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
+    val UpdateMuteListEntry = low(263)
+    val RemoveMuteListEntry = low(264)
+    val MoveInventoryItem = low(268)
+    val RemoveInventoryItem = low(270)
+    val CreateInventoryFolder = low(273)
+    val UpdateInventoryFolder = low(274)
+    val MoveInventoryFolder = low(275)
+    val RemoveInventoryFolder = low(276)
+    val PurgeInventoryDescendents = low(285)
     val DeRezObject = low(291)
+    val RezObject = low(293)
     val AcceptFriendship = low(297)
     val DeclineFriendship = low(298)
     val TerminateFriendship = low(300)
@@ -103,9 +135,13 @@ object Msg {
     val MoneyTransferRequest = low(311)
     val MoneyBalanceRequest = low(313)
     val MoneyBalanceReply = low(314)
+    val ActivateGestures = low(316)
+    val DeactivateGestures = low(317)
     val GrantUserRights = low(320)
     val OnlineNotification = low(322)
     val OfflineNotification = low(323)
+    val RezSingleAttachmentFromInv = low(395)
+    val DetachAttachmentIntoInv = low(397)
     val MapNameRequest = low(408)
     val MapBlockReply = low(409)
     val ParcelMediaCommandMessage = low(419)
@@ -320,7 +356,19 @@ object AgentControl {
     const val LEFT_NEG = 0x8L
     const val UP_POS = 0x10L
     const val UP_NEG = 0x20L
+    const val PITCH_POS = 0x40L
+    const val PITCH_NEG = 0x80L
+    const val YAW_POS = 0x100L
+    const val YAW_NEG = 0x200L
     const val FAST_AT = 0x400L
+    const val FAST_LEFT = 0x800L
+    const val FAST_UP = 0x1000L
     const val FLY = 0x2000L
+    const val STOP = 0x4000L
+    const val STAND_UP = 0x10000L
+    const val SIT_ON_GROUND = 0x20000L
+    const val MOUSELOOK = 0x40000L
     const val ALWAYS_RUN = 0x80000L
+    const val TURN_LEFT = 0x2000000L
+    const val TURN_RIGHT = 0x4000000L
 }

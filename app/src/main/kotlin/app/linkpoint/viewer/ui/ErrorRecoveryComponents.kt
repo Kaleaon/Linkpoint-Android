@@ -205,6 +205,25 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     }
                 }
 
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                OutlinedButton(
+                    onClick = {
+                        val captured = host.bugReporter.captureEvent(
+                            severity = app.linkpoint.core.diagnostics.BugReportSeverity.NETWORK_ERROR,
+                            title = "[${err.code}] ${err.category}",
+                            message = err.message,
+                            details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
+                        )
+                        if (captured != null) {
+                            host.bugReporter.shareReport(ctx, captured)
+                        }
+                    },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Share Bug Report", color = cs.primary)
+                }
+
                 OutlinedButton(
                     onClick = {
                         host.errorRecoveryManager.clearActiveError()

@@ -116,9 +116,12 @@ object LitMaterial {
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
 class Materials(private val engine: Engine, private val context: Context) {
     private fun load(name: String): Material {
+        val startNs = System.nanoTime()
         val bytes = context.assets.open("materials/$name.filamat").use { it.readBytes() }
         val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
-        return Material.Builder().payload(buf, buf.remaining()).build(engine)
+        return Material.Builder().payload(buf, buf.remaining()).build(engine).also {
+            MobileMaterialCompiler.recordAssetLoad(name, bytes.size, (System.nanoTime() - startNs) / 1_000_000L)
+        }
     }
 
     val prim = load("prim")
@@ -148,6 +151,10 @@ class Materials(private val engine: Engine, private val context: Context) {
     val clouds = load("clouds")
     /** Star field on the sky dome, compiled from materials/stars.mat (design §6, stars — W-1, session 211). */
     val stars = load("stars")
+    /** Additive pulsing 3D beacon shader compiled natively on mobile via filamat-android (cached as .filamat). */
+    val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
+    /** GPU-skinned PBR lit material compiled natively on mobile via filamat-android (cached as .filamat). */
+    val primLitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
@@ -178,6 +185,8 @@ class Materials(private val engine: Engine, private val context: Context) {
     /** Masked lit instances are cached separately from opaque lit ones: a masked
      * instance carries its own threshold and must never be shared with an opaque face. */
     private val litMaskedInstances = HashMap<String, MaterialInstance>()
+    /** GPU hardware-skinned lit instances backed by mobile-compiled `prim_lit_skinned.filamat`. */
+    private val litSkinnedInstances = HashMap<String, MaterialInstance>()
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
     fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
@@ -443,6 +452,43 @@ class Materials(private val engine: Engine, private val context: Context) {
         }
     }
 
+    /**
+     * A shared GPU-skinned lit material instance backed by the mobile-compiled `prim_lit_skinned`
+     * shader. Returns null if `prim_lit_skinned` failed to compile so callers seamlessly fall back
+     * to CPU skinning.
+     */
+    fun faceLitSkinned(app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null): MaterialInstance? {
+        val mat = primLitSkinned ?: return null
+        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val key = "skinned|${app.glow}|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${resolved.emissive.joinToString(",")}"
+        return litSkinnedInstances.getOrPut(key) {
+            mat.createInstance().also { mi ->
+                mi.setParameter("baseColorMap", texture ?: white, sampler)
+                mi.setParameter(
+                    "baseColorFactor",
+                    app.color[0] * resolved.baseColor[0],
+                    app.color[1] * resolved.baseColor[1],
+                    app.color[2] * resolved.baseColor[2],
+                    app.color[3],
+                )
+                mi.setParameter("metallicFactor", resolved.metallic)
+                mi.setParameter("roughnessFactor", resolved.roughness)
+                mi.setParameter("emissiveFactor", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
+                mi.setParameter("glowStrength", app.glow)
+                mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+            }
+        }
+    }
+
+    /** Create an animated sky-beam instance backed by the mobile-compiled `beacon.filamat` shader. */
+    fun createBeaconInstance(r: Float = 0.15f, g: Float = 0.92f, b: Float = 1.0f, a: Float = 0.75f): MaterialInstance? {
+        val mat = beacon ?: return null
+        return mat.createInstance().apply {
+            setParameter("beamColor", r, g, b, a)
+            setParameter("timeSeconds", 0f)
+        }
+    }
+
     fun destroy() {
         for (mi in instances.values) engine.destroyMaterialInstance(mi)
         instances.clear()
@@ -450,8 +496,12 @@ class Materials(private val engine: Engine, private val context: Context) {
         litInstances.clear()
         for (mi in litMaskedInstances.values) engine.destroyMaterialInstance(mi)
         litMaskedInstances.clear()
+        for (mi in litSkinnedInstances.values) engine.destroyMaterialInstance(mi)
+        litSkinnedInstances.clear()
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+        beacon?.let { engine.destroyMaterial(it) }
+        primLitSkinned?.let { engine.destroyMaterial(it) }
     }
 }

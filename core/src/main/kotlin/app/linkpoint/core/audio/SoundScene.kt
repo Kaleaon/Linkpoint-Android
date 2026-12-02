@@ -19,20 +19,31 @@ interface SoundAssets {
     fun isReady(soundId: UUID): Boolean
 }
 
+/** Snapshot of an actively playing 3D sound source for UI diagnostics and 1-tap object muting. */
+data class ActiveSoundInfo(
+    val objectId: UUID?,
+    val ownerId: UUID?,
+    val soundId: UUID,
+    val label: String,
+    val distanceMeters: Float,
+    val loudness: Float,
+    val looping: Boolean,
+)
+
 /**
  * Decides, several times a second, which sounds are audible and how loud, and drives a [SoundBackend] accordingly.
  *
  * Sources: sounds that objects carry in their updates (looping or play-once), sounds attached by AttachedSound messages, and
  * one-shot triggers. Each is placed in the region (linksets and attachments through their parents), run through
- * [SpatialAudio] against the [Listener], and only the loudest [maxChannels] are played; others are stopped and come back
- * when they are loud enough again. A sound whose data has not arrived is requested and waits (a triggered one-shot gives up
- * after [ONE_SHOT_PATIENCE_MS], since a late "bang" is worse than none).
+ * [SpatialAudio] against the [Listener], filtered against [mutedIds], and only the loudest [maxChannels] are played;
+ * others are stopped and come back when they are loud enough again.
  */
 class SoundScene(
     private val backend: SoundBackend,
     private val assets: SoundAssets,
     private val clock: () -> Long = System::currentTimeMillis,
     var maxChannels: Int = 16,
+    private val mutedIds: () -> Set<UUID> = { emptySet() },
 ) {
     /** 0..1, applied on top of everything. */
     @Volatile var masterVolume: Float = 1f
@@ -43,8 +54,24 @@ class SoundScene(
         data class Shot(val n: Long) : Key()
     }
     private class Channel(val key: Key, val id: Int, val soundId: UUID, val loop: Boolean)
-    private class Shot(val n: Long, val soundId: UUID, val position: Vec3, val gain: Float, val createdAt: Long)
-    private class Candidate(val key: Key, val soundId: UUID, val loop: Boolean, val params: SpatialParams)
+    private class Shot(
+        val n: Long,
+        val soundId: UUID,
+        val objectId: UUID?,
+        val ownerId: UUID?,
+        val position: Vec3,
+        val gain: Float,
+        val createdAt: Long,
+    )
+    private class Candidate(
+        val key: Key,
+        val objectId: UUID?,
+        val ownerId: UUID?,
+        val label: String,
+        val soundId: UUID,
+        val loop: Boolean,
+        val params: SpatialParams,
+    )
 
     private val lock = Any()
     private val shots = ArrayList<Shot>()
@@ -56,15 +83,26 @@ class SoundScene(
     private val playedOnce = HashMap<UUID, UUID>()
     private val attached = HashMap<UUID, SoundEvent.Attached>()
     private val gainChanges = HashMap<UUID, Float>()
+    @Volatile private var _activeSources: List<ActiveSoundInfo> = emptyList()
 
     val activeChannels: Int get() = synchronized(lock) { channels.size }
+    val activeSources: List<ActiveSoundInfo> get() = _activeSources
 
     fun onEvent(e: SoundEvent) {
         synchronized(lock) { when (e) {
-            is SoundEvent.Trigger -> { shots += Shot(nextShot++, e.soundId, e.position, e.gain, clock()); assets.request(e.soundId) }
+            is SoundEvent.Trigger -> {
+                shots += Shot(nextShot++, e.soundId, e.objectId, e.ownerId, e.position, e.gain, clock())
+                assets.request(e.soundId)
+            }
             is SoundEvent.Attached -> {
                 gainChanges.remove(e.objectId)
-                if (e.flags and SoundFlags.STOP != 0) { attached.remove(e.objectId); playedOnce.remove(e.objectId) } else { attached[e.objectId] = e; assets.request(e.soundId) }
+                if (e.flags and SoundFlags.STOP != 0) {
+                    attached.remove(e.objectId)
+                    playedOnce.remove(e.objectId)
+                } else {
+                    attached[e.objectId] = e
+                    assets.request(e.soundId)
+                }
             }
             is SoundEvent.GainChange -> gainChanges[e.objectId] = e.gain
             is SoundEvent.Preload -> e.soundIds.forEach(assets::request)
@@ -83,6 +121,7 @@ class SoundScene(
         synchronized(lock) {
             for (c in channels.values) backend.stop(c.id)
             channels.clear(); channelKeys.clear(); shots.clear(); attached.clear(); gainChanges.clear(); playedOnce.clear()
+            _activeSources = emptyList()
         }
     }
 
@@ -92,9 +131,11 @@ class SoundScene(
         if (!enabled || master <= 0f) {
             for (c in channels.values) backend.stop(c.id)
             channels.clear(); channelKeys.clear(); shots.clear()
+            _activeSources = emptyList()
             return
         }
         val now = clock()
+        val muted = mutedIds()
         val wanted = ArrayList<Candidate>()
 
         // ---- object sounds: from updates, and from AttachedSound messages for objects whose update names none
@@ -102,13 +143,16 @@ class SoundScene(
         fun consider(o: SimObject, soundId: UUID, loops: Boolean, baseGain: Float, radius: Float) {
             val id = o.fullId ?: return
             seen += id
+            if (id in muted || (o.ownerId != null && o.ownerId in muted)) return
             val pos = scene.worldTransform(o)?.first ?: return
             val gain = (gainChanges[id] ?: baseGain)
             if (!loops && playedOnce[id] == soundId) return
             val p = scale(SpatialAudio.spatialize(listener, pos, gain, radius), master)
             if (!p.audible) return
             if (!assets.isReady(soundId)) { assets.request(soundId); return }
-            wanted += Candidate(Key.Obj(id), soundId, loops, p)
+            val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "Object ${id.toString().take(8)}"
+            wanted += Candidate(Key.Obj(id), id, o.ownerId, label, soundId, loops, p)
         }
         for (o in scene.withSound()) {
             val s = o.sound ?: continue
@@ -131,10 +175,15 @@ class SoundScene(
         while (shotIter.hasNext()) {
             val sh = shotIter.next()
             if (now - sh.createdAt > ONE_SHOT_PATIENCE_MS) { shotIter.remove(); continue }
+            if ((sh.objectId != null && sh.objectId in muted) || (sh.ownerId != null && sh.ownerId in muted)) {
+                shotIter.remove(); continue
+            }
             val p = scale(SpatialAudio.spatialize(listener, sh.position, sh.gain), master)
             if (!p.audible) { shotIter.remove(); continue } // out of earshot when it went off: it never will be audible
             if (!assets.isReady(sh.soundId)) { assets.request(sh.soundId); continue }
-            wanted += Candidate(Key.Shot(sh.n), sh.soundId, false, p)
+            val label = sh.objectId?.let { scene.findByFullId(it)?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf(String::isNotEmpty) }
+                ?: "Sound ${sh.soundId.toString().take(8)}"
+            wanted += Candidate(Key.Shot(sh.n), sh.objectId, sh.ownerId, label, sh.soundId, false, p)
         }
 
         // ---- choose the loudest, then reconcile with what is playing
@@ -155,6 +204,17 @@ class SoundScene(
                 is Key.Shot -> shots.removeAll { it.n == k.n }
                 is Key.Obj -> if (!cand.loop) playedOnce[k.id] = cand.soundId
             }
+        }
+        _activeSources = chosen.map { c ->
+            ActiveSoundInfo(
+                objectId = c.objectId,
+                ownerId = c.ownerId,
+                soundId = c.soundId,
+                label = c.label,
+                distanceMeters = c.params.distance,
+                loudness = c.params.loudness,
+                looping = c.loop,
+            )
         }
     }
 

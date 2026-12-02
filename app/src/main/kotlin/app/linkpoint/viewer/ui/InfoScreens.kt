@@ -7,11 +7,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -21,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SculptKind
@@ -39,12 +44,21 @@ private fun assetTypeName(type: Int) = when (type) {
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
+    var filterQuery by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var renamingFolder by remember { mutableStateOf<InventoryFolder?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
     val root = inv.rootId
     BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
     if (root == null) { Empty("The grid sent no inventory."); return }
     val current = path.lastOrNull() ?: root
+    val currentFolder = inv.folders[current]
+    val trashId = host.session.trashFolderId()
+    val isTrash = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     // Fetch a folder's contents the first time it is opened.
@@ -55,27 +69,34 @@ fun InventoryScreen(host: ViewerHost) {
         loading = false
     }
 
-    val folders = inv.children(current)
-    val items = inv.items[current].orEmpty()
+    val q = filterQuery.trim()
+    val folders = remember(inv.folders, current, q) {
+        inv.children(current).filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+    }
+    val items = remember(inv.items, current, q) {
+        inv.items[current].orEmpty().filter {
+            q.isEmpty() || it.name.contains(q, ignoreCase = true) || it.description.contains(q, ignoreCase = true)
+        }
+    }
     val totalCount = folders.size + items.size
     val isLoaded = current in inv.loaded && !loading && error == null
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (path.isNotEmpty()) IconButton({ path = path.dropLast(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up") }
             Text(
-                text = inv.folders[current]?.name ?: "Inventory",
+                text = currentFolder?.name ?: "Inventory",
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
             if (loading) {
                 LinkpointLoadingState(
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp),
                     layout = LinkpointLoadingLayout.Inline,
                     size = 16.dp,
                     label = stringResource(R.string.loading_folder_contents),
@@ -87,14 +108,39 @@ fun InventoryScreen(host: ViewerHost) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(start = 12.dp)
+                        .padding(horizontal = 6.dp)
                         .semantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = countAnnouncement
                         },
                 )
             }
+            if (isTrash) {
+                IconButton(
+                    onClick = { confirmEmptyTrash = true },
+                    modifier = Modifier.testTag("inventory_empty_trash"),
+                ) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
+                }
+            } else {
+                IconButton(
+                    onClick = { newFolderName = ""; showCreateFolder = true },
+                    modifier = Modifier.testTag("inventory_new_folder"),
+                ) {
+                    Icon(Icons.Filled.CreateNewFolder, contentDescription = "New Folder")
+                }
+            }
         }
+        OutlinedTextField(
+            value = filterQuery,
+            onValueChange = { filterQuery = it },
+            placeholder = { Text("Filter this folder…") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .testTag("inventory_search_input"),
+        )
         error?.let { errText ->
             Text(
                 text = errText,
@@ -104,22 +150,210 @@ fun InventoryScreen(host: ViewerHost) {
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        if (folders.isEmpty() && items.isEmpty() && !loading && error == null) { Empty(stringResource(R.string.inventory_folder_empty)); return@Column }
+        if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
+            Empty(if (q.isNotEmpty()) "No items match \"$q\"." else stringResource(R.string.inventory_folder_empty))
+            return@Column
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             items(folders, key = { it.id }) { f ->
+                var menuOpen by remember { mutableStateOf(false) }
                 ListItem(
-                    headlineContent = { Text(f.name) }, leadingContent = { Icon(Icons.Filled.Folder, null) },
+                    headlineContent = { Text(f.name) },
+                    leadingContent = { Icon(Icons.Filled.Folder, null) },
+                    trailingContent = {
+                        if (f.typeDefault == -1) {
+                            Box {
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Folder actions")
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Rename") },
+                                        onClick = {
+                                            menuOpen = false
+                                            renamingFolder = f
+                                            renameText = f.name
+                                        },
+                                    )
+                                    if (trashId != null && f.parentId != trashId && f.id != trashId) {
+                                        DropdownMenuItem(
+                                            text = { Text("Move to Trash") },
+                                            onClick = {
+                                                menuOpen = false
+                                                host.session.moveInventoryFolder(f.id, trashId)
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Delete Permanently") },
+                                        onClick = {
+                                            menuOpen = false
+                                            host.session.removeInventoryFolder(f.id)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.clickable { path = path + f.id },
                 )
             }
-            items(items, key = { it.id }) { i -> ItemRow(i) }
+            items(items, key = { it.id }) { i ->
+                ItemRow(
+                    item = i,
+                    host = host,
+                    trashId = trashId,
+                    isInTrash = isTrash,
+                )
+            }
         }
+    }
+
+    if (showCreateFolder) {
+        AlertDialog(
+            onDismissRequest = { showCreateFolder = false },
+            title = { Text("New Folder") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        host.session.createInventoryFolder(current, newFolderName)
+                        showCreateFolder = false
+                    },
+                    enabled = newFolderName.isNotBlank(),
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFolder = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    renamingFolder?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { renamingFolder = null },
+            title = { Text("Rename Folder") },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    label = { Text("New name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        host.session.renameInventoryFolder(folder.id, renameText)
+                        renamingFolder = null
+                    },
+                    enabled = renameText.isNotBlank(),
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingFolder = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (confirmEmptyTrash && trashId != null) {
+        AlertDialog(
+            onDismissRequest = { confirmEmptyTrash = false },
+            title = { Text("Empty Trash?") },
+            text = { Text("Permanently delete all folders and items inside your Trash folder?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        host.session.purgeInventoryFolder(trashId)
+                        confirmEmptyTrash = false
+                    },
+                ) { Text("Empty Trash") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmptyTrash = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
 @Composable
-private fun ItemRow(i: InventoryItem) {
-    ListItem(headlineContent = { Text(i.name) }, supportingContent = { Text(assetTypeName(i.assetType) + if (i.description.isNotBlank()) " · ${i.description}" else "") })
+private fun ItemRow(
+    item: InventoryItem,
+    host: ViewerHost,
+    trashId: UUID?,
+    isInTrash: Boolean,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    ListItem(
+        headlineContent = { Text(item.name) },
+        supportingContent = {
+            Text(assetTypeName(item.assetType) + if (item.description.isNotBlank()) " · ${item.description}" else "")
+        },
+        trailingContent = {
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Item actions")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    when (item.assetType) {
+                        3 -> { // Landmark
+                            item.assetId?.let { aid ->
+                                DropdownMenuItem(
+                                    text = { Text("Teleport") },
+                                    onClick = { menuOpen = false; host.session.teleportToLandmark(aid, item.name) },
+                                )
+                            }
+                        }
+                        6 -> { // Object
+                            DropdownMenuItem(
+                                text = { Text("Wear / Attach") },
+                                onClick = { menuOpen = false; host.session.attachInventoryItem(item) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Rez in World") },
+                                onClick = { menuOpen = false; host.session.rezInventoryItem(item) },
+                            )
+                        }
+                        5, 13 -> { // Clothing / Body Part
+                            DropdownMenuItem(
+                                text = { Text("Wear") },
+                                onClick = { menuOpen = false; host.session.attachInventoryItem(item) },
+                            )
+                        }
+                        21 -> { // Gesture
+                            DropdownMenuItem(
+                                text = { Text("Play Gesture") },
+                                onClick = { menuOpen = false; host.session.playGestureItem(item) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Activate Gesture") },
+                                onClick = { menuOpen = false; host.session.activateGesture(item) },
+                            )
+                        }
+                    }
+                    if (!isInTrash && trashId != null) {
+                        DropdownMenuItem(
+                            text = { Text("Move to Trash") },
+                            onClick = { menuOpen = false; host.session.moveInventoryItem(item.id, trashId) },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Delete Permanently") },
+                        onClick = { menuOpen = false; host.session.removeInventoryItem(item.id) },
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable

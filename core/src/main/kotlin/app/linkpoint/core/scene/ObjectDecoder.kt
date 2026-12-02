@@ -62,7 +62,7 @@ object ObjectDecoder {
             val taperX = r.u8().toByte().toInt(); val taperY = r.u8().toByte().toInt()
             val revolutions = r.u8(); val skew = r.u8().toByte().toInt()
             val profileBegin = r.u16(); val profileEnd = r.u16(); val hollow = r.u16()
-            val te = r.bin2(); r.bin1() // texture entry, texture animation
+            val te = r.bin2(); val taBytes = r.bin1() // texture entry, texture animation
             r.bin2(); r.bin2()          // name values, data
             val text = r.str1(); r.bytes(4); val mediaUrl = r.str1() // text, text colour, media url (the x-mv: version string, design §6 Phase 5)
             val ps = r.bin1()
@@ -85,7 +85,10 @@ object ObjectDecoder {
                         profileBegin * CUT, (50000 - profileEnd) * CUT, hollow * CUT,
                     ),
                     textures = TextureEntry.parse(te), materialIds = ex.materialIds, light = ex.light, lightImage = ex.lightImage,
-                    sculpt = ex.sculpt, hasFlexible = ex.flexible, mediaVersion = mediaUrl.ifEmpty { null },
+                    sculpt = ex.sculpt, hasFlexible = ex.flexible, flexible = ex.flexibleParams,
+                    textureAnim = if (taBytes.isNotEmpty()) TextureAnimParams.parse(taBytes) else null,
+                    isAnimesh = ex.isAnimesh,
+                    mediaVersion = mediaUrl.ifEmpty { null },
                     text = text.ifEmpty { null }, particles = if (ps.isNotEmpty()) ParticleParams.parse(ps) else null,
                     updateFlags = flags,
                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
@@ -140,7 +143,7 @@ object ObjectDecoder {
             val pos = Vec3(c.f32(), c.f32(), c.f32())
             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
             val flags = c.u32()
-            c.skip(16) // owner
+            val ownerId = c.uuid()
             if (flags and 0x80 != 0L) c.skip(12)
             val parent = if (flags and 0x20 != 0L) c.u32() else 0L
             if (flags and 0x02 != 0L) c.skip(1) else if (flags and 0x01 != 0L) c.skip(c.u8())
@@ -169,6 +172,14 @@ object ObjectDecoder {
             val pb = c.u16(); val pe = c.u16(); val ph = c.u16()
             val teLen = c.u32().toInt()
             val te = TextureEntry.parse(d, c.pos, minOf(teLen, d.size - c.pos))
+            if (teLen > 0 && c.pos + teLen <= d.size) c.skip(teLen)
+            var textureAnim: TextureAnimParams? = null
+            if ((flags and 0x40L) != 0L && c.pos + 4 <= d.size) {
+                val taLen = c.u32().toInt()
+                if (taLen >= 16 && c.pos + taLen <= d.size) {
+                    textureAnim = TextureAnimParams.parse(d.copyOfRange(c.pos, c.pos + taLen))
+                }
+            }
             return SimObject(
                 localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), pcode = pcode, scale = scale, position = pos, rotation = rot,
                 params = PrimParams(
@@ -177,7 +188,10 @@ object ObjectDecoder {
                     tx * 0.01f, ty * 0.01f, rev * 0.015f + 1f, sk * 0.01f, pb * CUT, (50000 - pe) * CUT, ph * CUT,
                 ),
                 textures = te, materialIds = ex.materialIds, light = ex.light, lightImage = ex.lightImage,
-                sculpt = ex.sculpt, hasFlexible = ex.flexible, mediaVersion = mediaVersion, text = text?.ifEmpty { null },
+                sculpt = ex.sculpt, hasFlexible = ex.flexible, flexible = ex.flexibleParams,
+                textureAnim = textureAnim, isAnimesh = ex.isAnimesh,
+                ownerId = ownerId.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L },
+                mediaVersion = mediaVersion, text = text?.ifEmpty { null },
                 particles = particles, updateFlags = updateFlags, sound = sound,
             )
         } catch (_: IndexOutOfBoundsException) {
@@ -193,6 +207,8 @@ object ObjectDecoder {
     private class Extra(
         val sculpt: SculptInfo?,
         val flexible: Boolean,
+        val flexibleParams: FlexibleParams? = null,
+        val isAnimesh: Boolean = false,
         val materialIds: List<UUID> = emptyList(),
         val light: LightParams? = null,
         val lightImage: LightImageParams? = null,
@@ -203,6 +219,8 @@ object ObjectDecoder {
     private fun parseExtraAt(c: Bytes): Extra {
         var sculpt: SculptInfo? = null
         var flexible = false
+        var flexibleParams: FlexibleParams? = null
+        var isAnimesh = false
         var materialIds: List<UUID> = emptyList()
         var light: LightParams? = null
         var lightImage: LightImageParams? = null
@@ -211,25 +229,22 @@ object ObjectDecoder {
             val type = c.u16()
             val len = c.u32().toInt()
             when (type) {
-                0x10 -> flexible = true
+                FlexibleParams.EXTRA_PARAM_FLEXIBLE -> {
+                    flexible = true
+                    if (len >= 16 && c.pos + len <= c.d.size) {
+                        flexibleParams = FlexibleParams.parse(c.d.copyOfRange(c.pos, c.pos + 16))
+                    }
+                }
                 0x30, 0x60 -> if (len >= 17) { val at = c.pos; sculpt = SculptInfo(c.uuidAt(at), c.byteAt(at + 16)) }
-                // Punctual light parameters (design §6, E-3): PARAMS_LIGHT (0x20,
-                // 16 bytes: 4xU8 linear colour + radius, cutoff, falloff as F32)
-                // and PARAMS_LIGHT_IMAGE (0x40, 28 bytes: texture UUID + fov,
-                // focus, ambiance as F32). A malformed payload is ignored (the
-                // viewer's unpack returns false and the param is dropped), never
-                // fatal to the whole object update; a short block is skipped like
-                // any other param.
+                ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH -> if (len >= 4 && c.pos + len <= c.d.size) {
+                    isAnimesh = ExtendedMeshFlags.isAnimesh(c.d.copyOfRange(c.pos, c.pos + len))
+                }
                 PARAMS_LIGHT -> if (len >= 16 && c.pos + len <= c.d.size) {
                     light = LightParams.parse(c.d.copyOfRange(c.pos, c.pos + 16))
                 }
                 PARAMS_LIGHT_IMAGE -> if (len >= 28 && c.pos + len <= c.d.size) {
                     lightImage = LightImageParams.parse(c.d.copyOfRange(c.pos, c.pos + 28))
                 }
-                // Per-face base glTF material UUIDs (design §6, step 3b): LLRenderMaterialParams
-                // payload, U32 count + one UUID per face. A malformed payload is ignored
-                // (the viewer's unpack returns false and the param is dropped), never fatal
-                // to the whole object update; a short block is skipped like any other param.
                 PARAMS_RENDER_MATERIAL -> if (len >= 4 && c.pos + len <= c.d.size) {
                     materialIds = runCatching {
                         parseRenderMaterialParams(c.d.copyOfRange(c.pos, c.pos + len))
@@ -238,7 +253,7 @@ object ObjectDecoder {
             }
             c.skip(len)
         }
-        return Extra(sculpt, flexible, materialIds, light, lightImage)
+        return Extra(sculpt, flexible, flexibleParams, isAnimesh, materialIds, light, lightImage)
     }
 
     private fun motionBlock(m: ByteArray): Pair<Vec3?, Quat?> {

@@ -1,16 +1,21 @@
 package app.linkpoint.viewer
 
 import android.Manifest
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private lateinit var host: ViewerHost
+    private var inputManager: InputManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -18,9 +23,31 @@ class MainActivity : ComponentActivity() {
         setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        val host = (application as app.linkpoint.viewer.LinkpointApp).host
+        host = (application as app.linkpoint.viewer.LinkpointApp).host
+        inputManager = getSystemService(InputManager::class.java)
+        inputManager?.registerInputDeviceListener(this, null)
+        host.worldInput.refreshConnectedGamepads()
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
         setContent { Root(host) }
+    }
+
+    override fun onDestroy() {
+        inputManager?.unregisterInputDeviceListener(this)
+        super.onDestroy()
+    }
+
+    override fun onInputDeviceAdded(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
+    override fun onInputDeviceRemoved(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
+    override fun onInputDeviceChanged(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::host.isInitialized && host.worldInput.onKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (::host.isInitialized && host.worldInput.onGenericMotionEvent(event)) return true
+        return super.dispatchGenericMotionEvent(event)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

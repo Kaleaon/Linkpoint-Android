@@ -1,0 +1,79 @@
+package app.linkpoint.core.scene
+
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+/**
+ * Lightweight 6-plane perspective view frustum culler in region space (Z-up).
+ *
+ * Allows `WorldRenderer` to skip bounding spheres that lie completely outside the camera
+ * frustum, cutting GPU draw calls and CPU skinning/flexi updates in crowded regions.
+ */
+class FrustumCuller private constructor(
+    private val planes: Array<Plane>,
+) {
+    /** Plane equation `nx*x + ny*y + nz*z + d >= 0` means inside the frustum. */
+    private class Plane(val nx: Float, val ny: Float, val nz: Float, val d: Float) {
+        fun signedDistance(p: Vec3): Float = nx * p.x + ny * p.y + nz * p.z + d
+    }
+
+    /** True when the sphere `(center, radius)` intersects or lies inside the view frustum. */
+    fun intersectsSphere(center: Vec3, radius: Float): Boolean {
+        val r = radius.coerceAtLeast(0f)
+        for (p in planes) {
+            if (p.signedDistance(center) < -r) return false
+        }
+        return true
+    }
+
+    companion object {
+        /**
+         * Construct the 6 frustum planes directly from a [CameraPose], viewport aspect ratio,
+         * and near/far clip distances (meters).
+         */
+        fun fromCamera(
+            pose: CameraPose,
+            aspect: Float,
+            near: Float = 0.1f,
+            far: Float = 256f,
+        ): FrustumCuller {
+            val fwd = normalize(pose.center - pose.eye)
+            val right = normalize(cross(fwd, pose.up))
+            val up = normalize(cross(right, fwd))
+
+            val halfV = far * tan(Math.toRadians((pose.fovYDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
+            val halfH = halfV * aspect.coerceAtLeast(0.2f)
+            val frontFar = fwd * far
+
+            val nearCenter = pose.eye + fwd * near
+            val farCenter = pose.eye + frontFar
+
+            val nearP = planeFromPointNormal(nearCenter, fwd)
+            val farP = planeFromPointNormal(farCenter, Vec3(-fwd.x, -fwd.y, -fwd.z))
+            val rightP = planeFromPointNormal(pose.eye, normalize(cross(up, frontFar + right * halfH)))
+            val leftP = planeFromPointNormal(pose.eye, normalize(cross(frontFar - right * halfH, up)))
+            val topP = planeFromPointNormal(pose.eye, normalize(cross(frontFar + up * halfV, right)))
+            val bottomP = planeFromPointNormal(pose.eye, normalize(cross(right, frontFar - up * halfV)))
+
+            return FrustumCuller(arrayOf(nearP, farP, leftP, rightP, topP, bottomP))
+        }
+
+        private operator fun Vec3.times(s: Float) = Vec3(x * s, y * s, z * s)
+
+        private fun planeFromPointNormal(point: Vec3, normal: Vec3): Plane {
+            val n = normalize(normal)
+            return Plane(n.x, n.y, n.z, -(n.x * point.x + n.y * point.y + n.z * point.z))
+        }
+
+        private fun cross(a: Vec3, b: Vec3) = Vec3(
+            a.y * b.z - a.z * b.y,
+            a.z * b.x - a.x * b.z,
+            a.x * b.y - a.y * b.x,
+        )
+
+        private fun normalize(v: Vec3): Vec3 {
+            val l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+            return if (l > 1e-6f) Vec3(v.x / l, v.y / l, v.z / l) else Vec3(1f, 0f, 0f)
+        }
+    }
+}

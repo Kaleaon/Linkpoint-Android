@@ -1,0 +1,617 @@
+package app.linkpoint.core.scene
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Full Second Life / OpenSim avatar skeleton hierarchy (base bones, Bento bones,
+ * collision volumes), attachment point bone mappings, pose solver, and CPU linear-blend
+ * mesh skinner.
+ *
+ * Coordinate convention matches Second Life avatar local space:
+ * +X forward, +Y left, +Z up. All 4x4 matrices are column-major (translation in [12, 13, 14]),
+ * matching `LlMesh.MeshSkin` and Filament's transform convention.
+ */
+object AvatarRig {
+    const val REST_HEIGHT = 1.90f
+    const val SOLE_TO_PELVIS = 1.09f
+
+    data class JointDef(
+        val name: String,
+        val parent: String?,
+        val pos: Vec3,
+        val scale: Vec3 = Vec3(1f, 1f, 1f),
+    )
+
+    data class AttachAnchor(
+        val bone: String,
+        val offset: Vec3 = Vec3.ZERO,
+    )
+
+    /**
+     * Skeleton joints in topological parent-before-child order. Rest offsets are from
+     * Second Life's official `avatar_skeleton.xml` (meters, Z-up, +X forward, +Y left).
+     */
+    val JOINTS: List<JointDef> = listOf(
+        // Root & Spine
+        JointDef("mPelvis", null, Vec3(0f, 0f, 0f)),
+        JointDef("mSpine1", "mPelvis", Vec3(0f, 0f, 0.042f)),
+        JointDef("mSpine2", "mSpine1", Vec3(0f, 0f, 0.042f)),
+        JointDef("mTorso", "mPelvis", Vec3(0f, 0f, 0.084f)),
+        JointDef("mSpine3", "mTorso", Vec3(0f, 0f, 0.102f)),
+        JointDef("mSpine4", "mSpine3", Vec3(0f, 0f, 0.103f)),
+        JointDef("mChest", "mTorso", Vec3(0f, 0f, 0.205f)),
+        JointDef("mNeck", "mChest", Vec3(-0.010f, 0f, 0.251f)),
+        JointDef("mHead", "mNeck", Vec3(0f, 0f, 0.076f)),
+        JointDef("mSkull", "mHead", Vec3(0f, 0f, 0.079f)),
+        JointDef("mEyeLeft", "mHead", Vec3(0.098f, 0.036f, 0.079f)),
+        JointDef("mEyeRight", "mHead", Vec3(0.098f, -0.036f, 0.079f)),
+        JointDef("mGroin", "mPelvis", Vec3(0.038f, 0f, -0.097f)),
+
+        // Left arm
+        JointDef("mCollarLeft", "mChest", Vec3(-0.021f, 0.085f, 0.165f)),
+        JointDef("mShoulderLeft", "mCollarLeft", Vec3(0f, 0.079f, -0.010f)),
+        JointDef("mElbowLeft", "mShoulderLeft", Vec3(0f, 0.248f, 0f)),
+        JointDef("mWristLeft", "mElbowLeft", Vec3(0f, 0.205f, 0f)),
+
+        // Right arm
+        JointDef("mCollarRight", "mChest", Vec3(-0.021f, -0.085f, 0.165f)),
+        JointDef("mShoulderRight", "mCollarRight", Vec3(0f, -0.079f, -0.010f)),
+        JointDef("mElbowRight", "mShoulderRight", Vec3(0f, -0.248f, 0f)),
+        JointDef("mWristRight", "mElbowRight", Vec3(0f, -0.205f, 0f)),
+
+        // Left leg
+        JointDef("mHipLeft", "mPelvis", Vec3(0.034f, 0.127f, -0.041f)),
+        JointDef("mKneeLeft", "mHipLeft", Vec3(-0.001f, -0.046f, -0.491f)),
+        JointDef("mAnkleLeft", "mKneeLeft", Vec3(-0.029f, 0.001f, -0.468f)),
+        JointDef("mFootLeft", "mAnkleLeft", Vec3(0.112f, 0f, -0.061f)),
+        JointDef("mToeLeft", "mFootLeft", Vec3(0.109f, 0f, 0f)),
+
+        // Right leg
+        JointDef("mHipRight", "mPelvis", Vec3(0.034f, -0.127f, -0.041f)),
+        JointDef("mKneeRight", "mHipRight", Vec3(-0.001f, 0.046f, -0.491f)),
+        JointDef("mAnkleRight", "mKneeRight", Vec3(-0.029f, -0.001f, -0.468f)),
+        JointDef("mFootRight", "mAnkleRight", Vec3(0.112f, 0f, -0.061f)),
+        JointDef("mToeRight", "mFootRight", Vec3(0.109f, 0f, 0f)),
+
+        // Bento Left Hand
+        JointDef("mHandThumb1Left", "mWristLeft", Vec3(0.031f, 0.026f, 0.004f)),
+        JointDef("mHandThumb2Left", "mHandThumb1Left", Vec3(0.028f, 0.032f, -0.001f)),
+        JointDef("mHandThumb3Left", "mHandThumb2Left", Vec3(0.023f, 0.031f, -0.001f)),
+        JointDef("mHandIndex1Left", "mWristLeft", Vec3(0.038f, 0.097f, 0.015f)),
+        JointDef("mHandIndex2Left", "mHandIndex1Left", Vec3(0.017f, 0.036f, -0.006f)),
+        JointDef("mHandIndex3Left", "mHandIndex2Left", Vec3(0.014f, 0.032f, -0.006f)),
+        JointDef("mHandMiddle1Left", "mWristLeft", Vec3(0.013f, 0.101f, 0.016f)),
+        JointDef("mHandMiddle2Left", "mHandMiddle1Left", Vec3(-0.002f, 0.040f, -0.006f)),
+        JointDef("mHandMiddle3Left", "mHandMiddle2Left", Vec3(-0.001f, 0.043f, -0.008f)),
+        JointDef("mHandRing1Left", "mWristLeft", Vec3(-0.010f, 0.099f, 0.009f)),
+        JointDef("mHandRing2Left", "mHandRing1Left", Vec3(-0.013f, 0.038f, -0.009f)),
+        JointDef("mHandRing3Left", "mHandRing2Left", Vec3(-0.014f, 0.040f, -0.009f)),
+        JointDef("mHandPinky1Left", "mWristLeft", Vec3(-0.031f, 0.095f, 0.003f)),
+        JointDef("mHandPinky2Left", "mHandPinky1Left", Vec3(-0.024f, 0.025f, -0.006f)),
+        JointDef("mHandPinky3Left", "mHandPinky2Left", Vec3(-0.015f, 0.018f, -0.004f)),
+
+        // Bento Right Hand
+        JointDef("mHandThumb1Right", "mWristRight", Vec3(0.031f, -0.026f, 0.004f)),
+        JointDef("mHandThumb2Right", "mHandThumb1Right", Vec3(0.028f, -0.032f, -0.001f)),
+        JointDef("mHandThumb3Right", "mHandThumb2Right", Vec3(0.023f, -0.031f, -0.001f)),
+        JointDef("mHandIndex1Right", "mWristRight", Vec3(0.038f, -0.097f, 0.015f)),
+        JointDef("mHandIndex2Right", "mHandIndex1Right", Vec3(0.017f, -0.036f, -0.006f)),
+        JointDef("mHandIndex3Right", "mHandIndex2Right", Vec3(0.014f, -0.032f, -0.006f)),
+        JointDef("mHandMiddle1Right", "mWristRight", Vec3(0.013f, -0.101f, 0.016f)),
+        JointDef("mHandMiddle2Right", "mHandMiddle1Right", Vec3(-0.002f, -0.040f, -0.006f)),
+        JointDef("mHandMiddle3Right", "mHandMiddle2Right", Vec3(-0.001f, -0.043f, -0.008f)),
+        JointDef("mHandRing1Right", "mWristRight", Vec3(-0.010f, -0.099f, 0.009f)),
+        JointDef("mHandRing2Right", "mHandRing1Right", Vec3(-0.013f, -0.038f, -0.009f)),
+        JointDef("mHandRing3Right", "mHandRing2Right", Vec3(-0.014f, -0.040f, -0.009f)),
+        JointDef("mHandPinky1Right", "mWristRight", Vec3(-0.031f, -0.095f, 0.003f)),
+        JointDef("mHandPinky2Right", "mHandPinky1Right", Vec3(-0.024f, -0.025f, -0.006f)),
+        JointDef("mHandPinky3Right", "mHandPinky2Right", Vec3(-0.015f, -0.018f, -0.004f)),
+
+        // Bento Face
+        JointDef("mFaceRoot", "mHead", Vec3(0.028f, 0f, 0.043f)),
+        JointDef("mFaceJaw", "mFaceRoot", Vec3(0.005f, 0f, -0.044f)),
+        JointDef("mFaceJawShaper", "mFaceRoot", Vec3(0.005f, 0f, -0.044f)),
+        JointDef("mFaceChin", "mFaceJaw", Vec3(0.072f, 0f, -0.049f)),
+        JointDef("mFaceTeethLower", "mFaceJaw", Vec3(0.032f, 0f, -0.026f)),
+        JointDef("mFaceTeethUpper", "mFaceRoot", Vec3(0.032f, 0f, -0.056f)),
+        JointDef("mFaceTongueBase", "mFaceTeethLower", Vec3(0.020f, 0f, 0.005f)),
+        JointDef("mFaceTongueTip", "mFaceTongueBase", Vec3(0.028f, 0f, 0f)),
+        JointDef("mFaceEar1Left", "mFaceRoot", Vec3(-0.028f, 0.068f, 0.008f)),
+        JointDef("mFaceEar2Left", "mFaceEar1Left", Vec3(-0.012f, 0.018f, 0.008f)),
+        JointDef("mFaceEar1Right", "mFaceRoot", Vec3(-0.028f, -0.068f, 0.008f)),
+        JointDef("mFaceEar2Right", "mFaceEar1Right", Vec3(-0.012f, -0.018f, 0.008f)),
+        JointDef("mFaceNoseBridge", "mFaceRoot", Vec3(0.070f, 0f, 0.030f)),
+        JointDef("mFaceNoseCenter", "mFaceRoot", Vec3(0.088f, 0f, 0.004f)),
+        JointDef("mFaceNoseBase", "mFaceRoot", Vec3(0.076f, 0f, -0.018f)),
+        JointDef("mFaceNoseLeft", "mFaceRoot", Vec3(0.074f, 0.014f, -0.014f)),
+        JointDef("mFaceNoseRight", "mFaceRoot", Vec3(0.074f, -0.014f, -0.014f)),
+        JointDef("mFaceLipUpperCenter", "mFaceRoot", Vec3(0.080f, 0f, -0.040f)),
+        JointDef("mFaceLipUpperLeft", "mFaceRoot", Vec3(0.076f, 0.015f, -0.040f)),
+        JointDef("mFaceLipUpperRight", "mFaceRoot", Vec3(0.076f, -0.015f, -0.040f)),
+        JointDef("mFaceLipCornerLeft", "mFaceRoot", Vec3(0.066f, 0.026f, -0.046f)),
+        JointDef("mFaceLipCornerRight", "mFaceRoot", Vec3(0.066f, -0.026f, -0.046f)),
+        JointDef("mFaceLipLowerCenter", "mFaceJaw", Vec3(0.076f, 0f, -0.010f)),
+        JointDef("mFaceLipLowerLeft", "mFaceJaw", Vec3(0.072f, 0.015f, -0.010f)),
+        JointDef("mFaceLipLowerRight", "mFaceJaw", Vec3(0.072f, -0.015f, -0.010f)),
+        JointDef("mFaceEyeLidUpperLeft", "mFaceRoot", Vec3(0.066f, 0.034f, 0.040f)),
+        JointDef("mFaceEyeLidLowerLeft", "mFaceRoot", Vec3(0.066f, 0.034f, 0.028f)),
+        JointDef("mFaceEyeLidUpperRight", "mFaceRoot", Vec3(0.066f, -0.034f, 0.040f)),
+        JointDef("mFaceEyeLidLowerRight", "mFaceRoot", Vec3(0.066f, -0.034f, 0.028f)),
+        JointDef("mFaceEyebrowOuterLeft", "mFaceRoot", Vec3(0.060f, 0.052f, 0.056f)),
+        JointDef("mFaceEyebrowCenterLeft", "mFaceRoot", Vec3(0.070f, 0.034f, 0.060f)),
+        JointDef("mFaceEyebrowInnerLeft", "mFaceRoot", Vec3(0.074f, 0.014f, 0.056f)),
+        JointDef("mFaceEyebrowOuterRight", "mFaceRoot", Vec3(0.060f, -0.052f, 0.056f)),
+        JointDef("mFaceEyebrowCenterRight", "mFaceRoot", Vec3(0.070f, -0.034f, 0.060f)),
+        JointDef("mFaceEyebrowInnerRight", "mFaceRoot", Vec3(0.074f, -0.014f, 0.056f)),
+        JointDef("mFaceCheekUpperLeft", "mFaceRoot", Vec3(0.056f, 0.045f, 0.008f)),
+        JointDef("mFaceCheekLowerLeft", "mFaceRoot", Vec3(0.052f, 0.042f, -0.028f)),
+        JointDef("mFaceCheekUpperRight", "mFaceRoot", Vec3(0.056f, -0.045f, 0.008f)),
+        JointDef("mFaceCheekLowerRight", "mFaceRoot", Vec3(0.052f, -0.042f, -0.028f)),
+        JointDef("mFaceForeheadLeft", "mFaceRoot", Vec3(0.056f, 0.034f, 0.084f)),
+        JointDef("mFaceForeheadCenter", "mFaceRoot", Vec3(0.066f, 0f, 0.088f)),
+        JointDef("mFaceForeheadRight", "mFaceRoot", Vec3(0.056f, -0.034f, 0.084f)),
+        JointDef("mFaceEyeAltLeft", "mFaceRoot", Vec3(0.070f, 0.036f, 0.036f)),
+        JointDef("mFaceEyeAltRight", "mFaceRoot", Vec3(0.070f, -0.036f, 0.036f)),
+
+        // Bento Wings, Tail, Hind Limbs
+        JointDef("mWingsRoot", "mChest", Vec3(-0.088f, 0f, 0.140f)),
+        JointDef("mWing1Left", "mWingsRoot", Vec3(-0.04f, 0.08f, 0.04f)),
+        JointDef("mWing2Left", "mWing1Left", Vec3(-0.06f, 0.22f, 0.10f)),
+        JointDef("mWing3Left", "mWing2Left", Vec3(-0.04f, 0.26f, 0.02f)),
+        JointDef("mWing4Left", "mWing3Left", Vec3(-0.02f, 0.24f, -0.06f)),
+        JointDef("mWing4FanLeft", "mWing4Left", Vec3(-0.02f, 0.16f, -0.08f)),
+        JointDef("mWing1Right", "mWingsRoot", Vec3(-0.04f, -0.08f, 0.04f)),
+        JointDef("mWing2Right", "mWing1Right", Vec3(-0.06f, -0.22f, 0.10f)),
+        JointDef("mWing3Right", "mWing2Right", Vec3(-0.04f, -0.26f, 0.02f)),
+        JointDef("mWing4Right", "mWing3Right", Vec3(-0.02f, -0.24f, -0.06f)),
+        JointDef("mWing4FanRight", "mWing4Right", Vec3(-0.02f, -0.16f, -0.08f)),
+        JointDef("mTail1", "mPelvis", Vec3(-0.114f, 0f, -0.032f)),
+        JointDef("mTail2", "mTail1", Vec3(-0.130f, 0f, -0.020f)),
+        JointDef("mTail3", "mTail2", Vec3(-0.130f, 0f, -0.015f)),
+        JointDef("mTail4", "mTail3", Vec3(-0.120f, 0f, -0.010f)),
+        JointDef("mTail5", "mTail4", Vec3(-0.110f, 0f, 0f)),
+        JointDef("mTail6", "mTail5", Vec3(-0.100f, 0f, 0.010f)),
+        JointDef("mHindLimbsRoot", "mPelvis", Vec3(-0.20f, 0f, 0f)),
+        JointDef("mHindLimb1Left", "mHindLimbsRoot", Vec3(-0.06f, 0.12f, -0.04f)),
+        JointDef("mHindLimb2Left", "mHindLimb1Left", Vec3(-0.02f, -0.02f, -0.45f)),
+        JointDef("mHindLimb3Left", "mHindLimb2Left", Vec3(-0.03f, 0f, -0.45f)),
+        JointDef("mHindLimb4Left", "mHindLimb3Left", Vec3(0.08f, 0f, -0.08f)),
+        JointDef("mHindLimb1Right", "mHindLimbsRoot", Vec3(-0.06f, -0.12f, -0.04f)),
+        JointDef("mHindLimb2Right", "mHindLimb1Right", Vec3(-0.02f, 0.02f, -0.45f)),
+        JointDef("mHindLimb3Right", "mHindLimb2Right", Vec3(-0.03f, 0f, -0.45f)),
+        JointDef("mHindLimb4Right", "mHindLimb3Right", Vec3(0.08f, 0f, -0.08f)),
+
+        // Fitted-mesh Collision Volumes (official avatar_skeleton.xml offsets & base scales)
+        JointDef("PELVIS", "mPelvis", Vec3(0.01f, 0f, -0.02f), Vec3(0.12f, 0.16f, 0.16f)),
+        JointDef("BUTT", "mPelvis", Vec3(-0.06f, 0f, -0.10f), Vec3(0.10f, 0.18f, 0.12f)),
+        JointDef("BELLY", "mTorso", Vec3(0.028f, 0f, 0.040f), Vec3(0.11f, 0.14f, 0.12f)),
+        JointDef("LOWER_BACK", "mTorso", Vec3(-0.015f, 0f, 0.010f), Vec3(0.10f, 0.12f, 0.10f)),
+        JointDef("LEFT_HANDLE", "mTorso", Vec3(0f, 0.075f, 0.020f), Vec3(0.06f, 0.05f, 0.06f)),
+        JointDef("RIGHT_HANDLE", "mTorso", Vec3(0f, -0.075f, 0.020f), Vec3(0.06f, 0.05f, 0.06f)),
+        JointDef("CHEST", "mChest", Vec3(0.015f, 0f, 0.085f), Vec3(0.12f, 0.15f, 0.13f)),
+        JointDef("UPPER_BACK", "mChest", Vec3(-0.020f, 0f, 0.100f), Vec3(0.10f, 0.14f, 0.12f)),
+        JointDef("LEFT_PEC", "mChest", Vec3(0.082f, 0.082f, 0.042f), Vec3(0.05f, 0.05f, 0.05f)),
+        JointDef("RIGHT_PEC", "mChest", Vec3(0.082f, -0.082f, 0.042f), Vec3(0.05f, 0.05f, 0.05f)),
+        JointDef("NECK", "mNeck", Vec3(0.010f, 0f, 0.040f), Vec3(0.05f, 0.05f, 0.05f)),
+        JointDef("HEAD", "mHead", Vec3(0.020f, 0f, 0.070f), Vec3(0.11f, 0.09f, 0.11f)),
+        JointDef("L_CLAVICLE", "mCollarLeft", Vec3(0.020f, 0.020f, 0.020f), Vec3(0.05f, 0.07f, 0.05f)),
+        JointDef("R_CLAVICLE", "mCollarRight", Vec3(0.020f, -0.020f, 0.020f), Vec3(0.05f, 0.07f, 0.05f)),
+        JointDef("L_UPPER_ARM", "mShoulderLeft", Vec3(0f, 0.120f, 0.010f), Vec3(0.05f, 0.17f, 0.05f)),
+        JointDef("R_UPPER_ARM", "mShoulderRight", Vec3(0f, -0.120f, 0.010f), Vec3(0.05f, 0.17f, 0.05f)),
+        JointDef("L_LOWER_ARM", "mElbowLeft", Vec3(0f, 0.100f, 0f), Vec3(0.04f, 0.14f, 0.04f)),
+        JointDef("R_LOWER_ARM", "mElbowRight", Vec3(0f, -0.100f, 0f), Vec3(0.04f, 0.14f, 0.04f)),
+        JointDef("L_HAND", "mWristLeft", Vec3(0.010f, 0.050f, 0f), Vec3(0.05f, 0.08f, 0.03f)),
+        JointDef("R_HAND", "mWristRight", Vec3(0.010f, -0.050f, 0f), Vec3(0.05f, 0.08f, 0.03f)),
+        JointDef("L_UPPER_LEG", "mHipLeft", Vec3(-0.020f, 0f, -0.200f), Vec3(0.09f, 0.09f, 0.32f)),
+        JointDef("R_UPPER_LEG", "mHipRight", Vec3(-0.020f, 0f, -0.200f), Vec3(0.09f, 0.09f, 0.32f)),
+        JointDef("L_LOWER_LEG", "mKneeLeft", Vec3(-0.020f, 0f, -0.200f), Vec3(0.06f, 0.06f, 0.25f)),
+        JointDef("R_LOWER_LEG", "mKneeRight", Vec3(-0.020f, 0f, -0.200f), Vec3(0.06f, 0.06f, 0.25f)),
+        JointDef("L_FOOT", "mAnkleLeft", Vec3(0.077f, 0f, -0.041f), Vec3(0.11f, 0.05f, 0.05f)),
+        JointDef("R_FOOT", "mAnkleRight", Vec3(0.077f, 0f, -0.041f), Vec3(0.11f, 0.05f, 0.05f)),
+    )
+
+    val JOINT_INDEX: Map<String, Int> = JOINTS.withIndex().associate { (i, j) -> j.name to i }
+
+    /**
+     * Exact parent bone + local offset for all 48 body attachment points (`AttachmentPoint` ids
+     * 1..30 and 39..55), matching Second Life's `avatar_lad.xml` attachment table.
+     */
+    val ATTACHMENT_ANCHORS: Map<Int, AttachAnchor> = mapOf(
+        1 to AttachAnchor("mChest", Vec3(0.06f, 0f, 0.08f)),             // Chest
+        2 to AttachAnchor("mSkull", Vec3(0f, 0f, 0.04f)),                // Skull
+        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f)),      // Left Shoulder
+        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f)),    // Right Shoulder
+        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f)),            // Left Hand
+        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f)),          // Right Hand
+        7 to AttachAnchor("mFootLeft", Vec3(0f, 0f, 0f)),                // Left Foot
+        8 to AttachAnchor("mFootRight", Vec3(0f, 0f, 0f)),               // Right Foot
+        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f)),            // Spine
+        10 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)),                 // Pelvis
+        11 to AttachAnchor("mHead", Vec3(0.10f, 0f, -0.01f)),            // Mouth
+        12 to AttachAnchor("mHead", Vec3(0.09f, 0f, -0.05f)),            // Chin
+        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f)),             // Left Ear
+        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f)),            // Right Ear
+        15 to AttachAnchor("mEyeLeft", Vec3(0f, 0f, 0f)),                // Left Eyeball
+        16 to AttachAnchor("mEyeRight", Vec3(0f, 0f, 0f)),               // Right Eyeball
+        17 to AttachAnchor("mHead", Vec3(0.11f, 0f, 0.04f)),             // Nose
+        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f)),      // R Upper Arm
+        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f)),         // R Forearm
+        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f)),        // L Upper Arm
+        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f)),           // L Forearm
+        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f)),        // Right Hip
+        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f)),           // R Upper Leg
+        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f)),          // R Lower Leg
+        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f)),          // Left Hip
+        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f)),            // L Upper Leg
+        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f)),           // L Lower Leg
+        28 to AttachAnchor("mTorso", Vec3(0.08f, 0f, 0.04f)),            // Stomach
+        29 to AttachAnchor("mChest", Vec3(0.08f, 0.08f, 0.04f)),         // Left Pec
+        30 to AttachAnchor("mChest", Vec3(0.08f, -0.08f, 0.04f)),        // Right Pec
+        39 to AttachAnchor("mNeck", Vec3(0f, 0f, 0.04f)),                // Neck
+        40 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)),                 // Avatar Center
+        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f)),       // Left Ring Finger
+        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f)),     // Right Ring Finger
+        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f)),                  // Tail Base
+        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f)),                  // Tail Tip
+        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f)),              // Left Wing
+        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f)),             // Right Wing
+        47 to AttachAnchor("mFaceJaw", Vec3(0f, 0f, 0f)),                // Jaw
+        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f)),           // Alt Left Ear
+        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f)),          // Alt Right Ear
+        50 to AttachAnchor("mFaceEyeAltLeft", Vec3(0f, 0f, 0f)),         // Alt Left Eye
+        51 to AttachAnchor("mFaceEyeAltRight", Vec3(0f, 0f, 0f)),        // Alt Right Eye
+        52 to AttachAnchor("mFaceTongueTip", Vec3(0f, 0f, 0f)),          // Tongue
+        53 to AttachAnchor("mGroin", Vec3(0f, 0f, 0f)),                  // Groin
+        54 to AttachAnchor("mHindLimb4Left", Vec3(0f, 0f, 0f)),          // Left Hind Foot
+        55 to AttachAnchor("mHindLimb4Right", Vec3(0f, 0f, 0f)),         // Right Hind Foot
+    )
+
+    /** Bind-pose world (avatar-root) positions of every joint, unscaled (heightScale = 1, pelvis at origin). */
+    val REST_POSITIONS: Array<Vec3> = Array(JOINTS.size) { Vec3.ZERO }.also { out ->
+        for ((i, j) in JOINTS.withIndex()) {
+            val pIdx = j.parent?.let { JOINT_INDEX[it] }
+            out[i] = if (pIdx == null) j.pos else out[pIdx] + j.pos
+        }
+    }
+
+    /** Compute a live posed skeleton in avatar-root space. */
+    fun computePose(
+        avatarScaleZ: Float,
+        hoverZ: Float = 0f,
+        motion: AvatarMotionPose = AvatarMotionPose.STAND,
+        phaseSeconds: Float = 0f,
+        blendedPose: BlendedPose? = null,
+        shapeMorph: AvatarShapeMorph? = null,
+    ): AvatarPose {
+        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+        val hScale = clampedH / REST_HEIGHT
+        val extraHover = shapeMorph?.extraHoverZ ?: 0f
+        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
+
+        val localRot = HashMap<String, Quat>(18)
+        var pelvisOffsetZ = 0f
+
+        when (motion) {
+            AvatarMotionPose.STAND -> {
+                val breath = sin(phaseSeconds * 1.4f)
+                localRot["mTorso"] = euler(0f, 0.015f * breath, 0f)
+                localRot["mChest"] = euler(0f, 0.02f * breath, 0f)
+                localRot["mHead"] = euler(0f, -0.02f * breath, 0.025f * sin(phaseSeconds * 0.55f))
+                // Natural relaxed arms down at the sides (rotated down from T-pose +/-Y toward -Z).
+                localRot["mCollarLeft"] = euler(-0.14f, 0f, 0f)
+                localRot["mCollarRight"] = euler(0.14f, 0f, 0f)
+                localRot["mShoulderLeft"] = euler(-1.14f, -0.04f, -0.05f)
+                localRot["mShoulderRight"] = euler(1.14f, -0.04f, 0.05f)
+                localRot["mElbowLeft"] = euler(-0.10f, -0.18f, 0.14f)
+                localRot["mElbowRight"] = euler(0.10f, -0.18f, -0.14f)
+            }
+            AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
+                val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
+                val stride = if (motion == AvatarMotionPose.RUN) 0.62f else 0.38f
+                val armSwing = if (motion == AvatarMotionPose.RUN) 0.55f else 0.30f
+                val s = sin(phaseSeconds * freq)
+                val c = cos(phaseSeconds * freq)
+                pelvisOffsetZ = kotlin.math.abs(c) * (if (motion == AvatarMotionPose.RUN) 0.05f else 0.025f) * hScale
+                localRot["mPelvis"] = euler(0f, if (motion == AvatarMotionPose.RUN) 0.12f else 0.04f, 0.06f * s)
+                localRot["mChest"] = euler(0f, 0.04f, -0.08f * s)
+                // Legs: negative Y rotation swings leg forward (+X); positive knee Y bends calf back (-X).
+                localRot["mHipLeft"] = euler(0f, -stride * s, 0f)
+                localRot["mHipRight"] = euler(0f, stride * s, 0f)
+                localRot["mKneeLeft"] = euler(0f, (stride * 0.85f * (-s).coerceAtLeast(0f)) + 0.08f, 0f)
+                localRot["mKneeRight"] = euler(0f, (stride * 0.85f * s.coerceAtLeast(0f)) + 0.08f, 0f)
+                // Opposite arm swing
+                localRot["mCollarLeft"] = euler(-0.14f, 0f, 0f)
+                localRot["mCollarRight"] = euler(0.14f, 0f, 0f)
+                localRot["mShoulderLeft"] = euler(-1.12f, armSwing * s, -0.05f)
+                localRot["mShoulderRight"] = euler(1.12f, -armSwing * s, 0.05f)
+                localRot["mElbowLeft"] = euler(-0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, 0.12f)
+                localRot["mElbowRight"] = euler(0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, -0.12f)
+            }
+            AvatarMotionPose.SIT, AvatarMotionPose.SIT_GROUND -> {
+                pelvisOffsetZ = if (motion == AvatarMotionPose.SIT_GROUND) -0.58f * hScale else -0.30f * hScale
+                localRot["mTorso"] = euler(0f, 0.06f, 0f)
+                localRot["mHipLeft"] = euler(0.06f, -1.48f, 0.08f)
+                localRot["mHipRight"] = euler(-0.06f, -1.48f, -0.08f)
+                localRot["mKneeLeft"] = euler(0f, if (motion == AvatarMotionPose.SIT_GROUND) 1.85f else 1.45f, 0f)
+                localRot["mKneeRight"] = euler(0f, if (motion == AvatarMotionPose.SIT_GROUND) 1.85f else 1.45f, 0f)
+                localRot["mCollarLeft"] = euler(-0.12f, 0f, 0f)
+                localRot["mCollarRight"] = euler(0.12f, 0f, 0f)
+                localRot["mShoulderLeft"] = euler(-1.05f, -0.22f, -0.08f)
+                localRot["mShoulderRight"] = euler(1.05f, -0.22f, 0.08f)
+                localRot["mElbowLeft"] = euler(-0.12f, -0.55f, 0.20f)
+                localRot["mElbowRight"] = euler(0.12f, -0.55f, -0.20f)
+            }
+            AvatarMotionPose.FLY -> {
+                val bob = sin(phaseSeconds * 2.1f)
+                pelvisOffsetZ = 0.05f * bob * hScale
+                localRot["mPelvis"] = euler(0f, 0.52f, 0f)
+                localRot["mChest"] = euler(0f, -0.15f, 0f)
+                localRot["mHead"] = euler(0f, -0.32f, 0f)
+                localRot["mHipLeft"] = euler(0f, 0.16f + 0.06f * bob, 0f)
+                localRot["mHipRight"] = euler(0f, 0.24f - 0.06f * bob, 0f)
+                localRot["mKneeLeft"] = euler(0f, 0.22f, 0f)
+                localRot["mKneeRight"] = euler(0f, 0.34f, 0f)
+                localRot["mShoulderLeft"] = euler(-0.85f, 0.28f, -0.15f)
+                localRot["mShoulderRight"] = euler(0.85f, 0.28f, 0.15f)
+                localRot["mElbowLeft"] = euler(-0.10f, -0.30f, 0.10f)
+                localRot["mElbowRight"] = euler(0.10f, -0.30f, -0.10f)
+            }
+            AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP -> {
+                val bob = sin(phaseSeconds * 2.2f)
+                pelvisOffsetZ = 0.04f * bob * hScale
+                localRot["mHipLeft"] = euler(0f, -0.22f, 0f)
+                localRot["mHipRight"] = euler(0f, 0.14f, 0f)
+                localRot["mKneeLeft"] = euler(0f, 0.45f, 0f)
+                localRot["mKneeRight"] = euler(0f, 0.28f, 0f)
+                localRot["mShoulderLeft"] = euler(-0.88f, -0.05f, -0.10f)
+                localRot["mShoulderRight"] = euler(0.88f, -0.05f, 0.10f)
+                localRot["mElbowLeft"] = euler(-0.12f, -0.38f, 0.16f)
+                localRot["mElbowRight"] = euler(0.12f, -0.38f, -0.16f)
+            }
+            AvatarMotionPose.CROUCH -> {
+                pelvisOffsetZ = -0.32f * hScale
+                localRot["mTorso"] = euler(0f, 0.25f, 0f)
+                localRot["mHipLeft"] = euler(0f, -0.82f, 0f)
+                localRot["mHipRight"] = euler(0f, -0.82f, 0f)
+                localRot["mKneeLeft"] = euler(0f, 1.42f, 0f)
+                localRot["mKneeRight"] = euler(0f, 1.42f, 0f)
+                localRot["mAnkleLeft"] = euler(0f, -0.58f, 0f)
+                localRot["mAnkleRight"] = euler(0f, -0.58f, 0f)
+                localRot["mShoulderLeft"] = euler(-1.05f, -0.18f, -0.05f)
+                localRot["mShoulderRight"] = euler(1.05f, -0.18f, 0.05f)
+                localRot["mElbowLeft"] = euler(-0.10f, -0.45f, 0.14f)
+                localRot["mElbowRight"] = euler(0.10f, -0.45f, -0.14f)
+            }
+        }
+
+        // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
+        if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
+            for ((jointName, q) in blendedPose.rotations) {
+                localRot[jointName] = normalizeQuat(q)
+            }
+        }
+
+        val worldPos = Array(JOINTS.size) { Vec3.ZERO }
+        val worldRot = Array(JOINTS.size) { Quat.IDENTITY }
+        val worldMat = Array(JOINTS.size) { FloatArray(16) }
+
+        for ((i, j) in JOINTS.withIndex()) {
+            val lRot = localRot[j.name] ?: Quat.IDENTITY
+            val morphOff = shapeMorph?.offsetFor(j.name) ?: Vec3.ZERO
+            val animOff = blendedPose?.positions?.get(j.name) ?: Vec3.ZERO
+            val scaledOffset = Vec3(
+                (j.pos.x + morphOff.x + animOff.x) * hScale,
+                (j.pos.y + morphOff.y + animOff.y) * hScale,
+                (j.pos.z + morphOff.z + animOff.z) * hScale,
+            )
+            val pIdx = j.parent?.let { JOINT_INDEX[it] }
+            val pos: Vec3
+            val rot: Quat
+            if (pIdx == null) {
+                pos = Vec3(scaledOffset.x, scaledOffset.y, pelvisBaseZ + pelvisOffsetZ + scaledOffset.z)
+                rot = lRot
+            } else {
+                val pPos = worldPos[pIdx]
+                val pRot = worldRot[pIdx]
+                pos = pPos + pRot.rotate(scaledOffset)
+                rot = normalizeQuat(pRot * lRot)
+            }
+            worldPos[i] = pos
+            worldRot[i] = rot
+            val ms = shapeMorph?.scaleFor(j.name)
+            if (ms != null) {
+                composeTRS(pos, rot, hScale * ms.x, hScale * ms.y, hScale * ms.z, worldMat[i])
+            } else {
+                composeTRS(pos, rot, hScale, worldMat[i])
+            }
+        }
+
+        return AvatarPose(hScale, pelvisBaseZ + pelvisOffsetZ, worldPos, worldRot, worldMat)
+    }
+
+    /** Intrinsic Z * Y * X Euler angles (radians) -> unit quaternion. */
+    private fun euler(rx: Float, ry: Float, rz: Float): Quat {
+        val cx = cos(rx * 0.5f); val sx = sin(rx * 0.5f)
+        val cy = cos(ry * 0.5f); val sy = sin(ry * 0.5f)
+        val cz = cos(rz * 0.5f); val sz = sin(rz * 0.5f)
+        return normalizeQuat(
+            Quat(
+                sx * cy * cz - cx * sy * sz,
+                cx * sy * cz + sx * cy * sz,
+                cx * cy * sz - sx * sy * cz,
+                cx * cy * cz + sx * sy * sz,
+            ),
+        )
+    }
+
+    private fun normalizeQuat(q: Quat): Quat {
+        val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+        return if (len > 1e-6f) Quat(q.x / len, q.y / len, q.z / len, q.w / len) else Quat.IDENTITY
+    }
+
+    /** Write column-major T * R * uniformS into [out]. */
+    internal fun composeTRS(p: Vec3, q: Quat, s: Float, out: FloatArray) =
+        composeTRS(p, q, s, s, s, out)
+
+    /** Write column-major T * R * diag(sx, sy, sz) into [out]. */
+    internal fun composeTRS(p: Vec3, q: Quat, sx: Float, sy: Float, sz: Float, out: FloatArray) {
+        val xx = q.x * q.x; val yy = q.y * q.y; val zz = q.z * q.z
+        val xy = q.x * q.y; val xz = q.x * q.z; val yz = q.y * q.z
+        val wx = q.w * q.x; val wy = q.w * q.y; val wz = q.w * q.z
+        out[0] = (1f - 2f * (yy + zz)) * sx; out[1] = 2f * (xy + wz) * sx; out[2] = 2f * (xz - wy) * sx; out[3] = 0f
+        out[4] = 2f * (xy - wz) * sy; out[5] = (1f - 2f * (xx + zz)) * sy; out[6] = 2f * (yz + wx) * sy; out[7] = 0f
+        out[8] = 2f * (xz + wy) * sz; out[9] = 2f * (yz - wx) * sz; out[10] = (1f - 2f * (xx + yy)) * sz; out[11] = 0f
+        out[12] = p.x; out[13] = p.y; out[14] = p.z; out[15] = 1f
+    }
+}
+
+/** Posed joint transforms for one avatar in avatar-root space. */
+class AvatarPose(
+    val heightScale: Float,
+    val pelvisZ: Float,
+    private val positions: Array<Vec3>,
+    private val rotations: Array<Quat>,
+    private val matrices: Array<FloatArray>,
+) {
+    fun jointMatrix(name: String): FloatArray? = AvatarRig.JOINT_INDEX[name]?.let { matrices[it] }
+    fun pelvisMatrix(): FloatArray = matrices[0]
+    fun jointPosition(name: String): Vec3 = AvatarRig.JOINT_INDEX[name]?.let { positions[it] } ?: positions[0]
+    fun jointRotation(name: String): Quat = AvatarRig.JOINT_INDEX[name]?.let { rotations[it] } ?: rotations[0]
+
+    /**
+     * Local (avatar-root space) position and rotation of a body attachment point
+     * ([AttachmentPoint] ids 1..30, 39..55). Unknown ids fall back to Avatar Center (`mPelvis`).
+     */
+    fun attachmentTransform(pointId: Int): Pair<Vec3, Quat> {
+        val anchor = AvatarRig.ATTACHMENT_ANCHORS[pointId] ?: AvatarRig.ATTACHMENT_ANCHORS.getValue(40)
+        val idx = AvatarRig.JOINT_INDEX[anchor.bone] ?: 0
+        val bonePos = positions[idx]
+        val boneRot = rotations[idx]
+        val scaledOff = Vec3(anchor.offset.x * heightScale, anchor.offset.y * heightScale, anchor.offset.z * heightScale)
+        return (bonePos + boneRot.rotate(scaledOff)) to boneRot
+    }
+}
+
+/**
+ * Linear-blend CPU mesh skinner for both Second Life `LlMesh` rigged attachments
+ * (mesh bodies, heads, hair, clothing) and the articulated system avatar body.
+ */
+object MeshSkinner {
+    /** Column-major 4x4 matrix product `out = a * b`. */
+    fun mul4(a: FloatArray, b: FloatArray, out: FloatArray = FloatArray(16)): FloatArray {
+        for (col in 0..3) {
+            val c = col * 4
+            val b0 = b[c]; val b1 = b[c + 1]; val b2 = b[c + 2]; val b3 = b[c + 3]
+            out[c] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3
+            out[c + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3
+            out[c + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+            out[c + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+        }
+        return out
+    }
+
+    /**
+     * Precompute one column-major 4x4 skinning matrix per joint in [skin]:
+     * `M[j] = JointWorld[j] * InverseBind[j] * BindShape`.
+     *
+     * Unknown/custom joints fall back to `PelvisWorld * BindShape` (equivalent to parenting
+     * the custom joint rigidly to the pelvis in bind pose) so vertices never collapse to origin.
+     */
+    fun palette(skin: LlMesh.MeshSkin, pose: AvatarPose): Array<FloatArray> {
+        val pelvis = pose.pelvisMatrix()
+        val pelvisBind = mul4(pelvis, skin.bindShape)
+        val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
+        val tmp = FloatArray(16)
+        return Array(skin.jointNames.size) { j ->
+            val jointWorld = pose.jointMatrix(skin.jointNames[j])
+            val mat = if (jointWorld != null) {
+                mul4(skin.inverseBind[j], skin.bindShape, tmp)
+                mul4(jointWorld, tmp)
+            } else {
+                pelvisBind.copyOf()
+            }
+            if (pelvisOff != 0f) {
+                mat[14] += pelvisOff * pose.heightScale
+            }
+            mat
+        }
+    }
+
+    /**
+     * Flatten a joint matrix [palette] into a contiguous column-major float array (`count * 16` floats)
+     * ready for Filament's `RenderableManager.setBonesAsMatrices(...)` GPU hardware skinning.
+     */
+    fun flattenPalette(palette: Array<FloatArray>, out: FloatArray = FloatArray(palette.size * 16)): FloatArray {
+        val count = minOf(palette.size, out.size / 16)
+        for (j in 0 until count) {
+            System.arraycopy(palette[j], 0, out, j * 16, 16)
+        }
+        return out
+    }
+
+    /**
+     * Deform one rigged [MeshFace] into avatar-root space using [pose] and [skin].
+     * If the face is unrigged, transforms rigidly by `PelvisWorld * BindShape` when [skin] is present.
+     */
+    fun skinFace(face: MeshFace, skin: LlMesh.MeshSkin, pose: AvatarPose, palette: Array<FloatArray> = palette(skin, pose)): MeshFace {
+        val n = face.vertexCount
+        val outPos = FloatArray(n * 3)
+        val outNrm = FloatArray(n * 3)
+        val joints = face.skinJoints
+        val weights = face.skinWeights
+        val fallback = mul4(pose.pelvisMatrix(), skin.bindShape)
+
+        for (v in 0 until n) {
+            val p3 = v * 3
+            val vx = face.positions[p3]; val vy = face.positions[p3 + 1]; val vz = face.positions[p3 + 2]
+            val nx = face.normals[p3]; val ny = face.normals[p3 + 1]; val nz = face.normals[p3 + 2]
+
+            var rx = 0f; var ry = 0f; var rz = 0f
+            var rnx = 0f; var rny = 0f; var rnz = 0f
+            var wSum = 0f
+
+            if (joints != null && weights != null) {
+                val base = v * 4
+                for (k in 0 until 4) {
+                    val w = weights[base + k]
+                    if (w <= 1e-6f) continue
+                    val jIdx = joints[base + k]
+                    if (jIdx !in palette.indices) continue
+                    val m = palette[jIdx]
+                    rx += w * (m[0] * vx + m[4] * vy + m[8] * vz + m[12])
+                    ry += w * (m[1] * vx + m[5] * vy + m[9] * vz + m[13])
+                    rz += w * (m[2] * vx + m[6] * vy + m[10] * vz + m[14])
+                    rnx += w * (m[0] * nx + m[4] * ny + m[8] * nz)
+                    rny += w * (m[1] * nx + m[5] * ny + m[9] * nz)
+                    rnz += w * (m[2] * nx + m[6] * ny + m[10] * nz)
+                    wSum += w
+                }
+            }
+
+            if (wSum <= 1e-5f) {
+                val m = fallback
+                rx = m[0] * vx + m[4] * vy + m[8] * vz + m[12]
+                ry = m[1] * vx + m[5] * vy + m[9] * vz + m[13]
+                rz = m[2] * vx + m[6] * vy + m[10] * vz + m[14]
+                rnx = m[0] * nx + m[4] * ny + m[8] * nz
+                rny = m[1] * nx + m[5] * ny + m[9] * nz
+                rnz = m[2] * nx + m[6] * ny + m[10] * nz
+            } else if (wSum < 0.999f || wSum > 1.001f) {
+                val inv = 1f / wSum
+                rx *= inv; ry *= inv; rz *= inv
+            }
+
+            outPos[p3] = rx; outPos[p3 + 1] = ry; outPos[p3 + 2] = rz
+            val nLen = sqrt(rnx * rnx + rny * rny + rnz * rnz)
+            if (nLen > 1e-6f) {
+                outNrm[p3] = rnx / nLen; outNrm[p3 + 1] = rny / nLen; outNrm[p3 + 2] = rnz / nLen
+            } else {
+                outNrm[p3] = 0f; outNrm[p3 + 1] = 0f; outNrm[p3 + 2] = 1f
+            }
+        }
+        return MeshFace(face.faceIndex, outPos, outNrm, face.uvs, face.indices, joints, weights)
+    }
+}

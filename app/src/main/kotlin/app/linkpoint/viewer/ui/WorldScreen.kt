@@ -1,19 +1,60 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.EventSeat
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,38 +67,145 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderer
-import kotlinx.coroutines.delay
+import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class ActiveWorldTool { NONE, AREA_SEARCH, PHOTOTOOLS, VOICE_MIXER, RLVA_AUDIT }
 
 @Composable
 fun WorldScreen(
     host: ViewerHost,
     zenMode: Boolean = false,
     onToggleZen: () -> Unit = {},
+    onFocusChat: () -> Unit = {},
 ) {
     val ctx = LocalContext.current.applicationContext
-    val renderer = remember { WorldRenderer(ctx, host.session, host.meshes, host.textures, host.sculpts, host.materials) }
+    val scope = rememberCoroutineScope()
+    val renderer = remember {
+        WorldRenderer(
+            context = ctx,
+            session = host.session,
+            meshes = host.meshes,
+            textureFetcher = host.textures,
+            sculpts = host.sculpts,
+            materialFetcher = host.materials,
+            animFetcher = host.animations,
+        ).also { r ->
+            r.onCameraPoseUpdated = host.soundController::updateCameraPose
+        }
+    }
+
+    var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
+
+    // Synchronize graphics & power-user settings into WorldRenderer.
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()
     LaunchedEffect(shadowDetail) { renderer.shadowDetail = shadowDetail }
     val glowOn by host.glowOn.collectAsState()
     LaunchedEffect(glowOn) { renderer.glowOn = glowOn }
-    val owner = LocalLifecycleOwner.current
+    val vramBudgetMb by host.vramBudgetMb.collectAsState()
+    LaunchedEffect(vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
+    val maxArc by host.maxAvatarComplexity.collectAsState()
+    val avatarOverrides by host.avatarOverrides.collectAsState()
+    LaunchedEffect(maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
+    val stereoEnabled by host.stereoPreviewEnabled.collectAsState()
+    LaunchedEffect(stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
+    LaunchedEffect(gpuSkinning) { renderer.gpuSkinningEnabled = gpuSkinning }
+    val shadowScale by host.shadowResolutionScale.collectAsState()
+    LaunchedEffect(shadowScale) { renderer.shadowResolutionScale = shadowScale }
+    val xrIpdMm by host.xrIpdMm.collectAsState()
+    LaunchedEffect(xrIpdMm, stereoEnabled) {
+        renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(
+            enabled = stereoEnabled,
+            ipdMeters = xrIpdMm / 1000f,
+        )
+    }
+    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
+    val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
+    DisposableEffect(xrManager, stereoEnabled, xrHeadTracking) {
+        xrManager.onHeadPose = { q ->
+            renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
+        }
+        if (stereoEnabled && xrHeadTracking) {
+            xrManager.startTracking()
+        } else {
+            xrManager.stopTracking()
+        }
+        onDispose {
+            xrManager.stopTracking()
+            xrManager.onHeadPose = null
+        }
+    }
+    val activeBeacon by host.activeBeacon.collectAsState()
+    LaunchedEffect(activeBeacon) { renderer.activeBeacon = activeBeacon }
 
+    val focusTarget by host.focusCameraTarget.collectAsState()
+    LaunchedEffect(focusTarget) {
+        val target = focusTarget ?: return@LaunchedEffect
+        renderer.cameraRig.focusOn(target)
+        host.focusCameraTarget.value = null
+    }
+
+    val isSeated by host.session.isSeated.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val axes by host.worldInput.axes.collectAsState()
+    val inputConfig by host.worldInput.config.collectAsState()
+
+    var selectedPick by remember { mutableStateOf<PickHit?>(null) }
+    var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
+    var capturingPhoto by remember { mutableStateOf(false) }
+    var captureStatus by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(renderer) {
+        renderer.onWorldPick = { hit ->
+            selectedPick = hit
+            activeTool = ActiveWorldTool.NONE
+        }
+    }
+
+    // Back button closes floating tool drawer or pick sheet first.
+    BackHandler(enabled = selectedPick != null || activeTool != ActiveWorldTool.NONE) {
+        selectedPick = null
+        activeTool = ActiveWorldTool.NONE
+    }
+
+    val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
+        host.worldInput.worldActive = true
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) renderer.start()
-            if (e == Lifecycle.Event.ON_PAUSE) renderer.stop()
+            if (e == Lifecycle.Event.ON_RESUME) {
+                host.worldInput.worldActive = true
+                renderer.start()
+            }
+            if (e == Lifecycle.Event.ON_PAUSE) {
+                host.worldInput.worldActive = false
+                host.worldInput.clearHeld()
+                renderer.stop()
+            }
         }
         owner.lifecycle.addObserver(obs)
         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) renderer.start()
         onDispose {
             owner.lifecycle.removeObserver(obs)
+            host.worldInput.worldActive = false
+            host.worldInput.clearHeld()
             host.session.setMovement(0, 0)
+            renderer.onWorldPick = null
             renderer.destroy()
         }
     }
@@ -70,16 +218,147 @@ fun WorldScreen(
     var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
     var hudMenuOpen by remember { mutableStateOf(false) }
 
-    // Send movement at 10 Hz while any control is active, using the camera heading as the avatar's heading.
+    // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
+    LaunchedEffect(host.worldInput) {
+        host.worldInput.actions.collect { action ->
+            when (action) {
+                WorldAction.TOGGLE_FLY -> {
+                    fly = !fly
+                    if (!fly) up = 0
+                }
+                WorldAction.TOGGLE_RUN -> {
+                    host.session.setAlwaysRun(!host.session.alwaysRun.value)
+                }
+                WorldAction.TOGGLE_MOUSELOOK -> {
+                    renderer.cameraRig.toggleMouselook()
+                    camModeLabel = renderer.cameraRig.mode.label
+                }
+                WorldAction.RESET_CAMERA -> {
+                    renderer.cameraRig.resetToDefault()
+                    camModeLabel = renderer.cameraRig.mode.label
+                }
+                WorldAction.INTERACT_RETICLE -> {
+                    renderer.pickCenter()?.let { hit ->
+                        selectedPick = hit
+                        activeTool = ActiveWorldTool.NONE
+                    }
+                }
+                WorldAction.SIT_OR_STAND -> {
+                    if (host.session.isSeated.value) {
+                        host.session.standUp()
+                    } else {
+                        val hit = renderer.pickCenter()
+                        hit?.fullId?.let { id -> if (!hit.isAvatar) host.session.sitOn(id) }
+                    }
+                }
+                WorldAction.TOGGLE_VOICE_MUTE -> {
+                    host.session.voice.setMicrophoneMuted(!host.session.voice.microphoneMuted)
+                }
+                WorldAction.FOCUS_CHAT -> onFocusChat()
+                WorldAction.TOGGLE_ZEN_HUD -> onToggleZen()
+                WorldAction.OPEN_QUICK_MENU -> {
+                    activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    // Smooth ~60 Hz hardware look/turn/zoom + 10 Hz simulator AgentUpdate movement dispatch.
     LaunchedEffect(Unit) {
+        var accumMs = 0L
         while (true) {
-            val fwd = if (pad.y < -0.3f) 1 else if (pad.y > 0.3f) -1 else 0
-            val strafe = if (pad.x < -0.3f) 1 else if (pad.x > 0.3f) -1 else 0
-            host.session.setMovement(fwd, strafe, up, renderer.yaw, fly)
-            stats = renderer.stats
-            wornHuds = renderer.wornHuds
-            displayedHud = renderer.displayedHudId
-            delay(100)
+            val dt = 0.016f
+            val curAxes = host.worldInput.axes.value
+            val cfg = host.worldInput.config.value
+
+            // Continuous camera orbit / mouselook / zoom from keyboard chords or right analog stick.
+            if (abs(curAxes.lookYaw) > 0.01f || abs(curAxes.lookPitch) > 0.01f) {
+                renderer.cameraRig.orbit(
+                    deltaYaw = -curAxes.lookYaw * 2.2f * dt,
+                    deltaPitch = curAxes.lookPitch * 1.8f * dt,
+                )
+            }
+            if (abs(curAxes.turnYaw) > 0.01f) {
+                renderer.cameraRig.orbit(deltaYaw = curAxes.turnYaw * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
+            }
+            if (abs(curAxes.zoomDelta) > 0.01f) {
+                renderer.cameraRig.zoom(-curAxes.zoomDelta * 12f * dt)
+            }
+
+            accumMs += 16L
+            if (accumMs >= 96L) {
+                accumMs = 0L
+                val touchFwd = if (pad.y < -0.3f) 1 else if (pad.y > 0.3f) -1 else 0
+                val touchStrafe = if (pad.x < -0.3f) 1 else if (pad.x > 0.3f) -1 else 0
+                val hwFwd = if (curAxes.moveForward > 0.2f) 1 else if (curAxes.moveForward < -0.2f) -1 else 0
+                val hwStrafe = if (curAxes.moveStrafe > 0.2f) 1 else if (curAxes.moveStrafe < -0.2f) -1 else 0
+                val hwUp = if (curAxes.moveUp > 0.2f) 1 else if (curAxes.moveUp < -0.2f) -1 else 0
+                val hwTurn = if (curAxes.turnYaw > 0.2f) 1 else if (curAxes.turnYaw < -0.2f) -1 else 0
+
+                val fwd = if (hwFwd != 0) hwFwd else touchFwd
+                val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
+                val vertical = if (hwUp != 0) hwUp else up
+
+                host.session.setMovement(
+                    forward = fwd,
+                    strafe = strafe,
+                    up = vertical,
+                    yaw = renderer.yaw,
+                    fly = fly,
+                    turn = hwTurn,
+                    mouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
+                )
+                stats = renderer.stats
+                wornHuds = renderer.wornHuds
+                displayedHud = renderer.displayedHudId
+                camModeLabel = renderer.cameraRig.mode.label
+            }
+            delay(16)
+        }
+    }
+
+    fun trigger2dSnapshot() {
+        val sv = surfaceViewRef ?: return
+        capturingPhoto = true
+        captureStatus = "Capturing 2D snapshot…"
+        scope.launch {
+            val saved = SnapshotCapture.save2dSnapshot(ctx, sv)
+            captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
+            capturingPhoto = false
+        }
+    }
+
+    fun trigger360Panorama() {
+        val sv = surfaceViewRef ?: return
+        capturingPhoto = true
+        captureStatus = "Capturing 6 cubemap views…"
+        scope.launch {
+            try {
+                val origin = renderer.currentEyePosition()
+                val poses = renderer.cameraRig.cubemapPoses(origin)
+                val captured = ArrayList<Bitmap>(6)
+                for ((idx, pose) in poses.withIndex()) {
+                    captureStatus = "Capturing 360° face ${idx + 1}/6…"
+                    renderer.cubemapPoseOverride = pose
+                    delay(80) // allow Filament to draw 2+ clean frames at this face pose
+                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = 512, targetHeight = 512)
+                        ?: break
+                    captured += bmp
+                }
+                renderer.cubemapPoseOverride = null
+                if (captured.size == 6) {
+                    captureStatus = "Stitching equirectangular GPano JPEG…"
+                    val saved = SnapshotCapture.stitchAndSave360Panorama(ctx, captured.toTypedArray())
+                    captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
+                } else {
+                    captured.forEach { it.recycle() }
+                    captureStatus = "360° capture interrupted"
+                }
+            } finally {
+                renderer.cubemapPoseOverride = null
+                capturingPhoto = false
+            }
         }
     }
 
@@ -88,33 +367,156 @@ fun WorldScreen(
     val hudInsetModifier = if (zenMode) Modifier.systemBarsPadding() else Modifier
 
     Box(Modifier.fillMaxSize()) {
-        AndroidView(factory = { c -> SurfaceView(c).also { renderer.attach(it) } }, modifier = Modifier.fillMaxSize())
+        AndroidView(
+            factory = { c ->
+                SurfaceView(c).also {
+                    surfaceViewRef = it
+                    renderer.attach(it)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Subtle center reticle crosshair in Mouselook or when using a game controller.
+        if (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(16.dp)
+                    .border(1.5.dp, cs.primary.copy(alpha = 0.78f), CircleShape),
+            )
+        }
 
         Box(Modifier.fillMaxSize().then(hudInsetModifier)) {
             if (!zenMode) {
-                Surface(
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp),
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surface.copy(alpha = 0.78f),
-                    contentColor = cs.onSurface,
-                    border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+                        .padding(start = 8.dp, top = 8.dp, end = 64.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text("${stats.drawn} drawn / ${stats.objectsInRegion} objects · ${stats.fps} fps", style = MaterialTheme.typography.labelSmall)
-                        Text("${stats.avatars} avatars (placeholders) · ${stats.particles} particles", style = MaterialTheme.typography.labelSmall)
-                        if (stats.meshesPending > 0 || stats.meshesFailed > 0) {
-                            Text("meshes: ${stats.meshesPending} loading, ${stats.meshesFailed} failed", style = MaterialTheme.typography.labelSmall)
+                    // Compact telemetry strip
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surface.copy(alpha = 0.78f),
+                        contentColor = cs.onSurface,
+                        border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+                    ) {
+                        Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                            val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                            Text(
+                                "${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps · ${stats.vramUsedMb}MB",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
+                            val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
+                            val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
+                            val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
+                            Text(
+                                "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} ptcl$shadowSuffix",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                                Text(
+                                    "loading: ${stats.meshesPending} meshes, ${stats.texturesPending} textures",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
                         }
-                        if (stats.sculptsSkipped > 0) {
-                            Text("${stats.sculptsSkipped} sculpts failed to load", style = MaterialTheme.typography.labelSmall)
+                    }
+
+                    // Theme-adapted HUD cockpit toolbar (LCARS pills / Metro tiles / Terminal wireframes / Glass)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        VoiceCockpitPill(
+                            host = host,
+                            onOpenControls = {
+                                selectedPick = null
+                                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                            },
+                        )
+                        if (stereoEnabled) {
+                            ThemedHudChip(
+                                label = "Recenter XR",
+                                active = true,
+                                accent = cs.tertiary,
+                                onClick = { xrManager.recenter() },
+                                modifier = Modifier.testTag("world_xr_recenter_chip"),
+                            )
+                            ThemedHudChip(
+                                label = "Exit Stereo",
+                                active = false,
+                                onClick = { host.setStereoPreviewEnabled(false) },
+                                modifier = Modifier.testTag("world_xr_exit_chip"),
+                            )
                         }
-                        if (stats.texturesPending > 0) {
-                            Text("${stats.texturesPending} textures loading", style = MaterialTheme.typography.labelSmall)
+                        ThemedHudChip(
+                            label = camModeLabel,
+                            icon = Icons.Filled.Videocam,
+                            active = renderer.cameraRig.mode != CameraMode.ORBIT,
+                            onClick = {
+                                renderer.cameraRig.cycleMode()
+                                camModeLabel = renderer.cameraRig.mode.label
+                            },
+                            modifier = Modifier.testTag("world_camera_mode_chip"),
+                        )
+                        ThemedHudChip(
+                            label = "Search",
+                            icon = Icons.Filled.Search,
+                            active = activeTool == ActiveWorldTool.AREA_SEARCH,
+                            onClick = {
+                                selectedPick = null
+                                activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                            },
+                            modifier = Modifier.testTag("world_area_search_chip"),
+                        )
+                        ThemedHudChip(
+                            label = "Photo",
+                            icon = Icons.Filled.CameraAlt,
+                            active = activeTool == ActiveWorldTool.PHOTOTOOLS,
+                            accent = cs.secondary,
+                            onClick = {
+                                selectedPick = null
+                                activeTool = if (activeTool == ActiveWorldTool.PHOTOTOOLS) ActiveWorldTool.NONE else ActiveWorldTool.PHOTOTOOLS
+                            },
+                            modifier = Modifier.testTag("world_phototools_chip"),
+                        )
+                        if (isSeated) {
+                            ThemedHudChip(
+                                label = "Stand",
+                                icon = Icons.Filled.EventSeat,
+                                active = true,
+                                accent = cs.tertiary,
+                                onClick = { host.session.standUp() },
+                                modifier = Modifier.testTag("world_stand_up_chip"),
+                            )
                         }
-                        if (!stats.dynamicSkyIbl) {
-                            Text("Dynamic sky lighting off — flat sky", style = MaterialTheme.typography.labelSmall)
+                        if (activeBeacon != null) {
+                            ThemedHudChip(
+                                label = "Beacon",
+                                icon = Icons.Filled.Clear,
+                                active = true,
+                                accent = cs.tertiary,
+                                onClick = { host.setActiveBeacon(null) },
+                                modifier = Modifier.testTag("world_clear_beacon_chip"),
+                            )
+                        }
+                        if (rlvaEnabled) {
+                            ThemedHudChip(
+                                label = if (rlvaRestrictions.isEmpty()) "RLVa" else "RLVa (${rlvaRestrictions.size})",
+                                icon = Icons.Filled.Shield,
+                                active = rlvaRestrictions.isNotEmpty(),
+                                accent = cs.tertiary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.RLVA_AUDIT) ActiveWorldTool.NONE else ActiveWorldTool.RLVA_AUDIT
+                                },
+                                modifier = Modifier.testTag("world_rlva_badge"),
+                            )
                         }
                     }
                 }
@@ -139,12 +541,14 @@ fun WorldScreen(
                 )
             }
 
-            // Virtual move pad.
+            // Virtual move pad (auto-dims gracefully when keyboard or controller is active, stays tappable).
             val padSize = 120.dp
+            val padAlpha = if (axes.hardwareActive && (inputConfig.keyboardEnabled || inputConfig.gamepadEnabled)) 0.35f else 1f
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
                     .padding(20.dp)
+                    .alpha(padAlpha)
                     .size(padSize)
                     .clip(CircleShape)
                     .background(cs.surface.copy(alpha = 0.55f))
@@ -200,10 +604,8 @@ fun WorldScreen(
                     onClick = { fly = !fly; if (!fly) up = 0 },
                     shape = MaterialTheme.shapes.small,
                     label = { Text("Fly") },
+                    modifier = Modifier.testTag("world_fly_chip"),
                 )
-                // Lumiya's HUD button: shown only while HUDs are worn (its
-                // hasHUDs gate). One worn HUD toggles directly; several open
-                // the picker Lumiya shows as a dialog.
                 if (wornHuds.isNotEmpty()) {
                     Box {
                         FilterChip(
@@ -242,6 +644,81 @@ fun WorldScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Floating theme-adapted tool panels & 3D ray-pick action sheet
+            val pick = selectedPick
+            if (pick != null) {
+                val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
+                WorldActionSheet(
+                    host = host,
+                    hit = pick,
+                    avatarComplexity = complexityReport,
+                    onFocusCamera = { pos ->
+                        renderer.cameraRig.focusOn(pos)
+                        camModeLabel = renderer.cameraRig.mode.label
+                    },
+                    onDismiss = { selectedPick = null },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(12.dp)
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(),
+                )
+            } else {
+                when (activeTool) {
+                    ActiveWorldTool.AREA_SEARCH -> AreaSearchPanel(
+                        host = host,
+                        onFocusTarget = { pos ->
+                            renderer.cameraRig.focusOn(pos)
+                            camModeLabel = renderer.cameraRig.mode.label
+                        },
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = 10.dp)
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
+                        host = host,
+                        cameraRig = renderer.cameraRig,
+                        capturing = capturingPhoto,
+                        captureStatus = captureStatus,
+                        onCapture2d = { trigger2dSnapshot() },
+                        onCapture360 = { trigger360Panorama() },
+                        onHideHud = {
+                            activeTool = ActiveWorldTool.NONE
+                            onToggleZen()
+                        },
+                        onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = 10.dp)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.VOICE_MIXER -> VoiceControlsSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = 10.dp)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = 10.dp)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.NONE -> Unit
                 }
             }
         }

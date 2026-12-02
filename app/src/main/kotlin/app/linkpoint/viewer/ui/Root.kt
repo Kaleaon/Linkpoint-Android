@@ -60,6 +60,7 @@ fun LinkpointApp(host: ViewerHost) {
                 ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
                 else -> Main(host, state)
             }
+            CrashDetectedDialog(host)
         }
     }
 }
@@ -144,6 +145,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val residentSubtitle = session.selfName.orEmpty()
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
+    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
+    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
+
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent = remember(host) {
@@ -151,16 +155,61 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             Column(Modifier.fillMaxSize()) {
                 if (!isZen) {
                     OffersBanner(host)
+                    ScriptPermissionBanner(host)
                     ScriptDialogCard(host)
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (currentTab) {
-                        Tab.CHAT -> ChatScreen(host)
-                        Tab.PEOPLE -> FriendsScreen(host)
-                        Tab.RADAR -> RadarScreen(host)
-                        Tab.MAP -> MapScreen(host)
-                        Tab.WORLD -> WorldScreen(host, zenMode = isZen, onToggleZen = toggleZen)
-                        Tab.MORE -> MoreScreen(host)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val availWidth = maxWidth
+                    val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
+                    if (useSplitCockpit) {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(0.64f).fillMaxHeight()) {
+                                WorldScreen(
+                                    host = host,
+                                    zenMode = false,
+                                    onToggleZen = toggleZen,
+                                    onFocusChat = { splitPaneTab = SplitCockpitPane.CHAT },
+                                )
+                            }
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            AdaptiveSplitCockpitPane(
+                                host = host,
+                                selected = splitPaneTab,
+                                onSelect = { splitPaneTab = it },
+                                onCollapse = { splitCockpitEnabled = false },
+                                modifier = Modifier.weight(0.36f).fillMaxHeight(),
+                            )
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize()) {
+                            when (currentTab) {
+                                Tab.CHAT -> ChatScreen(host)
+                                Tab.PEOPLE -> FriendsScreen(host)
+                                Tab.RADAR -> RadarScreen(host)
+                                Tab.MAP -> MapScreen(host)
+                                Tab.WORLD -> {
+                                    WorldScreen(
+                                        host = host,
+                                        zenMode = isZen,
+                                        onToggleZen = toggleZen,
+                                        onFocusChat = { tab = Tab.CHAT },
+                                    )
+                                    if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
+                                        FilledTonalIconButton(
+                                            onClick = { splitCockpitEnabled = true },
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .padding(8.dp)
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("split_cockpit_expand"),
+                                        ) {
+                                            Icon(Icons.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
+                                        }
+                                    }
+                                }
+                                Tab.MORE -> MoreScreen(host)
+                            }
+                        }
                     }
                 }
                 ErrorRecoveryModal(host, onNavigateFallback = { tab = it })

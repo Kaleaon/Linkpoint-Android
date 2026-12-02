@@ -1,0 +1,315 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AreaSearchEngine
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.delay
+
+/**
+ * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
+ * and quick touch actions. Styled via [ThemedToolPanel] to match all 6 Layout Packs.
+ */
+@Composable
+fun AreaSearchPanel(
+    host: ViewerHost,
+    onFocusTarget: (Vec3) -> Unit = { host.focusCameraTarget.value = it },
+    onClose: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val session = host.session
+    val region by session.region.collectAsState()
+    val activeBeacon by host.activeBeacon.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    var queryText by remember { mutableStateOf("") }
+    var includeObjects by remember { mutableStateOf(true) }
+    var includeAvatars by remember { mutableStateOf(true) }
+    var onlyScripted by remember { mutableStateOf(false) }
+    var onlyHoverText by remember { mutableStateOf(false) }
+    var onlyLights by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+
+    // Refresh results once per second while open so moving objects/avatars update distances.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            tick++
+        }
+    }
+
+    val refPos = remember(region, tick) {
+        val p = region?.position
+        if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 30f)
+    }
+
+    val results = remember(
+        queryText,
+        includeObjects,
+        includeAvatars,
+        onlyScripted,
+        onlyHoverText,
+        onlyLights,
+        tick,
+    ) {
+        AreaSearchEngine.search(
+            scene = session.scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(
+                text = queryText,
+                includeObjects = includeObjects,
+                includeAvatars = includeAvatars,
+                onlyScripted = onlyScripted,
+                onlyWithHoverText = onlyHoverText,
+                onlyLights = onlyLights,
+            ),
+            nameLookup = { session.knownName(it) },
+        )
+    }
+
+    ThemedToolPanel(
+        title = "Area Search",
+        subtitle = "${results.size} matches in region" + (activeBeacon?.let { " · Beacon: ${it.label}" } ?: ""),
+        accentColor = cs.primary,
+        onClose = onClose,
+        modifier = modifier.testTag("area_search_panel"),
+    ) {
+        OutlinedTextField(
+            value = queryText,
+            onValueChange = { queryText = it },
+            placeholder = { Text("Search name, hover text, owner, UUID…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (queryText.isNotEmpty()) {
+                    IconButton(onClick = { queryText = "" }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                .testTag("area_search_input"),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(
+                selected = includeObjects,
+                onClick = { includeObjects = !includeObjects },
+                label = { Text("Objects") },
+                modifier = Modifier.testTag("area_filter_objects"),
+            )
+            FilterChip(
+                selected = includeAvatars,
+                onClick = { includeAvatars = !includeAvatars },
+                label = { Text("Avatars") },
+                modifier = Modifier.testTag("area_filter_avatars"),
+            )
+            FilterChip(
+                selected = onlyScripted,
+                onClick = { onlyScripted = !onlyScripted },
+                label = { Text("Scripted") },
+                modifier = Modifier.testTag("area_filter_scripted"),
+            )
+            FilterChip(
+                selected = onlyHoverText,
+                onClick = { onlyHoverText = !onlyHoverText },
+                label = { Text("Hover Text") },
+                modifier = Modifier.testTag("area_filter_hover"),
+            )
+            FilterChip(
+                selected = onlyLights,
+                onClick = { onlyLights = !onlyLights },
+                label = { Text("Lights") },
+                modifier = Modifier.testTag("area_filter_lights"),
+            )
+        }
+
+        if (activeBeacon != null) {
+            ThemedHudChip(
+                label = "Clear Active Beacon (${activeBeacon!!.label})",
+                icon = Icons.Filled.Clear,
+                active = true,
+                accent = cs.tertiary,
+                onClick = { host.setActiveBeacon(null) },
+                modifier = Modifier.fillMaxWidth().testTag("area_search_clear_beacon"),
+            )
+        }
+
+        if (results.isEmpty()) {
+            Text(
+                text = "No matching objects or residents nearby.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(results.take(150), key = { it.localId }) { item ->
+                    AreaSearchResultRow(
+                        item = item,
+                        isBeaconActive = activeBeacon?.localId == item.localId,
+                        onToggleBeacon = {
+                            if (activeBeacon?.localId == item.localId) {
+                                host.setActiveBeacon(null)
+                            } else {
+                                host.setActiveBeacon(WorldBeacon(item.name, item.worldPos, item.localId))
+                            }
+                        },
+                        onFocus = { onFocusTarget(item.worldPos) },
+                        onTouch = {
+                            session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AreaSearchResultRow(
+    item: AreaSearchItem,
+    isBeaconActive: Boolean,
+    onToggleBeacon: () -> Unit,
+    onFocus: () -> Unit,
+    onTouch: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val tags = buildList {
+                    add("%.1f m".format(item.distanceMeters))
+                    if (item.isAvatar) add("Avatar")
+                    if (item.isScripted) add("Scripted")
+                    if (item.isLight) add("Light")
+                    item.ownerName?.let { add(it) }
+                }.joinToString(" · ")
+                Text(
+                    text = tags,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!item.hoverText.isNullOrBlank()) {
+                    Text(
+                        text = item.hoverText.orEmpty().replace('\n', ' '),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onToggleBeacon,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Explore,
+                    contentDescription = if (isBeaconActive) "Clear beacon" else "Set 3D beacon",
+                    tint = if (isBeaconActive) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = onFocus,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CenterFocusStrong,
+                    contentDescription = "Focus camera",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (!item.isAvatar) {
+                IconButton(
+                    onClick = onTouch,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.TouchApp,
+                        contentDescription = "Touch object",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}

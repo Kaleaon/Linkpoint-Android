@@ -28,6 +28,12 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureEngine
+import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.RlvaEffect
+import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaRestriction
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -143,6 +149,44 @@ class ViewerSession(
     private val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
     /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
     val dialogs: StateFlow<List<ScriptDialog>> = _dialogs
+    private val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
+    /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
+    val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val _mutedIds = MutableStateFlow<Set<UUID>>(emptySet())
+    /** Blocked / muted resident and object UUIDs. */
+    val mutedIds: StateFlow<Set<UUID>> = _mutedIds
+    private val _alwaysRun = MutableStateFlow(false)
+    val alwaysRun: StateFlow<Boolean> = _alwaysRun
+    private val _isSeated = MutableStateFlow(false)
+    val isSeated: StateFlow<Boolean> = _isSeated
+    /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
+    val rlva: RlvaEngine = RlvaEngine(enabled = false)
+    private val _rlvaRestrictions = MutableStateFlow<List<RlvaRestriction>>(emptyList())
+    val rlvaRestrictions: StateFlow<List<RlvaRestriction>> = _rlvaRestrictions
+
+    fun setRlvaEnabled(enabled: Boolean) {
+        rlva.enabled = enabled
+        if (!enabled) rlva.clearAll()
+        _rlvaRestrictions.value = rlva.activeRestrictions()
+    }
+
+    fun clearRlvaRestrictions() {
+        rlva.clearAll()
+        _rlvaRestrictions.value = emptyList()
+    }
+
+    private val _activeGestures = MutableStateFlow<List<ActiveGesture>>(emptyList())
+    /** Currently active gestures loaded from login or ActivateGestures. */
+    val activeGestures: StateFlow<List<ActiveGesture>> = _activeGestures
+    private val _gridSearch = MutableStateFlow(GridSearchState())
+    /** Live Second Life / OpenSim Grid Directory search state and results. */
+    val gridSearch: StateFlow<GridSearchState> = _gridSearch
+    private val _parcelAllowedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
+    val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> = _parcelAllowedList
+    private val _parcelBannedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
+    val parcelBannedList: StateFlow<List<ParcelAccessEntry>> = _parcelBannedList
+    @Volatile private var activeSearchQueryId: UUID? = null
+
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
@@ -497,6 +541,8 @@ class ViewerSession(
         _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
         _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+        _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
+        _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
         mediaImpls.clear(); mediaFrameQueue.clear()
         try {
             login = result
@@ -512,6 +558,9 @@ class ViewerSession(
                 rootId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
                 folders = result.inventorySkeleton.associateBy { it.id },
             )
+            _activeGestures.value = result.activeGestures.map { (itemId, assetId) ->
+                ActiveGesture(itemId = itemId, assetId = assetId)
+            }
             _friends.value = result.buddies.mapNotNull { b ->
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
@@ -836,6 +885,7 @@ class ViewerSession(
             try {
                 val caps = Caps.fetch(http, seed)
                 _capabilities.value = caps
+                launch { fetchPendingGestureAssets() }
                 // Voice gate (U-10): SimulatorFeatures are fetched per region
                 // entry; entering a region leaves the old region's voice.
                 launch { voice.onRegionEntered(seed) }
@@ -901,11 +951,25 @@ class ViewerSession(
                 // parcel uses the region settings, >= 0 = its own environment.
                 val envVersion = (e.body["ParcelEnvironmentBlock"].asLlsdList()?.firstOrNull().asLlsdMap()?.get("ParcelEnvironmentVersion") as? Number)?.toInt()
                 fun int(k: String) = (d[k] as? Number)?.toInt()
+                fun longVal(k: String) = (d[k] as? Number)?.toLong() ?: 0L
+                fun floatVal(k: String) = (d[k] as? Number)?.toFloat() ?: 0f
                 _parcel.value = ParcelInfo(
-                    int("LocalID") ?: -1, d["Name"]?.toString() ?: "", d["Desc"]?.toString() ?: "", int("Area") ?: 0,
-                    (d["OwnerID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                    int("MaxPrims"), int("TotalPrims"), d["MusicURL"]?.toString() ?: "", d["MediaURL"]?.toString() ?: "",
+                    localId = int("LocalID") ?: -1,
+                    name = d["Name"]?.toString() ?: "",
+                    description = d["Desc"]?.toString() ?: "",
+                    areaSqm = int("Area") ?: 0,
+                    ownerId = (d["OwnerID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                    maxPrims = int("MaxPrims"),
+                    totalPrims = int("TotalPrims"),
+                    musicUrl = d["MusicURL"]?.toString() ?: "",
+                    mediaUrl = d["MediaURL"]?.toString() ?: "",
                     media = parcelMediaOf(d, e.body["MediaData"].asLlsdList()?.firstOrNull().asLlsdMap()),
+                    parcelFlags = longVal("ParcelFlags"),
+                    groupId = (d["GroupID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                    salePrice = int("SalePrice") ?: 0,
+                    passPrice = int("PassPrice") ?: 0,
+                    passHours = floatVal("PassHours"),
+                    landingType = int("LandingType") ?: 0,
                 ).also { info ->
                     val old = _parcelMedia.value
                     _parcelMedia.value = info.media
@@ -987,10 +1051,31 @@ class ViewerSession(
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
-            is Incoming.ChatFromSimulator -> if (m.message.isNotBlank()) addChat(
-                ChatEntry(nextId(), if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock()),
-            )
-            is Incoming.InstantMessage -> onInstantMessage(m)
+            is Incoming.ChatFromSimulator -> if (m.message.isNotBlank()) {
+                if (m.sourceId in _mutedIds.value) return
+                // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
+                if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled && rlva.isRlvaCommand(m.message)) {
+                    val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
+                    _rlvaRestrictions.value = rlva.activeRestrictions()
+                    dispatchRlvaEffects(effects)
+                    return
+                }
+                if (m.sourceType != 2 && !rlva.canReceiveChat()) return
+                addChat(
+                    ChatEntry(nextId(), if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock()),
+                )
+            }
+            is Incoming.InstantMessage -> if (m.fromAgentId !in _mutedIds.value) onInstantMessage(m)
+            is Incoming.ScriptQuestion -> _scriptPermissions.update { queue ->
+                (queue + ScriptPermissionPrompt(
+                    taskId = m.taskId,
+                    itemId = m.itemId,
+                    objectName = m.objectName,
+                    objectOwner = m.objectOwner,
+                    questions = m.questions,
+                    receivedAt = clock(),
+                )).takeLast(MAX_PENDING_DIALOGS)
+            }
             is Incoming.ScriptDialog -> _dialogs.update { queue ->
                 (queue + ScriptDialog(
                     objectId = m.objectId,
@@ -1027,6 +1112,8 @@ class ViewerSession(
             is Incoming.UuidNames -> {
                 for ((id, first, last) in m.names) names[id] = "$first $last".trim()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+                _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+                _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 coarse?.let { applyCoarse(it) }
             }
             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
@@ -1082,6 +1169,15 @@ class ViewerSession(
                 TerrainDecoder.decode(m.data).patches.forEach(heightmap::put)
             } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
             is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+            is Incoming.AvatarAppearance -> scene.applyAvatarAppearance(
+                avatarId = m.avatarId,
+                textureEntryBytes = m.textureEntry,
+                visualParams = m.visualParams,
+                appearanceVersion = m.appearanceVersion,
+                cofVersion = m.cofVersion,
+                hoverHeight = m.hoverHeight,
+            )
+            is Incoming.AvatarAnimation -> scene.applyAvatarAnimation(m.avatarId, m.animations)
             is Incoming.SoundTrigger -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Trigger(m.soundId, m.objectId, m.ownerId, app.linkpoint.core.scene.Vec3(m.position[0], m.position[1], m.position[2]), m.gain.coerceIn(0f, 1f)))
             is Incoming.AttachedSound -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Attached(m.soundId, m.objectId, m.gain.coerceIn(0f, 1f), m.flags))
             is Incoming.AttachedSoundGainChange -> _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.GainChange(m.objectId, m.gain.coerceIn(0f, 1f)))
@@ -1092,6 +1188,40 @@ class ViewerSession(
             }
             is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
             is Incoming.GenericStreaming -> onGenericStreaming(m)
+            is Incoming.DirPlacesReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    st.copy(searching = false, places = (st.places + m.results).distinctBy { it.parcelId })
+                }
+            }
+            is Incoming.DirPeopleReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    st.copy(searching = false, people = (st.people + m.results).distinctBy { it.agentId })
+                }
+            }
+            is Incoming.DirEventsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    st.copy(searching = false, events = (st.events + m.results).distinctBy { it.eventId })
+                }
+            }
+            is Incoming.DirGroupsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    st.copy(searching = false, groups = (st.groups + m.results).distinctBy { it.groupId })
+                }
+            }
+            is Incoming.DirClassifiedReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    st.copy(searching = false, classifieds = (st.classifieds + m.results).distinctBy { it.classifiedId })
+                }
+            }
+            is Incoming.ParcelAccessListReply -> {
+                val resolved = m.entries.map { e -> e.copy(name = names[e.agentId] ?: e.name) }
+                if ((m.flags and 2L) != 0L) {
+                    _parcelBannedList.value = resolved
+                } else {
+                    _parcelAllowedList.value = resolved
+                }
+                requestNames(resolved.map { it.agentId })
+            }
             is Incoming.Unhandled -> Unit
         }
     }
@@ -1186,7 +1316,592 @@ class ViewerSession(
         requireConnected()
         val t = text.trim()
         if (t.isEmpty()) return
+        if (channel == 0 && !rlva.canSendChat(0)) {
+            _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa"))
+            return
+        }
+        if (channel == 0) {
+            val matched = GestureEngine.matchChatTrigger(t, _activeGestures.value)
+            if (matched != null) {
+                val (gesture, replacement) = matched
+                scope.launch { executeGestureSteps(gesture) }
+                if (replacement.isNotBlank()) {
+                    circuit!!.send(Messages.chatFromViewer(agentId, sessionId, replacement, chatType, channel))
+                }
+                return
+            }
+        }
         circuit!!.send(Messages.chatFromViewer(agentId, sessionId, t, chatType, channel))
+    }
+
+    // ---- Gestures (Fetch, Activate, Deactivate, Execute) ---------------------------------------
+
+    private suspend fun fetchPendingGestureAssets() {
+        val pending = _activeGestures.value.filter { !it.loaded && it.assetId != UUID(0L, 0L) }
+        for (g in pending) {
+            loadGestureAsset(g.itemId, g.assetId, g.name)
+        }
+    }
+
+    private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
+        val cap = _capabilities.value["ViewerAsset"] ?: return null
+        val sep = if ('?' in cap) '&' else '?'
+        val url = "${cap}${sep}gesture_id=$assetId"
+        return try {
+            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+            if (!r.ok || r.body.isEmpty()) return null
+            val parsed = GestureEngine.parseAsset(r.body) ?: return null
+            val updated = ActiveGesture(
+                itemId = itemId,
+                assetId = assetId,
+                name = fallbackName.ifBlank { parsed.trigger.ifBlank { "Gesture" } },
+                trigger = parsed.trigger,
+                replaceWith = parsed.replaceWith,
+                steps = parsed.steps,
+                loaded = true,
+            )
+            _activeGestures.update { list ->
+                val exists = list.any { it.itemId == itemId }
+                if (exists) list.map { if (it.itemId == itemId) updated else it } else list + updated
+            }
+            updated
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun activateGesture(item: InventoryItem) {
+        requireConnected()
+        val assetId = item.assetId ?: return
+        circuit!!.send(Messages.activateGestures(agentId, sessionId, listOf(item.id to assetId)))
+        _activeGestures.update { list ->
+            if (list.any { it.itemId == item.id }) list
+            else list + ActiveGesture(itemId = item.id, assetId = assetId, name = item.name)
+        }
+        scope.launch { loadGestureAsset(item.id, assetId, item.name) }
+        system("Activated gesture \"${item.name}\"")
+    }
+
+    fun deactivateGesture(itemId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.deactivateGestures(agentId, sessionId, listOf(itemId)))
+        _activeGestures.update { list -> list.filterNot { it.itemId == itemId } }
+    }
+
+    fun playGesture(gesture: ActiveGesture) {
+        requireConnected()
+        scope.launch {
+            val resolved = if (gesture.loaded) gesture else loadGestureAsset(gesture.itemId, gesture.assetId, gesture.name) ?: gesture
+            executeGestureSteps(resolved)
+        }
+    }
+
+    fun playGestureItem(item: InventoryItem) {
+        requireConnected()
+        val assetId = item.assetId ?: return
+        val existing = _activeGestures.value.firstOrNull { it.itemId == item.id && it.loaded }
+        if (existing != null) {
+            scope.launch { executeGestureSteps(existing) }
+        } else {
+            scope.launch {
+                val loaded = loadGestureAsset(item.id, assetId, item.name)
+                if (loaded != null) executeGestureSteps(loaded)
+                else system("Could not load gesture \"${item.name}\"")
+            }
+        }
+    }
+
+    private suspend fun executeGestureSteps(gesture: ActiveGesture) {
+        val c = circuit ?: return
+        val pos = _region.value?.position
+        val here = Vec3(pos?.getOrNull(0) ?: 128f, pos?.getOrNull(1) ?: 128f, pos?.getOrNull(2) ?: 30f)
+        val regionHandle = _region.value?.handle ?: 0L
+        for (step in gesture.steps) {
+            if (_state.value != ConnectionState.CONNECTED) break
+            when (step) {
+                is GestureStep.Animation -> {
+                    if (step.assetId != UUID(0L, 0L)) {
+                        c.send(Messages.agentAnimation(agentId, sessionId, step.assetId, start = !step.stop))
+                    }
+                }
+                is GestureStep.Sound -> {
+                    if (step.assetId != UUID(0L, 0L)) {
+                        c.send(Messages.soundTrigger(step.assetId, agentId, agentId, UUID(0L, 0L), regionHandle, here, 1.0f))
+                    }
+                }
+                is GestureStep.Chat -> {
+                    if (step.text.isNotBlank() && rlva.canSendChat(0)) {
+                        c.send(Messages.chatFromViewer(agentId, sessionId, step.text, 1, 0))
+                    }
+                }
+                is GestureStep.Wait -> {
+                    val ms = (step.waitSeconds * 1000f).toLong().coerceIn(50L, 15_000L)
+                    delay(ms)
+                }
+            }
+        }
+    }
+
+    // ---- Grid Directory Search -----------------------------------------------------------------
+
+    fun searchDirectory(tab: GridSearchTab, query: String) {
+        requireConnected()
+        val q = query.trim()
+        val qid = UUID.randomUUID()
+        activeSearchQueryId = qid
+        _gridSearch.value = GridSearchState(
+            queryId = qid,
+            tab = tab,
+            query = q,
+            searching = true,
+        )
+        val c = circuit!!
+        when (tab) {
+            GridSearchTab.PLACES -> c.send(Messages.dirPlacesQuery(agentId, sessionId, qid, q))
+            GridSearchTab.PEOPLE -> c.send(Messages.dirPeopleQuery(agentId, sessionId, qid, q))
+            GridSearchTab.EVENTS -> c.send(Messages.dirEventsQuery(agentId, sessionId, qid, q))
+            GridSearchTab.GROUPS -> c.send(Messages.dirGroupsQuery(agentId, sessionId, qid, q))
+            GridSearchTab.CLASSIFIEDS -> c.send(Messages.dirClassifiedQuery(agentId, sessionId, qid, q))
+        }
+        scope.launch {
+            delay(8_000)
+            if (activeSearchQueryId == qid && _gridSearch.value.searching) {
+                _gridSearch.update { it.copy(searching = false) }
+            }
+        }
+    }
+
+    fun clearGridSearch() {
+        activeSearchQueryId = null
+        _gridSearch.value = GridSearchState()
+    }
+
+    // ---- Land / Parcel Management & Terraform --------------------------------------------------
+
+    fun updateParcelProperties(
+        name: String,
+        description: String,
+        musicUrl: String,
+        mediaUrl: String,
+        parcelFlags: Long,
+        salePrice: Int = _parcel.value?.salePrice ?: 0,
+        passPrice: Int = _parcel.value?.passPrice ?: 0,
+        passHours: Float = _parcel.value?.passHours ?: 0f,
+    ) {
+        requireConnected()
+        val cur = _parcel.value ?: return
+        if (cur.localId < 0) return
+        val updateFlags = 0xFFFFFFFFL
+        circuit!!.send(
+            Messages.parcelPropertiesUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = cur.localId,
+                updateFlags = updateFlags,
+                parcelFlags = parcelFlags,
+                salePrice = salePrice,
+                name = name.trim(),
+                description = description.trim(),
+                musicUrl = musicUrl.trim(),
+                mediaUrl = mediaUrl.trim(),
+                mediaId = cur.media?.mediaId ?: UUID(0L, 0L),
+                mediaAutoScale = cur.media?.autoScale ?: true,
+                groupId = cur.groupId ?: UUID(0L, 0L),
+                passPrice = passPrice,
+                passHours = passHours,
+                landingType = cur.landingType,
+            ),
+        )
+        _parcel.value = cur.copy(
+            name = name.trim(),
+            description = description.trim(),
+            musicUrl = musicUrl.trim(),
+            mediaUrl = mediaUrl.trim(),
+            parcelFlags = parcelFlags,
+            salePrice = salePrice,
+            passPrice = passPrice,
+            passHours = passHours,
+        )
+        system("Updated parcel \"${name.trim().ifBlank { "Parcel" }}\"")
+    }
+
+    fun requestParcelAccessLists() {
+        requireConnected()
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 1L, sequenceId = 1))
+        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 2L, sequenceId = 2))
+    }
+
+    fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>) {
+        requireConnected()
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        val flags = if (isBanList) 2L else 1L
+        circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, localId, flags, entries))
+        if (isBanList) _parcelBannedList.value = entries else _parcelAllowedList.value = entries
+        system(if (isBanList) "Updated parcel ban list (${entries.size})" else "Updated parcel access list (${entries.size})")
+    }
+
+    /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other). */
+    fun returnParcelObjects(returnType: Long) {
+        requireConnected()
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, localId, returnType))
+        system("Requested object return on parcel")
+    }
+
+    /** Apply a terraform brush centered on our avatar's current region position. */
+    fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
+        requireConnected()
+        val localId = _parcel.value?.localId ?: -1
+        val pos = _region.value?.position ?: floatArrayOf(128f, 128f, 25f)
+        val x = pos.getOrNull(0) ?: 128f
+        val y = pos.getOrNull(1) ?: 128f
+        val z = pos.getOrNull(2) ?: 25f
+        val r = radiusMeters.coerceIn(1f, 16f)
+        circuit!!.send(
+            Messages.modifyLand(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                action = action.code,
+                brushSize = brushSize.coerceIn(0, 2),
+                seconds = seconds.coerceIn(0.05f, 2.0f),
+                height = z,
+                west = (x - r).coerceIn(0f, 256f),
+                south = (y - r).coerceIn(0f, 256f),
+                east = (x + r).coerceIn(0f, 256f),
+                north = (y + r).coerceIn(0f, 256f),
+            ),
+        )
+        system("Terraformed land (${action.label})")
+    }
+
+    // ---- Inventory Folder & Item Management ----------------------------------------------------
+
+    fun trashFolderId(): UUID? =
+        _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id
+
+    fun createInventoryFolder(parentId: UUID, name: String): UUID {
+        requireConnected()
+        val clean = name.trim().ifBlank { "New Folder" }.take(63)
+        val newId = UUID.randomUUID()
+        circuit!!.send(Messages.createInventoryFolder(agentId, sessionId, newId, parentId, clean, type = -1))
+        _inventory.update { st ->
+            st.copy(folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)))
+        }
+        return newId
+    }
+
+    fun renameInventoryFolder(folderId: UUID, newName: String) {
+        requireConnected()
+        val clean = newName.trim().take(63)
+        if (clean.isEmpty()) return
+        val existing = _inventory.value.folders[folderId] ?: return
+        circuit!!.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, existing.parentId ?: UUID(0L, 0L), clean, existing.typeDefault))
+        _inventory.update { st ->
+            st.copy(folders = st.folders + (folderId to existing.copy(name = clean)))
+        }
+    }
+
+    fun moveInventoryFolder(folderId: UUID, newParentId: UUID) {
+        requireConnected()
+        val existing = _inventory.value.folders[folderId] ?: return
+        if (folderId == newParentId) return
+        circuit!!.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, newParentId))
+        _inventory.update { st ->
+            st.copy(folders = st.folders + (folderId to existing.copy(parentId = newParentId)))
+        }
+    }
+
+    fun removeInventoryFolder(folderId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
+        _inventory.update { st ->
+            st.copy(folders = st.folders - folderId, items = st.items - folderId)
+        }
+    }
+
+    fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "") {
+        requireConnected()
+        circuit!!.send(Messages.moveInventoryItem(agentId, sessionId, itemId, newFolderId, newName))
+        _inventory.update { st ->
+            var moved: InventoryItem? = null
+            val stripped = st.items.mapValues { (_, list) ->
+                val hit = list.firstOrNull { it.id == itemId }
+                if (hit != null) {
+                    moved = hit.copy(parentId = newFolderId, name = newName.ifBlank { hit.name })
+                    list.filterNot { it.id == itemId }
+                } else list
+            }
+            val item = moved
+            if (item != null) {
+                val dest = (stripped[newFolderId].orEmpty() + item).sortedBy { it.name.lowercase() }
+                st.copy(items = stripped + (newFolderId to dest))
+            } else st
+        }
+    }
+
+    fun removeInventoryItem(itemId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+        _inventory.update { st ->
+            st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == itemId } })
+        }
+    }
+
+    fun purgeInventoryFolder(folderId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+        _inventory.update { st ->
+            val childFolderIds = st.folders.values.filter { it.parentId == folderId }.map { it.id }.toSet()
+            st.copy(
+                folders = st.folders - childFolderIds,
+                items = (st.items - childFolderIds) + (folderId to emptyList()),
+            )
+        }
+        system("Emptied folder")
+    }
+
+    fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
+        requireConnected()
+        if (!rlva.canTeleportLandmark()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting to landmarks is restricted by RLVa"))
+            return
+        }
+        startTeleportSession(name)
+        scope.launch {
+            settleChildren()
+            sendTeleportRequest(Messages.teleportLandmark(agentId, sessionId, assetId))
+        }
+    }
+
+    private fun dispatchRlvaEffects(effects: List<RlvaEffect>) {
+        val c = circuit ?: return
+        for (eff in effects) {
+            when (eff) {
+                is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
+                is RlvaEffect.ForceSit -> {
+                    c.send(Messages.agentRequestSit(agentId, sessionId, eff.targetId))
+                    c.send(Messages.agentSit(agentId, sessionId))
+                    _isSeated.value = true
+                }
+                RlvaEffect.ForceUnsit -> {
+                    controlFlags = controlFlags or AgentControl.STAND_UP
+                    sendAgentUpdate()
+                    controlFlags = controlFlags and AgentControl.STAND_UP.inv()
+                    _isSeated.value = false
+                }
+                is RlvaEffect.ForceYaw -> {
+                    bodyYaw = eff.yawRadians
+                    sendAgentUpdate()
+                }
+                is RlvaEffect.ForceTeleport -> {
+                    val handle = _region.value?.handle ?: 0L
+                    if (handle != 0L) {
+                        scope.launch {
+                            sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, eff.x, eff.y, eff.z))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Request to sit on an in-world object. Respects RLVa `@sit=n`. */
+    fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
+        requireConnected()
+        if (!rlva.canSit()) {
+            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            return false
+        }
+        circuit!!.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
+        circuit!!.send(Messages.agentSit(agentId, sessionId))
+        _isSeated.value = true
+        return true
+    }
+
+    /** Stand up from any sat-on object. Respects RLVa `@unsit=n`. */
+    fun standUp(): Boolean {
+        requireConnected()
+        if (!rlva.canUnsit()) {
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            return false
+        }
+        val prev = controlFlags
+        controlFlags = prev or AgentControl.STAND_UP
+        sendAgentUpdate()
+        controlFlags = prev and AgentControl.STAND_UP.inv()
+        _isSeated.value = false
+        return true
+    }
+
+    /** Pay L$ to an object or resident (MoneyTransferRequest Low 311). */
+    fun payObject(targetId: UUID, amount: Int, isResident: Boolean = false, description: String = "") {
+        requireConnected()
+        require(amount > 0) { "Amount must be positive" }
+        val txType = if (isResident) 5001 else 5008
+        circuit!!.send(Messages.moneyTransferRequest(agentId, sessionId, targetId, amount, txType, description))
+        system("Sent L$$amount")
+    }
+
+    /** Delete an in-world object (ObjectDelete Low 89). */
+    fun deleteObject(localId: Long) {
+        requireConnected()
+        circuit!!.send(Messages.objectDelete(agentId, sessionId, listOf(localId)))
+    }
+
+    /** Take an in-world object into inventory (DeRezObject Low 291, destination 4). */
+    fun takeObject(localId: Long) {
+        requireConnected()
+        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        circuit!!.send(Messages.deRezObject(agentId, sessionId, listOf(localId), destination = 4, destFolderId = objFolder))
+    }
+
+    /** Edit an object's world position and/or scale (MultipleObjectUpdate Medium 2). */
+    fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) {
+        requireConnected()
+        if (position == null && rotationXyz == null && scale == null) return
+        circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
+    }
+
+    /** Wear / attach an inventory item to [attachmentPt] (0 = Default). */
+    fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0): Boolean {
+        requireConnected()
+        if (!rlva.canModifyOutfit()) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+            return false
+        }
+        circuit!!.send(
+            Messages.rezSingleAttachmentFromInv(
+                agentId = agentId,
+                sessionId = sessionId,
+                itemId = item.id,
+                ownerId = agentId,
+                attachmentPt = attachmentPt,
+                name = item.name,
+                description = item.description,
+            ),
+        )
+        system("Attaching ${item.name}…")
+        return true
+    }
+
+    /** Detach an attachment back into inventory. Respects RLVa `@detach=n`. */
+    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean {
+        requireConnected()
+        if (!rlva.canDetach(attachmentPointName)) {
+            _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
+            return false
+        }
+        circuit!!.send(Messages.detachAttachmentIntoInv(agentId, itemId))
+        return true
+    }
+
+    /** Rez an inventory object 2 meters in front of our avatar. */
+    fun rezInventoryItem(item: InventoryItem) {
+        requireConnected()
+        val p = _region.value?.position
+        val ox = p?.getOrNull(0) ?: 128f
+        val oy = p?.getOrNull(1) ?: 128f
+        val oz = p?.getOrNull(2) ?: 30f
+        val dx = kotlin.math.cos(bodyYaw) * 2.0f
+        val dy = kotlin.math.sin(bodyYaw) * 2.0f
+        circuit!!.send(
+            Messages.rezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                itemId = item.id,
+                folderId = item.parentId,
+                assetId = item.assetId ?: UUID(0, 0),
+                invType = item.invType,
+                assetType = item.assetType,
+                rayStart = Vec3(ox, oy, oz + 0.5f),
+                rayEnd = Vec3(ox + dx, oy + dy, oz),
+                name = item.name,
+                description = item.description,
+            ),
+        )
+        system("Rezzing ${item.name}…")
+    }
+
+    /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny). */
+    fun answerScriptPermission(prompt: ScriptPermissionPrompt, grant: Boolean) {
+        requireConnected()
+        val answerBits = if (grant) prompt.questions else 0
+        circuit!!.send(Messages.scriptAnswerYes(agentId, sessionId, prompt.taskId, prompt.itemId, answerBits))
+        _scriptPermissions.update { list -> list - prompt }
+    }
+
+    /** Block / mute a resident or object and persist to the simulator mute list. */
+    fun muteEntity(id: UUID, name: String, isObject: Boolean = false) {
+        requireConnected()
+        _mutedIds.update { it + id }
+        circuit!!.send(Messages.updateMuteListEntry(agentId, sessionId, id, name, if (isObject) 2 else 1))
+        system("Muted $name")
+    }
+
+    /** Unblock / unmute a resident or object. */
+    fun unmuteEntity(id: UUID, name: String) {
+        requireConnected()
+        _mutedIds.update { it - id }
+        circuit!!.send(Messages.removeMuteListEntry(agentId, sessionId, id, name))
+        system("Unmuted $name")
+    }
+
+    /** Toggle Always Run on the simulator (SetAlwaysRun Low 88). */
+    fun setAlwaysRun(enabled: Boolean) {
+        _alwaysRun.value = enabled
+        if (_state.value == ConnectionState.CONNECTED) {
+            circuit?.send(Messages.setAlwaysRun(agentId, sessionId, enabled))
+        }
+    }
+
+    /**
+     * Upload a texture asset via the region's `NewFileAgentInventory` capability.
+     * Two-step SL upload: (1) POST LLSD metadata to get an `uploader` URL; (2) POST raw image bytes.
+     * Returns the created `new_asset` UUID on success, or throws on capability/HTTP error.
+     */
+    suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
+        requireConnected()
+        val cap = _capabilities.value["NewFileAgentInventory"]
+            ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
+        val texturesFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 0 }?.id
+            ?: _inventory.value.rootId
+            ?: UUID(0, 0)
+        val reqBody = Llsd.toXml(
+            mapOf(
+                "asset_type" to "texture",
+                "inventory_type" to "texture",
+                "folder_id" to texturesFolder,
+                "name" to name.take(63),
+                "description" to description.take(127),
+                "everyone_mask" to 0,
+                "group_mask" to 0,
+                "next_owner_mask" to 581632,
+                "expected_upload_cost" to 10,
+            ),
+        )
+        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!step1.ok) throw java.io.IOException("Upload request failed (HTTP ${step1.status})")
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed upload response")
+        val state = m1["state"]?.toString().orEmpty()
+        val uploader = m1["uploader"]?.toString()
+        if (state != "upload" || uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: state.ifBlank { "Upload denied" }
+            throw java.io.IOException(err)
+        }
+        val step2 = http.post(uploader, imageBytes, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
+        if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+        val newAsset = m2?.get("new_asset") as? UUID
+        system("Uploaded texture \"$name\"")
+        return newAsset ?: UUID(0, 0)
     }
 
     /**
@@ -1384,6 +2099,10 @@ class ViewerSession(
     /** Teleport to a region by name. Looks the region up on the grid map first; throws if it is unknown. */
     suspend fun teleport(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 30f) {
         requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return
+        }
         // Session 236: capture this attempt's epoch — the lookup failures below must not
         // clobber a newer retry's session if one started while this lookup was in flight.
         val attempt = startTeleportSession(regionName.trim()).attemptId
@@ -1429,6 +2148,15 @@ class ViewerSession(
         circuit?.close(); circuit = null
         closeChildren()
         _nearby.value = emptyList()
+        _scriptPermissions.value = emptyList()
+        _activeGestures.value = emptyList()
+        _gridSearch.value = GridSearchState()
+        _parcelAllowedList.value = emptyList()
+        _parcelBannedList.value = emptyList()
+        activeSearchQueryId = null
+        _isSeated.value = false
+        rlva.clearAll()
+        _rlvaRestrictions.value = emptyList()
         _teleportSession.value = null
         lastTeleportRequest = null
         _state.value = ConnectionState.DISCONNECTED
@@ -1441,15 +2169,29 @@ class ViewerSession(
 
     /**
      * Walk the avatar. [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
-     * rise or -1 to descend when flying, and [yaw] is the heading in radians (0 faces +X, east).
+     * rise or -1 to descend when flying, [turn] is 1 to turn left or -1 to turn right, and [yaw]
+     * is the heading in radians (0 faces +X, east).
      */
-    fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
+    fun setMovement(
+        forward: Int,
+        strafe: Int,
+        up: Int = 0,
+        yaw: Float = bodyYaw,
+        fly: Boolean = false,
+        fast: Boolean = true,
+        turn: Int = 0,
+        mouselook: Boolean = false,
+    ) {
         var f = 0L
         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
         if (strafe > 0) f = f or AgentControl.LEFT_POS else if (strafe < 0) f = f or AgentControl.LEFT_NEG
         if (up > 0) f = f or AgentControl.UP_POS else if (up < 0) f = f or AgentControl.UP_NEG
+        if (turn > 0) f = f or AgentControl.TURN_LEFT or AgentControl.YAW_POS
+        else if (turn < 0) f = f or AgentControl.TURN_RIGHT or AgentControl.YAW_NEG
         if (fly) f = f or AgentControl.FLY
-        if (fast && forward != 0) f = f or AgentControl.FAST_AT or AgentControl.ALWAYS_RUN
+        if (mouselook) f = f or AgentControl.MOUSELOOK
+        val runActive = (fast || _alwaysRun.value) && (forward != 0 || strafe != 0)
+        if (runActive) f = f or AgentControl.FAST_AT or AgentControl.ALWAYS_RUN
         controlFlags = f
         bodyYaw = yaw
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
@@ -1464,7 +2206,9 @@ class ViewerSession(
 
     /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
     private fun followOwnAvatar() {
-        val me = scene.findByFullId(agentId)?.takeIf { it.parentId == 0L } ?: return
+        val me = scene.findByFullId(agentId) ?: return
+        _isSeated.value = me.parentId != 0L
+        if (me.parentId != 0L) return
         val p = _region.value?.position
         val x = me.position.x; val y = me.position.y; val z = me.position.z
         if (p != null && kotlin.math.abs(p[0] - x) < 0.01f && kotlin.math.abs(p[1] - y) < 0.01f && kotlin.math.abs(p[2] - z) < 0.01f) return

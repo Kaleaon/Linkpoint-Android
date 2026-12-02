@@ -29,19 +29,43 @@ class Prefs(context: Context) {
         get() = sp.getString("start", "last") ?: "last"
         set(v) = sp.edit().putString("start", v).apply()
 
-    // Sound and media. Defaults: everything on, effects a little under full so a loud sound does not startle.
+    // Sound, music, parcel media, and local UI feedback sounds.
+    var masterMuted: Boolean
+        get() = sp.getBoolean("master_muted", false)
+        set(v) = sp.edit().putBoolean("master_muted", v).apply()
+    var masterVolume: Float
+        get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
+        set(v) = sp.edit().putFloat("master_volume", v.coerceIn(0f, 1f)).apply()
     var soundOn: Boolean
         get() = sp.getBoolean("sound_on", true)
         set(v) = sp.edit().putBoolean("sound_on", v).apply()
     var soundVolume: Float
-        get() = sp.getFloat("sound_volume", 0.8f)
+        get() = sp.getFloat("sound_volume", 0.8f).coerceIn(0f, 1f)
         set(v) = sp.edit().putFloat("sound_volume", v.coerceIn(0f, 1f)).apply()
     var musicOn: Boolean
         get() = sp.getBoolean("music_on", true)
         set(v) = sp.edit().putBoolean("music_on", v).apply()
     var musicVolume: Float
-        get() = sp.getFloat("music_volume", 0.6f)
+        get() = sp.getFloat("music_volume", 0.6f).coerceIn(0f, 1f)
         set(v) = sp.edit().putFloat("music_volume", v.coerceIn(0f, 1f)).apply()
+    var mediaOn: Boolean
+        get() = sp.getBoolean("media_on", true)
+        set(v) = sp.edit().putBoolean("media_on", v).apply()
+    var mediaVolume: Float
+        get() = sp.getFloat("media_volume", 0.75f).coerceIn(0f, 1f)
+        set(v) = sp.edit().putFloat("media_volume", v.coerceIn(0f, 1f)).apply()
+    var uiSoundsOn: Boolean
+        get() = sp.getBoolean("ui_sounds_on", true)
+        set(v) = sp.edit().putBoolean("ui_sounds_on", v).apply()
+    var uiSoundsVolume: Float
+        get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
+        set(v) = sp.edit().putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)).apply()
+    var earsAtCamera: Boolean
+        get() = sp.getBoolean("ears_at_camera", true)
+        set(v) = sp.edit().putBoolean("ears_at_camera", v).apply()
+    var customMusicUrl: String
+        get() = sp.getString("custom_music_url", "") ?: ""
+        set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
 
     // Dynamic-sky IBL (Lumiya P3 s31 splice, design §6): the scene's IndirectLight +
     // reflections cubemap + skybox follow the resolved region sky. Default on; off
@@ -88,4 +112,71 @@ class Prefs(context: Context) {
 
     fun loadContacts(): List<Contact> = Contacts.decode(sp.getString("contacts", null))
     fun saveContacts(list: List<Contact>) = sp.edit().putString("contacts", Contacts.encode(list)).apply()
+
+    /** Firestorm-compatible RLVa protocol support — strictly OFF by default. */
+    var rlvaEnabled: Boolean
+        get() = sp.getBoolean("rlva_enabled", false)
+        set(v) = sp.edit().putBoolean("rlva_enabled", v).apply()
+
+    /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
+    var vramBudgetMb: Int
+        get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)
+        set(v) = sp.edit().putInt("vram_budget_mb", v.coerceIn(64, 1024)).apply()
+
+    /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
+    var maxAvatarComplexity: Int
+        get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
+            .coerceIn(20_000, 350_000)
+        set(v) = sp.edit().putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)).apply()
+
+    /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
+    var stereoPreviewEnabled: Boolean
+        get() = sp.getBoolean("stereo_preview_enabled", false)
+        set(v) = sp.edit().putBoolean("stereo_preview_enabled", v).apply()
+
+    /** Hardware GPU bone skinning via Filament `prim_lit_skinned.filamat` (on by default). */
+    var gpuSkinningEnabled: Boolean
+        get() = sp.getBoolean("gpu_skinning_enabled", true)
+        set(v) = sp.edit().putBoolean("gpu_skinning_enabled", v).apply()
+
+    /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
+    var shadowResolutionScale: Float
+        get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
+        set(v) = sp.edit().putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)).apply()
+
+    /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
+    var xrIpdMm: Float
+        get() = sp.getFloat("xr_ipd_mm", 64f).coerceIn(55f, 74f)
+        set(v) = sp.edit().putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)).apply()
+
+    /** Use hardware IMU rotation vector sensor for stereo/OpenXR head tracking. */
+    var xrHeadTrackingEnabled: Boolean
+        get() = sp.getBoolean("xr_head_tracking_enabled", true)
+        set(v) = sp.edit().putBoolean("xr_head_tracking_enabled", v).apply()
+
+    /** Serialized editable keyboard & game controller InputConfig. */
+    var inputConfigRaw: String?
+        get() = sp.getString("input_config_v1", null)
+        set(v) = sp.edit().putString("input_config_v1", v).apply()
+
+    /** Automatic local crash, native-exit/ANR, and error capture (enabled by default). */
+    var bugAutoCaptureEnabled: Boolean
+        get() = sp.getBoolean("bug_auto_capture", true)
+        set(v) = sp.edit().putBoolean("bug_auto_capture", v).apply()
+
+    /** Optional automatic HTTPS upload of sanitized bug reports to [bugUploadEndpoint]. */
+    var bugAutoUploadEnabled: Boolean
+        get() = sp.getBoolean("bug_auto_upload", false)
+        set(v) = sp.edit().putBoolean("bug_auto_upload", v).apply()
+
+    /** Optional HTTPS webhook/collector endpoint URL for automatic bug report uploads. */
+    var bugUploadEndpoint: String
+        get() = sp.getString("bug_upload_endpoint", "") ?: ""
+        set(v) = sp.edit().putString("bug_upload_endpoint", v).apply()
+
+    /** Timestamp of the most recent Android ApplicationExitInfo already recorded. */
+    var bugLastExitTimestampMs: Long
+        get() = sp.getLong("bug_last_exit_ts", 0L)
+        set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
 }
+

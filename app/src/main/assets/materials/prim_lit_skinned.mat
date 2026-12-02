@@ -1,0 +1,44 @@
+material {
+    name : prim_lit_skinned,
+    shadingModel : lit,
+    blending : opaque,
+    doubleSided : true,
+    vertexDomain : object,
+    requires : [
+        uv0,
+        tangents,
+        boneIndices,
+        boneWeights
+    ],
+    parameters : [
+        { type : sampler2d, name : baseColorMap },
+        { type : float4,    name : baseColorFactor },
+        { type : float,     name : metallicFactor },
+        { type : float,     name : roughnessFactor },
+        { type : float3,    name : emissiveFactor },
+        { type : float,     name : glowStrength },
+        { type : float4,    name : uvTransform }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // Filament built-in GPU skinning transforms worldPosition and worldNormal
+        // via RenderableManager::setBones() when boneIndices + boneWeights are required.
+        material.uv0 = material.uv0 * materialParams.uvTransform.xy + materialParams.uvTransform.zw;
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 tex = texture(materialParams_baseColorMap, getUV0());
+        material.baseColor = tex * materialParams.baseColorFactor;
+        material.metallic = materialParams.metallicFactor;
+        material.roughness = materialParams.roughnessFactor;
+        material.emissive = vec4(
+            materialParams.emissiveFactor + material.baseColor.rgb * materialParams.glowStrength,
+            1.0
+        );
+    }
+}

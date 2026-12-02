@@ -1,0 +1,282 @@
+package app.linkpoint.core.scene
+
+import java.util.UUID
+
+/**
+ * Second Life / OpenSim avatar appearance, Bakes on Mesh (BoM) texture resolution,
+ * and built-in animation state classification.
+ *
+ * Face indices and sentinel UUIDs follow the official viewer's
+ * `LLAvatarAppearanceDefines` (`llavatarappearancedefines.h`).
+ */
+object AvatarTextureSlots {
+    // Classic layer slots (fallbacks when a simulator sends unbaked textures).
+    const val HEAD_BODYPAINT = 0
+    const val UPPER_BODYPAINT = 1
+    const val LOWER_BODYPAINT = 2
+    const val EYES_IRIS = 3
+    const val HAIR = 4
+    const val UPPER_SHIRT = 5
+    const val LOWER_PANTS = 6
+    const val SKIRT = 18
+
+    // Server-side baked / Bakes on Mesh slots.
+    const val HEAD_BAKED = 8
+    const val UPPER_BAKED = 9
+    const val LOWER_BAKED = 10
+    const val EYES_BAKED = 11
+    const val SKIRT_BAKED = 12
+    const val HAIR_BAKED = 19
+    const val LEFTARM_BAKED = 20
+    const val LEFTLEG_BAKED = 21
+    const val AUX1_BAKED = 22
+    const val AUX2_BAKED = 23
+    const val AUX3_BAKED = 24
+
+    /** Official `IMG_INVISIBLE`: fully hides the avatar/attachment face. */
+    val IMG_INVISIBLE: UUID = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+    /** Official `IMG_DEFAULT_AVATAR`: default fallback avatar texture. */
+    val IMG_DEFAULT_AVATAR: UUID = UUID.fromString("c228d1cf-4b5d-4ba8-84f4-899a0796aa97")
+
+    /** Official Bakes on Mesh (`IMG_USE_BAKED_*`) sentinel UUIDs mapped to their avatar TE slot. */
+    val BOM_HEAD: UUID = UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7a83")
+    val BOM_UPPER: UUID = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+    val BOM_LOWER: UUID = UUID.fromString("24daea5f-0539-cfcf-047f-fbc40b2786ba")
+    val BOM_EYES: UUID = UUID.fromString("52cc6bb6-2ee5-e632-d3ad-50197b1dcb8a")
+    val BOM_SKIRT: UUID = UUID.fromString("43529ce8-7faa-ad92-165a-bc4078371687")
+    val BOM_HAIR: UUID = UUID.fromString("09aac1fb-6bce-0bee-7d44-caac6dbb6c63")
+    val BOM_LEFTARM: UUID = UUID.fromString("ff62763f-d60a-9855-890b-0c96f8f8cd98")
+    val BOM_LEFTLEG: UUID = UUID.fromString("8e915e25-31d1-cc95-ae08-d58a47489fd0")
+    val BOM_AUX1: UUID = UUID.fromString("9742065b-19b5-297c-858a-29711d539043")
+    val BOM_AUX2: UUID = UUID.fromString("03642e83-2bd1-4eb9-34b4-4c47ed586d2d")
+    val BOM_AUX3: UUID = UUID.fromString("edd51b77-fc10-ce7a-4b3d-011dfc349e4f")
+
+    val BOM_UUID_TO_SLOT: Map<UUID, Int> = mapOf(
+        BOM_HEAD to HEAD_BAKED,
+        BOM_UPPER to UPPER_BAKED,
+        BOM_LOWER to LOWER_BAKED,
+        BOM_EYES to EYES_BAKED,
+        BOM_SKIRT to SKIRT_BAKED,
+        BOM_HAIR to HAIR_BAKED,
+        BOM_LEFTARM to LEFTARM_BAKED,
+        BOM_LEFTLEG to LEFTLEG_BAKED,
+        BOM_AUX1 to AUX1_BAKED,
+        BOM_AUX2 to AUX2_BAKED,
+        BOM_AUX3 to AUX3_BAKED,
+    )
+
+    /** Classic fallback slot order when a baked slot has not landed yet on legacy sims. */
+    val FALLBACK_SLOTS: Map<Int, List<Int>> = mapOf(
+        HEAD_BAKED to listOf(HEAD_BODYPAINT),
+        UPPER_BAKED to listOf(UPPER_SHIRT, UPPER_BODYPAINT),
+        LOWER_BAKED to listOf(LOWER_PANTS, LOWER_BODYPAINT),
+        EYES_BAKED to listOf(EYES_IRIS),
+        HAIR_BAKED to listOf(HAIR),
+        SKIRT_BAKED to listOf(SKIRT),
+    )
+
+    fun isUnsetTexture(id: UUID): Boolean =
+        id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
+}
+
+/**
+ * Latest appearance and animation state for one avatar in the current region,
+ * populated from `AvatarAppearance` (Low 158), `AvatarAnimation` (High 20), and
+ * avatar `ObjectUpdate` messages.
+ */
+data class AvatarAppearanceState(
+    val avatarId: UUID,
+    val textures: TextureEntry? = null,
+    val visualParams: ByteArray = ByteArray(0),
+    val appearanceVersion: Int = 0,
+    val cofVersion: Int = 0,
+    val hoverHeight: Vec3 = Vec3.ZERO,
+    val animations: List<UUID> = emptyList(),
+    val revision: Long = 0,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is AvatarAppearanceState &&
+            avatarId == other.avatarId &&
+            revision == other.revision &&
+            appearanceVersion == other.appearanceVersion &&
+            cofVersion == other.cofVersion &&
+            hoverHeight == other.hoverHeight &&
+            animations == other.animations &&
+            visualParams.contentEquals(other.visualParams)
+
+    override fun hashCode(): Int {
+        var h = avatarId.hashCode()
+        h = 31 * h + revision.hashCode()
+        h = 31 * h + appearanceVersion
+        h = 31 * h + cofVersion
+        h = 31 * h + hoverHeight.hashCode()
+        h = 31 * h + animations.hashCode()
+        h = 31 * h + visualParams.contentHashCode()
+        return h
+    }
+}
+
+/** Result of resolving a texture UUID against an owning avatar's baked appearance. */
+data class ResolvedAvatarTexture(
+    /** Concrete texture UUID to download, or null if none / blank / invisible. */
+    val textureId: UUID?,
+    /** True when the input UUID was a Bakes on Mesh (`IMG_USE_BAKED_*`) sentinel. */
+    val isBom: Boolean,
+    /** True when the face resolved to `IMG_INVISIBLE` and must be hidden. */
+    val isInvisible: Boolean,
+    /** The avatar baked slot index when [isBom] is true, else null. */
+    val bomSlot: Int? = null,
+)
+
+object AvatarAppearanceResolver {
+    /** Look up the concrete texture UUID for one avatar baked slot, checking both [state] and [avatarObjectTextures]. */
+    fun bakedTextureFor(
+        slot: Int,
+        state: AvatarAppearanceState?,
+        avatarObjectTextures: TextureEntry?,
+    ): UUID? {
+        fun lookup(te: TextureEntry?, faceIndex: Int): UUID? {
+            if (te == null) return null
+            if (faceIndex !in te.explicitFaces) return null
+            val id = te.face(faceIndex).textureId
+            return if (AvatarTextureSlots.isUnsetTexture(id)) null else id
+        }
+
+        // 1. Primary baked slot from AvatarAppearance, then avatar ObjectUpdate TE.
+        lookup(state?.textures, slot)?.let { return it }
+        lookup(avatarObjectTextures, slot)?.let { return it }
+
+        // 2. Fallback to classic layer slots (e.g., OpenSim grids sending unbaked wearables).
+        for (fallback in AvatarTextureSlots.FALLBACK_SLOTS[slot].orEmpty()) {
+            lookup(state?.textures, fallback)?.let { return it }
+            lookup(avatarObjectTextures, fallback)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * Resolve any texture UUID on an avatar or body attachment, substituting Bakes on Mesh
+     * sentinels (`IMG_USE_BAKED_*`) with the owning avatar's real baked texture UUID and
+     * flagging `IMG_INVISIBLE`.
+     */
+    fun resolveTexture(
+        id: UUID?,
+        state: AvatarAppearanceState?,
+        avatarObjectTextures: TextureEntry?,
+    ): ResolvedAvatarTexture {
+        if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) {
+            return ResolvedAvatarTexture(null, isBom = false, isInvisible = false)
+        }
+        if (id == AvatarTextureSlots.IMG_INVISIBLE) {
+            return ResolvedAvatarTexture(null, isBom = false, isInvisible = true)
+        }
+        val slot = AvatarTextureSlots.BOM_UUID_TO_SLOT[id]
+            ?: return ResolvedAvatarTexture(id, isBom = false, isInvisible = false)
+
+        val baked = bakedTextureFor(slot, state, avatarObjectTextures)
+        if (baked == AvatarTextureSlots.IMG_INVISIBLE) {
+            return ResolvedAvatarTexture(null, isBom = true, isInvisible = true, bomSlot = slot)
+        }
+        val usable = baked?.takeUnless { it == FaceAppearance.BLANK_ID || AvatarTextureSlots.isUnsetTexture(it) }
+        return ResolvedAvatarTexture(usable, isBom = true, isInvisible = false, bomSlot = slot)
+    }
+
+    /**
+     * Official Bakes on Mesh auto-hide rule: if any worn non-HUD attachment on an avatar
+     * references a `IMG_USE_BAKED_*` sentinel on any face, the corresponding classic system
+     * body mesh slot is hidden so the mesh body/head renders cleanly without poke-through.
+     */
+    fun hiddenClassicSlots(attachments: List<SimObject>): Set<Int> {
+        if (attachments.isEmpty()) return emptySet()
+        val hidden = HashSet<Int>()
+        for (obj in attachments) {
+            val te = obj.textures ?: continue
+            AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
+            for (faceIdx in te.explicitFaces) {
+                AvatarTextureSlots.BOM_UUID_TO_SLOT[te.face(faceIdx).textureId]?.let { hidden += it }
+            }
+        }
+        return hidden
+    }
+}
+
+/** High-level locomotive / posture state derived from `AvatarAnimation` UUIDs and motion. */
+enum class AvatarMotionPose {
+    STAND,
+    WALK,
+    RUN,
+    SIT,
+    SIT_GROUND,
+    FLY,
+    HOVER,
+    CROUCH,
+    FALL,
+    JUMP,
+}
+
+/**
+ * Standard Second Life built-in animation UUIDs (`llcharacter/llanimationstates.cpp`).
+ * Used to drive matching skeletal posture when the simulator reports active animations.
+ */
+object AvatarAnimations {
+    private val WALK_IDS = setOf(
+        UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0"), // ANIM_AGENT_WALK
+        UUID.fromString("f5fc7433-043d-e819-8298-f519a119b688"), // ANIM_AGENT_FEMALE_WALK
+        UUID.fromString("3147d815-6338-b932-f011-16b56d9ac18b"), // ANIM_AGENT_WALK_ADJUST
+    )
+    private val RUN_IDS = setOf(
+        UUID.fromString("05ddbff8-aaa9-92a1-2b74-8fe77a29b445"), // ANIM_AGENT_RUN
+        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5"), // ANIM_AGENT_FEMALE_RUN_NEW
+    )
+    private val SIT_IDS = setOf(
+        UUID.fromString("1a5fe8ac-a804-8a5d-7cbd-56bd83184568"), // ANIM_AGENT_SIT
+        UUID.fromString("b1709c8d-ecd3-54a1-4f28-d55ac0840782"), // ANIM_AGENT_SIT_FEMALE
+        UUID.fromString("245f3c54-f1c0-bf2e-811f-4d8eed254016"), // ANIM_AGENT_SIT_GENERIC
+    )
+    private val SIT_GROUND_IDS = setOf(
+        UUID.fromString("1c7600d6-661f-b87b-efe2-d7421eb93c86"), // ANIM_AGENT_SIT_GROUND
+        UUID.fromString("a2e76fcd-9360-4f6d-a924-000000000003"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED
+    )
+    private val FLY_IDS = setOf(
+        UUID.fromString("aec4610c-757f-bc4e-c092-c6e9caf18daf"), // ANIM_AGENT_FLY
+        UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6"), // ANIM_AGENT_FLYSLOW
+    )
+    private val HOVER_IDS = setOf(
+        UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d"), // ANIM_AGENT_HOVER
+        UUID.fromString("62c5de58-cb33-5743-3d07-9e4cd4352864"), // ANIM_AGENT_HOVER_UP
+        UUID.fromString("20f063ea-8306-2562-0b07-5c853b37b31e"), // ANIM_AGENT_HOVER_DOWN
+    )
+    private val CROUCH_IDS = setOf(
+        UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c"), // ANIM_AGENT_CROUCH
+        UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022"), // ANIM_AGENT_CROUCHWALK
+    )
+    private val FALL_IDS = setOf(
+        UUID.fromString("666307d9-a860-572d-6fd4-c3ab8865c094"), // ANIM_AGENT_FALLDOWN
+    )
+    private val JUMP_IDS = setOf(
+        UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e"), // ANIM_AGENT_JUMP
+        UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244"), // ANIM_AGENT_PRE_JUMP
+    )
+
+    /** Classify the dominant posture from active simulator animations plus observed horizontal speed. */
+    fun classify(activeAnimations: List<UUID>, horizontalSpeedMps: Float): AvatarMotionPose {
+        if (activeAnimations.isNotEmpty()) {
+            val active = activeAnimations.toHashSet()
+            if (active.any { it in SIT_GROUND_IDS }) return AvatarMotionPose.SIT_GROUND
+            if (active.any { it in SIT_IDS }) return AvatarMotionPose.SIT
+            if (active.any { it in FLY_IDS }) return AvatarMotionPose.FLY
+            if (active.any { it in HOVER_IDS }) return AvatarMotionPose.HOVER
+            if (active.any { it in FALL_IDS }) return AvatarMotionPose.FALL
+            if (active.any { it in JUMP_IDS }) return AvatarMotionPose.JUMP
+            if (active.any { it in CROUCH_IDS }) return AvatarMotionPose.CROUCH
+            if (active.any { it in RUN_IDS }) return AvatarMotionPose.RUN
+            if (active.any { it in WALK_IDS }) return AvatarMotionPose.WALK
+        }
+        return when {
+            horizontalSpeedMps > 3.6f -> AvatarMotionPose.RUN
+            horizontalSpeedMps > 0.25f -> AvatarMotionPose.WALK
+            else -> AvatarMotionPose.STAND
+        }
+    }
+}

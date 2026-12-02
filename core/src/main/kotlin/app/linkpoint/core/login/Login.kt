@@ -5,13 +5,49 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Http
 import java.security.MessageDigest
 
-/** A grid a resident can log in to. */
-data class Grid(val key: String, val label: String, val loginUrl: String) {
+/** A grid a resident can log in to, including its official splash, destinations, and info endpoints. */
+data class Grid(
+    val key: String,
+    val label: String,
+    val loginUrl: String,
+    val splashUrl: String = "",
+    val destinationsUrl: String = "",
+    val gridInfoUrl: String = "",
+    val statusApiUrl: String = "",
+) {
     companion object {
-        val AGNI = Grid("agni", "Second Life (Main Grid - Agni)", "https://login.agni.lindenlab.com/cgi-bin/login.cgi")
-        val ADITI = Grid("aditi", "Second Life Beta (Aditi)", "https://login.aditi.lindenlab.com/cgi-bin/login.cgi")
-        val OSGRID = Grid("osgrid", "OSgrid (OpenSim)", "http://login.osgrid.org/")
-        val KITELY = Grid("kitely", "Kitely (OpenSim)", "http://login.kitely.com/")
+        val AGNI = Grid(
+            key = "agni",
+            label = "Second Life (Main Grid - Agni)",
+            loginUrl = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            splashUrl = "https://viewer-splash.secondlife.com/",
+            destinationsUrl = "https://secondlife.com/destinations",
+            statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
+        )
+        val ADITI = Grid(
+            key = "aditi",
+            label = "Second Life Beta (Aditi)",
+            loginUrl = "https://login.aditi.lindenlab.com/cgi-bin/login.cgi",
+            splashUrl = "https://viewer-splash.secondlife.com/",
+            destinationsUrl = "https://secondlife.com/destinations",
+            statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
+        )
+        val OSGRID = Grid(
+            key = "osgrid",
+            label = "OSgrid (OpenSim)",
+            loginUrl = "http://login.osgrid.org/",
+            splashUrl = "http://www.osgrid.org/index.php/welcome",
+            destinationsUrl = "https://www.osgrid.org/index.php/destinations",
+            gridInfoUrl = "http://login.osgrid.org/get_grid_info",
+        )
+        val KITELY = Grid(
+            key = "kitely",
+            label = "Kitely (OpenSim)",
+            loginUrl = "http://login.kitely.com/",
+            splashUrl = "https://www.kitely.com/virtual-world-news",
+            destinationsUrl = "https://www.kitely.com/search",
+            gridInfoUrl = "http://login.kitely.com/get_grid_info",
+        )
         /** A fake grid for development: run `./gradlew :mockgrid:run --args=10.0.2.2` and point an emulator at it. */
         val MOCK = Grid("mock", "Mock grid (development)", "http://10.0.2.2:9000/login")
         val ALL = listOf(AGNI, ADITI, OSGRID, KITELY)
@@ -59,6 +95,8 @@ data class LoginResult(
     val buddies: List<Buddy>,
     val inventoryRootId: String?,
     val inventorySkeleton: List<InventoryFolder> = emptyList(),
+    /** Active gesture (itemId to assetId) pairs sent by the grid at login. */
+    val activeGestures: List<Pair<java.util.UUID, java.util.UUID>> = emptyList(),
     /** Returned after an MFA login so this device is not challenged again. */
     val mfaHash: String?,
     val raw: Map<String, Any?>,
@@ -203,6 +241,12 @@ object LoginClient {
             val parent = runCatching { java.util.UUID.fromString(fm["parent_id"]?.toString()) }.getOrNull()?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
             InventoryFolder(id, parent, fm["name"]?.toString() ?: "", (fm["type_default"] as? Number)?.toInt() ?: -1, (fm["version"] as? Number)?.toInt() ?: 0)
         }
+        val gestures = (m["gestures"] as? List<*>).orEmpty().mapNotNull { g ->
+            val gm = g as? Map<*, *> ?: return@mapNotNull null
+            val itemId = runCatching { java.util.UUID.fromString(gm["item_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
+            val assetId = runCatching { java.util.UUID.fromString(gm["asset_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
+            itemId to assetId
+        }
         require(str("agent_id").isNotEmpty() && str("session_id").isNotEmpty()) { "The login response is missing the agent or session id" }
         return LoginResult(
             agentId = str("agent_id"), sessionId = str("session_id"), secureSessionId = str("secure_session_id"),
@@ -211,6 +255,7 @@ object LoginClient {
             firstName = str("first_name").trim('"'), lastName = str("last_name").trim('"'),
             regionX = int("region_x"), regionY = int("region_y"),
             message = str("message"), buddies = buddies, inventoryRootId = root, inventorySkeleton = skeleton,
+            activeGestures = gestures,
             mfaHash = m["mfa_hash"]?.toString()?.takeIf { it.isNotEmpty() }, raw = m,
         )
     }

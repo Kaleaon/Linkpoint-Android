@@ -19,7 +19,60 @@ class SceneStore {
     /** The object with this full id (e.g. our own avatar), without copying the whole scene. */
     fun findByFullId(id: java.util.UUID): SimObject? = objects.values.firstOrNull { it.fullId == id }
 
-    fun clear() { objects.clear(); overrides.clear(); pendingMedia.clear(); version++ }
+    fun clear() { objects.clear(); overrides.clear(); pendingMedia.clear(); avatarStates.clear(); version++ }
+    internal fun putForTest(obj: SimObject) { objects[obj.localId] = obj; version++ }
+
+    /**
+     * Per-avatar appearance and animation state, keyed by avatar full UUID.
+     * Kept separate from [objects] because `AvatarAppearance` / `AvatarAnimation`
+     * can arrive before or after the avatar's `ObjectUpdate`.
+     */
+    private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
+
+    /** The latest appearance and animation state for [avatarId], or null when none has arrived. */
+    fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? =
+        if (avatarId == null) null else avatarStates[avatarId]
+
+    /** Apply one `AvatarAppearance` (Low 158) update and bump [version]. */
+    fun applyAvatarAppearance(
+        avatarId: java.util.UUID,
+        textureEntryBytes: ByteArray,
+        visualParams: ByteArray,
+        appearanceVersion: Int,
+        cofVersion: Int,
+        hoverHeight: Vec3,
+    ) {
+        val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
+        avatarStates.compute(avatarId) { _, prev ->
+            val nextRev = (prev?.revision ?: 0L) + 1L
+            (prev ?: AvatarAppearanceState(avatarId)).copy(
+                textures = parsedTe ?: prev?.textures,
+                visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
+                appearanceVersion = appearanceVersion,
+                cofVersion = cofVersion,
+                hoverHeight = hoverHeight,
+                revision = nextRev,
+            )
+        }
+        version++
+    }
+
+    /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active set changes. */
+    fun applyAvatarAnimation(avatarId: java.util.UUID, animations: List<java.util.UUID>) {
+        var changed = false
+        avatarStates.compute(avatarId) { _, prev ->
+            if (prev != null && prev.animations == animations) {
+                prev
+            } else {
+                changed = true
+                (prev ?: AvatarAppearanceState(avatarId)).copy(
+                    animations = animations.toList(),
+                    revision = (prev?.revision ?: 0L) + 1L,
+                )
+            }
+        }
+        if (changed) version++
+    }
 
     /**
      * Per-face media (ObjectMedia cap response) for objects not yet known —
@@ -88,6 +141,14 @@ class SceneStore {
             when (c) {
                 is ObjectChange.Full -> {
                     objects[c.obj.localId] = c.obj
+                    if (c.obj.isAvatar && c.obj.fullId != null && c.obj.textures != null) {
+                        val id = c.obj.fullId
+                        val te = c.obj.textures
+                        avatarStates.compute(id) { _, prev ->
+                            if (prev?.textures != null) prev
+                            else (prev ?: AvatarAppearanceState(id)).copy(textures = te, revision = (prev?.revision ?: 0L) + 1L)
+                        }
+                    }
                     // A cap response that arrived before the object did: apply it
                     // only when its version matches the one the Full update carries.
                     pendingMedia.remove(c.obj.fullId)?.let { pending ->
@@ -95,7 +156,14 @@ class SceneStore {
                     }
                 }
                 is ObjectChange.Motion -> objects.computeIfPresent(c.localId) { _, o ->
-                    o.copy(position = c.position, rotation = c.rotation, textures = c.textures ?: o.textures)
+                    val updated = o.copy(position = c.position, rotation = c.rotation, textures = c.textures ?: o.textures)
+                    if (updated.isAvatar && updated.fullId != null && c.textures != null) {
+                        val id = updated.fullId
+                        avatarStates.compute(id) { _, prev ->
+                            (prev ?: AvatarAppearanceState(id)).copy(textures = c.textures, revision = (prev?.revision ?: 0L) + 1L)
+                        }
+                    }
+                    updated
                 } ?: need.add(c.localId) // motion for an object we never heard of: ask for it
                 is ObjectChange.Killed -> objects.remove(c.localId)
                 is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
@@ -163,5 +231,23 @@ class SceneStore {
         var depth = 0
         while (cur.parentId != 0L) { cur = objects[cur.parentId] ?: return null; if (++depth > 8) return null }
         return cur
+    }
+
+    /**
+     * If [o] is attached to an avatar (either the attachment root itself or a child prim of
+     * an attachment linkset), returns the attachment root (the direct child of the avatar that
+     * carries [SimObject.attachmentPoint]). Returns null for avatars themselves and world objects.
+     */
+    fun attachmentRoot(o: SimObject): SimObject? {
+        if (o.parentId == 0L) return null
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val parent = objects[cur.parentId] ?: return null
+            if (parent.isAvatar) return cur
+            cur = parent
+            if (++depth > 8) return null
+        }
+        return null
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
@@ -47,7 +48,12 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
     var shout by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Transcript(lines, Modifier.weight(1f))
-        Composer(text, { text = it }, "Say something nearby") {
+        Composer(
+            text = text,
+            onText = { text = it },
+            hint = "Say something nearby",
+            onFocusChange = { host.worldInput.textInputFocused = it },
+        ) {
             host.session.sendChat(text, if (shout) 2 else 1)
             text = ""
         }
@@ -91,7 +97,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             Text(openName, style = MaterialTheme.typography.titleMedium)
         }
         Transcript(lines, Modifier.weight(1f))
-        Composer(text, { text = it }, "Message $openName") { host.session.sendInstantMessage(id, text); text = "" }
+        Composer(
+            text = text,
+            onText = { text = it },
+            hint = "Message $openName",
+            onFocusChange = { host.worldInput.textInputFocused = it },
+        ) { host.session.sendInstantMessage(id, text); text = "" }
     }
 }
 
@@ -118,9 +129,23 @@ private fun Transcript(lines: List<ChatEntry>, modifier: Modifier) {
 }
 
 @Composable
-private fun Composer(text: String, onText: (String) -> Unit, hint: String, onSend: () -> Unit) {
+private fun Composer(
+    text: String,
+    onText: (String) -> Unit,
+    hint: String,
+    onFocusChange: (Boolean) -> Unit = {},
+    onSend: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(text, onText, Modifier.weight(1f), placeholder = { Text(hint) }, maxLines = 4)
+        OutlinedTextField(
+            value = text,
+            onValueChange = onText,
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { onFocusChange(it.isFocused) },
+            placeholder = { Text(hint) },
+            maxLines = 4,
+        )
         IconButton(onClick = onSend, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
     }
 }

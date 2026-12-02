@@ -3,3 +3,4 @@
 -keep,includedescriptorclasses class app.linkpoint.core.**$$serializer { *; }
 -keepclassmembers class app.linkpoint.core.** { *** Companion; }
 -keepclasseswithmembers class app.linkpoint.core.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep class com.google.android.filament.filamat.** { *; }

@@ -1,0 +1,166 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+
+/**
+ * Non-blocking banner shown when an in-world LSL script requests runtime permissions
+ * (`llRequestPermissions` / `ScriptQuestion`). Adapts to all 6 Linkpoint Layout Packs.
+ */
+@Composable
+fun ScriptPermissionBanner(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val prompts by host.session.scriptPermissions.collectAsState()
+    val prompt = prompts.firstOrNull() ?: return
+    val cs = MaterialTheme.colorScheme
+
+    ThemedToolPanel(
+        title = "Script Permission Request",
+        subtitle = "${prompt.objectName.ifBlank { "Scripted Object" }} · Owner: ${prompt.objectOwner.ifBlank { "Unknown" }}",
+        accentColor = cs.tertiary,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("script_permission_banner"),
+    ) {
+        Text(
+            text = "Requests: ${prompt.permissionLabels.joinToString(", ")}",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            OutlinedButton(
+                onClick = { host.session.answerScriptPermission(prompt, grant = false) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("script_permission_deny"),
+            ) {
+                Text("Deny")
+            }
+            Button(
+                onClick = { host.session.answerScriptPermission(prompt, grant = true) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("script_permission_grant"),
+            ) {
+                Text("Grant")
+            }
+        }
+    }
+}
+
+/**
+ * Audit panel showing active Firestorm-compatible RLVa restrictions grouped by issuing object,
+ * with a one-tap emergency clear button. RLVa is strictly OFF by default in Settings.
+ */
+@Composable
+fun RlvaAuditSheet(
+    host: ViewerHost,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val enabled by host.rlvaEnabled.collectAsState()
+    val restrictions by host.session.rlvaRestrictions.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    ThemedToolPanel(
+        title = "RLVa Status & Audit",
+        subtitle = if (!enabled) "RLVa is OFF (opt-in in Settings)" else "${restrictions.size} active restrictions",
+        accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
+        onClose = onClose,
+        modifier = modifier.testTag("rlva_audit_sheet"),
+    ) {
+        if (!enabled) {
+            Text(
+                text = "RestrainedLove API (RLVa) is disabled by default. Enable it in Settings → Advanced & Safety if you use RLVa-enabled attachments.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            return@ThemedToolPanel
+        }
+
+        if (restrictions.isEmpty()) {
+            Text(
+                text = "RLVa is active. No objects are currently imposing restrictions on your viewer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        } else {
+            val grouped = restrictions.groupBy { it.objectId }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(grouped.entries.toList(), key = { it.key }) { (_, list) ->
+                    val objName = list.firstOrNull()?.objectName?.ifBlank { "Object" } ?: "Object"
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ThemedSectionTitle(objName)
+                        for (r in list) {
+                            val label = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
+                            Text(
+                                text = "  $label",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                }
+            }
+
+            ThemedHudChip(
+                label = "Emergency Clear All Restrictions",
+                icon = Icons.Filled.LockOpen,
+                active = true,
+                accent = cs.error,
+                onClick = {
+                    host.session.rlva.clearAll()
+                    host.session.setRlvaEnabled(enabled)
+                },
+                modifier = Modifier.fillMaxWidth().testTag("rlva_emergency_clear"),
+            )
+        }
+
+        ThemedHudChip(
+            label = "Disable RLVa",
+            icon = Icons.Filled.Shield,
+            onClick = {
+                host.setRlvaEnabled(false)
+                onClose()
+            },
+            modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
+        )
+    }
+}

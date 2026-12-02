@@ -1,84 +1,355 @@
 package app.linkpoint.viewer.audio
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.content.Context
+import android.net.Uri
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.metadata.icy.IcyHeaders
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import app.linkpoint.core.audio.ResolvedStream
+import app.linkpoint.core.audio.StreamUrlResolver
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 enum class StreamStatus { IDLE, PREPARING, PLAYING, PAUSED, ERROR }
 
-/**
- * One internet audio stream (or audio file) behind a [MediaPlayer]: give it the address and whether it should be playing and
- * it does the rest, including starting once the stream is ready. Use from the main thread only (MediaPlayer's own rule).
- * Not exercised on a device from the build environment.
- */
-internal class StreamPlayer(private val onChange: (StreamStatus, String?) -> Unit) {
-    private var player: MediaPlayer? = null
-    private var url: String? = null
-    private var prepared = false
-    private var wantPlaying = false
-    private var status = StreamStatus.IDLE
+data class StreamMeta(
+    val nowPlaying: String? = null,
+    val station: String? = null,
+    val resolvedUrl: String? = null,
+    val bitrateKbps: Int? = null,
+)
 
-    val positionMs: Int get() = if (prepared) player?.currentPosition ?: 0 else 0
+/**
+ * Production Jetpack Media3 / ExoPlayer internet audio stream engine for Second Life parcel music
+ * and parcel audio media.
+ *
+ * Handles:
+ *  - SHOUTcast v1/v2 & Icecast live radio (MP3, AAC/AAC+, Ogg Vorbis, Opus)
+ *  - `.pls`, `.m3u`, and `.xspf` playlist unpacking via [StreamUrlResolver]
+ *  - HLS (`.m3u8`) adaptive streams via [HlsMediaSource]
+ *  - HTTP <-> HTTPS cross-protocol redirects (via OkHttp)
+ *  - Live ICY metadata (`IcyInfo` / `IcyHeaders`: Now Playing track, station name, bitrate)
+ *  - Android AudioFocus & headphone-unplug (`setHandleAudioBecomingNoisy`)
+ *  - Automatic fallback URL cycling & live-stream reconnect backoff
+ */
+@OptIn(UnstableApi::class)
+internal class StreamPlayer(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
+) {
+    private var player: ExoPlayer? = null
+    private var requestedUrl: String? = null
+    private var candidates: List<String> = emptyList()
+    private var candidateIndex = 0
+    private var isHlsStream = false
+    private var wantPlaying = false
+    private var wantLoop = false
+    private var currentVolume = 0.6f
+    private var status = StreamStatus.IDLE
+    private var meta = StreamMeta()
+    private var resolveJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var reconnectAttempt = 0
+    private var pendingSeekMs: Long? = null
+
+    private val okHttp: OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    private val dataSourceFactory = OkHttpDataSource.Factory(okHttp)
+        .setUserAgent(USER_AGENT)
+        .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+
+    val positionMs: Int get() = player?.currentPosition?.toInt()?.coerceAtLeast(0) ?: 0
 
     fun update(url: String?, play: Boolean, loop: Boolean, volume: Float) {
-        if (url != this.url) {
-            release()
-            this.url = url
-            if (!url.isNullOrBlank()) open(url)
-        }
+        val cleanUrl = url?.trim()?.takeIf { it.isNotEmpty() }
         wantPlaying = play
-        player?.let { it.isLooping = loop; it.setVolume(volume, volume) }
-        apply()
+        wantLoop = loop
+        currentVolume = volume.coerceIn(0f, 1f)
+
+        if (cleanUrl != requestedUrl) {
+            stopInternal(clearUrl = true)
+            requestedUrl = cleanUrl
+            if (cleanUrl != null && play) {
+                startResolution(cleanUrl)
+            } else if (cleanUrl != null) {
+                emit(StreamStatus.PAUSED, null, StreamMeta())
+            }
+            return
+        }
+
+        val p = player
+        if (p != null) {
+            p.volume = currentVolume
+            p.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            p.playWhenReady = play
+            if (!play && status == StreamStatus.PLAYING) {
+                emit(StreamStatus.PAUSED, null, meta)
+            }
+        } else if (cleanUrl != null && play && resolveJob?.isActive != true) {
+            startResolution(cleanUrl)
+        }
+    }
+
+    /** Force-reconnect the currently active stream (useful after network handoff or DJ switch). */
+    fun reconnect() {
+        val url = requestedUrl ?: return
+        stopInternal(clearUrl = false)
+        if (wantPlaying) startResolution(url)
     }
 
     fun seekTo(ms: Int) {
-        if (prepared) player?.seekTo(ms.coerceAtLeast(0))
+        val target = ms.coerceAtLeast(0).toLong()
+        val p = player
+        if (p != null && p.playbackState != Player.STATE_IDLE) {
+            p.seekTo(target)
+        } else {
+            pendingSeekMs = target
+        }
     }
 
     fun release() {
-        player?.let { runCatching { it.reset() }; runCatching { it.release() } }
-        player = null; prepared = false; url = null
-        set(StreamStatus.IDLE, null)
+        stopInternal(clearUrl = true)
     }
 
-    private fun open(address: String) {
-        try {
-            val m = MediaPlayer()
-            m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            m.setOnPreparedListener { prepared = true; apply() }
-            m.setOnCompletionListener { if (!m.isLooping) set(StreamStatus.PAUSED, null) }
-            m.setOnErrorListener { _, what, extra ->
-                Log.w(TAG, "Stream error $what/$extra for $address")
-                prepared = false
-                set(StreamStatus.ERROR, "The stream could not be played (error $what)")
-                true
+    private fun stopInternal(clearUrl: Boolean) {
+        resolveJob?.cancel()
+        resolveJob = null
+        reconnectJob?.cancel()
+        reconnectJob = null
+        reconnectAttempt = 0
+        pendingSeekMs = null
+        player?.let { p ->
+            runCatching { p.stop() }
+            runCatching { p.release() }
+        }
+        player = null
+        candidates = emptyList()
+        candidateIndex = 0
+        meta = StreamMeta()
+        if (clearUrl) {
+            requestedUrl = null
+            emit(StreamStatus.IDLE, null, meta)
+        }
+    }
+
+    private fun startResolution(rawUrl: String) {
+        if (!StreamUrlResolver.isPlayableHttpUrl(rawUrl)) {
+            emit(StreamStatus.ERROR, "Unsupported stream URL (must be http:// or https://)", StreamMeta())
+            return
+        }
+        emit(StreamStatus.PREPARING, "Resolving stream…", StreamMeta())
+        resolveJob?.cancel()
+        resolveJob = scope.launch(Dispatchers.IO) {
+            val resolved = resolvePlaylistIfNeeded(rawUrl)
+            withContext(Dispatchers.Main) {
+                if (requestedUrl != rawUrl) return@withContext
+                val allUrls = buildList {
+                    add(resolved.streamUrl)
+                    addAll(resolved.fallbackUrls)
+                }.distinct()
+                candidates = allUrls
+                candidateIndex = 0
+                isHlsStream = resolved.isHls
+                meta = StreamMeta(
+                    station = resolved.playlistTitle,
+                    resolvedUrl = allUrls.firstOrNull(),
+                )
+                openCurrentCandidate()
             }
-            m.setDataSource(address)
-            player = m
-            set(StreamStatus.PREPARING, null)
-            m.prepareAsync()
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not open $address: ${e.message}")
-            player = null
-            set(StreamStatus.ERROR, e.message ?: "Could not open the stream")
         }
     }
 
-    private fun apply() {
-        val m = player ?: return
-        if (!prepared) return
-        try {
-            if (wantPlaying && !m.isPlaying) { m.start(); set(StreamStatus.PLAYING, null) }
-            else if (!wantPlaying && m.isPlaying) { m.pause(); set(StreamStatus.PAUSED, null) }
-            else if (!wantPlaying && status == StreamStatus.PREPARING) set(StreamStatus.PAUSED, null)
-        } catch (e: IllegalStateException) {
-            set(StreamStatus.ERROR, "The player stopped unexpectedly")
+    private fun resolvePlaylistIfNeeded(rawUrl: String): ResolvedStream {
+        // HLS manifests are handled directly by Media3 HlsMediaSource.
+        if (StreamUrlResolver.isHlsUrl(rawUrl) && !rawUrl.lowercase().contains("listen")) {
+            return ResolvedStream(streamUrl = rawUrl, isHls = true)
         }
+        // Only pre-fetch body if the URL looks like a playlist (.pls / .m3u / .xspf) so we don't stall live audio streams.
+        if (StreamUrlResolver.looksLikePlaylistUrl(rawUrl)) {
+            val bodyAndType = runCatching {
+                val req = Request.Builder()
+                    .url(rawUrl)
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                okHttp.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val ct = resp.header("Content-Type")
+                    val text = resp.body?.source()?.let { src ->
+                        src.request(65_536L)
+                        src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
+                    }.orEmpty()
+                    text to ct
+                }
+            }.getOrNull()
+            if (bodyAndType != null) {
+                val parsed = StreamUrlResolver.parsePlaylistBody(bodyAndType.first, rawUrl, bodyAndType.second)
+                if (parsed != null) return parsed
+            }
+        }
+        return StreamUrlResolver.buildCandidates(rawUrl)
     }
 
-    private fun set(s: StreamStatus, message: String?) {
-        if (s != status || message != null) { status = s; onChange(s, message) }
+    private fun openCurrentCandidate() {
+        val url = candidates.getOrNull(candidateIndex) ?: run {
+            emit(StreamStatus.ERROR, "No playable stream URL found", meta)
+            return
+        }
+        meta = meta.copy(resolvedUrl = url)
+        emit(StreamStatus.PREPARING, null, meta)
+
+        player?.let { runCatching { it.release() } }
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        val exo = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setAudioAttributes(audioAttrs, true) // automatic AudioFocus handling
+            .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
+            .build()
+
+        exo.volume = currentVolume
+        exo.repeatMode = if (wantLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        exo.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> emit(StreamStatus.PREPARING, null, meta)
+                    Player.STATE_READY -> {
+                        reconnectAttempt = 0
+                        pendingSeekMs?.let { pos ->
+                            pendingSeekMs = null
+                            exo.seekTo(pos)
+                        }
+                        emit(if (exo.playWhenReady) StreamStatus.PLAYING else StreamStatus.PAUSED, null, meta)
+                    }
+                    Player.STATE_ENDED -> {
+                        if (!wantLoop) emit(StreamStatus.PAUSED, null, meta)
+                    }
+                    Player.STATE_IDLE -> Unit
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    reconnectAttempt = 0
+                    emit(StreamStatus.PLAYING, null, meta)
+                } else if (exo.playbackState == Player.STATE_READY) {
+                    emit(StreamStatus.PAUSED, null, meta)
+                }
+            }
+
+            override fun onMetadata(metadata: Metadata) {
+                var next = meta
+                for (i in 0 until metadata.length()) {
+                    when (val entry = metadata.get(i)) {
+                        is IcyInfo -> {
+                            val title = entry.title?.trim()?.takeIf { it.isNotEmpty() }
+                            if (title != null) next = next.copy(nowPlaying = title)
+                        }
+                        is IcyHeaders -> {
+                            val name = entry.name?.trim()?.takeIf { it.isNotEmpty() }
+                            val kbps = if (entry.bitrate > 0) entry.bitrate / 1000 else null
+                            next = next.copy(
+                                station = name ?: next.station,
+                                bitrateKbps = kbps ?: next.bitrateKbps,
+                            )
+                        }
+                    }
+                }
+                if (next != meta) {
+                    meta = next
+                    emit(status, null, meta)
+                }
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                val title = mediaMetadata.title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                val station = mediaMetadata.station?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                val next = meta.copy(
+                    nowPlaying = title ?: meta.nowPlaying,
+                    station = station ?: meta.station,
+                )
+                if (next != meta) {
+                    meta = next
+                    emit(status, null, meta)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Log.w(TAG, "Media3 stream error (${error.errorCodeName}) for $url: ${error.message}")
+                // 1. Try next fallback URL (e.g. SHOUTcast `/;` or backup playlist mirror).
+                if (candidateIndex + 1 < candidates.size) {
+                    candidateIndex++
+                    openCurrentCandidate()
+                    return
+                }
+                // 2. Retry transient network drops with exponential backoff.
+                if (wantPlaying && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+                    reconnectAttempt++
+                    val backoffMs = 1_500L * reconnectAttempt
+                    emit(StreamStatus.PREPARING, "Reconnecting ($reconnectAttempt/$MAX_RECONNECT_ATTEMPTS)…", meta)
+                    reconnectJob?.cancel()
+                    reconnectJob = scope.launch(Dispatchers.Main) {
+                        delay(backoffMs)
+                        if (wantPlaying && requestedUrl != null) {
+                            candidateIndex = 0
+                            openCurrentCandidate()
+                        }
+                    }
+                    return
+                }
+                emit(StreamStatus.ERROR, "Stream error: ${error.errorCodeName}", meta)
+            }
+        })
+
+        val mediaItem = MediaItem.fromUri(Uri.parse(url))
+        if (isHlsStream || StreamUrlResolver.isHlsUrl(url)) {
+            val hlsSource = HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            exo.setMediaSource(hlsSource)
+        } else {
+            exo.setMediaItem(mediaItem)
+        }
+        exo.playWhenReady = wantPlaying
+        exo.prepare()
+        player = exo
     }
 
-    private companion object { const val TAG = "StreamPlayer" }
+    private fun emit(s: StreamStatus, message: String?, m: StreamMeta) {
+        status = s
+        onChange(s, message, m)
+    }
+
+    private companion object {
+        const val TAG = "StreamPlayer"
+        const val USER_AGENT = "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)"
+        const val MAX_RECONNECT_ATTEMPTS = 3
+    }
 }

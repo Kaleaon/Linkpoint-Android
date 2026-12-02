@@ -1,0 +1,397 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PanoramaPhotosphere
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.Sky
+import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import java.util.UUID
+import kotlin.math.roundToInt
+
+/**
+ * **Phototools Studio** floating/docked drawer offering live EEP sky presets, sun azimuth &
+ * elevation sliders, FOV & camera mode controls, camera bookmarks, 2D JPEG snapshots, and
+ * 360-degree equirectangular panoramic snapshots (`GPano` XMP). Adapts to all 6 Layout Packs.
+ */
+@Composable
+fun PhototoolsDrawer(
+    host: ViewerHost,
+    cameraRig: CameraRig?,
+    capturing: Boolean = false,
+    captureStatus: String? = null,
+    onCapture2d: () -> Unit = {},
+    onCapture360: () -> Unit = {},
+    onHideHud: () -> Unit = {},
+    onCameraChanged: () -> Unit = {},
+    onClose: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val bookmarks by host.cameraBookmarks.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    var activePreset by remember { mutableStateOf("Region") }
+    var sunAzimuthDeg by remember { mutableFloatStateOf(45f) }
+    var sunElevationDeg by remember { mutableFloatStateOf(55f) }
+    var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
+    var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
+
+    fun applyCustomSun(azimuthDeg: Float, elevationDeg: Float, base: Sky = Env.DEFAULT_SKY) {
+        val sky = buildPhototoolsSky(
+            base = base,
+            azimuthDeg = azimuthDeg.toDouble(),
+            elevationDeg = elevationDeg.toDouble(),
+        )
+        host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
+    }
+
+    ThemedToolPanel(
+        title = "Phototools Studio",
+        subtitle = captureStatus ?: "EEP Lighting · Camera Rig · 2D & 360° Snapshots",
+        accentColor = cs.secondary,
+        onClose = onClose,
+        modifier = modifier.testTag("phototools_drawer"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Snapshot capture actions
+            ThemedSectionTitle("Capture")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = if (capturing) "Saving…" else "2D Photo",
+                    icon = Icons.Filled.CameraAlt,
+                    active = true,
+                    onClick = { if (!capturing) onCapture2d() },
+                    modifier = Modifier.weight(1f).testTag("phototools_capture_2d"),
+                )
+                ThemedHudChip(
+                    label = if (capturing) "Stitching…" else "360° Pano",
+                    icon = Icons.Filled.PanoramaPhotosphere,
+                    active = true,
+                    accent = cs.tertiary,
+                    onClick = { if (!capturing) onCapture360() },
+                    modifier = Modifier.weight(1f).testTag("phototools_capture_360"),
+                )
+            }
+            ThemedHudChip(
+                label = "Hide HUD (Zen Shot)",
+                icon = Icons.Filled.VisibilityOff,
+                onClick = onHideHud,
+                modifier = Modifier.fillMaxWidth().testTag("phototools_hide_hud"),
+            )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            // Live EEP Sky Presets & Sun Positioning
+            ThemedSectionTitle("EEP Sky & Lighting")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
+                    FilterChip(
+                        selected = activePreset == preset,
+                        onClick = {
+                            activePreset = preset
+                            when (preset) {
+                                "Region" -> host.session.clearFixedEnvironment()
+                                "Midday" -> {
+                                    sunAzimuthDeg = 20f; sunElevationDeg = 76f
+                                    host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
+                                }
+                                "Golden Hour" -> {
+                                    sunAzimuthDeg = 245f; sunElevationDeg = 18f
+                                    host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
+                                }
+                                "Sunset" -> {
+                                    sunAzimuthDeg = 265f; sunElevationDeg = 6f
+                                    host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
+                                }
+                                "Midnight" -> {
+                                    sunAzimuthDeg = 180f; sunElevationDeg = -28f
+                                    host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
+                                }
+                            }
+                        },
+                        label = { Text(preset) },
+                        modifier = Modifier.testTag("phototools_eep_${preset.lowercase().replace(' ', '_')}"),
+                    )
+                }
+            }
+
+            Column {
+                Text("Sun Azimuth: ${sunAzimuthDeg.roundToInt()}°", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = sunAzimuthDeg,
+                    onValueChange = {
+                        sunAzimuthDeg = it
+                        activePreset = "Custom"
+                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                    },
+                    valueRange = 0f..360f,
+                    modifier = Modifier.testTag("phototools_sun_azimuth"),
+                )
+                Text("Sun Elevation: ${sunElevationDeg.roundToInt()}°", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = sunElevationDeg,
+                    onValueChange = {
+                        sunElevationDeg = it
+                        activePreset = "Custom"
+                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                    },
+                    valueRange = -35f..88f,
+                    modifier = Modifier.testTag("phototools_sun_elevation"),
+                )
+            }
+
+            if (cameraRig != null) {
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedSectionTitle("Camera Lens & Rig")
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (m in CameraMode.entries) {
+                        FilterChip(
+                            selected = camMode == m,
+                            onClick = {
+                                camMode = m
+                                cameraRig.mode = m
+                                onCameraChanged()
+                            },
+                            label = { Text(m.label) },
+                            modifier = Modifier.testTag("phototools_cam_${m.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                Text("Field of View (FOV): ${fovDeg.roundToInt()}°", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = fovDeg,
+                    onValueChange = {
+                        fovDeg = it
+                        cameraRig.fovDegrees = it
+                        onCameraChanged()
+                    },
+                    valueRange = 25f..110f,
+                    modifier = Modifier.testTag("phototools_fov_slider"),
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ThemedHudChip(
+                        label = "Save Preset",
+                        icon = Icons.Filled.BookmarkAdd,
+                        onClick = {
+                            val idx = bookmarks.size + 1
+                            host.addCameraBookmark(
+                                CameraBookmark(
+                                    id = UUID.randomUUID().toString(),
+                                    name = "Shot #$idx (${fovDeg.roundToInt()}°)",
+                                    yaw = cameraRig.yaw,
+                                    pitch = cameraRig.pitch,
+                                    distance = cameraRig.distance,
+                                    fovDegrees = cameraRig.fovDegrees,
+                                    mode = cameraRig.mode,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
+                    )
+                    ThemedHudChip(
+                        label = "Reset Cam",
+                        icon = Icons.Filled.RestartAlt,
+                        onClick = {
+                            cameraRig.resetToDefault()
+                            cameraRig.fovDegrees = 60f
+                            fovDeg = 60f
+                            camMode = cameraRig.mode
+                            onCameraChanged()
+                        },
+                        modifier = Modifier.testTag("phototools_reset_cam"),
+                    )
+                }
+
+                if (bookmarks.isNotEmpty()) {
+                    ThemedSectionTitle("Saved Camera Presets")
+                    for (b in bookmarks) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ThemedHudChip(
+                                label = b.name,
+                                onClick = {
+                                    cameraRig.applyBookmark(b)
+                                    fovDeg = cameraRig.fovDegrees
+                                    camMode = cameraRig.mode
+                                    onCameraChanged()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { host.removeCameraBookmark(b.name) },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete preset", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+private fun buildPhototoolsSky(
+    base: Sky,
+    azimuthDeg: Double,
+    elevationDeg: Double,
+    sunlight: DoubleArray = base.sunlightColor,
+    ambient: DoubleArray = base.ambient,
+    blueHorizon: DoubleArray = base.blueHorizon,
+    blueDensity: DoubleArray = base.blueDensity,
+    hazeHorizon: Double = base.hazeHorizon,
+    starBrightness: Double = base.starBrightness,
+): Sky {
+    val sunQ = Env.convertAzimuthAltitudeToQuat(Math.toRadians(azimuthDeg), Math.toRadians(elevationDeg))
+    val moonQ = Env.convertAzimuthAltitudeToQuat(Math.toRadians(azimuthDeg + 180.0), Math.toRadians(-elevationDeg))
+    return Sky(
+        sunlightColor = sunlight,
+        ambient = ambient,
+        blueHorizon = blueHorizon,
+        blueDensity = blueDensity,
+        hazeHorizon = hazeHorizon,
+        hazeDensity = base.hazeDensity,
+        densityMultiplier = base.densityMultiplier,
+        distanceMultiplier = base.distanceMultiplier,
+        maxY = base.maxY,
+        glow = base.glow,
+        cloudShadow = base.cloudShadow,
+        gamma = base.gamma,
+        sunRotation = sunQ,
+        moonRotation = moonQ,
+        moonBrightness = base.moonBrightness,
+        starBrightness = starBrightness,
+        sunScale = base.sunScale,
+        moonScale = base.moonScale,
+        cloudColor = base.cloudColor,
+        cloudPosDensity1 = base.cloudPosDensity1,
+        cloudPosDensity2 = base.cloudPosDensity2,
+        cloudScale = base.cloudScale,
+        cloudScrollRate = base.cloudScrollRate,
+        cloudVariance = base.cloudVariance,
+        cloudId = base.cloudId,
+        bloomId = base.bloomId,
+        sunId = base.sunId,
+        moonId = base.moonId,
+        moistureLevel = base.moistureLevel,
+        dropletRadius = base.dropletRadius,
+        iceLevel = base.iceLevel,
+        rainbowId = base.rainbowId,
+        haloId = base.haloId,
+        reflectionProbeAmbiance = base.reflectionProbeAmbiance,
+    )
+}
+
+private fun middaySky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 20.0,
+    elevationDeg = 76.0,
+    sunlight = doubleArrayOf(0.95, 0.96, 1.0),
+    ambient = doubleArrayOf(0.32, 0.34, 0.38),
+    blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
+    blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
+    hazeHorizon = 0.14,
+    starBrightness = 0.0,
+)
+
+private fun goldenHourSky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 245.0,
+    elevationDeg = 18.0,
+    sunlight = doubleArrayOf(1.0, 0.72, 0.42),
+    ambient = doubleArrayOf(0.28, 0.22, 0.20),
+    blueHorizon = doubleArrayOf(0.88, 0.55, 0.34),
+    blueDensity = doubleArrayOf(0.32, 0.42, 0.64),
+    hazeHorizon = 0.34,
+    starBrightness = 20.0,
+)
+
+private fun sunsetSky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 265.0,
+    elevationDeg = 6.0,
+    sunlight = doubleArrayOf(0.98, 0.44, 0.24),
+    ambient = doubleArrayOf(0.22, 0.16, 0.22),
+    blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
+    blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
+    hazeHorizon = 0.46,
+    starBrightness = 120.0,
+)
+
+private fun midnightSky(): Sky = buildPhototoolsSky(
+    base = Env.DEFAULT_SKY,
+    azimuthDeg = 180.0,
+    elevationDeg = -28.0,
+    sunlight = doubleArrayOf(0.08, 0.10, 0.16),
+    ambient = doubleArrayOf(0.08, 0.10, 0.16),
+    blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
+    blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
+    hazeHorizon = 0.20,
+    starBrightness = 500.0,
+)

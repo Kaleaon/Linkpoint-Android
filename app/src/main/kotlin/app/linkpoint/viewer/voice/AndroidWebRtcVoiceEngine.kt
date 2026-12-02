@@ -1,0 +1,316 @@
+package app.linkpoint.viewer.voice
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import androidx.core.content.ContextCompat
+import app.linkpoint.core.voice.IceServerConfig
+import app.linkpoint.core.voice.VoiceCandidate
+import app.linkpoint.core.voice.VoiceDataChannel
+import app.linkpoint.core.voice.VoiceDataChannelListener
+import app.linkpoint.core.voice.VoiceEngine
+import app.linkpoint.core.voice.VoiceException
+import app.linkpoint.core.voice.VoicePeerConnection
+import app.linkpoint.core.voice.VoicePeerListener
+import app.linkpoint.core.voice.VoiceProcessingSettings
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.webrtc.AudioSource
+import org.webrtc.AudioTrack
+import org.webrtc.DataChannel
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.audio.JavaAudioDeviceModule
+
+/**
+ * Pure-Kotlin Android WebRTC implementation of `:core`'s [VoiceEngine] contract backed by
+ * `io.getstream:stream-webrtc-android`.
+ *
+ * Honours every contract requirement in [VoiceEngine]:
+ * - Unified Plan SDP, `MAXBUNDLE`, `REQUIRE` RTCP mux
+ * - Ordered `"SLData"` data channel created before `createOffer`
+ * - Hardware AEC/NS via [JavaAudioDeviceModule] + WebRTC APM media constraints
+ * - Safe listen-only operation when `RECORD_AUDIO` has not yet been granted
+ * - Idempotent native resource disposal
+ */
+class AndroidWebRtcVoiceEngine(
+    private val context: Context,
+) : VoiceEngine {
+
+    private val appContext = context.applicationContext
+    @Volatile private var initialized = false
+    @Volatile private var processing = VoiceProcessingSettings.DEFAULT
+    private var factory: PeerConnectionFactory? = null
+    private var audioDeviceModule: JavaAudioDeviceModule? = null
+
+    private fun ensureFactory(): PeerConnectionFactory {
+        factory?.let { return it }
+        synchronized(this) {
+            factory?.let { return it }
+            if (!initialized) {
+                PeerConnectionFactory.initialize(
+                    PeerConnectionFactory.InitializationOptions.builder(appContext)
+                        .setEnableInternalTracer(false)
+                        .createInitializationOptions(),
+                )
+                initialized = true
+            }
+            val adm = JavaAudioDeviceModule.builder(appContext)
+                .setUseHardwareAcousticEchoCanceler(processing.echoCancellation)
+                .setUseHardwareNoiseSuppressor(processing.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE)
+                .createAudioDeviceModule()
+            audioDeviceModule = adm
+            val f = PeerConnectionFactory.builder()
+                .setAudioDeviceModule(adm)
+                .createPeerConnectionFactory()
+            factory = f
+            return f
+        }
+    }
+
+    override fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
+        processing = settings
+        audioDeviceModule?.setMicrophoneMute(false)
+    }
+
+    override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection {
+        val f = ensureFactory()
+        val rtcServers = iceServers.map { cfg ->
+            val b = PeerConnection.IceServer.builder(cfg.urls)
+            if (!cfg.username.isNullOrEmpty()) b.setUsername(cfg.username)
+            if (!cfg.credential.isNullOrEmpty()) b.setPassword(cfg.credential)
+            b.createIceServer()
+        }
+        val rtcConfig = PeerConnection.RTCConfiguration(rtcServers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
+        }
+        return AndroidPeerConnection(appContext, f, rtcConfig, { processing })
+    }
+
+    fun release() {
+        synchronized(this) {
+            factory?.dispose()
+            factory = null
+            audioDeviceModule?.release()
+            audioDeviceModule = null
+        }
+    }
+}
+
+private class AndroidPeerConnection(
+    private val appContext: Context,
+    private val factory: PeerConnectionFactory,
+    rtcConfig: PeerConnection.RTCConfiguration,
+    private val processingProvider: () -> VoiceProcessingSettings,
+) : VoicePeerConnection {
+
+    @Volatile override var listener: VoicePeerListener? = null
+    private val closed = AtomicBoolean(false)
+    private var audioSource: AudioSource? = null
+    private var audioTrack: AudioTrack? = null
+    private var dataChannel: AndroidDataChannel? = null
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private var previousAudioMode: Int = AudioManager.MODE_NORMAL
+
+    private val pcObserver = object : PeerConnection.Observer {
+        override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
+        override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
+            if (newState == PeerConnection.IceConnectionState.FAILED) {
+                listener?.onIceConnectionFailed()
+            }
+        }
+        override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
+        override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {
+            if (newState == PeerConnection.IceGatheringState.COMPLETE) {
+                listener?.onIceGatheringComplete()
+            }
+        }
+        override fun onIceCandidate(candidate: IceCandidate?) {
+            if (candidate == null) return
+            listener?.onIceCandidate(
+                VoiceCandidate(
+                    candidate = candidate.sdp,
+                    sdpMid = candidate.sdpMid,
+                    sdpMLineIndex = candidate.sdpMLineIndex,
+                ),
+            )
+        }
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
+        override fun onAddStream(stream: MediaStream?) = Unit
+        override fun onRemoveStream(stream: MediaStream?) = Unit
+        override fun onDataChannel(dc: DataChannel?) = Unit
+        override fun onRenegotiationNeeded() = Unit
+        override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) = Unit
+    }
+
+    private val pc: PeerConnection = factory.createPeerConnection(rtcConfig, pcObserver)
+        ?: throw VoiceException("WebRTC failed to create PeerConnection")
+
+    init {
+        audioManager?.let { am ->
+            previousAudioMode = am.mode
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+        }
+    }
+
+    override fun createDataChannel(label: String): VoiceDataChannel {
+        val init = DataChannel.Init().apply {
+            ordered = true
+            negotiated = false
+        }
+        val nativeDc = pc.createDataChannel(label, init)
+            ?: throw VoiceException("WebRTC failed to create $label data channel")
+        return AndroidDataChannel(nativeDc).also { dataChannel = it }
+    }
+
+    override fun addMicrophoneTrack() {
+        val hasMicPerm = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasMicPerm) {
+            // Listen-only: still negotiate audio receive without capturing mic.
+            return
+        }
+        val proc = processingProvider()
+        val constraints = MediaConstraints().apply {
+            mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", proc.echoCancellation.toString()))
+            mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", proc.automaticGainControl.toString()))
+            mandatory.add(
+                MediaConstraints.KeyValuePair(
+                    "googNoiseSuppression",
+                    (proc.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE).toString(),
+                ),
+            )
+            mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))
+        }
+        val src = factory.createAudioSource(constraints)
+        val track = factory.createAudioTrack("ARDAMSa0", src)
+        track.setEnabled(true)
+        pc.addTrack(track, listOf("ARDAMS"))
+        audioSource = src
+        audioTrack = track
+    }
+
+    override suspend fun createOffer(): String = suspendCancellableCoroutine { cont ->
+        val constraints = MediaConstraints().apply {
+            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
+        }
+        pc.createOffer(
+            object : SdpObserver {
+                override fun onCreateSuccess(desc: SessionDescription?) {
+                    val sdp = desc?.description
+                    if (sdp != null) cont.resume(sdp)
+                    else cont.resumeWithException(VoiceException("Empty SDP offer"))
+                }
+                override fun onSetSuccess() = Unit
+                override fun onCreateFailure(error: String?) {
+                    cont.resumeWithException(VoiceException("createOffer failed: ${error ?: "unknown"}"))
+                }
+                override fun onSetFailure(error: String?) = Unit
+            },
+            constraints,
+        )
+    }
+
+    override suspend fun setLocalDescription(sdp: String): Unit = suspendCancellableCoroutine { cont ->
+        pc.setLocalDescription(
+            object : SdpObserver {
+                override fun onCreateSuccess(desc: SessionDescription?) = Unit
+                override fun onSetSuccess() = cont.resume(Unit)
+                override fun onCreateFailure(error: String?) = Unit
+                override fun onSetFailure(error: String?) {
+                    cont.resumeWithException(VoiceException("setLocalDescription failed: ${error ?: "unknown"}"))
+                }
+            },
+            SessionDescription(SessionDescription.Type.OFFER, sdp),
+        )
+    }
+
+    override suspend fun setRemoteDescription(sdp: String): Unit = suspendCancellableCoroutine { cont ->
+        pc.setRemoteDescription(
+            object : SdpObserver {
+                override fun onCreateSuccess(desc: SessionDescription?) = Unit
+                override fun onSetSuccess() = cont.resume(Unit)
+                override fun onCreateFailure(error: String?) = Unit
+                override fun onSetFailure(error: String?) {
+                    cont.resumeWithException(VoiceException("setRemoteDescription failed: ${error ?: "unknown"}"))
+                }
+            },
+            SessionDescription(SessionDescription.Type.ANSWER, sdp),
+        )
+    }
+
+    override fun setMicrophoneEnabled(enabled: Boolean) {
+        audioTrack?.setEnabled(enabled)
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        listener = null
+        try { dataChannel?.close() } catch (_: Exception) {}
+        dataChannel = null
+        try { audioTrack?.setEnabled(false); audioTrack?.dispose() } catch (_: Exception) {}
+        audioTrack = null
+        try { audioSource?.dispose() } catch (_: Exception) {}
+        audioSource = null
+        try { pc.close(); pc.dispose() } catch (_: Exception) {}
+        try { audioManager?.mode = previousAudioMode } catch (_: Exception) {}
+    }
+}
+
+private class AndroidDataChannel(
+    private val nativeDc: DataChannel,
+) : VoiceDataChannel {
+
+    @Volatile override var listener: VoiceDataChannelListener? = null
+    private val closed = AtomicBoolean(false)
+
+    init {
+        nativeDc.registerObserver(
+            object : DataChannel.Observer {
+                override fun onBufferedAmountChange(previousAmount: Long) = Unit
+                override fun onStateChange() {
+                    if (nativeDc.state() == DataChannel.State.OPEN) {
+                        listener?.onOpen()
+                    }
+                }
+                override fun onMessage(buffer: DataChannel.Buffer?) {
+                    if (buffer == null || buffer.binary) return
+                    val bytes = ByteArray(buffer.data.remaining())
+                    buffer.data.get(bytes)
+                    listener?.onMessage(String(bytes, Charsets.UTF_8))
+                }
+            },
+        )
+    }
+
+    override val isOpen: Boolean
+        get() = !closed.get() && nativeDc.state() == DataChannel.State.OPEN
+
+    override fun send(text: String): Boolean {
+        if (!isOpen) return false
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        return nativeDc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        listener = null
+        try { nativeDc.unregisterObserver(); nativeDc.close(); nativeDc.dispose() } catch (_: Exception) {}
+    }
+}

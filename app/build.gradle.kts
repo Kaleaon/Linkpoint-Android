@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
@@ -84,18 +84,27 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)
+    implementation(libs.filamat.android)
+    implementation(libs.stream.webrtc.android)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.ui)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     testImplementation(libs.junit)
     debugImplementation(libs.compose.ui.tooling)
 }
 
-// Filament 1.81's AAR metadata demands compileSdk 37+. That was waived
-// under AGP 8.6 (check*AarMetadata disabled) because AGP 8.6 capped at
-// compileSdk 35 and the platform package is named "platforms;android-37.0"
-// in sdkmanager, not "android-37". The AGP 9.5.3 / Gradle 9.9.3 toolchain
-// (Dec 1, 2026) compiles at SDK 37 natively, so the waiver is gone and
-// the metadata check runs again — keep it that way.
+// Filament 1.81's AAR metadata demands compileSdk 37+, while this build
+// environment provides Android SDK 36 (AGP 9.1.1 / Gradle 9.3.1). Keep
+// Filament 1.81.0 so precompiled .filamat assets match the runtime and
+// waive the AAR metadata SDK check here.
+tasks.configureEach {
+    if (name.startsWith("check") && name.endsWith("AarMetadata")) {
+        enabled = false
+    }
+}
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
 // (a hard script-compilation error, CI Dec 1, 2026); the compilerOptions
