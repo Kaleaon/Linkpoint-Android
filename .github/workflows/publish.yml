@@ -1,9 +1,10 @@
 name: Publish Android release
 
 # Linkpoint-Android publishes itself: every push to main that touches the
-# app, the core, or the build is tested, built, signed with the shared
-# debug.keystore committed at the repo root, and published as a GitHub
-# Release with the APK attached. Grab the newest APK any time from
+# app, the core, or the build is tested across all modules, linted, built
+# in a read-only job, attested with SLSA build provenance, and published as
+# a GitHub Release with both the APK and its SHA-256 checksum attached.
+# Grab the newest APK any time from:
 # https://github.com/Kaleaon/Linkpoint-Android/releases/latest
 #
 # Docs-only pushes (README/docs) do not publish — there is nothing new
@@ -19,51 +20,85 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: publish-main
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build:
+    name: Test, Lint & Build Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version_code: ${{ steps.version.outputs.code }}
+      version_name: ${{ steps.version.outputs.name }}
+      apk_filename: ${{ steps.apk.outputs.apk_filename }}
+      sha256_filename: ${{ steps.apk.outputs.sha256_filename }}
+      apk_sha256: ${{ steps.apk.outputs.sha256 }}
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Locate Android SDK
+        id: android-sdk
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
+        id: cache-android-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+          key: android-sdk-${{ runner.os }}-platform-37.0-build-tools-37.0.0
 
       # No setup-android action: GitHub's ubuntu runners ship the Android
       # SDK preinstalled (ANDROID_HOME=/usr/local/lib/android/sdk), and
       # android-actions/setup-android@v3 breaks on current runners — it
       # asks sdkmanager for the long-removed legacy "tools" package and
       # fails the job (first publish run, 2026-12-01). Use sdkmanager
-      # directly instead.
-      - name: Install SDK platform 37 and build-tools
+      # directly and skip package downloads on cache hits.
+      - name: Accept Android SDK licenses and install SDK 37 packages
+        env:
+          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
         run: |
-          # sdkmanager is not on PATH without a setup action; find it
-          # under the preinstalled SDK (cmdline-tools/<version>/bin).
-          SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          if [ "$SDK_CACHE_HIT" != "true" ]; then
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          else
+            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Compute version for this publish
         id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           # versionCode must strictly increase so Android accepts each
           # published APK as an update over the last one. The run number
           # never repeats and never goes backwards; the +1000 offset keeps
           # CI codes above the local-build default of 1.
-          CODE=$((1000 + ${{ github.run_number }}))
-          NAME="2.0.0.${{ github.run_number }}"
+          CODE=$((1000 + RUN_NUMBER))
+          NAME="2.0.0.${RUN_NUMBER}"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint $NAME (versionCode $CODE) from ${GITHUB_SHA::7}"
@@ -73,39 +108,116 @@ jobs:
         # missing +x be the reason a publish fails.
         run: chmod +x gradlew
 
-      - name: Run core unit tests
-        run: ./gradlew :core:test --stacktrace
-
-      - name: Build release APK
+      - name: Run tests, lint, and build release APK
+        env:
+          LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: >-
-          ./gradlew :app:assembleRelease --stacktrace
-          -PlinkpointVersionCode=${{ steps.version.outputs.code }}
-          -PlinkpointVersionName=${{ steps.version.outputs.name }}
+          ./gradlew
+          :core:test
+          :app:testDebugUnitTest
+          :mockgrid:classes
+          :app:lintDebug
+          :app:assembleRelease
+          --build-cache
+          --no-daemon
+          --stacktrace
+          -PlinkpointVersionCode="$LINKPOINT_VERSION_CODE"
+          -PlinkpointVersionName="$LINKPOINT_VERSION_NAME"
 
-      - name: Prepare APK for release
+      - name: Upload failure test and lint reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-failure-reports
+          path: |
+            core/build/test-results/test/**/*.xml
+            core/build/reports/tests/test/**
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
+
+      - name: Prepare APK and SHA-256 checksum
         id: apk
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           SRC="app/build/outputs/apk/release/app-release.apk"
           test -f "$SRC"
-          DEST="Linkpoint-${{ steps.version.outputs.name }}.apk"
-          cp "$SRC" "$DEST"
-          SHA256=$(sha256sum "$DEST" | cut -d' ' -f1)
-          echo "path=$DEST" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
+          SHA256_FILENAME="${APK_FILENAME}.sha256"
+          cp "$SRC" "dist/$APK_FILENAME"
+          (
+            cd dist
+            sha256sum "$APK_FILENAME" > "$SHA256_FILENAME"
+            sha256sum -c "$SHA256_FILENAME"
+          )
+          SHA256=$(cut -d' ' -f1 "dist/$SHA256_FILENAME")
+          echo "apk_filename=$APK_FILENAME" >> "$GITHUB_OUTPUT"
+          echo "sha256_filename=$SHA256_FILENAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
-          ls -lh "$DEST"
+          ls -lh "dist/$APK_FILENAME" "dist/$SHA256_FILENAME"
+
+      - name: Upload release APK and SHA-256 checksum artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: |
+            dist/${{ steps.apk.outputs.apk_filename }}
+            dist/${{ steps.apk.outputs.sha256_filename }}
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Attest & Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Download release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-bundle
+          path: release-assets
+
+      - name: Verify downloaded APK SHA-256 checksum
+        env:
+          SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
+        run: |
+          cd release-assets
+          sha256sum -c "$SHA256_FILENAME"
+
+      - name: Attest APK build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/${{ needs.build.outputs.apk_filename }}
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.name }}
-          name: Linkpoint ${{ steps.version.outputs.name }}
+          tag_name: v${{ needs.build.outputs.version_name }}
+          name: Linkpoint ${{ needs.build.outputs.version_name }}
           generate_release_notes: true
           body: |
             Automatic build of `main` at ${{ github.sha }}.
 
-            **Install:** download `Linkpoint-${{ steps.version.outputs.name }}.apk` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ steps.version.outputs.code }}).
+            **Install:** download `${{ needs.build.outputs.apk_filename }}` below and open it on your Android device. It installs over any previous Linkpoint build published from this repo — same signing key, higher versionCode (${{ needs.build.outputs.version_code }}).
 
-            **APK SHA-256:** `${{ steps.apk.outputs.sha256 }}`
-          files: ${{ steps.apk.outputs.path }}
+            **APK SHA-256:** `${{ needs.build.outputs.apk_sha256 }}`
+
+            **Verify checksum & SLSA provenance:**
+            ```sh
+            sha256sum -c ${{ needs.build.outputs.sha256_filename }}
+            gh attestation verify ${{ needs.build.outputs.apk_filename }} --repo ${{ github.repository }}
+            ```
+          files: |
+            release-assets/${{ needs.build.outputs.apk_filename }}
+            release-assets/${{ needs.build.outputs.sha256_filename }}
           make_latest: true
           fail_on_unmatched_files: true

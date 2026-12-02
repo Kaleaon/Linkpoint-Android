@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,6 +32,12 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             handleIncomingIntent(host, intent)
         }
         setContent { Root(host) }
+        val baseCallback = window.callback
+        if (baseCallback != null && baseCallback !is WorldKeyWindowCallback) {
+            window.callback = WorldKeyWindowCallback(baseCallback) { event ->
+                ::host.isInitialized && host.worldInput.onKeyEvent(event)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -42,9 +49,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onInputDeviceRemoved(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
     override fun onInputDeviceChanged(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::host.isInitialized && host.worldInput.onKeyEvent(event)) return true
-        return super.dispatchKeyEvent(event)
+    private class WorldKeyWindowCallback(
+        private val delegate: Window.Callback,
+        private val onWorldKeyEvent: (KeyEvent) -> Boolean,
+    ) : Window.Callback by delegate {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (onWorldKeyEvent(event)) return true
+            return delegate.dispatchKeyEvent(event)
+        }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {

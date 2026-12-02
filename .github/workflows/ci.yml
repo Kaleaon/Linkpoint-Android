@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  core-and-mockgrid:
+    name: Core & MockGrid JVM Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate Android SDK
+        id: android-sdk
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
+        id: cache-android-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+          key: android-sdk-${{ runner.os }}-platform-37.0-build-tools-37.0.0
+
+      - name: Accept Android SDK licenses and install SDK 37 packages
+        env:
+          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          echo "sdkmanager: $SDKMANAGER"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          if [ "$SDK_CACHE_HIT" != "true" ]; then
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          else
+            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run core unit tests and compile mockgrid
+        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+
+      - name: Upload core JUnit XML test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-junit-reports
+          path: |
+            core/build/test-results/test/**/*.xml
+            core/build/reports/tests/test/**
+          if-no-files-found: ignore
+
+  app-checks:
+    name: Android App Unit Tests, Lint & Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate Android SDK
+        id: android-sdk
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
+        id: cache-android-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+          key: android-sdk-${{ runner.os }}-platform-37.0-build-tools-37.0.0
+
+      - name: Accept Android SDK licenses and install SDK 37 packages
+        env:
+          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          echo "sdkmanager: $SDKMANAGER"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          if [ "$SDK_CACHE_HIT" != "true" ]; then
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          else
+            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run app unit tests, Android Lint, and assemble debug APK
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon --stacktrace
+
+      - name: Upload app JUnit XML and Android Lint reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-test-and-lint-reports
+          path: |
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
