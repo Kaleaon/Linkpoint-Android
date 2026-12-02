@@ -35,29 +35,46 @@ jobs:
       apk_sha256: ${{ steps.apk.outputs.sha256 }}
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+          cache: 'gradle'
 
       # No setup-android action: GitHub's ubuntu runners ship the Android
       # SDK preinstalled (ANDROID_HOME=/usr/local/lib/android/sdk), and
       # android-actions/setup-android@v3 breaks on current runners — it
       # asks sdkmanager for the long-removed legacy "tools" package and
-      # fails the job (first publish run, 2026-12-01). Use sdkmanager
-      # directly instead.
+      # fails the job (first publish run, 2026-12-01). Cache the SDK 37
+      # platform and build-tools packages and use sdkmanager directly.
+      - name: Cache Android SDK platform 37 and build-tools
+        id: android-sdk-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}/platforms/android-37.0
+            ${{ env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}/build-tools/37.0.0
+          key: android-sdk-linux-37.0-37.0.0
+
       - name: Install SDK platform 37 and build-tools
+        env:
+          SDK_CACHE_HIT: ${{ steps.android-sdk-cache.outputs.cache-hit }}
         run: |
           # sdkmanager is not on PATH without a setup action; find it
           # under the preinstalled SDK (cmdline-tools/<version>/bin).
-          SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_ROOT/platforms/android-37.0" ] || [ ! -d "$SDK_ROOT/build-tools/37.0.0" ]; then
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          else
+            echo "Using cached Android SDK 37 platform and build-tools from $SDK_ROOT"
+          fi
 
       - name: Compute version for this publish
         id: version
@@ -80,15 +97,24 @@ jobs:
         # missing +x be the reason a publish fails.
         run: chmod +x gradlew
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
       - name: Run core unit tests
-        run: ./gradlew :core:test --stacktrace
+        run: ./gradlew :core:test --build-cache --no-daemon --stacktrace
+
+      - name: Run app unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --stacktrace
 
       - name: Build release APK
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
         run: >-
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease --build-cache --no-daemon --stacktrace
           "-PlinkpointVersionCode=${VERSION_CODE}"
           "-PlinkpointVersionName=${VERSION_NAME}"
 
@@ -109,7 +135,7 @@ jobs:
           ls -lh "$DEST" "$CHECKSUM"
 
       - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: |
@@ -127,7 +153,7 @@ jobs:
       id-token: write
     steps:
       - name: Download release APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
 
@@ -137,12 +163,12 @@ jobs:
         run: sha256sum -c "Linkpoint-${VERSION_NAME}.apk.sha256"
 
       - name: Attest APK build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v3
         with:
           subject-path: Linkpoint-${{ needs.build.outputs.version_name }}.apk
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.build.outputs.version_name }}
           name: Linkpoint ${{ needs.build.outputs.version_name }}
