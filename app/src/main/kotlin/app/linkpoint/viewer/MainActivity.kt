@@ -27,7 +27,9 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         inputManager = getSystemService(InputManager::class.java)
         inputManager?.registerInputDeviceListener(this, null)
         host.worldInput.refreshConnectedGamepads()
-        if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(host, intent)
+        }
         setContent { Root(host) }
     }
 
@@ -52,7 +54,17 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        if (BuildConfig.DEBUG) handleDebugIntent((application as app.linkpoint.viewer.LinkpointApp).host, intent)
+        setIntent(intent)
+        val h = if (::host.isInitialized) host else (application as app.linkpoint.viewer.LinkpointApp).host
+        handleIncomingIntent(h, intent)
+    }
+
+    private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
+        if (intent == null) return
+        if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        if (intent.action == android.content.Intent.ACTION_VIEW) {
+            intent.dataString?.let { host.handleExternalSlurl(it) }
+        }
     }
 
     /**
