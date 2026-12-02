@@ -33,6 +33,108 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
     fun face(i: Int): FaceAppearance = faces[i] ?: default
     val explicitFaces: Set<Int> get() = faces.keys
 
+    fun withFace(faceIndex: Int, appearance: FaceAppearance): TextureEntry =
+        if (faceIndex < 0) copyWithDefault(appearance) else TextureEntry(default, faces + (faceIndex to appearance))
+
+    fun copyWithDefault(newDefault: FaceAppearance, clearExplicit: Boolean = false): TextureEntry =
+        TextureEntry(newDefault, if (clearExplicit) emptyMap() else faces)
+
+    /** Serialize to Second Life's compact bitfield-run TextureEntry wire encoding (inverse of [parse]). */
+    fun serialize(): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        fun writeUuid(u: UUID) {
+            for (s in 56 downTo 0 step 8) out.write(((u.mostSignificantBits ushr s) and 0xFF).toInt())
+            for (s in 56 downTo 0 step 8) out.write(((u.leastSignificantBits ushr s) and 0xFF).toInt())
+        }
+        fun writeFloat(v: Float) {
+            val bits = java.lang.Float.floatToIntBits(v)
+            out.write(bits and 0xFF)
+            out.write((bits ushr 8) and 0xFF)
+            out.write((bits ushr 16) and 0xFF)
+            out.write((bits ushr 24) and 0xFF)
+        }
+        fun writeColor(c: FloatArray) {
+            for (i in 0 until 4) {
+                val inv = (255 - Math.round((c.getOrNull(i) ?: 1f).coerceIn(0f, 1f) * 255f)).coerceIn(0, 255)
+                out.write(inv)
+            }
+        }
+        fun writeS16(v: Int) {
+            out.write(v and 0xFF)
+            out.write((v ushr 8) and 0xFF)
+        }
+        fun writeU16(v: Int) = writeS16(v)
+        fun writeBitfield(mask: Long) {
+            if (mask == 0L) {
+                out.write(0)
+                return
+            }
+            val bytes = ArrayList<Int>()
+            var rem = mask
+            while (rem != 0L) {
+                bytes += (rem and 0x7FL).toInt()
+                rem = rem ushr 7
+            }
+            for (i in bytes.size - 1 downTo 0) {
+                val b = bytes[i] or (if (i > 0) 0x80 else 0)
+                out.write(b)
+            }
+        }
+        fun <T> writeSection(
+            defVal: T,
+            faceGetter: (FaceAppearance) -> T,
+            equalFn: (T, T) -> Boolean,
+            writeFn: (T) -> Unit,
+        ) {
+            writeFn(defVal)
+            val buckets = LinkedHashMap<Any, Pair<T, Long>>()
+            for ((idx, fa) in faces) {
+                if (idx !in 0..31) continue
+                val v = faceGetter(fa)
+                if (!equalFn(v, defVal)) {
+                    val existing = buckets.entries.firstOrNull { equalFn(it.value.first, v) }
+                    if (existing != null) {
+                        buckets[existing.key] = existing.value.first to (existing.value.second or (1L shl idx))
+                    } else {
+                        buckets[idx] = v to (1L shl idx)
+                    }
+                }
+            }
+            for ((v, mask) in buckets.values) {
+                writeBitfield(mask)
+                writeFn(v)
+            }
+            out.write(0)
+        }
+
+        writeSection(default.textureId, { it.textureId }, { a, b -> a == b }, ::writeUuid)
+        writeSection(default.color, { it.color }, { a, b -> a.contentEquals(b) }, ::writeColor)
+        writeSection(default.repeatU, { it.repeatU }, { a, b -> a == b }, ::writeFloat)
+        writeSection(default.repeatV, { it.repeatV }, { a, b -> a == b }, ::writeFloat)
+        writeSection(default.offsetU, { it.offsetU }, { a, b -> Math.abs(a - b) < 1e-4f }) { v ->
+            writeS16(Math.round(v.coerceIn(-1f, 1f) * 32767f))
+        }
+        writeSection(default.offsetV, { it.offsetV }, { a, b -> Math.abs(a - b) < 1e-4f }) { v ->
+            writeS16(Math.round(v.coerceIn(-1f, 1f) * 32767f))
+        }
+        writeSection(default.rotation, { it.rotation }, { a, b -> Math.abs(a - b) < 1e-4f }) { v ->
+            val twoPi = (2.0 * Math.PI).toFloat()
+            val norm = ((v % twoPi) + twoPi) % twoPi
+            writeU16(Math.round(norm / twoPi * 32768f).coerceIn(0, 65535))
+        }
+        writeSection(default.fullbright, { it.fullbright }, { a, b -> a == b }) { fb ->
+            out.write(if (fb) 0x20 else 0x00)
+        }
+        // Media flags section (default 0)
+        out.write(0)
+        out.write(0)
+        // Glow section
+        writeSection(default.glow, { it.glow }, { a, b -> Math.abs(a - b) < 1f / 510f }) { g ->
+            out.write(Math.round(g.coerceIn(0f, 1f) * 255f).coerceIn(0, 255))
+        }
+        return out.toByteArray()
+    }
+
     companion object {
         /** Returns null when the block is too short to hold a texture entry (some updates send none). */
         fun parse(data: ByteArray, start: Int = 0, length: Int = data.size - start): TextureEntry? {

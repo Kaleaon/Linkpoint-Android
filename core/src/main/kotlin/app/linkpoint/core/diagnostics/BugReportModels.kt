@@ -93,7 +93,7 @@ object BugReportSanitizer {
         out = emailRegex.replace(out, "[REDACTED_EMAIL]")
         out = ipv4Regex.replace(out) { m ->
             val ip = m.value
-            if (ip == "127.0.0.1" || ip == "0.0.0.0") ip else "[REDACTED_IP]"
+            if (ip == "127.0.0.1" || ip == "0.0.0.0" || ip.startsWith("2.0.0.")) ip else "[REDACTED_IP]"
         }
         return out
     }
@@ -182,5 +182,73 @@ object BugReportFormatter {
                 appendLine("- $t")
             }
         }
+    }
+
+    const val GITHUB_ISSUES_NEW_URL = "https://github.com/Kaleaon/Linkpoint-Android/issues/new"
+
+    fun toGitHubIssueTitle(report: BugReport): String =
+        "[${report.severity.label}] ${report.title}".take(160)
+
+    /**
+     * Builds a sanitized Markdown body sized to fit safely inside a GitHub `/issues/new` query string
+     * while preserving stack trace frames, device metadata, shaders, and recent breadcrumbs.
+     */
+    fun toGitHubIssueBody(report: BugReport, maxChars: Int = 3600): String {
+        val full = buildString {
+            appendLine("## Crash / Bug Summary")
+            appendLine("- **Severity:** ${report.severity.label}")
+            appendLine("- **Fingerprint:** `${report.fingerprint}` (occurrences: ${report.occurrenceCount})")
+            appendLine("- **Timestamp:** ${Instant.ofEpochMilli(report.timestampMs)}")
+            if (!report.exceptionClass.isNullOrBlank()) {
+                appendLine("- **Exception:** `${report.exceptionClass}` on thread `${report.threadName.ifBlank { "unknown" }}`")
+            }
+            appendLine("- **App:** ${report.appVersion.ifBlank { "—" }} (Filament ${report.filamentVersion})")
+            appendLine("- **Device:** ${report.deviceModel.ifBlank { "—" }} · Android ${report.androidVersion.ifBlank { "—" }} · ABI `${report.abi.ifBlank { "—" }}`")
+            appendLine("- **Session:** ${report.connectionState} · Region `${report.regionName}` · Theme `${report.layoutPack}` / `${report.palette}`")
+            if (report.userNotes.isNotBlank()) {
+                appendLine()
+                appendLine("## What Happened / Steps to Reproduce")
+                appendLine(report.userNotes.take(600))
+            }
+            appendLine()
+            appendLine("## Error Message")
+            appendLine(report.message.take(600))
+            if (report.stackTrace.isNotBlank()) {
+                appendLine()
+                appendLine("## Sanitized Stack Trace")
+                appendLine("```")
+                appendLine(report.stackTrace.take(1500))
+                appendLine("```")
+            }
+            if (report.breadcrumbs.isNotEmpty()) {
+                appendLine()
+                appendLine("## Recent Breadcrumbs")
+                for (b in report.breadcrumbs.takeLast(8)) {
+                    appendLine("- `${Instant.ofEpochMilli(b.timestampMs)}` [${b.category}] ${b.message}")
+                }
+            }
+            appendLine()
+            appendLine("_Full sanitized Markdown report has also been copied to the device clipboard._")
+        }
+        return if (full.length <= maxChars) full else full.take(maxChars - 32) + "\n```\n_(truncated for URL)_\n"
+    }
+
+    fun toGitHubIssueUrl(
+        report: BugReport,
+        baseUrl: String = GITHUB_ISSUES_NEW_URL,
+    ): String {
+        fun enc(value: String): String = java.net.URLEncoder.encode(value, Charsets.UTF_8.name())
+        val labels = if (
+            report.severity == BugReportSeverity.FATAL_CRASH ||
+            report.severity == BugReportSeverity.NATIVE_OR_ANR
+        ) {
+            "bug,crash-report"
+        } else {
+            "bug"
+        }
+        val title = enc(toGitHubIssueTitle(report))
+        val body = enc(toGitHubIssueBody(report))
+        val encodedLabels = enc(labels)
+        return "$baseUrl?title=$title&labels=$encodedLabels&body=$body"
     }
 }

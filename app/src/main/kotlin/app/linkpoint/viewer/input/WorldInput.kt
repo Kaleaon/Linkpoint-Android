@@ -234,7 +234,7 @@ data class InputConfig(
             WorldAction.TOGGLE_VOICE_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_V, alt = true)),
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
-            WorldAction.OPEN_QUICK_MENU to listOf(KeyChord(KeyEvent.KEYCODE_TAB)),
+            WorldAction.OPEN_QUICK_MENU to listOf(KeyChord(KeyEvent.KEYCODE_F, ctrl = true)),
         )
 
         /** Standard twin-stick Bluetooth/USB gamepad button bindings. */
@@ -345,13 +345,59 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
     /** True while the 3D World screen is active and eligible for hardware input. */
-    @Volatile var worldActive: Boolean = false
+    @Volatile private var _worldActive: Boolean = false
+    var worldActive: Boolean
+        get() = _worldActive
+        set(value) {
+            val prev = _worldActive
+            _worldActive = value
+            if (prev && !value) clearHeld()
+        }
 
     /** True while any TextField / IME editor is focused; prevents WASD from moving while typing. */
-    @Volatile var textInputFocused: Boolean = false
+    @Volatile private var _textInputFocused: Boolean = false
+    var textInputFocused: Boolean
+        get() = _textInputFocused
+        set(value) {
+            val prev = _textInputFocused
+            _textInputFocused = value
+            if (!prev && value) clearHeld()
+        }
+
+    /**
+     * True while the 3D viewport (`WorldSurfaceView`) holds keyboard focus rather than Compose
+     * HUD chips, drawers, or app navigation controls. Losing 3D viewport focus clears held axes.
+     */
+    @Volatile private var _viewportFocused: Boolean = true
+    var viewportFocused: Boolean
+        get() = _viewportFocused
+        set(value) {
+            val prev = _viewportFocused
+            _viewportFocused = value
+            if (prev && !value) clearHeld()
+        }
+
+    /**
+     * True while any overlay, drawer, dropdown, or modal dialog is open on `WorldScreen`.
+     * Opening an overlay suppresses 3D bindings and clears any held movement axes.
+     */
+    @Volatile private var _overlayOpen: Boolean = false
+    var overlayOpen: Boolean
+        get() = _overlayOpen
+        set(value) {
+            val prev = _overlayOpen
+            _overlayOpen = value
+            if (!prev && value) clearHeld()
+        }
 
     /** Optional live listener set by ControlsSettingsScreen while waiting for the user to press a key/button. */
     @Volatile var captureListener: ((CapturedInput) -> Unit)? = null
+
+    /** Optional callback invoked when `Escape` or `Back` cancels key-rebind capture without overwriting bindings. */
+    @Volatile var captureCancelListener: (() -> Unit)? = null
+
+    /** True while keyboard focus sits on a button inside the rebind dialog (e.g. "Clear Binding" or "Cancel"). */
+    @Volatile var captureDialogButtonFocused: Boolean = false
 
     private val heldActions = HashSet<WorldAction>()
     private var leftStickX = 0f
@@ -387,67 +433,20 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         val isGamepadKey = isGamepadSource(event.source) || isGamepadButtonCode(keyCode)
-
-        // Live rebind capture mode in Settings takes priority over everything else.
-        val capture = captureListener
-        if (capture != null) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !isModifierOnly(keyCode)) {
-                if (isGamepadKey) {
-                    capture(CapturedInput.Gamepad(keyCode))
-                } else {
-                    capture(
-                        CapturedInput.Keyboard(
-                            KeyChord(
-                                keyCode = keyCode,
-                                shift = event.isShiftPressed,
-                                ctrl = event.isCtrlPressed,
-                                alt = event.isAltPressed,
-                            ),
-                        ),
-                    )
-                }
-                return true
-            }
-            return event.action == KeyEvent.ACTION_UP && !isModifierOnly(keyCode)
-        }
-
-        if (!worldActive || textInputFocused) return false
-        val cfg = _config.value
-        if (isGamepadKey && !cfg.gamepadEnabled) return false
-        if (!isGamepadKey && !cfg.keyboardEnabled) return false
-
-        val matchedAction = if (isGamepadKey) {
-            resolveGamepadAction(cfg, keyCode)
-        } else {
-            resolveKeyboardAction(cfg, keyCode, event.isShiftPressed, event.isCtrlPressed, event.isAltPressed)
-        } ?: return false
-
-        lastHardwareMs = System.currentTimeMillis()
-        when (event.action) {
-            KeyEvent.ACTION_DOWN -> {
-                if (matchedAction.isHold) {
-                    heldActions.add(matchedAction)
-                    recomputeAxes()
-                } else if (event.repeatCount == 0) {
-                    _actions.tryEmit(matchedAction)
-                }
-            }
-            KeyEvent.ACTION_UP -> {
-                if (matchedAction.isHold) {
-                    heldActions.remove(matchedAction)
-                    recomputeAxes()
-                } else {
-                    // Release any other hold action sharing this physical key when modifiers changed
-                    releaseAllHoldingKey(cfg, keyCode)
-                }
-            }
-        }
-        return true
+        return handleKeyEvent(
+            keyCode = keyCode,
+            action = event.action,
+            repeatCount = event.repeatCount,
+            shift = event.isShiftPressed,
+            ctrl = event.isCtrlPressed,
+            alt = event.isAltPressed,
+            isGamepad = isGamepadKey,
+        )
     }
 
     /** Called by MainActivity.dispatchGenericMotionEvent for analog sticks & triggers. */
     fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!worldActive || !_config.value.gamepadEnabled) return false
+        if (!_worldActive || _overlayOpen || !_config.value.gamepadEnabled) return false
         val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
             (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         if (!isJoystick || event.action != MotionEvent.ACTION_MOVE) return false
@@ -476,7 +475,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         return true
     }
 
-    /** Pure-Kotlin helper used by unit tests & programmatic input. */
+    /** Pure-Kotlin helper used by unit tests & programmatic input; shares exact logic with [onKeyEvent]. */
     fun dispatchKeyDirect(
         keyCode: Int,
         down: Boolean,
@@ -484,27 +483,103 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         ctrl: Boolean = false,
         alt: Boolean = false,
         isGamepad: Boolean = false,
+    ): Boolean = handleKeyEvent(
+        keyCode = keyCode,
+        action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
+        repeatCount = 0,
+        shift = shift,
+        ctrl = ctrl,
+        alt = alt,
+        isGamepad = isGamepad || isGamepadButtonCode(keyCode),
+    )
+
+    private fun handleKeyEvent(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int,
+        shift: Boolean,
+        ctrl: Boolean,
+        alt: Boolean,
+        isGamepad: Boolean,
     ): Boolean {
-        if (!worldActive || textInputFocused) return false
+        // Live rebind capture mode in Settings takes priority, while exempting Esc/Back and Tab.
+        val capture = captureListener
+        if (capture != null) {
+            if (isModifierOnly(keyCode)) return false
+            if (!isGamepad && (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BACK)) {
+                if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) {
+                    val cancel = captureCancelListener
+                    if (cancel != null) {
+                        captureListener = null
+                        cancel()
+                        return true
+                    }
+                }
+                return false
+            }
+            if (!isGamepad && keyCode == KeyEvent.KEYCODE_TAB) {
+                // Allow Tab / Shift+Tab to move focus between "Clear Binding", "Cancel", etc.
+                return false
+            }
+            if (!isGamepad && captureDialogButtonFocused && isDialogActivationKey(keyCode)) {
+                // Let Enter / Space activate the focused dialog button ("Clear Binding" / "Cancel").
+                return false
+            }
+            if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) {
+                if (isGamepad) {
+                    capture(CapturedInput.Gamepad(keyCode))
+                } else {
+                    capture(
+                        CapturedInput.Keyboard(
+                            KeyChord(
+                                keyCode = keyCode,
+                                shift = shift,
+                                ctrl = ctrl,
+                                alt = alt,
+                            ),
+                        ),
+                    )
+                }
+                return true
+            }
+            return action == KeyEvent.ACTION_UP
+        }
+
+        if (!_worldActive || _textInputFocused || _overlayOpen) return false
+        if (!isGamepad && !_viewportFocused) return false
+
         val cfg = _config.value
-        val matched = if (isGamepad) {
-            if (!cfg.gamepadEnabled) return false
+        if (isGamepad && !cfg.gamepadEnabled) return false
+        if (!isGamepad && !cfg.keyboardEnabled) return false
+
+        // Always allow Shift+Tab to leave the 3D viewport even if bare Tab was explicitly bound.
+        if (!isGamepad && keyCode == KeyEvent.KEYCODE_TAB && shift && !ctrl && !alt) return false
+
+        val matchedAction = if (isGamepad) {
             resolveGamepadAction(cfg, keyCode)
         } else {
-            if (!cfg.keyboardEnabled) return false
             resolveKeyboardAction(cfg, keyCode, shift, ctrl, alt)
         } ?: return false
+
         lastHardwareMs = System.currentTimeMillis()
-        if (down) {
-            if (matched.isHold) {
-                heldActions.add(matched)
-                recomputeAxes()
-            } else {
-                _actions.tryEmit(matched)
+        when (action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (matchedAction.isHold) {
+                    heldActions.add(matchedAction)
+                    recomputeAxes()
+                } else if (repeatCount == 0) {
+                    _actions.tryEmit(matchedAction)
+                }
             }
-        } else if (matched.isHold) {
-            heldActions.remove(matched)
-            recomputeAxes()
+            KeyEvent.ACTION_UP -> {
+                if (matchedAction.isHold) {
+                    heldActions.remove(matchedAction)
+                    recomputeAxes()
+                } else if (!isGamepad) {
+                    // Release any other hold action sharing this physical key when modifiers changed
+                    releaseAllHoldingKey(cfg, keyCode)
+                }
+            }
         }
         return true
     }
@@ -588,6 +663,13 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
 
     private fun isGamepadButtonCode(code: Int): Boolean =
         code in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE
+
+    private fun isDialogActivationKey(code: Int): Boolean = code in setOf(
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_SPACE,
+    )
 
     private fun isModifierOnly(code: Int): Boolean = code in setOf(
         KeyEvent.KEYCODE_SHIFT_LEFT,

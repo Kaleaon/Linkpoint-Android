@@ -207,6 +207,20 @@ class AutoBugReporter(
         }
     }
 
+    /** Re-opens the crash report popup dialog on the login screen for [reportId] (or the most recent crash). */
+    fun reopenCrashPrompt(reportId: String? = null) {
+        synchronized(storeLock) {
+            val target = if (reportId != null) {
+                _reports.value.firstOrNull { it.id == reportId }
+            } else {
+                _reports.value.firstOrNull { isCrashSeverity(it.severity) }
+            }
+            if (target != null) {
+                _pendingCrashPrompt.value = target
+            }
+        }
+    }
+
     fun deleteReport(reportId: String) {
         synchronized(storeLock) {
             File(reportsDir, "$reportId.json").delete()
@@ -286,6 +300,25 @@ class AutoBugReporter(
         }
     }
 
+    /**
+     * Copies the full sanitized Markdown report to the clipboard and opens a pre-filled GitHub
+     * issue on `Kaleaon/Linkpoint-Android/issues/new` in the user's browser.
+     */
+    fun sendBugReportToGitHub(ctx: Context, report: BugReport) {
+        copyReportToClipboard(ctx, report)
+        val url = BugReportFormatter.toGitHubIssueUrl(report)
+        val viewIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = runCatching {
+            ctx.startActivity(viewIntent)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            runCatching { shareReport(ctx, report) }
+        }
+        updateReportStatus(report.id, BugReportStatus.SENT, null)
+    }
+
     /** Export a sanitized Markdown bug report via Android's FileProvider share sheet. */
     fun shareReport(ctx: Context, report: BugReport) {
         val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
@@ -327,8 +360,8 @@ class AutoBugReporter(
     }
 
     /**
-     * On Android 11+ (API 30+), inspect OS process exit history so native C++ Filament/WebRTC
-     * SIGSEGV crashes and ANRs from the previous launch are captured automatically.
+     * On Android 11+ (API 30+), inspect OS process exit history so JVM crashes, native C++
+     * Filament/WebRTC SIGSEGV crashes, and ANRs from the previous launch are captured automatically.
      */
     private fun inspectPreviousProcessExitReasons() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
@@ -340,22 +373,36 @@ class AutoBugReporter(
             var newestTs = lastSeenTs
             for (info in reasons) {
                 if (info.timestamp <= lastSeenTs) continue
-                val interesting = info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                val interesting = info.reason == ApplicationExitInfo.REASON_CRASH ||
+                    info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
                     info.reason == ApplicationExitInfo.REASON_ANR ||
                     info.reason == ApplicationExitInfo.REASON_LOW_MEMORY
                 if (!interesting) continue
                 if (info.timestamp > newestTs) newestTs = info.timestamp
+                // If UncaughtExceptionHandler already persisted a FATAL_CRASH right around this exit, skip duplicate
+                val alreadyCapturedJvmCrash = info.reason == ApplicationExitInfo.REASON_CRASH &&
+                    _reports.value.any {
+                        it.severity == BugReportSeverity.FATAL_CRASH &&
+                            kotlin.math.abs(it.timestampMs - info.timestamp) < 15_000L
+                    }
+                if (alreadyCapturedJvmCrash) continue
                 val reasonLabel = when (info.reason) {
+                    ApplicationExitInfo.REASON_CRASH -> "App Crash"
                     ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native Crash (SIG${info.status})"
                     ApplicationExitInfo.REASON_ANR -> "Application Not Responding (ANR)"
                     ApplicationExitInfo.REASON_LOW_MEMORY -> "Low Memory Kill (LMK)"
                     else -> "Process Exit (${info.reason})"
                 }
+                val severity = if (info.reason == ApplicationExitInfo.REASON_CRASH) {
+                    BugReportSeverity.FATAL_CRASH
+                } else {
+                    BugReportSeverity.NATIVE_OR_ANR
+                }
                 val traceText = runCatching {
                     info.traceInputStream?.bufferedReader()?.use { it.readText().take(6_000) }.orEmpty()
                 }.getOrDefault("")
                 val report = buildReport(
-                    severity = BugReportSeverity.NATIVE_OR_ANR,
+                    severity = severity,
                     title = "$reasonLabel in ${info.processName}",
                     exceptionClass = reasonLabel,
                     message = info.description ?: "Process terminated by Android ($reasonLabel, status=${info.status})",
