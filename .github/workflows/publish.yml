@@ -42,7 +42,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: 'gradle'
 
       # No setup-android action: GitHub's ubuntu runners ship the Android
       # SDK preinstalled (ANDROID_HOME=/usr/local/lib/android/sdk), and
@@ -104,10 +103,10 @@ jobs:
         run: ./gradlew :core:test --build-cache --no-daemon --stacktrace
 
       - name: Run app unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --build-cache --no-daemon --stacktrace
 
       - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --stacktrace
+        run: ./gradlew :app:lintDebug --build-cache --no-daemon --stacktrace
 
       - name: Build release APK
         env:

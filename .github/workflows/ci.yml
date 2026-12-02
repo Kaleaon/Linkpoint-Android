@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Verify executable permissions on gradlew and pre-commit hook
         run: |
@@ -25,35 +25,53 @@ jobs:
           test -x .githooks/pre-commit
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-          cache: 'gradle'
+
+      - name: Cache Android SDK platform 37 and build-tools
+        id: android-sdk-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}/platforms/android-37.0
+            ${{ env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}/build-tools/37.0.0
+          key: android-sdk-linux-37.0-37.0.0
 
       - name: Install SDK platform 37 and build-tools
+        env:
+          SDK_CACHE_HIT: ${{ steps.android-sdk-cache.outputs.cache-hit }}
         run: |
-          SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_ROOT/platforms/android-37.0" ] || [ ! -d "$SDK_ROOT/build-tools/37.0.0" ]; then
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          else
+            echo "Using cached Android SDK 37 platform and build-tools from $SDK_ROOT"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Run core unit tests
-        run: ./gradlew :core:test --stacktrace
+        run: ./gradlew :core:test --build-cache --no-daemon --stacktrace
 
       - name: Run app unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --build-cache --no-daemon --stacktrace
 
       - name: Check debug and release AAR metadata
-        run: ./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata --stacktrace
+        run: ./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata --build-cache --no-daemon --stacktrace
 
       - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --stacktrace
+        run: ./gradlew :app:lintDebug --build-cache --no-daemon --stacktrace
 
       - name: Upload Android Lint report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: lint-results-debug
           path: |

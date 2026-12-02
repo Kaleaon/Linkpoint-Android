@@ -2,9 +2,9 @@ package app.linkpoint.viewer.update
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import java.io.File
 
 /**
@@ -39,6 +39,6 @@ object UpdateInstaller {
     fun unknownSourcesSettingsIntent(ctx: Context): Intent =
         Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${ctx.packageName}"),
+            "package:${ctx.packageName}".toUri(),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

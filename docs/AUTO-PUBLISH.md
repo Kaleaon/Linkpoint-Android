@@ -10,10 +10,10 @@ Linkpoint-Android publishes itself. There is no manual release step.
    Pushes that only touch Markdown or `docs/` do not publish.
    The workflow can also be run by hand from the Actions tab
    ("Publish Android release" → "Run workflow").
-2. **Test & Lint** — `./gradlew :core:test`, `./gradlew :app:testDebugUnitTest`,
-   and `./gradlew :app:lintDebug` must pass, or nothing is published.
-2. **Test** — `./gradlew :core:test --build-cache --no-daemon` must pass,
-   or nothing is published.
+2. **Test & Lint** — `./gradlew :core:test --build-cache --no-daemon`,
+   `./gradlew :app:testDebugUnitTest --build-cache --no-daemon`, and
+   `./gradlew :app:lintDebug --build-cache --no-daemon` must pass, or
+   nothing is published.
 3. **Version** — the workflow stamps the build with
    `versionName = 2.0.0.<run number>` and
    `versionCode = 1000 + <run number>` (passed to Gradle as

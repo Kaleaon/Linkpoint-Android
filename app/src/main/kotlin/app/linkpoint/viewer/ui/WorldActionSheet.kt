@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
@@ -45,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -109,10 +107,8 @@ fun WorldActionSheet(
         quatToEulerDegrees(obj.rotation.x, obj.rotation.y, obj.rotation.z, obj.rotation.w)
     }
 
-    var showPay by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
     var showInspect by remember(hit) { mutableStateOf(false) }
-    var payAmount by remember(hit) { mutableStateOf("10") }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, inspectInfo?.name) { mutableStateOf(inspectInfo?.name ?: displayName) }
     var editDesc by remember(hit, inspectInfo?.description) { mutableStateOf(inspectInfo?.description.orEmpty()) }
@@ -303,7 +299,6 @@ fun WorldActionSheet(
                             showBuyConfirm = !showBuyConfirm
                             showInspect = false
                             showEdit = false
-                            showPay = false
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
                     )
@@ -315,7 +310,6 @@ fun WorldActionSheet(
                     onClick = {
                         showInspect = !showInspect
                         showEdit = false
-                        showPay = false
                         showBuyConfirm = false
                         if (showInspect) runCatching { session.inspectObject(obj.localId) }
                     },
@@ -342,6 +336,8 @@ fun WorldActionSheet(
                         icon = Icons.Filled.AttachMoney,
                         onClick = {
                             showEdit = false
+                            showInspect = false
+                            showBuyConfirm = false
                             host.openPaymentModal(
                                 PaymentTarget.InWorldObject(
                                     id = targetId,
@@ -350,12 +346,6 @@ fun WorldActionSheet(
                                     ownerId = obj.ownerId,
                                 ),
                             )
-                        active = showPay,
-                        onClick = {
-                            showPay = !showPay
-                            showEdit = false
-                            showInspect = false
-                            showBuyConfirm = false
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
@@ -366,7 +356,6 @@ fun WorldActionSheet(
                     active = showEdit,
                     onClick = {
                         showEdit = !showEdit
-                        showPay = false
                         showInspect = false
                         showBuyConfirm = false
                     },
@@ -473,38 +462,6 @@ fun WorldActionSheet(
                     InspectRow("Position", "%.2f, %.2f, %.2f".format(obj.position.x, obj.position.y, obj.position.z))
                     InspectRow("Size", "%.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
                 }
-            }
-        }
-
-        // Inline Pay L$ drawer
-        if (showPay && targetId != null) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = payAmount,
-                    onValueChange = { payAmount = it.filter(Char::isDigit).take(7) },
-                    label = { Text("L$ Amount") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                        .testTag("world_pay_amount_input"),
-                )
-                Button(
-                    enabled = (payAmount.toIntOrNull() ?: 0) > 0,
-                    onClick = {
-                        val amt = payAmount.toIntOrNull() ?: return@Button
-                        session.payObject(targetId, amt, isResident = hit.isAvatar, description = displayName)
-                        statusMsg = "Paid L$ $amt"
-                        showPay = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_pay_confirm"),
-                ) { Text("Pay") }
             }
         }
 

@@ -595,8 +595,6 @@ class ViewerSession(
     private var circuitJobs = mutableListOf<Job>()
     private val names = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val names = HashMap<UUID, String>()
-    private val requestedNames = HashSet<UUID>()
     private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
@@ -618,7 +616,6 @@ class ViewerSession(
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
-        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
