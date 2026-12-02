@@ -498,6 +498,7 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            storageAndCacheSettingsItems(host)
             item(key = "divider_bug_reporting") {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }

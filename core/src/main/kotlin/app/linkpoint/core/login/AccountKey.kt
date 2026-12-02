@@ -32,10 +32,33 @@ object AccountKey {
     }
 
     fun mfaCustomPrefix(gridKey: String): String {
-        val safeScope = gridKey.trim().lowercase()
+        val safeScope = sanitizeGridScope(gridKey)
+        return "mfa:$safeScope:"
+    }
+
+    const val PASSWORD_KEY_PREFIX = "pwd:"
+
+    /**
+     * SharedPreferences key for an account's Android Keystore AES-GCM encrypted password.
+     * Built-in presets use `pwd:<sha256>`, while custom grids are namespaced under
+     * `pwd:<gridKey>:<sha256>` so custom grid deletion purges associated credentials cleanly.
+     */
+    fun passwordStorageKey(gridKey: String, loginName: String): String {
+        val cleanGrid = gridKey.trim().lowercase()
+        val accountHash = of(cleanGrid, loginName)
+        return if (cleanGrid in Grid.PRESET_KEYS) {
+            "$PASSWORD_KEY_PREFIX$accountHash"
+        } else {
+            "${passwordCustomPrefix(cleanGrid)}$accountHash"
+        }
+    }
+
+    fun passwordCustomPrefix(gridKey: String): String =
+        "$PASSWORD_KEY_PREFIX${sanitizeGridScope(gridKey)}:"
+
+    private fun sanitizeGridScope(gridKey: String): String =
+        gridKey.trim().lowercase()
             .replace(Regex("[^a-z0-9._-]+"), "-")
             .trim('-')
             .ifEmpty { "custom" }
-        return "mfa:$safeScope:"
-    }
 }

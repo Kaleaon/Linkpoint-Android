@@ -5,6 +5,9 @@ import app.linkpoint.core.model.DirEventResult
 import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
@@ -138,6 +141,10 @@ sealed class Incoming {
     }
     /** AbortXfer (Low 157): simulator aborted an Xfer transfer. */
     data class AbortXfer(val xferId: Long, val result: Int) : Incoming()
+    data class ObjectProperties(val items: List<ObjectInspectInfo>) : Incoming()
+    data class GroupProfileReply(val profile: GroupProfile) : Incoming()
+    data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
+    data class LeaveGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -939,6 +946,123 @@ object Messages {
         true,
     )
 
+    // ---- Object Inspect, Rename, Buy ----
+
+    fun objectSelect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectSelect, w.toByteArray(), true)
+    }
+
+    fun objectDeselect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDeselect, w.toByteArray(), true)
+    }
+
+    fun objectBuy(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        categoryId: UUID = NULL_UUID,
+        groupId: UUID = NULL_UUID,
+    ): Outgoing = Outgoing(
+        Msg.ObjectBuy,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(categoryId)
+            .u8(1)
+            .u32(localId)
+            .u8(saleType and 0xFF)
+            .s32(salePrice)
+            .toByteArray(),
+        true,
+    )
+
+    fun objectName(agentId: UUID, sessionId: UUID, localId: Long, name: String): Outgoing = Outgoing(
+        Msg.ObjectName,
+        agentData(agentId, sessionId).u8(1).u32(localId).str1(name.take(63)).toByteArray(),
+        true,
+    )
+
+    fun objectDescription(agentId: UUID, sessionId: UUID, localId: Long, description: String): Outgoing = Outgoing(
+        Msg.ObjectDescription,
+        agentData(agentId, sessionId).u8(1).u32(localId).str1(description.take(127)).toByteArray(),
+        true,
+    )
+
+    // ---- Avatar Appearance & Wearables ----
+
+    fun agentSetAppearance(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        size: Vec3 = Vec3(0.45f, 0.6f, 1.75f),
+        visualParams: ByteArray,
+        textureEntry: ByteArray = ByteArray(0),
+    ): Outgoing {
+        val count = visualParams.size.coerceAtMost(255)
+        val w = agentData(agentId, sessionId)
+            .u32(serialNum)
+            .vec3(size.x, size.y, size.z)
+            .u8(0) // WearableData
+            .bin2(textureEntry)
+            .u8(count)
+        for (i in 0 until count) {
+            w.u8(visualParams[i].toInt() and 0xFF)
+        }
+        return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true)
+    }
+
+    fun agentIsNowWearing(
+        agentId: UUID,
+        sessionId: UUID,
+        wearables: List<Pair<UUID, Int>>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId).u8(list.size)
+        for ((itemId, wearableType) in list) {
+            w.uuid(itemId).u8(wearableType and 0xFF)
+        }
+        return Outgoing(Msg.AgentIsNowWearing, w.toByteArray(), true)
+    }
+
+    // ---- Groups (Active Tag, Profile, Notices, Leave) ----
+
+    fun activateGroup(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
+        Msg.ActivateGroup,
+        agentData(agentId, sessionId).uuid(groupId).toByteArray(),
+        true,
+    )
+
+    fun groupProfileRequest(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
+        Msg.GroupProfileRequest,
+        agentData(agentId, sessionId).uuid(groupId).toByteArray(),
+        true,
+    )
+
+    fun groupNoticesListRequest(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
+        Msg.GroupNoticesListRequest,
+        agentData(agentId, sessionId).uuid(groupId).toByteArray(),
+        true,
+    )
+
+    fun groupNoticeRequest(agentId: UUID, sessionId: UUID, noticeId: UUID): Outgoing = Outgoing(
+        Msg.GroupNoticeRequest,
+        agentData(agentId, sessionId).uuid(noticeId).toByteArray(),
+        true,
+    )
+
+    fun leaveGroupRequest(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
+        Msg.LeaveGroupRequest,
+        agentData(agentId, sessionId).uuid(groupId).toByteArray(),
+        true,
+    )
+
     fun logoutRequest(agentId: UUID, sessionId: UUID) =
         Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
 
@@ -1215,6 +1339,108 @@ object Messages {
             }
             Msg.SendXferPacket -> Incoming.SendXferPacket(r.u64(), r.u32(), r.bin2())
             Msg.AbortXfer -> Incoming.AbortXfer(r.u64(), r.s32())
+            Msg.ObjectProperties -> {
+                val n = r.u8()
+                val out = ArrayList<ObjectInspectInfo>(n)
+                repeat(n) {
+                    val objectId = r.uuid()
+                    val creatorId = r.uuid()
+                    val ownerId = r.uuid()
+                    val groupId = r.uuid()
+                    r.u64() // CreationDate
+                    val baseMask = r.u32()
+                    val ownerMask = r.u32()
+                    val groupMask = r.u32()
+                    val everyoneMask = r.u32()
+                    val nextOwnerMask = r.u32()
+                    r.s32() // OwnershipCost
+                    val saleType = r.u8()
+                    val salePrice = r.s32()
+                    r.u8(); r.u8(); r.u8() // AggregatePerms, AggregatePermTextures, AggregatePermTexturesOwner
+                    r.u32() // Category
+                    r.s16() // InventorySerial
+                    r.uuid(); r.uuid(); r.uuid() // ItemID, FolderID, FromTaskID
+                    val lastOwnerId = r.uuid()
+                    val name = r.str1()
+                    val description = r.str1()
+                    val touchName = r.str1()
+                    val sitName = r.str1()
+                    r.bin1() // TextureID
+                    out += ObjectInspectInfo(
+                        objectId = objectId,
+                        creatorId = creatorId,
+                        ownerId = ownerId,
+                        groupId = groupId,
+                        lastOwnerId = lastOwnerId,
+                        baseMask = baseMask,
+                        ownerMask = ownerMask,
+                        groupMask = groupMask,
+                        everyoneMask = everyoneMask,
+                        nextOwnerMask = nextOwnerMask,
+                        saleType = saleType,
+                        salePrice = salePrice,
+                        name = name,
+                        description = description,
+                        touchName = touchName,
+                        sitName = sitName,
+                    )
+                }
+                Incoming.ObjectProperties(out)
+            }
+            Msg.GroupProfileReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val name = r.str1()
+                val charter = r.str2()
+                r.bool() // ShowInList
+                val memberTitle = r.str1()
+                r.u64() // PowersMask
+                val insigniaId = r.uuid()
+                val founderId = r.uuid()
+                val membershipFee = r.s32()
+                val openEnrollment = r.bool()
+                r.s32() // Money
+                val memberCount = r.s32()
+                val roleCount = r.s32()
+                r.bool() // AllowPublish
+                r.bool() // MaturePublish
+                if (r.remaining >= 16) r.uuid() // OwnerRole (optional on older OpenSim)
+                Incoming.GroupProfileReply(
+                    GroupProfile(
+                        groupId = gid,
+                        name = name,
+                        charter = charter,
+                        memberTitle = memberTitle,
+                        founderId = founderId,
+                        insigniaId = insigniaId,
+                        membershipFee = membershipFee,
+                        openEnrollment = openEnrollment,
+                        memberCount = memberCount,
+                        roleCount = roleCount,
+                    ),
+                )
+            }
+            Msg.GroupNoticesListReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val n = r.u8()
+                val notices = List(n) {
+                    GroupNoticeSummary(
+                        groupId = gid,
+                        noticeId = r.uuid(),
+                        timestamp = r.u32(),
+                        fromName = r.str2(),
+                        subject = r.str2(),
+                        hasAttachment = r.bool(),
+                        assetType = r.u8(),
+                    )
+                }
+                Incoming.GroupNoticesListReply(gid, notices)
+            }
+            Msg.LeaveGroupReply -> {
+                r.uuid() // AgentID
+                Incoming.LeaveGroupReply(groupId = r.uuid(), success = r.bool())
+            }
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)
         }

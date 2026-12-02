@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -9,7 +11,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import java.util.UUID
 
-/** Small on-device settings store. Passwords are never saved; only the MFA device hash is, when asked. */
+/** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(private val sp: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
 
@@ -113,6 +115,29 @@ class Prefs(private val sp: SharedPreferences) {
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
     fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
 
+    var savePasswordEnabled: Boolean
+        get() = sp.getBoolean("save_password", false)
+        set(v) = sp.edit().putBoolean("save_password", v).apply()
+
+    fun savedPassword(grid: String, name: String): String {
+        if (grid.isBlank() || name.isBlank()) return ""
+        return secrets.get(AccountKey.passwordStorageKey(grid, name))
+    }
+
+    fun savePassword(grid: String, name: String, password: String) {
+        if (grid.isBlank() || name.isBlank()) return
+        secrets.put(AccountKey.passwordStorageKey(grid, name), password)
+    }
+
+    fun clearSavedPassword(grid: String, name: String) {
+        if (grid.isBlank() || name.isBlank()) return
+        secrets.remove(AccountKey.passwordStorageKey(grid, name))
+    }
+
+    fun clearAllSavedPasswords() = secrets.removeWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
+
+    fun savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
+
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
     fun saveCustomGrids(list: List<Grid>) = sp.edit().putString("custom_grids", Grid.encodeCustomList(list)).apply()
 
@@ -126,10 +151,13 @@ class Prefs(private val sp: SharedPreferences) {
     fun removeCustomGrid(key: String): List<Grid> {
         val cleanKey = key.trim().lowercase()
         val updated = loadCustomGrids().filterNot { it.key == cleanKey }
-        val prefix = AccountKey.mfaCustomPrefix(cleanKey)
+        val mfaPrefix = AccountKey.mfaCustomPrefix(cleanKey)
+        val pwdPrefix = AccountKey.passwordCustomPrefix(cleanKey)
         val editor = sp.edit().putString("custom_grids", Grid.encodeCustomList(updated))
         for (storedKey in sp.all.keys) {
-            if (storedKey.startsWith(prefix)) editor.remove(storedKey)
+            if (storedKey.startsWith(mfaPrefix) || storedKey.startsWith(pwdPrefix)) {
+                editor.remove(storedKey)
+            }
         }
         if (gridKey == cleanKey) {
             editor.putString("grid", Grid.AGNI.key)
@@ -240,6 +268,27 @@ class Prefs(private val sp: SharedPreferences) {
     val muteCacheStore: app.linkpoint.core.model.MuteCacheStore = object : app.linkpoint.core.model.MuteCacheStore {
         override fun load(agentId: UUID) = loadCachedMuteList(agentId)
         override fun save(agentId: UUID, rawText: String, crc: Long) = saveCachedMuteList(agentId, rawText, crc)
+    }
+
+    /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */
+    var cacheTotalLimitMb: Int
+        get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
+            .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
+        set(v) = sp.edit().putInt(
+            "cache_total_limit_mb",
+            v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
+        ).apply()
+
+    /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
+    var cacheLocationExternal: Boolean
+        get() = sp.getBoolean("cache_location_external", false)
+        set(v) = sp.edit().putBoolean("cache_location_external", v).apply()
+
+    fun isCacheBucketEnabled(bucket: CacheBucket): Boolean =
+        sp.getBoolean("cache_bucket_${bucket.dirName}", true)
+
+    fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
+        sp.edit().putBoolean("cache_bucket_${bucket.dirName}", enabled).apply()
     }
 }
 

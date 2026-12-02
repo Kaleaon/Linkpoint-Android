@@ -532,5 +532,68 @@ object MuteListCodec {
     }
 }
 
+/** Detailed properties returned by `ObjectSelect` -> `ObjectProperties` (Low 9). */
+data class ObjectInspectInfo(
+    val objectId: UUID,
+    val creatorId: UUID,
+    val ownerId: UUID,
+    val groupId: UUID,
+    val lastOwnerId: UUID,
+    val baseMask: Long,
+    val ownerMask: Long,
+    val groupMask: Long,
+    val everyoneMask: Long,
+    val nextOwnerMask: Long,
+    val saleType: Int,
+    val salePrice: Int,
+    val name: String,
+    val description: String,
+    val touchName: String,
+    val sitName: String,
+) {
+    val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
+    val saleTypeLabel: String get() = when (saleType) {
+        1 -> "Original"
+        2 -> "Copy"
+        3 -> "Contents"
+        else -> "Not for sale"
+    }
+}
+
+/** Detailed group metadata returned by `GroupProfileReply` (Low 352). */
+data class GroupProfile(
+    val groupId: UUID,
+    val name: String,
+    val charter: String,
+    val memberTitle: String,
+    val founderId: UUID,
+    val insigniaId: UUID,
+    val membershipFee: Int,
+    val openEnrollment: Boolean,
+    val memberCount: Int,
+    val roleCount: Int,
+)
+
+/** One summary row returned by `GroupNoticesListReply` (Low 59). */
+data class GroupNoticeSummary(
+    val groupId: UUID,
+    val noticeId: UUID,
+    val timestamp: Long,
+    val fromName: String,
+    val subject: String,
+    val hasAttachment: Boolean,
+    val assetType: Int,
+)
+
+/** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
+data class GroupNoticeMessage(
+    val groupId: UUID,
+    val subject: String,
+    val message: String,
+    val fromName: String,
+    val receivedAt: Long,
+)
+
+
 
 

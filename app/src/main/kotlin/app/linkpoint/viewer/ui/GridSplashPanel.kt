@@ -1,7 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -308,38 +314,148 @@ private fun SlurlWebView(
     modifier: Modifier = Modifier,
 ) {
     val latestCallback by rememberUpdatedState(onSlurlSelected)
+    val context = androidx.compose.ui.platform.LocalContext.current
     var lastLoaded by remember { mutableStateOf("") }
+    var retryCount by remember(reloadKey, url) { mutableIntStateOf(0) }
+    var crashOrErrorMessage by remember(reloadKey, url, retryCount) { mutableStateOf<String?>(null) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val target = request?.url?.toString() ?: return false
-                        val parsed = SlurlParser.parseUrl(target)
-                        if (parsed != null) {
-                            latestCallback(parsed)
-                            return true
-                        }
-                        return !(target.startsWith("https://") || target.startsWith("http://"))
+    DisposableEffect(reloadKey, url, retryCount) {
+        onDispose {
+            webViewRef?.let { wv ->
+                runCatching {
+                    wv.stopLoading()
+                    wv.onPause()
+                    wv.loadUrl("about:blank")
+                    wv.clearHistory()
+                    wv.removeAllViews()
+                    wv.destroy()
+                }
+            }
+            webViewRef = null
+        }
+    }
+
+    if (crashOrErrorMessage != null) {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = crashOrErrorMessage ?: "Web preview unavailable",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            lastLoaded = ""
+                            retryCount++
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Reload")
+                    }
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Open in Browser")
                     }
                 }
             }
-        },
-        update = { webView ->
-            val key = "$reloadKey|$url"
-            if (lastLoaded != key && url.isNotBlank()) {
-                lastLoaded = key
-                webView.loadUrl(url)
-            }
-        },
-    )
+        }
+        return
+    }
+
+    key(reloadKey, url, retryCount) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    webViewRef = this
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+                    }
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.setGeolocationEnabled(false)
+                    settings.mediaPlaybackRequiresUserGesture = true
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val target = request?.url?.toString() ?: return false
+                            val parsed = SlurlParser.parseUrl(target)
+                            if (parsed != null) {
+                                latestCallback(parsed)
+                                return true
+                            }
+                            return !(target.startsWith("https://") || target.startsWith("http://"))
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?,
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    error?.description?.toString().orEmpty()
+                                } else ""
+                                crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
+                            }
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            errorResponse: WebResourceResponse?,
+                        ) {
+                            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
+                                crashOrErrorMessage = "Page returned HTTP ${errorResponse?.statusCode}"
+                            }
+                        }
+
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: RenderProcessGoneDetail?,
+                        ): Boolean {
+                            if (view != null) {
+                                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                                runCatching { view.destroy() }
+                            }
+                            if (webViewRef === view) webViewRef = null
+                            crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."
+                            return true
+                        }
+                    }
+                }
+            },
+            update = { webView ->
+                val loadKey = "$reloadKey|$url|$retryCount"
+                if (lastLoaded != loadKey && url.isNotBlank()) {
+                    lastLoaded = loadKey
+                    webView.loadUrl(url)
+                }
+            },
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.ParcelEnvironmentTracker
@@ -31,10 +32,13 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.NotecardParser
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.tools.SlurlDestination
 import java.net.InetSocketAddress
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
@@ -115,6 +119,7 @@ class ViewerSession(
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
+    private val assetDiskCache: DiskByteCache? = null,
 ) {
     private val ids = AtomicLong(1)
     /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
@@ -200,7 +205,19 @@ class ViewerSession(
     val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> = _parcelAllowedList
     private val _parcelBannedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>> = _parcelBannedList
+    private val _objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+    /** Full metadata/permissions/sale details received via `ObjectProperties` (Low 9). */
+    val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>> = _objectProperties
+    private val _activeGroupId = MutableStateFlow<UUID?>(null)
+    val activeGroupId: StateFlow<UUID?> = _activeGroupId
+    private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
+    val groupProfiles: StateFlow<Map<UUID, GroupProfile>> = _groupProfiles
+    private val _groupNotices = MutableStateFlow<Map<UUID, List<GroupNoticeSummary>>>(emptyMap())
+    val groupNotices: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNotices
+    private val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
+    val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
     @Volatile private var activeSearchQueryId: UUID? = null
+    private val appearanceSerial = AtomicLong(1L)
 
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
@@ -1301,6 +1318,33 @@ class ViewerSession(
             is Incoming.GenericMessage -> onGenericMessage(m)
             is Incoming.SendXferPacket -> onSendXferPacket(m)
             is Incoming.AbortXfer -> activeMuteXfers.remove(m.xferId)
+            is Incoming.ObjectProperties -> {
+                _objectProperties.update { map -> map + m.items.associateBy { it.objectId } }
+                for (prop in m.items) {
+                    if (prop.name.isNotBlank()) names[prop.objectId] = prop.name
+                }
+                requestNames(
+                    m.items.flatMap { listOf(it.creatorId, it.ownerId, it.lastOwnerId) }
+                        .filter { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                )
+            }
+            is Incoming.GroupProfileReply -> {
+                _groupProfiles.update { it + (m.profile.groupId to m.profile) }
+            }
+            is Incoming.GroupNoticesListReply -> {
+                _groupNotices.update { it + (m.groupId to m.notices.sortedByDescending { n -> n.timestamp }) }
+            }
+            is Incoming.LeaveGroupReply -> {
+                if (m.success) {
+                    _groups.update { list -> list.filterNot { it.id == m.groupId } }
+                    _groupProfiles.update { it - m.groupId }
+                    _groupNotices.update { it - m.groupId }
+                    if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
+                    system("Left group")
+                } else {
+                    _notices.tryEmit(ViewerNotice.Error("Could not leave group"))
+                }
+            }
             is Incoming.Unhandled -> Unit
         }
     }
@@ -1343,9 +1387,35 @@ class ViewerSession(
                 names[from] = m.fromName
             }
             40 -> system("${m.fromName} declined your friendship offer")
-            38, 41 -> { system("${m.fromName} sent a friendship offer: $text"); _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) } }
+            37 -> onGroupNoticeIm(m)
+            38 -> if (m.fromGroup) onGroupNoticeIm(m) else {
+                system("${m.fromName} sent a friendship offer: $text")
+                _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) }
+            }
+            41 -> { system("${m.fromName} sent a friendship offer: $text"); _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) } }
             else -> Unit // typing indicators, group sessions and other dialogs are not shown
         }
+    }
+
+    private fun onGroupNoticeIm(m: Incoming.InstantMessage) {
+        val groupId = if (m.binaryBucket.size >= 18) {
+            val bb = ByteBuffer.wrap(m.binaryBucket, 2, 16)
+            UUID(bb.long, bb.long)
+        } else {
+            m.fromAgentId
+        }
+        val pipeIdx = m.message.indexOf('|')
+        val subject = if (pipeIdx >= 0) m.message.substring(0, pipeIdx).ifBlank { "Group Notice" } else "Group Notice"
+        val body = if (pipeIdx >= 0) m.message.substring(pipeIdx + 1) else m.message
+        val entry = GroupNoticeMessage(
+            groupId = groupId,
+            subject = subject,
+            message = body,
+            fromName = m.fromName,
+            receivedAt = clock(),
+        )
+        _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
+        system("[Group Notice] ${m.fromName}: $subject")
     }
 
     /** Ask [toId] to be friends. The answer arrives later as a friendship accepted/declined message. */
@@ -1423,13 +1493,18 @@ class ViewerSession(
     }
 
     private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
-        val cap = _capabilities.value["ViewerAsset"] ?: return null
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}gesture_id=$assetId"
+        val cacheKey = "gesture_$assetId"
         return try {
-            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
-            if (!r.ok || r.body.isEmpty()) return null
-            val parsed = GestureEngine.parseAsset(r.body) ?: return null
+            val bytes = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) } ?: run {
+                val cap = _capabilities.value["ViewerAsset"] ?: return null
+                val sep = if ('?' in cap) '&' else '?'
+                val url = "${cap}${sep}gesture_id=$assetId"
+                val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+                if (!r.ok || r.body.isEmpty()) return null
+                withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+                r.body
+            }
+            val parsed = GestureEngine.parseAsset(bytes) ?: return null
             val updated = ActiveGesture(
                 itemId = itemId,
                 assetId = assetId,
@@ -1846,6 +1921,158 @@ class ViewerSession(
         requireConnected()
         if (position == null && rotationXyz == null && scale == null) return
         circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
+    }
+
+    /** Request full `ObjectProperties` (Low 9) metadata for [localId] via `ObjectSelect` (Low 110). */
+    fun inspectObject(localId: Long) {
+        requireConnected()
+        circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
+    }
+
+    fun deselectObject(localId: Long) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
+    }
+
+    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). */
+    fun buyObject(localId: Long, saleType: Int, salePrice: Int) {
+        requireConnected()
+        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        circuit!!.send(Messages.objectBuy(agentId, sessionId, localId, saleType, salePrice, categoryId = objFolder))
+        system("Purchase request sent (L$$salePrice)")
+    }
+
+    /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
+    fun renameObject(localId: Long, name: String, description: String) {
+        requireConnected()
+        val cleanName = name.trim().take(63)
+        val cleanDesc = description.trim().take(127)
+        if (cleanName.isNotEmpty()) {
+            circuit!!.send(Messages.objectName(agentId, sessionId, localId, cleanName))
+        }
+        circuit!!.send(Messages.objectDescription(agentId, sessionId, localId, cleanDesc))
+        scene.get(localId)?.fullId?.let { oid ->
+            if (cleanName.isNotEmpty()) names[oid] = cleanName
+            _objectProperties.update { map ->
+                val cur = map[oid] ?: return@update map
+                map + (oid to cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc))
+            }
+        }
+        system("Updated object metadata")
+    }
+
+    // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
+
+    /** Standard SL Current Outfit Folder (`typeDefault == 46`). */
+    fun currentOutfitFolderId(): UUID? =
+        _inventory.value.folders.values.firstOrNull { it.typeDefault == 46 }?.id
+
+    /** Standard SL My Outfits folder (`typeDefault == 48`). */
+    fun myOutfitsFolderId(): UUID? =
+        _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+
+    /** Wear an outfit folder (fetching contents if needed), optionally replacing non-bodypart attachments in COF. */
+    suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean {
+        requireConnected()
+        if (!rlva.canModifyOutfit()) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+            return false
+        }
+        if (folderId !in _inventory.value.loaded) {
+            fetchInventoryFolder(folderId)
+        }
+        if (replace) {
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                if (cofId !in _inventory.value.loaded) {
+                    runCatching { fetchInventoryFolder(cofId) }
+                }
+                for (existing in _inventory.value.items[cofId].orEmpty()) {
+                    if (existing.assetType == 6 || existing.assetType == 5) {
+                        detachInventoryItem(existing.id)
+                    }
+                }
+            }
+        }
+        val itemsToWear = _inventory.value.items[folderId].orEmpty()
+            .filter { it.assetType == 5 || it.assetType == 6 || it.assetType == 13 }
+        for (item in itemsToWear) {
+            attachInventoryItem(item, 0)
+        }
+        val wearables = itemsToWear
+            .filter { it.assetType == 5 || it.assetType == 13 }
+            .mapIndexed { idx, it -> it.id to idx }
+        if (wearables.isNotEmpty()) {
+            circuit?.send(Messages.agentIsNowWearing(agentId, sessionId, wearables))
+        }
+        val folderName = _inventory.value.folders[folderId]?.name ?: "Outfit"
+        system("Applied outfit \"$folderName\" (${itemsToWear.size} items)")
+        return true
+    }
+
+    /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84). */
+    fun syncAvatarAppearance(visualParams: ByteArray) {
+        requireConnected()
+        val serial = appearanceSerial.getAndIncrement()
+        circuit!!.send(
+            Messages.agentSetAppearance(
+                agentId = agentId,
+                sessionId = sessionId,
+                serialNum = serial,
+                visualParams = visualParams,
+            ),
+        )
+        system("Synced body shape appearance to grid")
+    }
+
+    /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
+    suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
+        val cacheKey = "notecard_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        val bytes = if (cached != null) {
+            cached
+        } else {
+            requireConnected()
+            val cap = _capabilities.value["ViewerAsset"]
+                ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}notecard_id=$assetId"
+            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+            if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
+            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            r.body
+        }
+        val text = NotecardParser.parseText(bytes)
+        return text to NotecardParser.extractSlurls(text)
+    }
+
+    /** Activate a group title/tag (`groupId = null` activates "none"). */
+    fun activateGroup(groupId: UUID?) {
+        requireConnected()
+        circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
+        _activeGroupId.value = groupId
+        val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
+        system("Active group: $label")
+    }
+
+    fun requestGroupProfile(groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
+    }
+
+    fun requestGroupNotices(groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupNoticesListRequest(agentId, sessionId, groupId))
+    }
+
+    fun requestGroupNoticeBody(noticeId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupNoticeRequest(agentId, sessionId, noticeId))
+    }
+
+    fun leaveGroup(groupId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.leaveGroupRequest(agentId, sessionId, groupId))
     }
 
     /** Wear / attach an inventory item to [attachmentPt] (0 = Default). */
@@ -2435,6 +2662,11 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _objectProperties.value = emptyMap()
+        _activeGroupId.value = null
+        _groupProfiles.value = emptyMap()
+        _groupNotices.value = emptyMap()
+        _receivedGroupNotices.value = emptyList()
         activeSearchQueryId = null
         activeMuteXfers.clear()
         muteListSyncedFromServer = false
