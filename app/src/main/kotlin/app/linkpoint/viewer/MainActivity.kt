@@ -5,7 +5,10 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import android.view.MotionEvent
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +27,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        installKeyInterceptingWindowCallback()
         inputManager = getSystemService(InputManager::class.java)
         inputManager?.registerInputDeviceListener(this, null)
         host.worldInput.refreshConnectedGamepads()
@@ -42,9 +46,11 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onInputDeviceRemoved(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
     override fun onInputDeviceChanged(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::host.isInitialized && host.worldInput.onKeyEvent(event)) return true
-        return super.dispatchKeyEvent(event)
+    private fun installKeyInterceptingWindowCallback() {
+        val baseCallback = window.callback ?: return
+        window.callback = wrapKeyInterceptingWindowCallback(baseCallback) { event ->
+            ::host.isInitialized && host.worldInput.onKeyEvent(event)
+        }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -82,3 +88,26 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         )
     }
 }
+
+internal fun wrapKeyInterceptingWindowCallback(
+    baseCallback: Window.Callback,
+    onKeyEvent: (KeyEvent) -> Boolean,
+): Window.Callback = object : Window.Callback by baseCallback {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (onKeyEvent(event)) return true
+        return baseCallback.dispatchKeyEvent(event)
+    }
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        baseCallback.onPointerCaptureChanged(hasCapture)
+    }
+
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<KeyboardShortcutGroup>?,
+        menu: Menu?,
+        deviceId: Int,
+    ) {
+        baseCallback.onProvideKeyboardShortcuts(data, menu, deviceId)
+    }
+}
+
