@@ -134,6 +134,8 @@ class ViewerHost(
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
+    val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
     init {
         session.voice.engine = voiceEngine

@@ -6,19 +6,27 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.ViewerHost
 import java.text.DateFormat
 import java.util.Date
@@ -29,16 +37,22 @@ import java.util.UUID
 fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
     val target by host.imTarget.collectAsState()
+    val groupTarget by host.groupTarget.collectAsState()
     var mode by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(target) { if (target != null) mode = 1 }
+    LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
 
     Column(Modifier.fillMaxSize()) {
         SecondaryTabRow(selectedTabIndex = mode) {
-            Tab(mode == 0, { mode = 0 }, text = { Text("Local") })
-            Tab(mode == 1, { mode = 1 }, text = { Text("Messages") })
+            Tab(mode == 0, { mode = 0 }, text = { Text("Local") }, modifier = Modifier.testTag("chat_tab_local"))
+            Tab(mode == 1, { mode = 1 }, text = { Text("Messages") }, modifier = Modifier.testTag("chat_tab_messages"))
+            Tab(mode == 2, { mode = 2 }, text = { Text("Groups") }, modifier = Modifier.testTag("chat_tab_groups"))
         }
-        if (mode == 0) LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
-        else Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
+        when (mode) {
+            0 -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
+            1 -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
+            else -> GroupsChat(host, groupTarget)
+        }
     }
 }
 
@@ -103,6 +117,267 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             hint = "Message $openName",
             onFocusChange = { host.worldInput.textInputFocused = it },
         ) { host.session.sendInstantMessage(id, text); text = "" }
+    }
+}
+
+/**
+ * Dedicated group chat sessions tab (`Local` / `Messages` / `Groups`).
+ * Starts group sessions lazily on demand when a group conversation is opened, keeps group
+ * messages separate from direct 1-to-1 resident IMs, and exposes the session's group notices.
+ */
+@Composable
+private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
+    val groups by host.session.groups.collectAsState()
+    val groupChat by host.session.groupChat.collectAsState()
+    val activeSessions by host.session.activeGroupSessions.collectAsState()
+    val groupNotices by host.session.groupNotices.collectAsState()
+
+    var openGroupId by remember { mutableStateOf<UUID?>(null) }
+    var openGroupName by remember { mutableStateOf("") }
+
+    LaunchedEffect(groupTarget) {
+        groupTarget?.let { (gid, gname) ->
+            openGroupId = gid
+            openGroupName = gname
+            host.groupTarget.value = null
+        }
+    }
+
+    val gid = openGroupId
+    BackHandler(enabled = gid != null) { openGroupId = null }
+
+    if (gid == null) {
+        val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {
+            val byId = LinkedHashMap<UUID, GroupInfo>()
+            groups.forEach { byId[it.id] = it }
+            (activeSessions + groupChat.keys + groupNotices.map { it.groupId }).forEach { extraId ->
+                if (!byId.containsKey(extraId)) {
+                    val fallbackName = groupNotices.firstOrNull { it.groupId == extraId }?.groupName ?: "—"
+                    byId[extraId] = GroupInfo(extraId, fallbackName, acceptNotices = true)
+                }
+            }
+            byId.values.toList()
+        }
+
+        if (allGroups.isEmpty()) {
+            Empty("No groups yet. Join a group or wait for the grid to send your group list.")
+            return
+        }
+
+        LazyColumn(Modifier.fillMaxSize().testTag("group_conversations_list")) {
+            items(allGroups, key = { it.id }) { g ->
+                val messages = groupChat[g.id].orEmpty()
+                val last = messages.lastOrNull()
+                val isActive = g.id in activeSessions
+                val noticeCount = groupNotices.count { it.groupId == g.id }
+                val preview = when {
+                    last != null -> "${last.fromName}: ${last.text}"
+                    isActive -> "Session active — tap to send a message"
+                    else -> "Tap to join group chat on demand"
+                }
+                ListItem(
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.Groups,
+                            contentDescription = null,
+                            tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    headlineContent = {
+                        Text(g.name.ifBlank { "—" }, fontWeight = FontWeight.SemiBold)
+                    },
+                    supportingContent = {
+                        Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    trailingContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (noticeCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) {
+                                    Text(
+                                        text = "$noticeCount notice${if (noticeCount == 1) "" else "s"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            if (isActive) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ) {
+                                    Text(
+                                        text = "Live",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .clickable {
+                            openGroupId = g.id
+                            openGroupName = g.name
+                        }
+                        .testTag("group_chat_item_${g.id}"),
+                )
+            }
+        }
+        return
+    }
+
+    // Lazily start the group session on demand when opened.
+    LaunchedEffect(gid) {
+        host.session.startGroupSession(gid)
+    }
+
+    val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
+        ?: openGroupName.ifBlank { "—" }
+    val lines = groupChat[gid].orEmpty()
+    val sessionNotices = remember(groupNotices, gid) { groupNotices.filter { it.groupId == gid } }
+    val hasPendingNoticeAttachment = sessionNotices.any {
+        it.hasAttachment && it.attachmentState == NoticeAttachmentState.AVAILABLE
+    }
+    var showNotices by rememberSaveable(gid) { mutableStateOf(false) }
+    LaunchedEffect(hasPendingNoticeAttachment) {
+        if (hasPendingNoticeAttachment) showNotices = true
+    }
+
+    var text by remember(gid) { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize().testTag("group_session_view")) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = { openGroupId = null },
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = resolvedGroupName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (gid in activeSessions) "Group session active" else "Starting group session…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(
+                onClick = { showNotices = !showNotices },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_session_notices_toggle"),
+            ) {
+                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Notices (${sessionNotices.size})")
+            }
+            if (gid in activeSessions) {
+                TextButton(
+                    onClick = {
+                        host.session.leaveGroupSession(gid)
+                        openGroupId = null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_session_leave_button"),
+                ) {
+                    Text("Leave")
+                }
+            }
+        }
+
+        if (showNotices) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .testTag("group_session_notice_list"),
+            ) {
+                if (sessionNotices.isEmpty()) {
+                    Text(
+                        text = "No notices received in $resolvedGroupName during this session.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(sessionNotices, key = { it.id }) { notice ->
+                            GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
+        GroupTranscript(lines = lines, modifier = Modifier.weight(1f))
+        Composer(
+            text = text,
+            onText = { text = it },
+            hint = "Message $resolvedGroupName",
+            onFocusChange = { host.worldInput.textInputFocused = it },
+        ) {
+            host.session.sendGroupChat(gid, text)
+            text = ""
+        }
+    }
+}
+
+@Composable
+private fun GroupTranscript(lines: List<GroupChatEntry>, modifier: Modifier) {
+    val state = rememberLazyListState()
+    LaunchedEffect(lines.size) { if (lines.isNotEmpty()) state.animateScrollToItem(lines.lastIndex) }
+    if (lines.isEmpty()) {
+        Box(modifier) { Empty("Group session joined. Messages sent while you are connected appear here.") }
+        return
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        state = state,
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(lines, key = { it.id }) { e ->
+            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.timestampMs))
+            Column {
+                Row {
+                    Text(
+                        text = e.fromName,
+                        fontWeight = FontWeight.Bold,
+                        color = if (e.outgoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(e.text)
+            }
+        }
     }
 }
 

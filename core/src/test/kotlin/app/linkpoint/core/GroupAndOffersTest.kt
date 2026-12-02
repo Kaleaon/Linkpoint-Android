@@ -1,0 +1,667 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.ImDialog
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.tools.Ics
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketAddress
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * End-to-end wire & session tests for inventory offers, group invitations (with L$ fees),
+ * lazy/bounded group chat sessions, group notices, and .ics calendar export.
+ */
+class GroupAndOffersTest {
+
+    private class GroupTestSim : AutoCloseable {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 150 }
+        val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
+        val movedItems = CopyOnWriteArrayList<Pair<UUID, UUID>>()
+        val movedFolders = CopyOnWriteArrayList<Pair<UUID, UUID>>()
+        val groupNameRequests = CopyOnWriteArrayList<UUID>()
+        val agentDataUpdateRequests = AtomicInteger(0)
+        val moneyBalanceRequests = AtomicInteger(0)
+        val knownGroupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+
+        @Volatile private var running = true
+        @Volatile private var client: SocketAddress? = null
+        private var seq = 0
+
+        private val thread = Thread {
+            val buf = ByteArray(4096)
+            while (running) {
+                val dp = DatagramPacket(buf, buf.size)
+                try {
+                    socket.receive(dp)
+                } catch (_: java.net.SocketTimeoutException) {
+                    continue
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                client = dp.socketAddress
+                val pkt = PacketCodec.decode(buf, dp.length)
+                if (pkt.reliable) send(Messages.packetAck(listOf(pkt.sequence)))
+                when (pkt.messageId) {
+                    Msg.CompleteAgentMovement -> {
+                        send(
+                            Outgoing(
+                                Msg.AgentMovementComplete,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .uuid(UUID.randomUUID())
+                                    .vec3(128f, 128f, 30f)
+                                    .vec3(1f, 0f, 0f)
+                                    .u64((1000L * 256 shl 32) or (1001L * 256))
+                                    .u32(0)
+                                    .u16(0)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
+                        send(
+                            Outgoing(
+                                Msg.RegionHandshake,
+                                WireWriter()
+                                    .u32(0)
+                                    .u8(13)
+                                    .str1("Group Region")
+                                    .uuid(UUID.randomUUID())
+                                    .bool(false)
+                                    .f32(20f)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+                    Msg.ImprovedInstantMessage -> {
+                        val parsed = Messages.parse(Msg.ImprovedInstantMessage, pkt.body)
+                        if (parsed is Incoming.InstantMessage) imsReceived += parsed
+                    }
+                    Msg.MoveInventoryItem -> {
+                        val r = WireReader(pkt.body)
+                        r.uuid(); r.uuid(); r.bool()
+                        val count = r.u8()
+                        repeat(count) {
+                            val itemId = r.uuid()
+                            val destFolder = r.uuid()
+                            r.str1()
+                            movedItems += itemId to destFolder
+                        }
+                    }
+                    Msg.MoveInventoryFolder -> {
+                        val r = WireReader(pkt.body)
+                        r.uuid(); r.uuid(); r.bool()
+                        val count = r.u8()
+                        repeat(count) {
+                            val folderId = r.uuid()
+                            val destParent = r.uuid()
+                            movedFolders += folderId to destParent
+                        }
+                    }
+                    Msg.UUIDGroupNameRequest -> {
+                        val r = WireReader(pkt.body)
+                        val count = r.u8()
+                        val asked = List(count) { r.uuid() }
+                        groupNameRequests.addAll(asked)
+                        val resolved = asked.mapNotNull { id -> knownGroupNames[id]?.let { id to it } }
+                        if (resolved.isNotEmpty()) {
+                            val w = WireWriter().u8(resolved.size)
+                            resolved.forEach { (id, name) -> w.uuid(id).str1(name) }
+                            send(Outgoing(Msg.UUIDGroupNameReply, w.toByteArray(), true))
+                        }
+                    }
+                    Msg.AgentDataUpdateRequest -> {
+                        agentDataUpdateRequests.incrementAndGet()
+                    }
+                    Msg.MoneyBalanceRequest -> {
+                        moneyBalanceRequests.incrementAndGet()
+                    }
+                    Msg.LogoutRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agent).uuid(UUID.randomUUID()).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        fun send(msg: Outgoing) {
+            val dest = client ?: return
+            val encoded = PacketCodec.encode(++seq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+            runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
+        }
+
+        fun injectIm(
+            fromId: UUID,
+            fromName: String,
+            dialog: Int,
+            sessionId: UUID,
+            message: String,
+            binaryBucket: ByteArray = ByteArray(0),
+            fromGroup: Boolean = false,
+            timestampSec: Long = 1_765_000_000L,
+        ) {
+            val body = WireWriter()
+                .uuid(fromId)
+                .uuid(UUID(0, 0))
+                .bool(fromGroup)
+                .uuid(agent)
+                .u32(0)
+                .uuid(UUID(0, 0))
+                .vec3(0f, 0f, 0f)
+                .u8(0)
+                .u8(dialog)
+                .uuid(sessionId)
+                .u32(timestampSec)
+                .str1(fromName)
+                .str2(message)
+                .bin2(binaryBucket)
+                .u32(0)
+                .toByteArray()
+            send(Outgoing(Msg.ImprovedInstantMessage, body, true))
+        }
+
+        override fun close() {
+            running = false
+            runCatching { socket.close() }
+        }
+    }
+
+    private val invRoot = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000000")
+    private val landmarksFolder = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000003")
+    private val objectsFolder = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000006")
+    private val notecardsFolder = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000007")
+    private val trashFolder = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000014")
+    private val customUserFolder = UUID.fromString("e0e0e0e0-0000-4000-8000-000000000099")
+
+    private fun defaultSkeleton() = listOf(
+        InventoryFolder(invRoot, UUID(0, 0), "My Inventory", 8, 1),
+        InventoryFolder(landmarksFolder, invRoot, "Landmarks", 3, 1),
+        InventoryFolder(objectsFolder, invRoot, "Objects", 6, 1),
+        InventoryFolder(notecardsFolder, invRoot, "Notecards", 7, 1),
+        InventoryFolder(trashFolder, invRoot, "Trash", 14, 1),
+        InventoryFolder(customUserFolder, invRoot, "Gift Box Folder", -1, 1),
+    )
+
+    private fun login(sim: GroupTestSim, seedCap: String = "") = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 777,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = seedCap,
+        firstName = "Tester",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = invRoot.toString(),
+        inventorySkeleton = defaultSkeleton(),
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, check: () -> T?): T {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            check()?.let { return it }
+            delay(25)
+        }
+        throw AssertionError("Condition was not satisfied within ${timeoutMs}ms")
+    }
+
+    private val noHttp = object : Http {
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) = HttpResponse(404, ByteArray(0))
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+            HttpResponse(404, ByteArray(0))
+    }
+
+    @Test
+    fun avatarInventoryOfferSurfacesInBannerAndSendsAcceptOrSafeTrashDecline() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            val giver = UUID.randomUUID()
+            val offer1Id = UUID.randomUUID()
+            val offeredItemId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Creator Friend",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = offer1Id,
+                message = "Cyberpunk Jacket",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = offeredItemId),
+            )
+
+            val offer1 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull() }
+            assertFalse(offer1.isTaskOffer)
+            assertEquals("Creator Friend", offer1.fromName)
+            assertEquals("Cyberpunk Jacket", offer1.text)
+            assertEquals("Object", offer1.assetTypeLabel)
+            assertEquals(offeredItemId, offer1.objectId)
+
+            s.acceptOffer(offer1)
+            val acceptMsg = eventually { sim.imsReceived.firstOrNull { it.sessionId == offer1Id } }
+            assertEquals(ImDialog.INVENTORY_ACCEPTED, acceptMsg.dialog)
+            assertEquals(giver, acceptMsg.toAgentId)
+            assertTrue(s.offers.value.none { it.id == offer1Id })
+
+            // Decline a regular item offer -> sends IM_INVENTORY_DECLINED (6) and moves item to Trash.
+            val offer2Id = UUID.randomUUID()
+            val unwantedItem = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Creator Friend",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = offer2Id,
+                message = "Promo Flyer",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 7, objectId = unwantedItem),
+            )
+            val offer2 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer2Id } }
+            s.declineOffer(offer2)
+
+            val declineMsg = eventually { sim.imsReceived.firstOrNull { it.sessionId == offer2Id } }
+            assertEquals(ImDialog.INVENTORY_DECLINED, declineMsg.dialog)
+            assertEquals(giver, declineMsg.toAgentId)
+            val movedItem = eventually { sim.movedItems.firstOrNull { it.first == unwantedItem } }
+            assertEquals(trashFolder, movedItem.second)
+
+            // Decline a non-system folder offer (typeDefault = -1) -> moves custom folder to Trash.
+            val offer3Id = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Creator Friend",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = offer3Id,
+                message = "Gift Box Folder",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = customUserFolder),
+            )
+            val offer3 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offer3Id } }
+            s.declineOffer(offer3)
+            val movedFolder = eventually { sim.movedFolders.firstOrNull { it.first == customUserFolder } }
+            assertEquals(trashFolder, movedFolder.second)
+
+            // Guardrail: declining an offer referencing a system folder (typeDefault >= 0) or rootId NEVER moves or mutates it.
+            val badOfferSysId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Spoofed Sender",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = badOfferSysId,
+                message = "Objects",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = objectsFolder),
+            )
+            val badOfferSys = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == badOfferSysId } }
+            s.declineOffer(badOfferSys)
+            eventually { sim.imsReceived.firstOrNull { it.sessionId == badOfferSysId && it.dialog == ImDialog.INVENTORY_DECLINED } }
+            delay(150)
+            assertTrue("System folder must never be moved to Trash", sim.movedFolders.none { it.first == objectsFolder || it.first == invRoot })
+            assertTrue("System folder must never be moved as item", sim.movedItems.none { it.first == objectsFolder || it.first == invRoot })
+            val preservedObjects = s.inventory.value.folders[objectsFolder]
+            assertNotNull(preservedObjects)
+            assertEquals(6, preservedObjects!!.typeDefault)
+            assertEquals(invRoot, preservedObjects.parentId)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun scriptedTaskInventoryOfferSendsDialog10WithDestinationFolderOrDialog11OnDecline() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            val vendorPrim = UUID.randomUUID()
+            val txAccept = UUID.randomUUID()
+            sim.injectIm(
+                fromId = vendorPrim,
+                fromName = "Vendor Kiosk",
+                dialog = ImDialog.TASK_INVENTORY_OFFERED,
+                sessionId = txAccept,
+                message = "Store Manual",
+                binaryBucket = byteArrayOf(7), // Notecard asset type
+            )
+
+            val taskOffer = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == txAccept } }
+            assertTrue(taskOffer.isTaskOffer)
+            assertEquals("Notecard", taskOffer.assetTypeLabel)
+
+            s.acceptOffer(taskOffer)
+            val accepted = eventually { sim.imsReceived.firstOrNull { it.sessionId == txAccept } }
+            assertEquals(ImDialog.TASK_INVENTORY_ACCEPTED, accepted.dialog)
+            assertEquals(vendorPrim, accepted.toAgentId)
+            assertArrayEquals("Task accept binaryBucket must carry Notecards folder UUID", Messages.uuidBytes(notecardsFolder), accepted.binaryBucket)
+
+            val txDecline = UUID.randomUUID()
+            sim.injectIm(
+                fromId = vendorPrim,
+                fromName = "Vendor Kiosk",
+                dialog = ImDialog.TASK_INVENTORY_OFFERED,
+                sessionId = txDecline,
+                message = "Spam Landmark",
+                binaryBucket = byteArrayOf(3),
+            )
+            val taskOffer2 = eventually { s.offers.value.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == txDecline } }
+            s.declineOffer(taskOffer2)
+            val declined = eventually { sim.imsReceived.firstOrNull { it.sessionId == txDecline } }
+            assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declined.dialog)
+            assertEquals(vendorPrim, declined.toAgentId)
+            assertTrue(sim.movedItems.isEmpty())
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun groupInvitationDecodesEnrollmentFeeResolvesGroupNameAndUpdatesGroupsOnAccept() = runBlocking {
+        GroupTestSim().use { sim ->
+            val paidGroupId = UUID.randomUUID()
+            val freeGroupId = UUID.randomUUID()
+            val roleId = UUID.randomUUID()
+            sim.knownGroupNames[paidGroupId] = "Mainland Architects"
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+            val initialBalanceReqs = sim.moneyBalanceRequests.get()
+
+            val inviteTx1 = UUID.randomUUID()
+            sim.injectIm(
+                fromId = paidGroupId,
+                fromName = "Founder Resident",
+                dialog = ImDialog.GROUP_INVITATION,
+                sessionId = inviteTx1,
+                message = "Join our build guild! Membership fee is L$250.",
+                binaryBucket = Messages.encodeGroupInvitationBucket(membershipFee = 250, roleId = roleId, useOfflineCap = false),
+                fromGroup = true,
+            )
+
+            // UUIDGroupNameRequest resolves "Mainland Architects" onto the pending invitation card.
+            val invite1 = eventually {
+                s.offers.value.filterIsInstance<PendingOffer.GroupInvitation>()
+                    .firstOrNull { it.id == inviteTx1 && it.groupName == "Mainland Architects" }
+            }
+            assertEquals("Founder Resident", invite1.fromName)
+            assertEquals(250, invite1.membershipFee)
+            assertEquals(roleId, invite1.roleId)
+
+            s.acceptOffer(invite1)
+            val acceptIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == inviteTx1 } }
+            assertEquals(ImDialog.GROUP_INVITATION_ACCEPT, acceptIm.dialog)
+            assertEquals(paidGroupId, acceptIm.toAgentId)
+            assertTrue("Accepting group invite should request updated group data", sim.agentDataUpdateRequests.get() >= 1)
+            assertTrue("Accepting paid group invite should refresh L$ balance", sim.moneyBalanceRequests.get() > initialBalanceReqs)
+            val joined = s.groups.value.firstOrNull { it.id == paidGroupId }
+            assertNotNull("Accepted group must appear in resident group list", joined)
+            assertEquals("Mainland Architects", joined!!.name)
+
+            // Declining a free group invite sends dialog = 36 and does not add the group.
+            val inviteTx2 = UUID.randomUUID()
+            sim.injectIm(
+                fromId = freeGroupId,
+                fromName = "Host Resident",
+                dialog = ImDialog.GROUP_INVITATION,
+                sessionId = inviteTx2,
+                message = "Host Resident has invited you to join a group:\nOpen Sandbox Crew\nThere is no cost to join.",
+                binaryBucket = Messages.encodeGroupInvitationBucket(membershipFee = 0),
+                fromGroup = true,
+            )
+            val invite2 = eventually { s.offers.value.filterIsInstance<PendingOffer.GroupInvitation>().firstOrNull { it.id == inviteTx2 } }
+            assertEquals("Open Sandbox Crew", invite2.groupName)
+            assertEquals(0, invite2.membershipFee)
+
+            s.declineOffer(invite2)
+            val declineIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == inviteTx2 } }
+            assertEquals(ImDialog.GROUP_INVITATION_DECLINE, declineIm.dialog)
+            assertEquals(freeGroupId, declineIm.toAgentId)
+            assertFalse(s.groups.value.any { it.id == freeGroupId })
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun groupChatJoinsLazilyIsolatesMessagesFromDirectImAndEnforcesSessionCap() = runBlocking {
+        GroupTestSim().use { sim ->
+            val groupA = UUID.randomUUID()
+            val groupB = UUID.randomUUID()
+            val chatCapCalls = CopyOnWriteArrayList<Pair<String, UUID>>()
+            val eqPolls = AtomicInteger(0)
+
+            val capHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                    return when {
+                        url.endsWith("/seed") -> {
+                            val caps = mapOf(
+                                "EventQueueGet" to "http://127.0.0.1/eq",
+                                "ChatSessionRequest" to "http://127.0.0.1/chat-session",
+                            )
+                            HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                        }
+                        url.endsWith("/chat-session") -> {
+                            val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                            val method = req["method"]?.toString().orEmpty()
+                            val sid = req["session-id"] as? UUID ?: UUID(0, 0)
+                            chatCapCalls += method to sid
+                            HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
+                        }
+                        url.endsWith("/eq") -> {
+                            val n = eqPolls.getAndIncrement()
+                            if (n == 0) {
+                                val events = listOf(
+                                    mapOf(
+                                        "message" to "AgentGroupDataUpdate",
+                                        "body" to mapOf(
+                                            "GroupData" to listOf(
+                                                mapOf("GroupID" to groupA, "GroupName" to "Builders Guild", "AcceptNotices" to true),
+                                                mapOf("GroupID" to groupB, "GroupName" to "Sailors Club", "AcceptNotices" to true),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
+                            } else {
+                                delay(2_000)
+                                HttpResponse(502, ByteArray(0))
+                            }
+                        }
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+            }
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(capHttp, sc)
+            s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
+
+            eventually { s.groups.value.takeIf { it.size == 2 } }
+            delay(150)
+            // Guardrail: zero group sessions started automatically at login.
+            assertTrue("Groups must not auto-join at login", s.activeGroupSessions.value.isEmpty())
+            assertTrue(chatCapCalls.isEmpty())
+
+            // Start groupA lazily when opened -> uses ChatSessionRequest capability.
+            s.startGroupSession(groupA)
+            assertTrue(groupA in s.activeGroupSessions.value)
+            val capStart = eventually { chatCapCalls.firstOrNull { it.first == "start session" && it.second == groupA } }
+            assertEquals(groupA, capStart.second)
+
+            // Live incoming group message (dialog = 17) lands in groupChat[groupA], NEVER in 1-to-1 s.chat.
+            val speaker = UUID.randomUUID()
+            sim.injectIm(
+                fromId = speaker,
+                fromName = "Builder Bob",
+                dialog = ImDialog.SESSION_SEND,
+                sessionId = groupA,
+                message = "Anyone have spare sculpt maps?",
+                fromGroup = true,
+            )
+            val receivedLine = eventually { s.groupChat.value[groupA]?.firstOrNull() }
+            assertEquals("Builder Bob", receivedLine.fromName)
+            assertEquals("Anyone have spare sculpt maps?", receivedLine.text)
+            assertFalse(receivedLine.outgoing)
+            assertTrue("Group messages must stay out of 1-to-1 IM list", s.chat.value.none { it.kind == ChatKind.IM })
+
+            // Outgoing reply sends dialog = 17 and deduplicates simulator echo.
+            s.sendGroupChat(groupA, "I have a full perm pack!")
+            val sentGroupIm = eventually { sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_SEND && it.sessionId == groupA } }
+            assertEquals(groupA, sentGroupIm.toAgentId)
+            assertEquals("I have a full perm pack!", sentGroupIm.message)
+
+            sim.injectIm(
+                fromId = sim.agent,
+                fromName = "Tester Resident",
+                dialog = ImDialog.SESSION_SEND,
+                sessionId = groupA,
+                message = "I have a full perm pack!",
+                fromGroup = true,
+            )
+            delay(150)
+            assertEquals("Self-echo must not duplicate outgoing group line", 2, s.groupChat.value[groupA]?.size)
+
+            // Bounded session cap: opening MAX_ACTIVE_GROUP_SESSIONS + 1 sessions evicts the oldest (groupA) via dialog = 18.
+            repeat(MAX_ACTIVE_GROUP_SESSIONS) {
+                s.startGroupSession(UUID.randomUUID())
+            }
+            assertEquals(MAX_ACTIVE_GROUP_SESSIONS, s.activeGroupSessions.value.size)
+            assertFalse("Oldest session should be evicted past cap", groupA in s.activeGroupSessions.value)
+            val leaveMsg = eventually { sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_LEAVE && it.sessionId == groupA } }
+            assertEquals(groupA, leaveMsg.toAgentId)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun groupNoticesRenderFieldsHandleOneTapAttachmentsAndExportValidIcs() = runBlocking {
+        GroupTestSim().use { sim ->
+            val groupId = UUID.randomUUID()
+            sim.knownGroupNames[groupId] = "Live Music Collective"
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(login(sim))
+
+            val notice1Id = UUID.randomUUID()
+            sim.injectIm(
+                fromId = groupId,
+                fromName = "DJ Aria",
+                dialog = ImDialog.GROUP_NOTICE,
+                sessionId = notice1Id,
+                message = "Friday Rooftop Set|Live synthwave on 2026-12-05 20:00 SLT at secondlife://Mock%20Isle/128/64/40",
+                binaryBucket = Messages.encodeGroupNoticeBucket(
+                    groupId = groupId,
+                    hasAttachment = true,
+                    assetType = 3, // Landmark
+                    itemName = "Rooftop Stage LM",
+                ),
+                fromGroup = true,
+            )
+
+            val notice1 = eventually {
+                s.groupNotices.value.firstOrNull { it.id == notice1Id && it.groupName == "Live Music Collective" }
+            }
+            assertEquals("Friday Rooftop Set", notice1.subject)
+            assertEquals("DJ Aria", notice1.senderName)
+            assertTrue(notice1.body.contains("secondlife://Mock%20Isle/128/64/40"))
+            assertTrue(notice1.hasAttachment)
+            assertEquals("Rooftop Stage LM", notice1.attachmentName)
+            assertEquals("Landmark", notice1.attachmentTypeLabel)
+            assertEquals(NoticeAttachmentState.AVAILABLE, notice1.attachmentState)
+            assertTrue("Group notice must not leak into chat transcript", s.chat.value.none { it.text.contains("Friday Rooftop Set") })
+
+            // One-tap attachment accept -> sends dialog = 33 with Landmarks folder UUID in binaryBucket.
+            s.acceptGroupNoticeAttachment(notice1)
+            val acceptedNoticeIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == notice1Id } }
+            assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED, acceptedNoticeIm.dialog)
+            assertEquals(groupId, acceptedNoticeIm.toAgentId)
+            assertArrayEquals(Messages.uuidBytes(landmarksFolder), acceptedNoticeIm.binaryBucket)
+            assertEquals(NoticeAttachmentState.ACCEPTED, s.groupNotices.value.first { it.id == notice1Id }.attachmentState)
+
+            // One-tap attachment decline -> sends dialog = 34.
+            val notice2Id = UUID.randomUUID()
+            sim.injectIm(
+                fromId = groupId,
+                fromName = "DJ Aria",
+                dialog = ImDialog.GROUP_NOTICE,
+                sessionId = notice2Id,
+                message = "Merch Drop|Grab the promo poster if you want one.",
+                binaryBucket = Messages.encodeGroupNoticeBucket(
+                    groupId = groupId,
+                    hasAttachment = true,
+                    assetType = 0,
+                    itemName = "Promo Poster",
+                ),
+                fromGroup = true,
+            )
+            val notice2 = eventually { s.groupNotices.value.firstOrNull { it.id == notice2Id } }
+            s.declineGroupNoticeAttachment(notice2)
+            val declinedNoticeIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == notice2Id } }
+            assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_DECLINED, declinedNoticeIm.dialog)
+            assertEquals(groupId, declinedNoticeIm.toAgentId)
+            assertEquals(NoticeAttachmentState.DECLINED, s.groupNotices.value.first { it.id == notice2Id }.attachmentState)
+
+            // .ics calendar export reuses Ics and extracts SLT event start + SLurl location.
+            assertTrue(Ics.looksLikeEventNotice(notice1.subject, notice1.body))
+            val icsEvent = Ics.fromGroupNotice(notice1, now = Instant.parse("2026-12-01T12:00:00Z"))
+            val icsText = Ics.build(icsEvent)
+            assertTrue(icsText.contains("BEGIN:VCALENDAR"))
+            assertTrue(icsText.contains("SUMMARY:Friday Rooftop Set"))
+            assertTrue(icsText.contains("DTSTART:20261206T040000Z")) // 2026-12-05 20:00 PST (SLT) == 2026-12-06 04:00 UTC
+            assertTrue(icsText.contains("LOCATION:secondlife://Mock%20Isle/128/64/40"))
+            assertTrue(icsText.contains("TRIGGER:-PT15M"))
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+}
