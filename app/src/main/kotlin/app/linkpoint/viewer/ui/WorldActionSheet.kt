@@ -12,7 +12,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
@@ -73,6 +75,7 @@ fun WorldActionSheet(
     hit: PickHit,
     avatarComplexity: AvatarComplexityReport?,
     onFocusCamera: (Vec3) -> Unit,
+    onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -338,14 +341,23 @@ fun WorldActionSheet(
                             showEdit = false
                             showInspect = false
                             showBuyConfirm = false
-                            host.openPaymentModal(
-                                PaymentTarget.InWorldObject(
-                                    id = targetId,
-                                    name = displayName,
-                                    localId = obj.localId,
-                                    ownerId = inspectInfo?.ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                ),
-                            )
+                            if (hit.isAvatar) {
+                                host.openPaymentModal(
+                                    PaymentTarget.Resident(
+                                        id = targetId,
+                                        name = displayName,
+                                    ),
+                                )
+                            } else {
+                                host.openPaymentModal(
+                                    PaymentTarget.InWorldObject(
+                                        id = targetId,
+                                        name = displayName,
+                                        localId = obj.localId,
+                                        ownerId = inspectInfo?.ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                    ),
+                                )
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                     )
@@ -360,6 +372,18 @@ fun WorldActionSheet(
                         showBuyConfirm = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
+                )
+                ThemedHudChip(
+                    label = "Build",
+                    icon = Icons.Filled.Build,
+                    onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
+                )
+                ThemedHudChip(
+                    label = "Contents",
+                    icon = Icons.Filled.Code,
+                    onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                 )
                 ThemedHudChip(
                     label = "Take",

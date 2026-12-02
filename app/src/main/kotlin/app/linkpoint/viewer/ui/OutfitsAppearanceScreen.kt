@@ -25,9 +25,12 @@ import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -134,6 +137,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var showSaveOutfit by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    var deleteTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
 
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
@@ -160,8 +166,14 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
         item(key = "outfits_header") {
             ThemedToolPanel(
                 title = "Outfits & Currently Worn",
-                subtitle = "Wear saved outfits or detach items from your Current Outfit Folder",
+                subtitle = "Save, rename, wear saved outfits, manage BoM layers & rebake textures",
                 headerActions = {
+                    IconButton(
+                        onClick = { showSaveOutfit = true },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_save_as_button"),
+                    ) {
+                        Icon(Icons.Filled.Save, contentDescription = "Save current outfit", modifier = Modifier.size(18.dp))
+                    }
                     IconButton(
                         onClick = {
                             scope.launch {
@@ -171,7 +183,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                                 loading = false
                             }
                         },
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_refresh_button"),
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh outfits", modifier = Modifier.size(18.dp))
                     }
@@ -187,6 +199,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 }
             }
+        }
+
+        item(key = "bom_status") {
+            BomWearablesStatusCard(
+                host = host,
+                wornItems = wornItems,
+                onRebake = {
+                    runCatching { host.session.rebakeAvatarTextures() }
+                        .onSuccess { status = "Requested avatar & BoM texture rebake" }
+                        .onFailure { status = it.message ?: "Rebake unavailable" }
+                },
+            )
         }
 
         item(key = "sec_saved_outfits") {
@@ -242,6 +266,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         },
                         modifier = Modifier.testTag("outfit_add_${folder.id}"),
                     )
+                    IconButton(
+                        onClick = { renameTarget = folder },
+                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_rename_${folder.id}"),
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { deleteTarget = folder },
+                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).testTag("outfit_delete_${folder.id}"),
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -290,6 +326,58 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 }
             }
         }
+    }
+
+    if (showSaveOutfit) {
+        SaveOutfitDialog(
+            host = host,
+            onDismiss = { showSaveOutfit = false },
+            onSave = { outfitName ->
+                showSaveOutfit = false
+                scope.launch {
+                    runCatching { host.session.saveCurrentOutfitAs(outfitName) }
+                        .onSuccess { status = if (it != null) "Saved outfit \"$outfitName\"" else "Could not save outfit" }
+                        .onFailure { status = it.message ?: "Save failed" }
+                }
+            },
+        )
+    }
+
+    val pendingRename = renameTarget
+    if (pendingRename != null) {
+        RenameOutfitDialog(
+            host = host,
+            initialName = pendingRename.name,
+            onDismiss = { renameTarget = null },
+            onRename = { newName ->
+                host.session.renameInventoryFolder(pendingRename.id, newName)
+                status = "Renamed outfit to \"$newName\""
+                renameTarget = null
+            },
+        )
+    }
+
+    val pendingDelete = deleteTarget
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete \"${pendingDelete.name}\"?") },
+            text = { Text("Removes this outfit folder and its links from My Outfits.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        host.session.purgeInventoryFolder(pendingDelete.id)
+                        host.session.removeInventoryFolder(pendingDelete.id)
+                        status = "Deleted outfit \"${pendingDelete.name}\""
+                        deleteTarget = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 

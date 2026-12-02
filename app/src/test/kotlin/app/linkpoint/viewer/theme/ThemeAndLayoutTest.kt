@@ -9,7 +9,8 @@ import org.junit.Test
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
- * 24 Ktheme palettes × 6 layout packs = 144 combinations (design §7).
+ * 30 Ktheme palettes × 8 layout packs = 240 combinations (all 24 original palettes and
+ * all 6 original layout packs preserved plus new additions).
  */
 class ThemeAndLayoutTest {
 
@@ -22,11 +23,26 @@ class ThemeAndLayoutTest {
         "sky1", "sky2", "gnd", "gnd2",
     )
 
+    private val originalPaletteKeys = setOf(
+        "ink", "lcars", "metro", "aero", "navy", "paper", "deco", "noir",
+        "emerald", "amber", "crimson", "nouveau", "aurora", "burgundy", "calm",
+        "charcoal", "deep", "forest", "rose", "royalb", "royals", "slatec",
+        "slateg", "solarpunk",
+    )
+
+    private val originalLayoutKeys = setOf(
+        "polished", "terminal", "lcars", "metro", "rule_rail", "press",
+    )
+
     @Test
-    fun all24PalettesHaveUniqueKeysAndCompleteTokens() {
-        assertEquals(24, Palettes.ALL.size)
+    fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
+        assertEquals(30, Palettes.ALL.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
+        assertTrue(
+            "All 24 original palettes must remain preserved",
+            keys.toSet().containsAll(originalPaletteKeys),
+        )
 
         for (palette in Palettes.ALL) {
             for (token in requiredPaletteTokens) {
@@ -42,10 +58,15 @@ class ThemeAndLayoutTest {
     }
 
     @Test
-    fun all6LayoutPacksHaveUniqueKeysDistinctChromeAndValidLookup() {
-        assertEquals(6, LayoutPacks.ALL.size)
-        assertEquals(6, LayoutPacks.ALL.map { it.key }.toSet().size)
-        assertEquals(6, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
+    fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
+        assertEquals(8, LayoutPacks.ALL.size)
+        val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
+        assertEquals(8, layoutKeys.size)
+        assertEquals(8, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
+        assertTrue(
+            "All 6 original layout packs must remain preserved",
+            layoutKeys.containsAll(originalLayoutKeys),
+        )
 
         for (pack in LayoutPacks.ALL) {
             assertEquals(pack, LayoutPacks.byKey(pack.key))

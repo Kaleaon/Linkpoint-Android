@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
@@ -23,8 +24,10 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
@@ -252,11 +255,35 @@ class ViewerSession(
     val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
     private val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
     val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
+    private val _taskInventories = MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>(emptyMap())
+    /** Contents of in-world objects (Task Inventory) fetched via `RequestTaskInventory` -> `ReplyTaskInventory` Xfer. */
+    val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>> = _taskInventories
+    private val _scriptRunningStates = MutableStateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>>(emptyMap())
+    /** Runtime state (`ScriptRunningReply`, Low 245) keyed by `(objectId, itemId)`. */
+    val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
+    private val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
+    val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant
+
+    private class PendingTaskInvXfer(
+        val xferId: Long,
+        val taskId: UUID,
+        val filename: String,
+        var expectedPacket: Int = 0,
+        var declaredSize: Int = -1,
+        val buffer: java.io.ByteArrayOutputStream = java.io.ByteArrayOutputStream(),
+    )
+    private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
+
     @Volatile private var activeSearchQueryId: UUID? = null
     private val appearanceSerial = AtomicLong(1L)
 
     private val profileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>()
     private val payPriceWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<ObjectPayPrice>>()
+    private val picksWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<List<AvatarPickSummary>>>()
+    private val pickDetailWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<AvatarPickDetail>>()
+    private val classifiedsWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<List<AvatarClassifiedSummary>>>()
+    private val classifiedDetailWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<AvatarClassifiedDetail>>()
+    private val notesWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<String>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
     val environment: StateFlow<RegionEnvironment> = _environment
@@ -625,9 +652,15 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
         _objectProperties.value = emptyMap(); _activeGroupId.value = null
         _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
+        _taskInventories.value = emptyMap(); _scriptRunningStates.value = emptyMap(); _estateCovenant.value = null
+        picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
+        pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
+        classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
+        classifiedDetailWaits.values.forEach { it.cancel() }; classifiedDetailWaits.clear()
+        notesWaits.values.forEach { it.cancel() }; notesWaits.clear()
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
-        activeMuteXfers.clear(); muteListSyncedFromServer = false
+        activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -1427,7 +1460,24 @@ class ViewerSession(
             is Incoming.UseCachedMuteList -> onUseCachedMuteList(m)
             is Incoming.GenericMessage -> onGenericMessage(m)
             is Incoming.SendXferPacket -> onSendXferPacket(m)
-            is Incoming.AbortXfer -> activeMuteXfers.remove(m.xferId)
+            is Incoming.AbortXfer -> {
+                activeMuteXfers.remove(m.xferId)
+                activeTaskInvXfers.remove(m.xferId)
+            }
+            is Incoming.ReplyTaskInventory -> onReplyTaskInventory(m)
+            is Incoming.ScriptRunningReply -> {
+                val status = ScriptRunStatus(m.objectId, m.itemId, m.running, m.mono)
+                _scriptRunningStates.update { it + ((m.objectId to m.itemId) to status) }
+            }
+            is Incoming.AvatarNotesReply -> notesWaits.remove(m.targetId)?.complete(m.notes)
+            is Incoming.AvatarPicksReply -> picksWaits.remove(m.targetId)?.complete(m.picks)
+            is Incoming.PickInfoReply -> pickDetailWaits.remove(m.detail.pickId)?.complete(m.detail)
+            is Incoming.AvatarClassifiedReply -> classifiedsWaits.remove(m.targetId)?.complete(m.classifieds)
+            is Incoming.ClassifiedInfoReply -> classifiedDetailWaits.remove(m.detail.classifiedId)?.complete(m.detail)
+            is Incoming.EstateCovenantReply -> {
+                _estateCovenant.value = m.info
+                if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
+            }
             is Incoming.ObjectProperties -> {
                 _objectProperties.update { map -> map + m.items.associateBy { it.objectId } }
                 val nilId = UUID(0, 0)
@@ -2733,7 +2783,59 @@ class ViewerSession(
         applyMuteEntries(emptyList(), persistToCache = false)
     }
 
+    private fun onReplyTaskInventory(m: Incoming.ReplyTaskInventory) {
+        val cleanFilename = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
+        if (cleanFilename.isEmpty()) {
+            _taskInventories.update { it + (m.taskId to emptyList()) }
+            return
+        }
+        val xferId = nextXferId.getAndIncrement()
+        activeTaskInvXfers[xferId] = PendingTaskInvXfer(xferId, m.taskId, cleanFilename)
+        circuit?.send(
+            Messages.requestXfer(
+                xferId = xferId,
+                filename = cleanFilename,
+                filePath = Messages.XFER_FILE_PATH_CACHE,
+                deleteOnCompletion = true,
+                useBigPackets = false,
+            ),
+        )
+    }
+
     private fun onSendXferPacket(m: Incoming.SendXferPacket) {
+        val taskXfer = activeTaskInvXfers[m.xferId]
+        if (taskXfer != null) {
+            val pktNum = m.packetNum
+            if (pktNum != taskXfer.expectedPacket) {
+                if (pktNum == taskXfer.expectedPacket - 1) {
+                    circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+                }
+                return
+            }
+            if (pktNum == 0) {
+                if (m.data.size < 4) {
+                    activeTaskInvXfers.remove(m.xferId)
+                    return
+                }
+                taskXfer.declaredSize = WireReader(m.data).s32()
+                taskXfer.buffer.write(m.data, 4, m.data.size - 4)
+            } else {
+                taskXfer.buffer.write(m.data)
+            }
+            taskXfer.expectedPacket++
+            circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+            if (m.isLastPacket) {
+                activeTaskInvXfers.remove(m.xferId)
+                val assembled = taskXfer.buffer.toByteArray().let { bytes ->
+                    if (taskXfer.declaredSize in 0 until bytes.size) bytes.copyOf(taskXfer.declaredSize) else bytes
+                }
+                val rawText = String(assembled, Charsets.UTF_8)
+                val items = TaskInventoryParser.parse(rawText)
+                _taskInventories.update { it + (taskXfer.taskId to items) }
+            }
+            return
+        }
+
         val xfer = activeMuteXfers[m.xferId] ?: return
         val pktNum = m.packetNum
         if (pktNum != xfer.expectedPacket) {
@@ -2917,28 +3019,35 @@ class ViewerSession(
     }
 
     /**
-     * Upload a texture asset via the region's `NewFileAgentInventory` capability.
-     * Two-step SL upload: (1) POST LLSD metadata to get an `uploader` URL; (2) POST raw image bytes.
-     * Returns the created `new_asset` UUID on success, or throws on capability/HTTP error.
+     * Two-step SL inventory asset upload via the region's `NewFileAgentInventory` capability:
+     * (1) POST LLSD metadata to obtain an `uploader` URL; (2) POST raw asset bytes.
      */
-    suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
+    private suspend fun uploadNewFileAgentInventory(
+        assetType: String,
+        inventoryType: String,
+        typeDefaultFolder: Int,
+        name: String,
+        payload: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        expectedCost: Int = 10,
+    ): UUID {
         requireConnected()
         val cap = _capabilities.value["NewFileAgentInventory"]
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
-        val texturesFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 0 }?.id
+        val targetFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
             ?: UUID(0, 0)
         val reqBody = Llsd.toXml(
             mapOf(
-                "asset_type" to "texture",
-                "inventory_type" to "texture",
-                "folder_id" to texturesFolder,
+                "asset_type" to assetType,
+                "inventory_type" to inventoryType,
+                "folder_id" to targetFolder,
                 "name" to name.take(63),
                 "description" to description.take(127),
                 "everyone_mask" to 0,
                 "group_mask" to 0,
                 "next_owner_mask" to 581632,
-                "expected_upload_cost" to 10,
+                "expected_upload_cost" to expectedCost,
             ),
         )
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
@@ -2951,12 +3060,563 @@ class ViewerSession(
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: state.ifBlank { "Upload denied" }
             throw java.io.IOException(err)
         }
-        val step2 = http.post(uploader, imageBytes, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
+        val step2 = http.post(uploader, payload, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
         val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-        val newAsset = m2?.get("new_asset") as? UUID
+        return (m2?.get("new_asset") as? UUID) ?: (m2?.get("new_inventory_item") as? UUID) ?: UUID(0, 0)
+    }
+
+    /**
+     * Upload a texture asset via the region's `NewFileAgentInventory` capability.
+     */
+    suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
+        val newAsset = uploadNewFileAgentInventory("texture", "texture", 0, name, imageBytes, description)
         system("Uploaded texture \"$name\"")
-        return newAsset ?: UUID(0, 0)
+        return newAsset
+    }
+
+    /** Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`. */
+    suspend fun uploadMeshModel(name: String, llMeshBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
+        val newAsset = uploadNewFileAgentInventory("mesh", "mesh", 49, name, llMeshBytes, description)
+        system("Uploaded 3D mesh \"$name\"")
+        return newAsset
+    }
+
+    /** Upload a WAV/OGG sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
+    suspend fun uploadSoundAsset(name: String, wavBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
+        val newAsset = uploadNewFileAgentInventory("sound", "sound", 1, name, wavBytes, description)
+        system("Uploaded sound \"$name\"")
+        return newAsset
+    }
+
+    /** Upload a BVH/anim animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
+    suspend fun uploadAnimationAsset(name: String, animBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
+        val newAsset = uploadNewFileAgentInventory("animation", "animation", 20, name, animBytes, description)
+        system("Uploaded animation \"$name\"")
+        return newAsset
+    }
+
+    /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
+    suspend fun saveSettingsAsset(name: String, settingsXml: String): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "settings",
+            inventoryType = "settings",
+            typeDefaultFolder = 56,
+            name = name,
+            payload = settingsXml.toByteArray(Charsets.UTF_8),
+            description = "EEP Environment Settings",
+            expectedCost = 0,
+        )
+        system("Saved EEP settings \"$name\" to inventory")
+        return newAsset
+    }
+
+    /**
+     * Preview a 4-keyframe or custom day cycle locally at [scrubFraction] (`0.0..1.0`) without
+     * mutating region/parcel environment on the grid. Installs the sampled sky/water as the local
+     * fixed environment so [environment] reflects `isFixed == true` until [clearFixedEnvironment].
+     */
+    fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5) {
+        val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = 0.0)
+        val parsed = RegionEnvironment.fromLlsd(payload)
+        val sample = parsed?.sample(scrubFraction.coerceIn(0.0, 1.0) * dayLength)
+        if (sample != null) {
+            setFixedEnvironment(sample.sky, sample.water, null)
+        }
+    }
+
+    /**
+     * Push an EEP environment (single-frame or full day cycle) to the current parcel or region
+     * via HTTP `PUT` to the `ExtEnvironment` capability.
+     */
+    suspend fun applyEnvironmentToGrid(
+        sky: Sky,
+        water: Water,
+        parcelLocalId: Int? = null,
+        dayLength: Double = 14400.0,
+        dayCycleOverride: Map<String, Any?>? = null,
+    ) {
+        requireConnected()
+        val cap = _capabilities.value["ExtEnvironment"]
+            ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
+        val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
+        val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
+        val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = 0.0)
+        val xmlBytes = EnvironmentSerializer.toSettingsAssetXml(payload).toByteArray(Charsets.UTF_8)
+        val resp = http.put(targetUrl, xmlBytes, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
+        RegionEnvironment.fromLlsd(payload)?.let { updated ->
+            regionEnvironment = updated
+            if (localEnvironment == null) _environment.value = updated
+        }
+        system(if (parcelLocalId != null) "Applied EEP environment to parcel" else "Applied EEP environment to region")
+    }
+
+    // ---- Build Studio, Prim Shape, TextureEntry, Task Inventory, & LSL Script Editor -----------
+
+    /** Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters. */
+    fun rezPrim(preset: PrimPreset) {
+        requireConnected()
+        val p = _region.value?.position
+        val ox = p?.getOrNull(0) ?: 128f
+        val oy = p?.getOrNull(1) ?: 128f
+        val oz = p?.getOrNull(2) ?: 30f
+        val dx = kotlin.math.cos(bodyYaw) * 2.0f
+        val dy = kotlin.math.sin(bodyYaw) * 2.0f
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.objectAdd(
+                agentId = agentId,
+                sessionId = sessionId,
+                groupId = activeGroup,
+                pathCurve = preset.pathCurve,
+                profileCurve = preset.profileCurve,
+                pathScaleX = preset.pathScaleX,
+                pathScaleY = preset.pathScaleY,
+                bypassRaycast = true,
+                rayStartX = ox,
+                rayStartY = oy,
+                rayStartZ = oz + 0.5f,
+                rayEndX = ox + dx,
+                rayEndY = oy + dy,
+                rayEndZ = oz,
+            ),
+        )
+        system("Rezzed ${preset.label}")
+    }
+
+    fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)) {
+        requireConnected()
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(Messages.objectDuplicate(agentId, sessionId, listOf(localId), offset, groupId = activeGroup))
+        system("Duplicated object #$localId")
+    }
+
+    fun delinkObjects(localIds: List<Long>) {
+        requireConnected()
+        if (localIds.isEmpty()) return
+        circuit!!.send(Messages.objectDelink(agentId, sessionId, localIds))
+        system("Delinked ${localIds.size} object(s)")
+    }
+
+    fun updateObjectFlags(
+        localId: Long,
+        usePhysics: Boolean,
+        isTemporary: Boolean,
+        isPhantom: Boolean,
+        castShadows: Boolean,
+    ) {
+        requireConnected()
+        circuit!!.send(Messages.objectFlagUpdate(agentId, sessionId, localId, usePhysics, isTemporary, isPhantom, castShadows))
+        scene.updateObjectLocal(localId) { obj ->
+            var flags = obj.updateFlags
+            flags = if (usePhysics) (flags or 0x00000001L) else (flags and 0x00000001L.inv())
+            flags = if (isTemporary) (flags or 0x00000010L) else (flags and 0x00000010L.inv())
+            flags = if (isPhantom) (flags or 0x00000400L) else (flags and 0x00000400L.inv())
+            flags = if (castShadows) (flags or 0x00800000L) else (flags and 0x00800000L.inv())
+            obj.copy(updateFlags = flags)
+        }
+    }
+
+    fun updateObjectSale(localId: Long, saleType: Int, salePrice: Int) {
+        requireConnected()
+        circuit!!.send(Messages.objectSaleInfo(agentId, sessionId, localId, saleType, salePrice.coerceAtLeast(0)))
+        scene.get(localId)?.fullId?.let { oid ->
+            _objectProperties.update { map ->
+                val cur = map[oid] ?: return@update map
+                map + (oid to cur.copy(saleType = saleType, salePrice = salePrice.coerceAtLeast(0)))
+            }
+        }
+        system("Updated object sale info")
+    }
+
+    fun updateObjectShape(localId: Long, params: PrimParams) {
+        requireConnected()
+        circuit!!.send(Messages.objectShape(agentId, sessionId, localId, params))
+        scene.updateObjectLocal(localId) { it.copy(params = params) }
+    }
+
+    fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
+        requireConnected()
+        val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
+        circuit!!.send(Messages.objectImage(agentId, sessionId, localId, textureEntry.serialize(), mediaUrl))
+        scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
+    }
+
+    fun requestTaskInventory(localId: Long) {
+        requireConnected()
+        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+    }
+
+    fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.removeTaskInventory(agentId, sessionId, localId, itemId))
+        _taskInventories.update { map ->
+            val existing = map[objectId] ?: return@update map
+            map + (objectId to existing.filterNot { it.itemId == itemId })
+        }
+    }
+
+    fun queryScriptRunning(objectId: UUID, itemId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+    }
+
+    fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) {
+        requireConnected()
+        circuit!!.send(Messages.setScriptRunning(agentId, sessionId, objectId, itemId, running))
+        _scriptRunningStates.update { map ->
+            val cur = map[objectId to itemId]
+            val next = cur?.copy(running = running) ?: ScriptRunStatus(objectId, itemId, running = running, mono = true)
+            map + ((objectId to itemId) to next)
+        }
+    }
+
+    fun resetScript(objectId: UUID, itemId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
+        system("Reset script")
+    }
+
+    /**
+     * Fetch the UTF-8 text of a Notecard (`assetType == 7`) or LSL Script (`assetType == 10`)
+     * via the region's `ViewerAsset` capability (with disk cache support).
+     */
+    suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
+        if (assetType == 7) return readNotecard(assetId).first
+        val paramName = when (assetType) {
+            10 -> "lsltext_id"
+            else -> "asset_id"
+        }
+        val cacheKey = "${paramName}_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        val bytes = if (cached != null) {
+            cached
+        } else {
+            requireConnected()
+            val cap = _capabilities.value["ViewerAsset"]
+                ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}${paramName}=$assetId"
+            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+            if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
+            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            r.body
+        }
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    /**
+     * Save and compile an LSL script inside an in-world object via the two-step `UpdateScriptTask` capability.
+     */
+    suspend fun saveTaskScript(
+        taskId: UUID,
+        itemId: UUID,
+        source: String,
+        isMono: Boolean = true,
+        running: Boolean = true,
+    ): ScriptCompileResult {
+        requireConnected()
+        val cap = _capabilities.value["UpdateScriptTask"]
+            ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
+        val reqBody = Llsd.toXml(
+            mapOf(
+                "task_id" to taskId,
+                "item_id" to itemId,
+                "is_script_running" to if (running) 1 else 0,
+                "target" to if (isMono) "mono" else "lsl2",
+            ),
+        )
+        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!step1.ok) throw java.io.IOException("UpdateScriptTask request failed (HTTP ${step1.status})")
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed UpdateScriptTask response")
+        val uploader = m1["uploader"]?.toString()
+        if (uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: m1["state"]?.toString() ?: "Script upload denied"
+            throw java.io.IOException(err)
+        }
+        val step2 = http.post(
+            uploader,
+            source.toByteArray(Charsets.UTF_8),
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            60_000,
+        )
+        if (!step2.ok) throw java.io.IOException("Script upload failed (HTTP ${step2.status})")
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
+        val compiled = when (val c = m2["compiled"]) {
+            is Boolean -> c
+            is Number -> c.toInt() != 0
+            else -> m2["state"]?.toString() == "complete"
+        }
+        val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
+        val newAssetId = m2["new_asset"] as? UUID
+        val finalControlledRunning = compiled && running
+        _scriptRunningStates.update { map ->
+            map + ((taskId to itemId) to ScriptRunStatus(taskId, itemId, running = finalControlledRunning, mono = isMono))
+        }
+        if (newAssetId != null) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put("lsltext_$newAssetId", source.toByteArray(Charsets.UTF_8))
+            }
+            _taskInventories.update { map ->
+                val list = map[taskId] ?: return@update map
+                map + (taskId to list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it })
+            }
+        }
+        return ScriptCompileResult(
+            success = m2["state"]?.toString() == "complete" || compiled,
+            compiled = compiled && errors.isEmpty(),
+            running = finalControlledRunning,
+            errors = errors,
+            newAssetId = newAssetId,
+        )
+    }
+
+    // ---- Outfits & Bakes on Mesh (Rebake & Save Outfit) ----------------------------------------
+
+    /** Request a Bakes on Mesh / wearable texture rebake from the simulator. */
+    fun rebakeAvatarTextures() {
+        requireConnected()
+        val c = circuit!!
+        c.send(Messages.agentWearablesRequest(agentId, sessionId))
+        val curParams = scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
+        val serial = appearanceSerial.getAndIncrement()
+        c.send(Messages.agentSetAppearance(agentId, sessionId, serialNum = serial, visualParams = curParams))
+        system("Requested Bakes on Mesh & wearable rebake")
+    }
+
+    /**
+     * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
+     * outfit folder under My Outfits (`typeDefault == 48`) using inventory links (`LinkInventoryItem`).
+     */
+    suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
+        requireConnected()
+        val cleanName = outfitName.trim().ifBlank { "New Outfit" }.take(63)
+        val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
+        val cofId = currentOutfitFolderId()
+        if (cofId != null && cofId !in _inventory.value.loaded) {
+            runCatching { fetchInventoryFolder(cofId) }
+        }
+        val newFolderId = createInventoryFolder(parentId, cleanName)
+        val wornItems = if (cofId != null) _inventory.value.items[cofId].orEmpty() else emptyList()
+        val c = circuit!!
+        val linkedItems = ArrayList<InventoryItem>(wornItems.size)
+        for (item in wornItems) {
+            val linkInvType = if (item.assetType == 5 || item.assetType == 13) 18 else item.invType
+            c.send(
+                Messages.linkInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = newFolderId,
+                    oldItemId = item.id,
+                    assetType = 24, // AT_LINK
+                    invType = linkInvType,
+                    name = item.name,
+                    description = item.description,
+                ),
+            )
+            linkedItems += item.copy(id = UUID.randomUUID(), parentId = newFolderId)
+        }
+        _inventory.update { st ->
+            st.copy(
+                items = st.items + (newFolderId to linkedItems),
+                loaded = st.loaded + newFolderId,
+            )
+        }
+        system("Saved outfit \"$cleanName\" (${linkedItems.size} linked items)")
+        return newFolderId
+    }
+
+    // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
+
+    private fun currentGlobalPosition(): Triple<Double, Double, Double> {
+        val reg = _region.value
+        val handle = reg?.handle ?: 0L
+        val regOriginX = ((handle ushr 32) and 0xFFFFFFFFL).toDouble()
+        val regOriginY = (handle and 0xFFFFFFFFL).toDouble()
+        val pos = reg?.position
+        val lx = (pos?.getOrNull(0) ?: 128f).toDouble()
+        val ly = (pos?.getOrNull(1) ?: 128f).toDouble()
+        val lz = (pos?.getOrNull(2) ?: 25f).toDouble()
+        return Triple(regOriginX + lx, regOriginY + ly, lz)
+    }
+
+    fun updateOwnProfile(about: String, profileUrl: String, imageId: UUID?) {
+        requireConnected()
+        circuit!!.send(
+            Messages.avatarPropertiesUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                imageId = imageId ?: UUID(0, 0),
+                aboutText = about,
+                profileUrl = profileUrl,
+            ),
+        )
+        system("Updated resident profile")
+    }
+
+    suspend fun requestAvatarPicks(avatarId: UUID): List<AvatarPickSummary> {
+        requireConnected()
+        val wait = CompletableDeferred<List<AvatarPickSummary>>()
+        picksWaits.put(avatarId, wait)?.cancel()
+        circuit!!.send(Messages.genericMessage(agentId, sessionId, "avatarpicksrequest", listOf(avatarId.toString())))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() } ?: emptyList()
+        } finally {
+            picksWaits.remove(avatarId, wait)
+        }
+    }
+
+    suspend fun requestPickDetail(avatarId: UUID, pickId: UUID): AvatarPickDetail? {
+        requireConnected()
+        val wait = CompletableDeferred<AvatarPickDetail>()
+        pickDetailWaits.put(pickId, wait)?.cancel()
+        circuit!!.send(Messages.genericMessage(agentId, sessionId, "pickinforequest", listOf(avatarId.toString(), pickId.toString())))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() }
+        } finally {
+            pickDetailWaits.remove(pickId, wait)
+        }
+    }
+
+    fun savePick(name: String, description: String, pickId: UUID = UUID.randomUUID()): UUID {
+        requireConnected()
+        val (gx, gy, gz) = currentGlobalPosition()
+        circuit!!.send(
+            Messages.pickInfoUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                pickId = pickId,
+                creatorId = agentId,
+                name = name.trim().ifBlank { "My Pick" },
+                desc = description.trim(),
+                posGlobalX = gx,
+                posGlobalY = gy,
+                posGlobalZ = gz,
+            ),
+        )
+        system("Saved pick \"${name.trim().ifBlank { "My Pick" }}\"")
+        return pickId
+    }
+
+    fun deletePick(pickId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.pickDelete(agentId, sessionId, pickId))
+        system("Deleted pick")
+    }
+
+    suspend fun requestAvatarClassifieds(avatarId: UUID): List<AvatarClassifiedSummary> {
+        requireConnected()
+        val wait = CompletableDeferred<List<AvatarClassifiedSummary>>()
+        classifiedsWaits.put(avatarId, wait)?.cancel()
+        circuit!!.send(Messages.genericMessage(agentId, sessionId, "avatarclassifiedsrequest", listOf(avatarId.toString())))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() } ?: emptyList()
+        } finally {
+            classifiedsWaits.remove(avatarId, wait)
+        }
+    }
+
+    suspend fun requestClassifiedDetail(classifiedId: UUID): AvatarClassifiedDetail? {
+        requireConnected()
+        val wait = CompletableDeferred<AvatarClassifiedDetail>()
+        classifiedDetailWaits.put(classifiedId, wait)?.cancel()
+        circuit!!.send(Messages.classifiedInfoRequest(agentId, sessionId, classifiedId))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() }
+        } finally {
+            classifiedDetailWaits.remove(classifiedId, wait)
+        }
+    }
+
+    fun saveClassified(name: String, description: String, classifiedId: UUID = UUID.randomUUID(), priceForListing: Int = 50): UUID {
+        requireConnected()
+        val (gx, gy, gz) = currentGlobalPosition()
+        circuit!!.send(
+            Messages.classifiedInfoUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                classifiedId = classifiedId,
+                name = name.trim().ifBlank { "Classified Ad" },
+                desc = description.trim(),
+                posGlobalX = gx,
+                posGlobalY = gy,
+                posGlobalZ = gz,
+                priceForListing = priceForListing,
+            ),
+        )
+        system("Published classified \"${name.trim().ifBlank { "Classified Ad" }}\"")
+        return classifiedId
+    }
+
+    fun deleteClassified(classifiedId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.classifiedDelete(agentId, sessionId, classifiedId))
+        system("Deleted classified")
+    }
+
+    suspend fun requestAvatarNotes(avatarId: UUID): String? {
+        requireConnected()
+        val wait = CompletableDeferred<String>()
+        notesWaits.put(avatarId, wait)?.cancel()
+        circuit!!.send(Messages.genericMessage(agentId, sessionId, "avatarnotesrequest", listOf(avatarId.toString())))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() }
+        } finally {
+            notesWaits.remove(avatarId, wait)
+        }
+    }
+
+    fun updateAvatarNotes(avatarId: UUID, notes: String) {
+        requireConnected()
+        circuit!!.send(Messages.avatarNotesUpdate(agentId, sessionId, avatarId, notes))
+        system("Saved private resident notes")
+    }
+
+    fun requestEstateCovenant() {
+        requireConnected()
+        circuit!!.send(Messages.estateCovenantRequest(agentId, sessionId))
+    }
+
+    fun sendEstateOwnerMessage(method: String, params: List<String> = emptyList()) {
+        requireConnected()
+        circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
+        system("Sent estate command: $method")
+    }
+
+    fun buyCurrentParcel() {
+        requireConnected()
+        val cur = _parcel.value ?: return
+        if (cur.localId < 0) return
+        circuit!!.send(
+            Messages.parcelBuy(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = cur.localId,
+                price = cur.salePrice.coerceAtLeast(0),
+                area = cur.areaSqm.coerceAtLeast(0),
+                groupId = _activeGroupId.value ?: UUID(0, 0),
+            ),
+        )
+        system("Sent parcel purchase request (L$${cur.salePrice})")
+    }
+
+    fun reclaimCurrentParcel() {
+        requireConnected()
+        val cur = _parcel.value ?: return
+        if (cur.localId < 0) return
+        circuit!!.send(Messages.parcelReclaim(agentId, sessionId, cur.localId))
+        system("Sent parcel reclaim request")
+    }
+
+    fun deedCurrentParcelToGroup(groupId: UUID) {
+        requireConnected()
+        val cur = _parcel.value ?: return
+        if (cur.localId < 0) return
+        circuit!!.send(Messages.parcelDeedToGroup(agentId, sessionId, groupId, cur.localId))
+        system("Deeded parcel to group")
     }
 
     /**
@@ -3205,6 +3865,7 @@ class ViewerSession(
                     im["item_id"] as? UUID ?: return@mapNotNull null, (im["parent_id"] as? UUID) ?: fid, im["name"]?.toString() ?: "",
                     (im["type"] as? Number)?.toInt() ?: -1, (im["inv_type"] as? Number)?.toInt() ?: -1, im["desc"]?.toString() ?: "",
                     (im["asset_id"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                    flags = (im["flags"] as? Number)?.toInt() ?: 0,
                 )
             }.sortedBy { it.name.lowercase() }
         }
@@ -3221,8 +3882,13 @@ class ViewerSession(
         circuit!!.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
         val p = withTimeoutOrNull(15_000) { wait.await() } ?: run { profileWaits.remove(avatarId); return null }
         return AvatarProfile(
-            p.avatarId, p.aboutText, p.bornOn, p.partnerId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-            p.profileUrl, p.flags,
+            p.avatarId,
+            p.aboutText,
+            p.bornOn,
+            p.partnerId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+            p.profileUrl,
+            p.flags,
+            p.imageId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
         )
     }
 
@@ -3509,8 +4175,17 @@ class ViewerSession(
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
         _receivedGroupNotices.value = emptyList()
+        _taskInventories.value = emptyMap()
+        _scriptRunningStates.value = emptyMap()
+        _estateCovenant.value = null
+        picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
+        pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
+        classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
+        classifiedDetailWaits.values.forEach { it.cancel() }; classifiedDetailWaits.clear()
+        notesWaits.values.forEach { it.cancel() }; notesWaits.clear()
         activeSearchQueryId = null
         activeMuteXfers.clear()
+        activeTaskInvXfers.clear()
         muteListSyncedFromServer = false
         _isSeated.value = false
         rlva.clearAll()
