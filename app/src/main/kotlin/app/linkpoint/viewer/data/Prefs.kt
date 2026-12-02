@@ -7,6 +7,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import java.util.UUID
@@ -292,13 +293,13 @@ class Prefs(private val sp: SharedPreferences) {
     /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
     var cacheLocationExternal: Boolean
         get() = sp.getBoolean("cache_location_external", false)
-        set(v) = sp.edit().putBoolean("cache_location_external", v).apply()
+        set(v) = sp.edit { putBoolean("cache_location_external", v) }
 
     fun isCacheBucketEnabled(bucket: CacheBucket): Boolean =
         sp.getBoolean("cache_bucket_${bucket.dirName}", true)
 
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
-        sp.edit().putBoolean("cache_bucket_${bucket.dirName}", enabled).apply()
+        sp.edit { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
     }
 }
 
