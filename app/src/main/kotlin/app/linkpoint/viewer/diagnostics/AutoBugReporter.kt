@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -15,10 +16,13 @@ import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
+import app.linkpoint.core.diagnostics.GitHubIssuePayload
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.net.HttpURLConnection
@@ -37,18 +41,33 @@ import kotlinx.coroutines.launch
  * Automatic crash, native-exit/ANR, coroutine, renderer, and user bug-reporting engine.
  *
  * - Installs a JVM [Thread.UncaughtExceptionHandler] before renderer/session init so fatal crashes
- *   are persisted atomically and sanitized on-device.
+ *   are persisted atomically and synchronously (`fd.sync()` + `SharedPreferences.commit()`) and
+ *   sanitized on-device before delegating to the previous handler.
  * - On Android 11+ (API 30+), inspects [ActivityManager.getHistoricalProcessExitReasons] on startup
  *   to automatically capture native C++ (Filament / WebRTC) crashes and ANRs from the previous run.
  * - Deduplicates repeated errors via SHA-256 fingerprint, attaches sanitized breadcrumbs + mobile
- *   `.filamat` shader status, and optionally auto-uploads to a configured HTTPS endpoint.
+ *   `.filamat` shader status, supports one-tap GitHub issue creation against `Kaleaon/Linkpoint-Android`,
+ *   and optionally auto-uploads to a configured HTTPS endpoint.
  */
 class AutoBugReporter(
-    private val context: Context,
+    private val context: Context?,
     private val prefs: Prefs,
+    private val reportsDir: File,
+    installDefaultHandler: Boolean = true,
+    private val urlLauncher: ((Context?, String) -> Boolean)? = null,
 ) {
+    constructor(
+        context: Context,
+        prefs: Prefs,
+    ) : this(
+        context = context,
+        prefs = prefs,
+        reportsDir = File(context.filesDir, "bug_reports"),
+        installDefaultHandler = true,
+        urlLauncher = null,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val reportsDir = File(context.filesDir, "bug_reports").apply { mkdirs() }
 
     private val breadcrumbLock = Any()
     private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
@@ -57,7 +76,7 @@ class AutoBugReporter(
     private val _reports = MutableStateFlow<List<BugReport>>(emptyList())
     val reports: StateFlow<List<BugReport>> = _reports.asStateFlow()
 
-    /** Set when an unreviewed fatal crash or native/ANR exit from a previous run is found at startup. */
+    /** Set when an unacknowledged fatal crash or native/ANR exit from a previous run is pending review. */
     private val _pendingCrashPrompt = MutableStateFlow<BugReport?>(null)
     val pendingCrashPrompt: StateFlow<BugReport?> = _pendingCrashPrompt.asStateFlow()
 
@@ -86,8 +105,11 @@ class AutoBugReporter(
     }
 
     init {
+        reportsDir.mkdirs()
         loadFromDisk()
-        installUncaughtHandler()
+        if (installDefaultHandler) {
+            installUncaughtHandler()
+        }
         inspectPreviousProcessExitReasons()
         MobileMaterialCompiler.onCompileFailure = { name, err ->
             captureException(
@@ -181,7 +203,7 @@ class AutoBugReporter(
         val sanitized = BugReportSanitizer.sanitize(notes).take(2000)
         synchronized(storeLock) {
             val updated = _reports.value.map { r ->
-                if (r.id == reportId) r.copy(userNotes = sanitized).also(::writeReportFile) else r
+                if (r.id == reportId) r.copy(userNotes = sanitized).also { writeReportFile(it, forceSync = true) } else r
             }
             _reports.value = updated
             if (_pendingCrashPrompt.value?.id == reportId) {
@@ -195,16 +217,126 @@ class AutoBugReporter(
             val updated = _reports.value.map { r ->
                 if (r.id == reportId) {
                     val nextStatus = if (dismiss && r.status == BugReportStatus.PENDING) BugReportStatus.DISMISSED else r.status
-                    r.copy(reviewed = true, status = nextStatus).also(::writeReportFile)
+                    r.copy(reviewed = true, status = nextStatus).also { writeReportFile(it, forceSync = true) }
                 } else {
                     r
                 }
             }
             _reports.value = updated
-            if (_pendingCrashPrompt.value?.id == reportId) {
-                _pendingCrashPrompt.value = updated.firstOrNull { !it.reviewed && isCrashSeverity(it.severity) }
-            }
+            val nextPending = selectPendingCrash(updated, preferredId = null)
+            _pendingCrashPrompt.value = nextPending
+            prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
         }
+    }
+
+    /**
+     * Dismisses the post-crash popup on LoginScreen and synchronously marks unacknowledged
+     * crash prompts as reviewed/dismissed so the dialog does not reappear on subsequent launches.
+     */
+    fun dismissCrashPrompt(reportId: String? = _pendingCrashPrompt.value?.id) {
+        synchronized(storeLock) {
+            val updated = _reports.value.map { r ->
+                if (r.id == reportId || isUnacknowledgedCrash(r)) {
+                    val nextStatus = if (r.status == BugReportStatus.PENDING) BugReportStatus.DISMISSED else r.status
+                    r.copy(reviewed = true, status = nextStatus).also { writeReportFile(it, forceSync = true) }
+                } else {
+                    r
+                }
+            }
+            _reports.value = updated
+            _pendingCrashPrompt.value = null
+            prefs.setUnacknowledgedCrashIdSync(null)
+        }
+    }
+
+    /**
+     * Builds a sanitized, URL-encoded GitHub new-issue URL for `Kaleaon/Linkpoint-Android`,
+     * copies the full Markdown report to the clipboard when truncated, opens the browser/GitHub
+     * app, and marks the crash acknowledged so the popup will not repeat.
+     */
+    fun sendBugReportToGitHub(
+        ctx: Context?,
+        report: BugReport,
+        additionalNotes: String = "",
+        maxEncodedUrlLength: Int = GitHubBugReportBuilder.DEFAULT_MAX_ENCODED_URL_LENGTH,
+    ): GitHubIssuePayload {
+        if (additionalNotes.isNotBlank()) {
+            updateUserNotes(report.id, additionalNotes)
+        }
+        val latest = synchronized(storeLock) {
+            _reports.value.firstOrNull { it.id == report.id } ?: report
+        }
+        val payload = GitHubBugReportBuilder.build(
+            report = latest,
+            additionalNotes = additionalNotes,
+            maxEncodedUrlLength = maxEncodedUrlLength,
+        )
+        if (payload.isTruncated && ctx != null) {
+            copyTextToClipboard(ctx, "Linkpoint Bug Report", payload.fullMarkdown)
+        }
+        val launched = urlLauncher?.invoke(ctx, payload.issueUrl)
+            ?: (ctx != null && launchBrowserUrl(ctx, payload.issueUrl))
+        if (!launched && ctx != null && !payload.isTruncated) {
+            copyTextToClipboard(ctx, "Linkpoint Bug Report", payload.fullMarkdown)
+        }
+
+        synchronized(storeLock) {
+            val exists = _reports.value.any { it.id == latest.id }
+            val updated = if (exists) {
+                _reports.value.map { r ->
+                    if (r.id == latest.id) {
+                        r.copy(status = BugReportStatus.SENT, reviewed = true, lastUploadError = null)
+                            .also { writeReportFile(it, forceSync = true) }
+                    } else if (isUnacknowledgedCrash(r)) {
+                        r.copy(reviewed = true).also { writeReportFile(it, forceSync = true) }
+                    } else {
+                        r
+                    }
+                }
+            } else {
+                val saved = latest.copy(status = BugReportStatus.SENT, reviewed = true, lastUploadError = null)
+                    .also { writeReportFile(it, forceSync = true) }
+                listOf(saved) + _reports.value
+            }
+            _reports.value = updated
+            _pendingCrashPrompt.value = null
+            prefs.setUnacknowledgedCrashIdSync(null)
+        }
+        return payload
+    }
+
+    /**
+     * Convenience helper for manual "Send bug report" submission: creates a sanitized user report
+     * with live session/device diagnostics and opens it as a pre-filled GitHub issue.
+     */
+    fun createAndSendManualBugReportToGitHub(
+        ctx: Context?,
+        summary: String,
+        notes: String,
+        maxEncodedUrlLength: Int = GitHubBugReportBuilder.DEFAULT_MAX_ENCODED_URL_LENGTH,
+    ): GitHubIssuePayload {
+        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${BuildConfig.VERSION_NAME}" }
+        val cleanNotes = notes.trim()
+        val created = captureEvent(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = cleanSummary,
+            message = cleanNotes.ifBlank { cleanSummary },
+            userNotes = cleanNotes,
+        ) ?: buildReport(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = cleanSummary,
+            exceptionClass = null,
+            message = cleanNotes.ifBlank { cleanSummary },
+            stackTrace = "",
+            threadName = Thread.currentThread().name,
+            userNotes = cleanNotes,
+        )
+        return sendBugReportToGitHub(
+            ctx = ctx,
+            report = created,
+            additionalNotes = cleanNotes,
+            maxEncodedUrlLength = maxEncodedUrlLength,
+        )
     }
 
     fun deleteReport(reportId: String) {
@@ -212,9 +344,9 @@ class AutoBugReporter(
             File(reportsDir, "$reportId.json").delete()
             val remaining = _reports.value.filterNot { it.id == reportId }
             _reports.value = remaining
-            if (_pendingCrashPrompt.value?.id == reportId) {
-                _pendingCrashPrompt.value = remaining.firstOrNull { !it.reviewed && isCrashSeverity(it.severity) }
-            }
+            val nextPending = selectPendingCrash(remaining, preferredId = prefs.unacknowledgedCrashId)
+            _pendingCrashPrompt.value = nextPending
+            prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
         }
     }
 
@@ -223,6 +355,7 @@ class AutoBugReporter(
             reportsDir.listFiles()?.forEach { it.delete() }
             _reports.value = emptyList()
             _pendingCrashPrompt.value = null
+            prefs.setUnacknowledgedCrashIdSync(null)
         }
     }
 
@@ -274,14 +407,17 @@ class AutoBugReporter(
         synchronized(storeLock) {
             val updated = _reports.value.map { r ->
                 if (r.id == reportId) {
-                    r.copy(status = status, lastUploadError = error, reviewed = true).also(::writeReportFile)
+                    r.copy(status = status, lastUploadError = error, reviewed = true)
+                        .also { writeReportFile(it, forceSync = true) }
                 } else {
                     r
                 }
             }
             _reports.value = updated
             if (_pendingCrashPrompt.value?.id == reportId && status == BugReportStatus.SENT) {
-                _pendingCrashPrompt.value = updated.firstOrNull { !it.reviewed && isCrashSeverity(it.severity) }
+                val nextPending = selectPendingCrash(updated, preferredId = null)
+                _pendingCrashPrompt.value = nextPending
+                prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
             }
         }
     }
@@ -303,18 +439,42 @@ class AutoBugReporter(
     }
 
     fun copyReportToClipboard(ctx: Context, report: BugReport) {
-        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("Linkpoint Bug Report", BugReportFormatter.toMarkdown(report)))
+        copyTextToClipboard(ctx, "Linkpoint Bug Report", BugReportFormatter.toMarkdown(report))
     }
 
+    private fun copyTextToClipboard(ctx: Context, label: String, text: String) {
+        runCatching {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        }
+    }
+
+    private fun launchBrowserUrl(ctx: Context, url: String): Boolean = runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent)
+        true
+    }.getOrDefault(false)
+
+    internal fun createUncaughtExceptionHandler(
+        previous: Thread.UncaughtExceptionHandler?,
+    ): Thread.UncaughtExceptionHandler = CrashUncaughtHandler(this, previous)
+
     private fun installUncaughtHandler() {
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        val current = Thread.getDefaultUncaughtExceptionHandler()
+        val unwrappedPrevious = if (current is CrashUncaughtHandler) current.previous else current
+        Thread.setDefaultUncaughtExceptionHandler(CrashUncaughtHandler(this, unwrappedPrevious))
+    }
+
+    private class CrashUncaughtHandler(
+        val reporter: AutoBugReporter,
+        val previous: Thread.UncaughtExceptionHandler?,
+    ) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(thread: Thread, throwable: Throwable) {
             try {
-                captureException(
+                reporter.captureException(
                     throwable = throwable,
                     severity = BugReportSeverity.FATAL_CRASH,
-                    title = "Fatal crash on ${thread.name}: ${throwable::class.simpleName}",
+                    title = "Fatal crash on ${thread.name}: ${throwable::class.simpleName ?: "Exception"}",
                     threadName = thread.name,
                     syncToDisk = true,
                 )
@@ -331,11 +491,12 @@ class AutoBugReporter(
      * SIGSEGV crashes and ANRs from the previous launch are captured automatically.
      */
     private fun inspectPreviousProcessExitReasons() {
+        val ctx = context ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         if (!autoCaptureEnabled.value) return
         try {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
-            val reasons = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val reasons = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)
             val lastSeenTs = prefs.bugLastExitTimestampMs
             var newestTs = lastSeenTs
             for (info in reasons) {
@@ -384,38 +545,56 @@ class AutoBugReporter(
         timestampMs: Long = System.currentTimeMillis(),
     ): BugReport {
         val cleanTitle = BugReportSanitizer.sanitize(title).take(160)
+        val cleanException = exceptionClass?.let { BugReportSanitizer.sanitize(it).take(160) }
         val cleanMsg = BugReportSanitizer.sanitize(message).take(1200)
-        val cleanStack = BugReportSanitizer.sanitize(stackTrace).take(12_000)
+        val cleanStack = BugReportSanitizer.sanitize(stackTrace).take(64_000)
         val cleanNotes = BugReportSanitizer.sanitize(userNotes).take(2000)
-        val snap = contextProvider?.invoke() ?: SessionContextSnapshot()
+        val snap = runCatching { contextProvider?.invoke() }.getOrNull() ?: SessionContextSnapshot()
         val crumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() }
-        val fp = BugReportSanitizer.fingerprint(severity, exceptionClass, cleanTitle, cleanStack)
+        val materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList())
+        val fp = BugReportSanitizer.fingerprint(severity, cleanException, cleanTitle, cleanStack)
 
-        return BugReport(
+        val releaseName = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() }
+        val androidVer = if (releaseName != null) {
+            "$releaseName (API ${Build.VERSION.SDK_INT})"
+        } else if (Build.VERSION.SDK_INT > 0) {
+            "API ${Build.VERSION.SDK_INT}"
+        } else {
+            "—"
+        }
+        val deviceParts = listOfNotNull(
+            Build.MANUFACTURER?.takeIf { it.isNotBlank() },
+            Build.MODEL?.takeIf { it.isNotBlank() },
+        )
+        val deviceLabel = if (deviceParts.isNotEmpty()) deviceParts.joinToString(" ") else "—"
+        val abiLabel = Build.SUPPORTED_ABIS?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "—"
+
+        val rawReport = BugReport(
             timestampMs = timestampMs,
             fingerprint = fp,
             severity = severity,
             title = cleanTitle,
-            exceptionClass = exceptionClass,
+            exceptionClass = cleanException,
             message = cleanMsg,
             stackTrace = cleanStack,
-            threadName = threadName,
+            threadName = threadName.ifBlank { "—" },
             appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             filamentVersion = MobileMaterialCompiler.FILAMENT_VERSION,
-            androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
-            abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown",
+            androidVersion = androidVer,
+            deviceModel = deviceLabel,
+            abi = abiLabel,
             regionName = snap.regionName,
             connectionState = snap.connectionState,
             layoutPack = snap.layoutPack,
             palette = snap.palette,
-            materialStatuses = MobileMaterialCompiler.records.value,
+            materialStatuses = materialStatuses,
             breadcrumbs = crumbs,
             telemetryLines = snap.telemetryLines.map { BugReportSanitizer.sanitize(it) }.take(20),
             userNotes = cleanNotes,
             status = BugReportStatus.PENDING,
             reviewed = severity == BugReportSeverity.USER_FEEDBACK,
         )
+        return BugReportSanitizer.sanitizeReport(rawReport)
     }
 
     private fun persistAndPublish(incoming: BugReport, syncToDisk: Boolean): BugReport {
@@ -447,16 +626,20 @@ class AutoBugReporter(
                 File(reportsDir, "${removed.id}.json").delete()
             }
             _reports.value = existingList
-            if (isCrashSeverity(saved.severity) && !saved.reviewed) {
+            if (isUnacknowledgedCrash(saved)) {
                 _pendingCrashPrompt.value = saved
+            }
+            if (syncToDisk) {
+                writeReportFile(saved, forceSync = true)
+                if (isUnacknowledgedCrash(saved)) {
+                    prefs.setUnacknowledgedCrashIdSync(saved.id)
+                }
             }
         }
 
-        if (syncToDisk) {
-            writeReportFile(saved)
-        } else {
+        if (!syncToDisk) {
             scope.launch {
-                writeReportFile(saved)
+                writeReportFile(saved, forceSync = false)
                 if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
                     uploadSingleReport(saved, uploadEndpoint.value.trim())
                 }
@@ -465,18 +648,30 @@ class AutoBugReporter(
         return saved
     }
 
-    private fun writeReportFile(report: BugReport) {
+    private fun writeReportFile(report: BugReport, forceSync: Boolean = false) {
         try {
             reportsDir.mkdirs()
-            val target = File(reportsDir, "${report.id}.json")
-            val tmp = File(reportsDir, "${report.id}.json.tmp")
-            tmp.writeText(BugReportFormatter.toJson(report))
+            val clean = BugReportSanitizer.sanitizeReport(report)
+            val bytes = BugReportFormatter.toJson(clean).toByteArray(Charsets.UTF_8)
+            val target = File(reportsDir, "${clean.id}.json")
+            val tmp = File(reportsDir, "${clean.id}.json.tmp")
+            writeBytesDurably(tmp, bytes, forceSync)
             if (!tmp.renameTo(target)) {
-                target.writeText(BugReportFormatter.toJson(report))
+                writeBytesDurably(target, bytes, forceSync)
                 tmp.delete()
             }
         } catch (t: Throwable) {
             Log.e(TAG, "Failed writing bug report ${report.id}", t)
+        }
+    }
+
+    private fun writeBytesDurably(file: File, bytes: ByteArray, forceSync: Boolean) {
+        FileOutputStream(file).use { fos ->
+            fos.write(bytes)
+            fos.flush()
+            if (forceSync) {
+                runCatching { fos.fd.sync() }
+            }
         }
     }
 
@@ -487,9 +682,24 @@ class AutoBugReporter(
                 ?.sortedByDescending { it.timestampMs }
                 .orEmpty()
             _reports.value = loaded
-            _pendingCrashPrompt.value = loaded.firstOrNull { !it.reviewed && isCrashSeverity(it.severity) }
+            val pending = selectPendingCrash(loaded, preferredId = prefs.unacknowledgedCrashId)
+            _pendingCrashPrompt.value = pending
+            prefs.setUnacknowledgedCrashIdSync(pending?.id)
         }
     }
+
+    private fun selectPendingCrash(reports: List<BugReport>, preferredId: String?): BugReport? {
+        if (!preferredId.isNullOrBlank()) {
+            reports.firstOrNull { it.id == preferredId && isUnacknowledgedCrash(it) }?.let { return it }
+        }
+        return reports.firstOrNull { isUnacknowledgedCrash(it) }
+    }
+
+    private fun isUnacknowledgedCrash(report: BugReport): Boolean =
+        isCrashSeverity(report.severity) &&
+            !report.reviewed &&
+            report.status != BugReportStatus.DISMISSED &&
+            report.status != BugReportStatus.SENT
 
     private fun isCrashSeverity(s: BugReportSeverity): Boolean =
         s == BugReportSeverity.FATAL_CRASH || s == BugReportSeverity.NATIVE_OR_ANR

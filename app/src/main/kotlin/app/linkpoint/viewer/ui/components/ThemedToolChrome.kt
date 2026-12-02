@@ -176,7 +176,7 @@ fun ThemedToolPanel(
                             if (onClose != null) {
                                 IconButton(
                                     onClick = onClose,
-                                    modifier = Modifier.size(32.dp).testTag("tool_panel_close"),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onColorFor(accentColor, lp), modifier = Modifier.size(18.dp))
                                 }
@@ -220,7 +220,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.size(32.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = "Close", tint = accentColor, modifier = Modifier.size(18.dp))
                             }
@@ -269,7 +269,10 @@ fun ThemedToolPanel(
                         }
                         headerActions?.invoke()
                         if (onClose != null) {
-                            IconButton(onClick = onClose, modifier = Modifier.testTag("tool_panel_close")) {
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                            ) {
                                 Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurface)
                             }
                         }
@@ -309,7 +312,10 @@ fun ThemedToolPanel(
                             }
                             headerActions?.invoke()
                             if (onClose != null) {
-                                IconButton(onClick = onClose, modifier = Modifier.size(36.dp).testTag("tool_panel_close")) {
+                                IconButton(
+                                    onClick = onClose,
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                ) {
                                     Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -349,8 +355,11 @@ fun ThemedToolPanel(
                         }
                         headerActions?.invoke()
                         if (onClose != null) {
-                            IconButton(onClick = onClose, modifier = Modifier.size(36.dp).testTag("tool_panel_close")) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurface)
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurface, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -390,8 +399,11 @@ fun ThemedToolPanel(
                         }
                         headerActions?.invoke()
                         if (onClose != null) {
-                            IconButton(onClick = onClose, modifier = Modifier.size(36.dp).testTag("tool_panel_close")) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant)
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

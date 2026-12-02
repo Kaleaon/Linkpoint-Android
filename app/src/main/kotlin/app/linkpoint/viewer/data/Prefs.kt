@@ -245,6 +245,25 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getLong("bug_last_exit_ts", 0L)
         set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
 
+    /**
+     * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
+     * Written via [setUnacknowledgedCrashIdSync] (`commit()`) inside `UncaughtExceptionHandler` so
+     * it is guaranteed to flush before the OS terminates the crashing process.
+     */
+    val unacknowledgedCrashId: String?
+        get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
+
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun setUnacknowledgedCrashIdSync(reportId: String?) {
+        val editor = sp.edit()
+        if (reportId.isNullOrBlank()) {
+            editor.remove("bug_unacknowledged_crash_id")
+        } else {
+            editor.putString("bug_unacknowledged_crash_id", reportId)
+        }
+        editor.commit()
+    }
+
     /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
     var lastMuteCrc: Long
         get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL

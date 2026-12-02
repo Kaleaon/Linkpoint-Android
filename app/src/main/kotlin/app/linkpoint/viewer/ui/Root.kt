@@ -65,7 +65,9 @@ fun LinkpointApp(host: ViewerHost) {
                 ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
                 else -> Main(host, state)
             }
-            CrashDetectedDialog(host)
+            if (state != ConnectionState.DISCONNECTED) {
+                CrashDetectedDialog(host)
+            }
             UpdateGate(host)
         }
     }
