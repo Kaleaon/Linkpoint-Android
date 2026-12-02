@@ -49,6 +49,7 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import java.io.File
 import java.util.UUID
@@ -80,6 +81,9 @@ class ViewerHost(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val networkMonitor = BasicNetworkMonitor()
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
+
+    /** GitHub-release self-updater: launch popup + the Settings manual check. */
+    val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
     private val http = UrlConnectionHttp()
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRoot(external: Boolean): File {

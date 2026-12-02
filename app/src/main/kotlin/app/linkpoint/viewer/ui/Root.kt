@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -64,6 +65,7 @@ fun LinkpointApp(host: ViewerHost) {
                 else -> Main(host, state)
             }
             CrashDetectedDialog(host)
+            UpdateGate(host)
         }
     }
 }

@@ -40,6 +40,11 @@ and released automatically. The newest installable APK is always on the
 [latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) —
 download `Linkpoint-<version>.apk` and open it on your device (Android
 8.0 / Oreo or newer); builds install over each other. See `docs/AUTO-PUBLISH.md` for how it works.
+The app also checks GitHub for a newer release at launch (at most once
+every six hours) and offers an in-app update — download with size/SHA-256
+verification, then a hand-off to the system installer — and Settings has
+a manual "Check for updates". The in-app install step has not yet been
+exercised on a physical device.
 
 ## Design authority
 
