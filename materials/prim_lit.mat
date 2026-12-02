@@ -95,7 +95,17 @@ material {
         // Always 1.0 in this chunk: the bound projector is excluded from the
         // spot shadow slots, so no shadow map exists for it yet.
         { type : float,  name : uProjShadow },
-        { type : sampler2d, name : uProjMap }
+        { type : sampler2d, name : uProjMap },
+        // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
+        // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the
+        // per-frame grey scalar (uAmblitGrey), the light direction for the
+        // per-fragment normal factor (uAmblitLightDir), and the precomputed
+        // mix weight (uAmblitWeight = 1 - s, 0 at the default probe scale).
+        // The probe half of the mix is the IndirectLight intensity, not a
+        // uniform here.
+        { type : float,  name : uAmblitGrey },
+        { type : float3, name : uAmblitLightDir },
+        { type : float,  name : uAmblitWeight }
     ],
     requires : [ uv0, tangents ]
 }
@@ -282,5 +292,25 @@ fragment {
                 }
             }
         }
+        // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
+        // softenLightF.glsl:174 + atmosphericsFuncs.glsl:137-144, :154-159, :164
+        // at cf58687): the viewer's MIX — diffuse IBL = (1-s)·amblit + s²·probe —
+        // expressed as the amblit half here (the s² half is the IndirectLight
+        // intensity, DynamicSH.iblIntensity). The grey is the non-classic
+        // per-frame value (uAmblitGrey); the normal factor is the viewer's
+        // ambientLighting(norm, light_dir) — min(|dot|, 1) * 0.5, squared,
+        // 1 - that — applied per fragment with the (already normal-mapped)
+        // material.normal. The term is the Lambertian forward analogue
+        // (baseColor/π); it ACCUMULATES into postLightingColor (+=) after the
+        // projector block's plain `=` above — it must never overwrite the
+        // projector term. At the default probe scale the weight is 0 and this
+        // adds nothing. NOT emissive (amblit is dim irradiance, never trips
+        // bloom) and NOT ambientOcclusion (that already carries the ORM
+        // occlusion).
+        float amblitDot = min(abs(dot(material.normal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
+        float amblitFactor = 1.0 - amblitDot * amblitDot;
+        vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
+            * (material.baseColor.rgb / 3.14159265);
+        material.postLightingColor += vec4(amblitTerm, 0.0);
     }
 }

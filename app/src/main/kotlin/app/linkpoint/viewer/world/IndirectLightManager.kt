@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.DynamicSH
 import com.google.android.filament.Engine
 import com.google.android.filament.IndirectLight
@@ -15,9 +16,9 @@ import com.google.android.filament.Texture
  * rebuild-on-apply (FilamentEnvironment + its controller). The intensity comes from the
  * ambient ([DynamicSH.iblIntensity]) — the same Lighting.ambient the EnvironmentRenderer
  * already updates from the sample, so the IBL dims at night exactly when the flat ambient
- * does. The reflections cubemap and the skybox stay the fixed noon-sky assets — regenerating
- * those from the sky is the next dynamic-IBL step, not this one. (Step 3 did it:
- * DynamicCubemap + ReflectionsManager; this line stays as the step-2 record.)
+ * does — times the sample sky's probe weight (design §6, E-6 remainder, session 262), so
+ * an EEP sky that lowers `reflection_probe_ambiance` dims the probe and the lit materials'
+ * amblit additive takes over the same sync.
  *
  * Honest limit, recorded here so nobody mistakes this for a visible change yet: every
  * material in the materials folder is `shadingModel : unlit` with the viewer's own lighting
@@ -53,12 +54,17 @@ class IndirectLightManager {
      * (fingerprint moved, or the reflections texture changed); false when the sky was
      * unchanged and the existing light stands. [sh] is the pre-scaled irradiance SH in
      * IndirectLight.Builder.irradiance(3, sh) order (EnvSample.shIrradiance); [ambient]
-     * is the sample's ambient (Lighting.ambient). [reflections] is the cubemap texture
+     * is the sample's ambient (Lighting.ambient). [probeScale] is the sample sky's
+     * resolved `reflectionProbeAmbiance` (design §6, E-6 remainder, session 262): the
+     * intensity carries the viewer's probe weight ([DynamicSH.iblIntensity] — `s²` in
+     * the normal [0, 1] range), so at s = 1 this is the old ambient rule and at s = 0
+     * the IndirectLight contributes nothing (the diffuse is pure amblit, the lit
+     * materials' `uAmblitWeight` additive). [reflections] is the cubemap texture
      * from [ReflectionsManager] (null while unavailable): the Builder takes it at build
      * time — the Java API has no post-hoc attach — so a new texture forces a rebuild.
      */
-    fun update(engine: Engine, scene: Scene, sh: FloatArray, ambient: FloatArray, reflections: Texture? = null): Boolean {
-        val intensity = DynamicSH.iblIntensity(ambient)
+    fun update(engine: Engine, scene: Scene, sh: FloatArray, ambient: FloatArray, reflections: Texture? = null, probeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST): Boolean {
+        val intensity = DynamicSH.iblIntensity(ambient, probeScale)
         val fp = DynamicSH.fingerprint(sh, intensity)
         if (fp == lastFingerprint && reflections === lastReflections) return false
         val oldLight = indirectLight

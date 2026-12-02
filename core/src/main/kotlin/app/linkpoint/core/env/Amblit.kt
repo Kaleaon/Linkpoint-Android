@@ -66,21 +66,22 @@ import kotlin.math.pow
  * (s258 `uGlow`) — amblit is dim irradiance, not emission, and must never
  * trip bloom. NOT `ambientOcclusion`: it already carries the ORM occlusion
  * and would scale the specular IBL too; the s² weight belongs on the global
- * IndirectLight intensity. CONSEQUENCE (wiring chunk):
+ * IndirectLight intensity. CONSEQUENCE (wired in session 262):
  * `DynamicSH.iblIntensity(ambient)` — the Lumiya luminance×4 rule — is
  * SUPERSEDED by the probe-scale rule; the noon SH coefficients themselves
  * are untouched, but the `iblIntensity` pins + `IndirectLightManager` +
- * `ReflectionsManager` fingerprint change, and the noon brightness
- * calibration must be re-checked on device, not assumed. `Sky` gains
+ * `ReflectionsManager` fingerprint changed, and the noon brightness
+ * calibration must be re-checked on device, not assumed. `Sky` gained
  * `reflectionProbeAmbiance` (absent key → 1.0 auto-adjust). Wiring detail:
- * `postLightingColor` is write-once in the current projector code (plain
- * `=` inside the `uUseProjector` block) — the amblit term must ACCUMULATE
- * into the same slot, not overwrite it. The trunk is non-classic only;
- * the classic RGB path is kept here for the record / mirror shells.
+ * `postLightingColor` is write-once in the projector code (plain `=` inside
+ * the `uUseProjector` block) — the amblit term ACCUMULATES into the same
+ * slot (`+=`), never overwrites it. The trunk is non-classic only; the
+ * classic RGB path is kept here for the record / mirror shells.
  *
- * This file is the pure resolver only (per-frame part + the mix weights);
- * the per-fragment normal factor lives in the material shader, and the
- * material bind + `iblIntensity` consequence are the wiring chunk.
+ * This file is the pure resolver (per-frame part + the mix weights + the
+ * bind resolver [resolveBind]); the per-fragment normal factor lives in the
+ * material shader, and the material bind is `Materials.reamblit` (app side),
+ * fed from `WorldRenderer.syncEnvironment`.
  */
 object Amblit {
 
@@ -200,4 +201,34 @@ object Amblit {
      */
     fun probeScaleForAsset(assetValue: Double?): Double =
         assetValue ?: PROBE_AMBIANCE_AUTO_ADJUST
+
+    /**
+     * The per-frame amblit bind (design §6, E-6 remainder — the wiring chunk,
+     * session 262): the three values the lit materials need, resolved from one
+     * environment sample. [ambient] is the sample's raw ambient
+     * ([EnvSample.ambientColor] — raw sky ambient by day, moon ambient by
+     * night); [cloudShadow] the sky's `cloud_shadow`; [probeScale] the sky's
+     * resolved `reflectionProbeAmbiance`.
+     *
+     * [AmblitBind.grey] is [amblitGreyPerFrame] (the non-classic grey scalar
+     * for `uAmblitGrey`); [AmblitBind.amblitWeight] is the mix weight for
+     * `uAmblitWeight` (1 at s = 0, 0 at s = 1 — at the default scale the
+     * additive vanishes and the material is pure probe, exactly the viewer
+     * at defaults); [AmblitBind.probeWeight] is the same mix's probe weight,
+     * which [DynamicSH.iblIntensity] applies to the IndirectLight intensity
+     * — one resolver, so the shader additive and the IBL intensity can never
+     * disagree about the mix. The per-fragment normal factor lives in the
+     * material shader, and the light direction rides separately
+     * (`uAmblitLightDir` = the sample's light direction).
+     */
+    data class AmblitBind(val grey: Double, val amblitWeight: Double, val probeWeight: Double)
+
+    fun resolveBind(ambient: DoubleArray, cloudShadow: Double, probeScale: Double): AmblitBind {
+        val weights = probeMixWeights(probeScale)
+        return AmblitBind(
+            grey = amblitGreyPerFrame(ambient, cloudShadow),
+            amblitWeight = weights.amblitWeight,
+            probeWeight = weights.probeWeight,
+        )
+    }
 }

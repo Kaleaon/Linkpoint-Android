@@ -100,6 +100,8 @@ object Windlight {
             // The legacy WindLight presets carry no moisture/droplet/ice/rainbow/
             // halo values — the viewer defaults (no rainbow, no halo) stand in.
             d.moistureLevel, d.dropletRadius, d.iceLevel, d.rainbowId, d.haloId,
+            // No probe scale in a legacy preset — auto-adjust → 1.0.
+            d.reflectionProbeAmbiance,
         )
         return sky to sunDirection(p.sunAngle, p.eastAngle)
     }

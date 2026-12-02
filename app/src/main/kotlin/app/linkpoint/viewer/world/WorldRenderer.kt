@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.scene.*
 import com.google.android.filament.*
 import java.util.UUID
@@ -863,12 +864,31 @@ class WorldRenderer(
             environmentRenderer.bindEnvironmentMap(reflections.reflections)
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
             // from the sample's SH only when the fingerprint moved; the intensity comes from the
-            // Lighting.ambient the EnvironmentRenderer just updated from the same sample.
-            if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            // Lighting.ambient the EnvironmentRenderer just updated from the same sample, times
+            // the sample sky's probe weight (design §6, E-6 remainder, session 262 — s² in
+            // the normal range, 0 at s = 0, so the diffuse is pure amblit there).
+            if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
             reflections.destroyRetired(engine)
         }
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
+        // Analytic amblit term (design §6, E-6 remainder, session 262): the
+        // per-frame bind for the lit materials, resolved from the same sample
+        // the EnvironmentRenderer just consumed — so the additive and the
+        // IndirectLight intensity (the s² probe weight, above) share one mix
+        // and can never disagree. Unconditional on the dynamic-sky IBL flag:
+        // amblit is the analytic ambient the viewer always applies
+        // (softenLightF); at the default probe scale the weight is 0 and the
+        // additive vanishes. Runs on the ~1/s environment cadence, so a lit
+        // instance created between syncs starts with the material defaults
+        // (weight 0 — no additive) until the next sync.
+        val amblitBind = Amblit.resolveBind(sample.ambientColor, sample.sky.cloudShadow, sample.sky.reflectionProbeAmbiance)
+        val amblitLightDir = sample.state.lightDirection
+        materials.reamblit(
+            amblitBind.grey.toFloat(),
+            floatArrayOf(amblitLightDir[0].toFloat(), amblitLightDir[1].toFloat(), amblitLightDir[2].toFloat()),
+            amblitBind.amblitWeight.toFloat(),
+        )
         // Sun shadows (design §6, E-7): the CSM options for this sync, then
         // the direction/colour the entity needs in the same sync.
         syncSunShadows()

@@ -196,6 +196,28 @@ class DynamicSHTest {
         assertEquals(0.0887, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f)).toDouble(), 0.001)
     }
 
+    @Test fun iblIntensityCarriesTheProbeWeight() {
+        // E-6 remainder (session 262): the intensity is the Lumiya base times the
+        // viewer's probe weight (probeMixWeights — s^2 in [0, 1], the raw scale
+        // above 1, 0 below 0), so the IndirectLight and the amblit additive share
+        // one mix. The default probe scale (1.0) reproduces the old pins exactly.
+        val ambient = floatArrayOf(0.35f, 0.38f, 0.45f)
+        assertEquals(1.5147, DynamicSH.iblIntensity(ambient, 1.0).toDouble(), 0.001)
+        // Half scale: a quarter of the base (0.25 * 1.514704).
+        assertEquals(0.3787, DynamicSH.iblIntensity(ambient, 0.5).toDouble(), 0.001)
+        // Zero scale: the IndirectLight contributes nothing — the diffuse is pure
+        // amblit. The old 0.05 floor is gone: it would leak probe light at s = 0.
+        assertEquals(0.0, DynamicSH.iblIntensity(ambient, 0.0).toDouble(), 1e-9)
+        assertEquals(0.0, DynamicSH.iblIntensity(floatArrayOf(0f, 0f, 0f), 0.0).toDouble(), 1e-9)
+        // Above 1 the probe keeps its raw scale (2 * 1.514704), still capped at 4.0.
+        assertEquals(3.0294, DynamicSH.iblIntensity(ambient, 2.0).toDouble(), 0.001)
+        assertEquals(4.0, DynamicSH.iblIntensity(ambient, 3.0).toDouble(), 1e-9)
+        // Below 0 clamps to pure amblit, like the mix itself.
+        assertEquals(0.0, DynamicSH.iblIntensity(ambient, -0.5).toDouble(), 1e-9)
+        // Night ambient at half scale: a quarter of the 0.0887 base.
+        assertEquals(0.0222, DynamicSH.iblIntensity(floatArrayOf(0.02f, 0.02f, 0.05f), 0.5).toDouble(), 0.001)
+    }
+
     @Test fun fingerprintStableAndSensitive() {
         val sky = Env.DEFAULT_SKY
         val sh = DynamicSH.computeSH(sky, Env.skyState(sky))

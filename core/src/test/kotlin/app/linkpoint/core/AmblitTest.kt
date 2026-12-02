@@ -117,4 +117,38 @@ class AmblitTest {
         assertEquals(1.0, Amblit.probeScaleForAsset(null), eps)
         assertEquals(0.75, Amblit.probeScaleForAsset(0.75), eps)
     }
+
+    @Test fun resolveBindDefaultSkyIsPureProbe() {
+        // The built-in default sky (ambient 0.25, cloud_shadow 0.2699, s = 1.0):
+        // the additive vanishes and the probe carries the diffuse.
+        val bind = Amblit.resolveBind(doubleArrayOf(0.25, 0.25, 0.25), 0.2699, 1.0)
+        assertEquals(0.06071076308473411, bind.grey, 1e-12)
+        assertEquals(0.0, bind.amblitWeight, eps)
+        assertEquals(1.0, bind.probeWeight, eps)
+    }
+
+    @Test fun resolveBindWeightsFollowTheMix() {
+        // s = 0 is pure amblit; s = 0.5 is half amblit, quarter probe; s = 2 keeps
+        // scaling the probe up (the viewer's raw pre-scale); s < 0 clamps to pure amblit.
+        val zero = Amblit.resolveBind(doubleArrayOf(0.25, 0.25, 0.25), 0.0, 0.0)
+        assertEquals(1.0, zero.amblitWeight, eps)
+        assertEquals(0.0, zero.probeWeight, eps)
+        val half = Amblit.resolveBind(doubleArrayOf(0.25, 0.25, 0.25), 0.0, 0.5)
+        assertEquals(0.5, half.amblitWeight, eps)
+        assertEquals(0.25, half.probeWeight, eps)
+        val two = Amblit.resolveBind(doubleArrayOf(0.25, 0.25, 0.25), 0.0, 2.0)
+        assertEquals(0.0, two.amblitWeight, eps)
+        assertEquals(2.0, two.probeWeight, eps)
+        val neg = Amblit.resolveBind(doubleArrayOf(0.25, 0.25, 0.25), 0.0, -0.5)
+        assertEquals(1.0, neg.amblitWeight, eps)
+        assertEquals(0.0, neg.probeWeight, eps)
+    }
+
+    @Test fun resolveBindGreyIsThePerFrameGrey() {
+        // The grey is the composition, not a second formula: it equals
+        // amblitGreyPerFrame for the same ambient + cloud shadow.
+        val ambient = doubleArrayOf(0.1, 0.5, 0.9)
+        val bind = Amblit.resolveBind(ambient, 0.5, 0.5)
+        assertEquals(Amblit.amblitGreyPerFrame(ambient, 0.5), bind.grey, 1e-12)
+    }
 }

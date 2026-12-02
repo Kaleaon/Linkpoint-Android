@@ -112,6 +112,29 @@ class EnvTest {
         near("ambientColor is raw ambient under cloud shadow", doubleArrayOf(0.25, 0.25, 0.25), sample.ambientColor)
     }
 
+    @Test fun reflectionProbeAmbianceDefaultsToAutoAdjustOne() {
+        // E-6 remainder (session 262): LLSettingsSky reflection_probe_ambiance
+        // (llsettingssky.cpp:253, 259-261, 2197-2213, 3394-3409) — an absent key
+        // means auto-adjust, which resolves to 1.0; a present key carries the
+        // asset value; the built-in default sky has no key, so it is 1.0.
+        assertEquals(1.0, Env.DEFAULT_SKY.reflectionProbeAmbiance, 0.0)
+        assertEquals(1.0, Env.normalizeSky(emptyMap()).reflectionProbeAmbiance, 0.0)
+        val parsed = Env.normalizeSky(mapOf("reflection_probe_ambiance" to 0.5))
+        assertEquals(0.5, parsed.reflectionProbeAmbiance, 0.0)
+        val camel = Env.normalizeSky(mapOf("reflectionProbeAmbiance" to 0.75))
+        assertEquals(0.75, camel.reflectionProbeAmbiance, 0.0)
+        // A present 0.0 passes through (pure amblit) — it is a value, not an absence.
+        val zero = Env.normalizeSky(mapOf("reflection_probe_ambiance" to 0.0))
+        assertEquals(0.0, zero.reflectionProbeAmbiance, 0.0)
+        // Garbage falls back to the auto-adjust default, like the other scalars.
+        val garbage = Env.normalizeSky(mapOf("reflection_probe_ambiance" to "not-a-number"))
+        assertEquals(1.0, garbage.reflectionProbeAmbiance, 0.0)
+        // The scale lerps like the other scalars (LLSettingsSky::blend).
+        assertEquals(0.75, Env.blendSky(Env.DEFAULT_SKY, parsed, 0.5).reflectionProbeAmbiance, 0.0)
+        assertEquals(1.0, Env.blendSky(Env.DEFAULT_SKY, parsed, 0.0).reflectionProbeAmbiance, 0.0)
+        assertEquals(0.5, Env.blendSky(Env.DEFAULT_SKY, parsed, 1.0).reflectionProbeAmbiance, 0.0)
+    }
+
     @Test fun dayFractionWraps() {
         val e = ref["out"]!!.jsonObject["dayFraction"]!!.jsonArray.map { it.jsonPrimitive.double }
         assertEquals(e[0], Env.dayFraction(1000.0, 14400.0, 0.0), 1e-12)

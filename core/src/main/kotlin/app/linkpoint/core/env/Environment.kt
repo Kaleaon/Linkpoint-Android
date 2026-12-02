@@ -46,6 +46,15 @@ class Sky(
     val rainbowId: UUID,
     /** Halo texture asset (LLSettingsSky halo_id). Texture fields cannot lerp — see [Env.blendSky]. */
     val haloId: UUID,
+    /**
+     * Probe irradiance scale s (LLSettingsSky `reflection_probe_ambiance`, design §6 E-6
+     * remainder, session 262): the `refParams[i].x` the viewer's `tapIrradianceMap`
+     * multiplies the probe by before mixing (`llsettingssky.cpp:253, 259-261, 2197-2213,
+     * 3394-3409`) — an absent key means auto-adjust, which resolves to 1.0, so the
+     * stored value is the RESOLVED scale (absent/garbage → 1.0 at parse time, never
+     * null here). Lerps like the other scalars (LLSettingsSky::blend).
+     */
+    val reflectionProbeAmbiance: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST,
 )
 
 class Water(
@@ -112,6 +121,8 @@ object Env {
         // Halo/rainbow defaults (LLSettingsSky::defaults(), llsettingssky.cpp:936-938):
         // moisture 0.0, droplet radius 800.0, ice 0.0 — a default sky draws neither term.
         0.0, 800.0, 0.0, DEFAULT_RAINBOW, DEFAULT_HALO,
+        // No reflection_probe_ambiance key in the built-in default sky — auto-adjust → 1.0.
+        1.0,
     )
 
     /** Default water normal map (LLSettingsWater::DEFAULT_WATER_NORMAL, indra/llcommon/indra_constants.cpp). */
@@ -219,6 +230,10 @@ object Env {
             num(pick(frame, "iceLevel", "ice_level"), dflt.iceLevel),
             uuidVal(pick(frame, "rainbowId", "rainbow_id"), dflt.rainbowId),
             uuidVal(pick(frame, "haloId", "halo_id"), dflt.haloId),
+            // Probe irradiance scale (LLSettingsSky reflection_probe_ambiance):
+            // absent/non-numeric → the default 1.0 (auto-adjust); a present
+            // value passes through, including 0.0 (pure amblit).
+            num(pick(frame, "reflectionProbeAmbiance", "reflection_probe_ambiance"), dflt.reflectionProbeAmbiance),
         )
     }
 
@@ -286,6 +301,8 @@ object Env {
         // Halo/rainbow numerics DO lerp (LLSettingsSky::blend :631-633).
         lerp(a.moistureLevel, b.moistureLevel, t), lerp(a.dropletRadius, b.dropletRadius, t), lerp(a.iceLevel, b.iceLevel, t),
         a.rainbowId, a.haloId,
+        // The probe scale lerps like the other scalars (LLSettingsSky::blend).
+        lerp(a.reflectionProbeAmbiance, b.reflectionProbeAmbiance, t),
     )
 
     fun blendWater(a: Water, b: Water, t: Double): Water {

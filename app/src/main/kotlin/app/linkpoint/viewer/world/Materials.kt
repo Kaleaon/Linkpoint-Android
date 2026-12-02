@@ -416,6 +416,33 @@ class Materials(private val engine: Engine, private val context: Context) {
         }
     }
 
+    /**
+     * The analytic amblit term (design §6, E-6 remainder; session 262): pushes the
+     * per-frame amblit uniforms into every cached lit and lit-masked instance, for
+     * the `postLightingColor` additive in prim_lit.mat / prim_lit_mask.mat.
+     * [grey] is the frame's non-classic amblit grey (`Amblit.amblitGreyPerFrame`),
+     * [lightDir] the sample's light direction (unit, Z up) for the per-fragment
+     * normal factor, [weight] the mix weight (1 − s, 0 at the default probe
+     * scale — the additive vanishes and the material is pure probe). The
+     * IndirectLight intensity carries the other half of the mix (the `s²`
+     * probe weight), so the two are resolved from one [Amblit.resolveBind]
+     * and can never disagree. Instances created after this call start with
+     * the material defaults (grey 0, weight 0 — the additive vanishes) until
+     * the next sync; `WorldRenderer.syncEnvironment` calls this on the ~1/s
+     * environment cadence, so the lag is at most one sync (the same contract
+     * as [reproject]). The bind is unconditional on the dynamic-sky IBL flag:
+     * amblit is the analytic ambient the viewer always applies (softenLightF),
+     * independent of whether a probe exists — with the IBL off and s < 1 the
+     * faces keep the amblit half and lose only the probe half.
+     */
+    fun reamblit(grey: Float, lightDir: FloatArray, weight: Float) {
+        for (mi in litInstances.values + litMaskedInstances.values) {
+            mi.setParameter("uAmblitGrey", grey)
+            mi.setParameter("uAmblitLightDir", lightDir[0], lightDir[1], lightDir[2])
+            mi.setParameter("uAmblitWeight", weight)
+        }
+    }
+
     fun destroy() {
         for (mi in instances.values) engine.destroyMaterialInstance(mi)
         instances.clear()

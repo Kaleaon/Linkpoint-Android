@@ -64,10 +64,13 @@ class ReflectionsManager(initialSkybox: Skybox?) {
      * the skybox built from it) was rebuilt; false when the sky was unchanged, the
      * format is unsupported, or the build failed. [ambient] is the sample's ambient
      * (Lighting.ambient) — the same value the IBL intensity is derived from, so the
-     * fingerprint here and in [IndirectLightManager] agree.
+     * fingerprint here and in [IndirectLightManager] agree. The intensity is the
+     * probe-scale-aware one ([DynamicSH.iblIntensity] with the sample sky's
+     * `reflectionProbeAmbiance`, design §6 E-6 remainder, session 262), so a probe
+     * scale move rebuilds the cubemap skybox on the same sync as the IndirectLight.
      */
     fun update(engine: Engine, scene: Scene, sample: EnvSample, ambient: FloatArray): Boolean {
-        val fp = DynamicSH.fingerprint(sample.shIrradiance, DynamicSH.iblIntensity(ambient))
+        val fp = DynamicSH.fingerprint(sample.shIrradiance, DynamicSH.iblIntensity(ambient, sample.sky.reflectionProbeAmbiance))
         if (fp == lastFingerprint) return false
         if (!formatChecked) {
             formatSupported = Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F)

@@ -242,20 +242,33 @@ object DynamicSH {
     }
 
     /**
-     * IBL intensity from the ambient — Lumiya's rule (FilamentEnvironment): the default noon
-     * SH (cmgen) has mean linear luminance ~0.13 while the legacy ambient (linearised) is
-     * ~1.1, so x4 puts the noon IBL within ~2x of the legacy ambient's brightness. First-order
-     * calibration, tune on device; the structure — ambient-driven, so night gets a dim IBL —
-     * is the load-bearing part. [ambient] is the preset's display-space RGB (the same values
-     * EnvironmentRenderer puts into Lighting.ambient).
+     * IBL intensity from the ambient and the probe scale — the Lumiya rule
+     * (FilamentEnvironment) as the BASE, with the session-260 probe-scale
+     * rule on top (design §6, E-6 remainder): the default noon SH (cmgen) has
+     * mean linear luminance ~0.13 while the legacy ambient (linearised) is
+     * ~1.1, so x4 puts the noon IBL within ~2x of the legacy ambient's
+     * brightness. First-order calibration, tune on device; the structure —
+     * ambient-driven, so night gets a dim IBL — is the load-bearing part.
+     * [ambient] is the preset's display-space RGB (the same values
+     * EnvironmentRenderer puts into Lighting.ambient). [probeScale] is the
+     * sky's resolved `reflectionProbeAmbiance` (1.0 by default): the
+     * intensity carries the viewer's probe weight
+     * ([Amblit.probeMixWeights], `s²` in the normal [0, 1] range, the raw
+     * scale above 1, 0 below 0) — so at s = 1 this is exactly the old
+     * Lumiya rule, at s = 0 the IndirectLight contributes nothing and the
+     * diffuse is pure amblit (the `uAmblitWeight` additive in the lit
+     * materials), and the two can never disagree about the mix. The clamp
+     * is [0, 4.0]: the old 0.05 floor is gone, because a 0.05 floor would
+     * leak probe light at s = 0.
      */
     const val IBL_INTENSITY_FACTOR = 4.0f
     const val IBL_INTENSITY_MIN = 0.05f
     const val IBL_INTENSITY_MAX = 4.0f
 
-    fun iblIntensity(ambient: FloatArray): Float {
+    fun iblIntensity(ambient: FloatArray, probeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST): Float {
         val lum = 0.2126f * ambient[0] + 0.7152f * ambient[1] + 0.0722f * ambient[2]
-        return (lum * IBL_INTENSITY_FACTOR).coerceIn(IBL_INTENSITY_MIN, IBL_INTENSITY_MAX)
+        val base = (lum * IBL_INTENSITY_FACTOR).coerceIn(IBL_INTENSITY_MIN, IBL_INTENSITY_MAX)
+        return (base * Amblit.probeMixWeights(probeScale).probeWeight.toFloat()).coerceIn(0.0f, IBL_INTENSITY_MAX)
     }
 
     /**
