@@ -888,14 +888,22 @@ class WorldRenderer(
      * [WaterPrimRender.Plan.NotWater] until the LlMesh→PrimMesh supply
      * lands, and attachments never carry a marker ([ViewerSession]
      * ignores them at detection). Child prims resolve their world
-     * transform through the linkset chain; displacers are tracked by the
-     * plan but not drawn yet (the region-water cut is the next chunk).
+     * transform through the linkset chain. Displacers ([WaterPrimRender.Plan.Displacer])
+     * are collected into world-space cut geometries and handed to both
+     * water renderers — the region water takes the cuts straddling its
+     * level ([EnvironmentRenderer.setRegionWaterDisplacers]), each prim
+     * water instance takes the ones straddling its own level — while the
+     * displacer prim's own faces stay drawn (it is a normal prim, not
+     * water) and it stays pickable. Sculpt displacers are skipped with the
+     * other sculpt prims: their footprint needs the same LlMesh→PrimMesh
+     * supply as sculpt water.
      */
     private fun syncWaterPrims(all: List<SimObject>) {
         val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         val byId = HashMap<UUID, SimObject>(session.waterPrims.value.size)
         for (o in all) o.fullId?.let { byId[it] = o }
         val entries = ArrayList<WaterPrimRenderer.Entry>()
+        val displacers = ArrayList<WaterPrimRender.DisplacerCutGeometry>()
         val hidden = HashSet<Long>()
         for ((id, settings) in session.waterPrims.value) {
             val o = byId[id] ?: continue
@@ -903,16 +911,23 @@ class WorldRenderer(
             if (session.scene.attachmentRoot(o) != null) continue
             val wt = session.scene.worldTransform(o) ?: continue
             val mesh = PrimVolume.build(o.params)
-            val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)
-            val water = plan as? WaterPrimRender.Plan.Water ?: continue
-            val geometry = WaterPrimRender.surfaceFootprint(water, mesh, wt.first, wt.second, o.scale)
-            val walls = WaterPrimRender.wallGeometry(water, mesh, wt.first, wt.second, o.scale)
-            entries += WaterPrimRenderer.Entry(water, geometry, wt.second, walls)
-            hidden += o.localId
+            when (val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)) {
+                is WaterPrimRender.Plan.Displacer -> {
+                    WaterPrimRender.displacerCut(o, settings, mesh, wt.first, wt.second, o.scale)?.let { displacers += it }
+                }
+                is WaterPrimRender.Plan.Water -> {
+                    val geometry = WaterPrimRender.surfaceFootprint(plan, mesh, wt.first, wt.second, o.scale)
+                    val walls = WaterPrimRender.wallGeometry(plan, mesh, wt.first, wt.second, o.scale)
+                    entries += WaterPrimRenderer.Entry(plan, geometry, wt.second, walls)
+                    hidden += o.localId
+                }
+                WaterPrimRender.Plan.NotWater -> {}
+            }
         }
         waterHiddenLocalIds = hidden
+        environmentRenderer.setRegionWaterDisplacers(displacers)
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-        waterPrimRenderer.sync(entries, sample, camPos, elapsedSeconds, pixelAngle, lighting)
+        waterPrimRenderer.sync(entries, displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
     }
 
     /**

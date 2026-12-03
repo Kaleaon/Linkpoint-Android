@@ -149,6 +149,83 @@ class WaterPrimRenderTest {
         assertNull(plan.wakeStrength)
     }
 
+    // Displacer cuts: world-space footprint + Z range, and the per-level selection.
+
+    @Test fun displacerCutIsWorldAabb() {
+        val obj = boxObj() // scale (2,4,1), position (10,20,30)
+        val mesh = PrimVolume.build(obj.params)
+        val cut = WaterPrimRender.displacerCut(obj, WaterPrim.parseDescription("d xr k2.5"), mesh)!!
+        assertEquals(DisplacerCut.REGION, cut.cut)
+        assertEquals(2.5f, cut.wakeStrength, 1e-4f)
+        assertEquals(9f, cut.rect[0], 1e-4f); assertEquals(18f, cut.rect[1], 1e-4f)
+        assertEquals(11f, cut.rect[2], 1e-4f); assertEquals(22f, cut.rect[3], 1e-4f)
+        assertEquals(29.5f, cut.zMin, 1e-4f); assertEquals(30.5f, cut.zMax, 1e-4f)
+    }
+
+    @Test fun displacerCutDefaultsWakeZero() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val cut = WaterPrimRender.displacerCut(obj, WaterPrim.parseDescription("d"), mesh)!!
+        assertEquals(DisplacerCut.BOTH, cut.cut)
+        assertEquals(0f, cut.wakeStrength, 0f)
+    }
+
+    @Test fun displacerCutYawRotatedBoxWidensRect() {
+        val obj = boxObj(rotation = Quat.aroundZ((PI / 4).toFloat()))
+        val mesh = PrimVolume.build(obj.params)
+        val cut = WaterPrimRender.displacerCut(obj, WaterPrim.parseDescription("d"), mesh)!!
+        // Same AABB widening as the water box bounds: a 45° yaw on a 2×4 box.
+        assertEquals(10f - 3f / sqrt(2f), cut.rect[0], 1e-4f)
+        assertEquals(20f - 3f / sqrt(2f), cut.rect[1], 1e-4f)
+        assertEquals(10f + 3f / sqrt(2f), cut.rect[2], 1e-4f)
+        assertEquals(20f + 3f / sqrt(2f), cut.rect[3], 1e-4f)
+        assertEquals(29.5f, cut.zMin, 1e-4f); assertEquals(30.5f, cut.zMax, 1e-4f)
+    }
+
+    @Test fun displacerCutNullWithoutBounds() {
+        val obj = boxObj()
+        assertNull(WaterPrimRender.displacerCut(obj, WaterPrim.parseDescription("d"), app.linkpoint.core.scene.PrimMesh(emptyList())))
+    }
+
+    private fun cutAt(
+        rect: FloatArray = floatArrayOf(0f, 0f, 2f, 2f),
+        zMin: Float = 29.5f, zMax: Float = 30.5f,
+        cut: DisplacerCut = DisplacerCut.BOTH, wake: Float = 0f,
+    ) = WaterPrimRender.DisplacerCutGeometry(rect, zMin, zMax, cut, wake)
+
+    @Test fun cutsForLevelNeedsStraddlingZ() {
+        val cuts = listOf(cutAt())
+        assertEquals(1, WaterPrimRender.cutsForLevel(cuts, 30f, DisplacerCut.REGION).size)
+        assertEquals(0, WaterPrimRender.cutsForLevel(cuts, 31f, DisplacerCut.REGION).size) // above the top
+        assertEquals(0, WaterPrimRender.cutsForLevel(cuts, 29f, DisplacerCut.REGION).size) // below the bottom
+        assertEquals(0, WaterPrimRender.cutsForLevel(cuts, 30.5f, DisplacerCut.REGION).size) // exactly at the top: no straddle
+        assertEquals(0, WaterPrimRender.cutsForLevel(cuts, 29.5f, DisplacerCut.REGION).size) // exactly at the bottom: no straddle
+    }
+
+    @Test fun cutsForLevelFiltersByKind() {
+        val cuts = listOf(
+            cutAt(cut = DisplacerCut.REGION),
+            cutAt(cut = DisplacerCut.PRIMS),
+            cutAt(cut = DisplacerCut.BOTH),
+            cutAt(cut = DisplacerCut.NONE),
+        )
+        val region = WaterPrimRender.cutsForLevel(cuts, 30f, DisplacerCut.REGION)
+        assertEquals(listOf(DisplacerCut.REGION, DisplacerCut.BOTH), region.map { it.cut })
+        val prims = WaterPrimRender.cutsForLevel(cuts, 30f, DisplacerCut.PRIMS)
+        assertEquals(listOf(DisplacerCut.PRIMS, DisplacerCut.BOTH), prims.map { it.cut })
+    }
+
+    @Test fun cutsForLevelLargestFirstAndCapped() {
+        // Six straddling displacers, areas 1, 4, 9, 16, 25, 36 — the four
+        // largest come back, largest first; the two smallest are dropped.
+        val cuts = (1..6).map { n ->
+            cutAt(rect = floatArrayOf(0f, 0f, n.toFloat(), n.toFloat()))
+        }
+        val picked = WaterPrimRender.cutsForLevel(cuts, 30f, DisplacerCut.REGION)
+        assertEquals(4, picked.size)
+        assertEquals(listOf(36f, 25f, 16f, 9f), picked.map { (it.rect[2] - it.rect[0]) * (it.rect[3] - it.rect[1]) })
+    }
+
     // Parameter resolution: description over EEP, face 0 colour/clarity.
 
     @Test fun emptyDescriptionFallsBackToEep() {

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterGlint
+import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
@@ -36,11 +37,13 @@ import java.util.UUID
  * itself stays in the scene graph, so picking still hits it — touch, edit
  * and right-click keep working.
  *
- * Not done here, by design: displacer cuts of the region water / other
- * prim water, the reflections cubemap bind (uUseEnvironmentMap stays 0,
- * analytic atmosphereColor), and the underwater variant when the eye drops
- * below a prim's level (the "camera inside" parity from the :core
- * decision). All three are follow-ups, recorded in PLAN-STATE.md.
+ * Not done here, by design: the reflections cubemap bind
+ * (uUseEnvironmentMap stays 0, analytic atmosphereColor), and the
+ * underwater variant when the eye drops below a prim's level (the "camera
+ * inside" parity from the :core decision). Both are follow-ups, recorded in
+ * PLAN-STATE.md. Displacer cuts of this prim's water (spec §3 `d`/`x`/`k`)
+ * ARE done here: the caller passes the region's displacers and each prim
+ * water instance takes the ones whose Z range straddles its own level.
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -104,9 +107,14 @@ class WaterPrimRenderer(
      * and camera uniforms ride every sync, so the waves keep moving.
      * Uniform sets are unconditional per sync (the region water does the
      * same); only the normal-map bind is applied-id gated.
+     * [displacers] is the region's full displacer list (world space);
+     * each prim water instance takes the ones whose Z range straddles its
+     * own level and whose `x` cuts prims — the region water takes its own
+     * selection in [EnvironmentRenderer].
      */
     fun sync(
         entries: List<Entry>,
+        displacers: List<WaterPrimRender.DisplacerCutGeometry>,
         sample: EnvSample,
         camera: FloatArray,
         timeSeconds: Float,
@@ -125,7 +133,7 @@ class WaterPrimRenderer(
             } else if (!entry.geometry.positions.contentEquals(pw.positions)) {
                 rebuildGeometry(pw, entry.geometry)
             }
-            updateUniforms(pw, entry, sample, camera, timeSeconds, pixelAngle)
+            updateUniforms(pw, entry, displacers, sample, camera, timeSeconds, pixelAngle)
             syncWall(pw, entry, camera, light)
         }
         val stale = prims.keys.filter { it !in keep }
@@ -288,6 +296,7 @@ class WaterPrimRenderer(
     private fun updateUniforms(
         pw: PrimWater,
         entry: Entry,
+        displacers: List<WaterPrimRender.DisplacerCutGeometry>,
         sample: EnvSample,
         camera: FloatArray,
         timeSeconds: Float,
@@ -347,6 +356,11 @@ class WaterPrimRenderer(
         mi.setParameter("uReflectionLod", WaterGlint.probeLod(rough, DynamicCubemap.levelsFor()).toFloat())
         val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
         mi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
+        // Displacer cuts (spec §3 d/x/k): the displacers whose Z range
+        // straddles this prim's own water level and whose `x` cuts prims —
+        // set unconditionally every sync like the other water uniforms, so
+        // a displacer that moves or leaves takes effect on the next sync.
+        materials.applyDisplacers(mi, WaterPrimRender.cutsForLevel(displacers, entry.plan.waterLevel, DisplacerCut.PRIMS))
     }
 
     private fun destroyPrim(pw: PrimWater) {

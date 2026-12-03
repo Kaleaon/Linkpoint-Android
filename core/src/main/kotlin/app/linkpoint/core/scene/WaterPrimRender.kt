@@ -16,7 +16,11 @@ import kotlin.math.sqrt
  * for an untortured yaw-only box ([Plan.Water.isFiniteBox]) — draws the
  * finite water box with visible side walls down to the prim's bottom. The
  * prim itself stays in the scene graph for picking (touch/edit/right-click
- * still hit it); only its faces are hidden.
+ * still hit it); only its faces are hidden. [Plan.Displacer] is consumed
+ * the same way: [displacerCut] resolves the prim to a world-space footprint
+ * + Z range, [cutsForLevel] picks the cuts for one water level, and the
+ * water renderers (region + prim water) cut those footprints out of the
+ * water surface in water.mat, with the wake strength rippling the edge.
  *
  * The mesh handed in is the prim's local-frame geometry ([PrimVolume.build]
  * for parametric prims). Sculpt prims are [Plan.NotWater] for now: the spec
@@ -328,6 +332,72 @@ object WaterPrimRender {
         }
         return floatArrayOf(minX, minY, minZ, maxX, maxY, maxZ)
     }
+
+    /** Water.mat carries this many displacer slots (uDisplacerRect0..3, §3 `d`/`x`/`k`). */
+    const val MAX_DISPLACERS = 4
+
+    /**
+     * One displacer cut, resolved to world space: the prim's world-space XY
+     * footprint as an AABB (minX, minY, maxX, maxY), its world Z range, what
+     * it cuts, and its wake strength (spec §3, `d`/`x`/`k`).
+     *
+     * The footprint is the world AABB of the prim's mesh bounds — for a
+     * yaw-rotated box that is wider than the box itself, so the cut covers a
+     * slightly larger rectangle than the prim (same caveat as
+     * [Plan.Water.boxBounds]; the walls in [wallGeometry] are built from the
+     * true corners instead). The cut applies to a water surface at level L
+     * only when the prim's Z range straddles L (zMin < L < zMax): a hull
+     * sitting in the water cuts it, a prim floating above it or sunk below
+     * it does not. The displacer prim's own faces stay drawn — it is a
+     * normal prim, not water — and it stays pickable.
+     */
+    data class DisplacerCutGeometry(
+        val rect: FloatArray, // minX, minY, maxX, maxY (world XY)
+        val zMin: Float,
+        val zMax: Float,
+        val cut: DisplacerCut,
+        /** Wake strength `k` (spec §3, 0..10); 0 when the description has no `k`. */
+        val wakeStrength: Float,
+    )
+
+    /** World-space cut geometry for a displacer prim, or null when the prim has no usable bounds. */
+    fun displacerCut(
+        obj: SimObject,
+        settings: WaterPrimSettings,
+        mesh: PrimMesh,
+        worldPosition: Vec3 = obj.position,
+        worldRotation: Quat = obj.rotation,
+        scale: Vec3 = obj.scale,
+    ): DisplacerCutGeometry? {
+        val b = worldBounds(mesh, scale, worldPosition, worldRotation) ?: return null
+        return DisplacerCutGeometry(
+            rect = floatArrayOf(b[0], b[1], b[3], b[4]),
+            zMin = b[2], zMax = b[5],
+            cut = settings.displacerCut,
+            wakeStrength = settings.wakeStrength ?: 0f,
+        )
+    }
+
+    /**
+     * The displacers that cut the water surface at [waterLevel], most
+     * significant first (largest footprint area), capped at [max]
+     * ([MAX_DISPLACERS] — the water.mat uniform slots). [want] is the water
+     * kind: REGION takes cuts of REGION/BOTH, PRIMS takes PRIMS/BOTH (BOTH
+     * and NONE are not valid `want` values and match nothing). A displacer
+     * counts only when its Z range straddles the level.
+     */
+    fun cutsForLevel(
+        cuts: List<DisplacerCutGeometry>,
+        waterLevel: Float,
+        want: DisplacerCut,
+        max: Int = MAX_DISPLACERS,
+    ): List<DisplacerCutGeometry> =
+        cuts.filter { c ->
+            (want == DisplacerCut.REGION && (c.cut == DisplacerCut.REGION || c.cut == DisplacerCut.BOTH)) ||
+                (want == DisplacerCut.PRIMS && (c.cut == DisplacerCut.PRIMS || c.cut == DisplacerCut.BOTH))
+        }.filter { it.zMin < waterLevel && it.zMax > waterLevel }
+            .sortedByDescending { (it.rect[2] - it.rect[0]) * (it.rect[3] - it.rect[1]) }
+            .take(max)
 
     /** Description tokens over EEP water; colour/clarity from face 0 (spec §2–§3). */
     fun resolveParams(settings: WaterPrimSettings, eep: Water, entry: TextureEntry?): ResolvedWaterParams {

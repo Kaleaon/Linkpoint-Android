@@ -79,7 +79,24 @@ material {
         // WaterGlint.kt for the CPU side.
         { type : float,  name : uRoughness },
         { type : float,  name : uReflectionLod },
-        { type : float3, name : uSpecular }
+        { type : float3, name : uSpecular },
+        // Displacer cuts (Killer Frost water prims, spec §3 d/x/k; Phase 5
+        // track, step (c)+(d)): up to 4 displacer footprints, packed by the
+        // renderer from WaterPrimRender.cutsForLevel — world XY AABB as
+        // (minX, minY, maxX, maxY) plus the wake strength k (0..10). The
+        // Z-range straddle test is CPU-side (a displacer counts only when
+        // its Z range contains the water level), so the shader tests XY
+        // only. Unused slots keep their defaults and are never read:
+        // uDisplacerCount gates every slot.
+        { type : float,  name : uDisplacerCount },
+        { type : float4, name : uDisplacerRect0 },
+        { type : float4, name : uDisplacerRect1 },
+        { type : float4, name : uDisplacerRect2 },
+        { type : float4, name : uDisplacerRect3 },
+        { type : float,  name : uDisplacerWake0 },
+        { type : float,  name : uDisplacerWake1 },
+        { type : float,  name : uDisplacerWake2 },
+        { type : float,  name : uDisplacerWake3 }
     ]
 }
 
@@ -93,12 +110,41 @@ vertex {
 fragment {
 //!include atmosphere.glsl
 
+    // One displacer cut (spec §3 d/x/k): true when the fragment lies inside
+    // the displacer's world-XY footprint — the water surface is cut there
+    // (the displacer prim's own faces stay drawn). Outside, within a 1 m
+    // band of the edge, the wake strength k (0..10) ripples the surface
+    // normal: the spec gives no wake formula, so the band and the slope
+    // (up to 0.15 at k = 10, fading to nothing at the band's outer edge)
+    // are a trunk choice, not a viewer behaviour.
+    bool displacerCut(vec2 p, vec4 rect, float wake, float time, inout vec2 wakeSlope) {
+        vec2 toEdge = p - clamp(p, rect.xy, rect.zw);
+        float sd = length(toEdge);
+        if (sd <= 0.0) return true;
+        if (wake > 0.0 && sd < 1.0) {
+            float falloff = 1.0 - sd;
+            vec2 dir = toEdge / max(sd, 1e-4);
+            wakeSlope += dir * (wake / 10.0) * 0.15 * falloff * sin(sd * 6.0 - time * 3.0);
+        }
+        return false;
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec3 vWorld = variable_world.xyz;
         vec3 toCamera = materialParams.uCameraPos - vWorld;
         float distanceToCamera = length(toCamera);
         vec3 viewDir = toCamera / max(distanceToCamera, 0.0001);
+
+        // Displacer cuts (see displacerCut above): the count gates every
+        // slot, so unused slots are never read. The cut discards before the
+        // normal fetch, so cut fragments skip the texture work; the wake
+        // slope perturbs the normal after it is computed, below.
+        vec2 wakeSlope = vec2(0.0);
+        if (materialParams.uDisplacerCount > 0.5 && displacerCut(vWorld.xy, materialParams.uDisplacerRect0, materialParams.uDisplacerWake0, materialParams.uTime, wakeSlope)) discard;
+        if (materialParams.uDisplacerCount > 1.5 && displacerCut(vWorld.xy, materialParams.uDisplacerRect1, materialParams.uDisplacerWake1, materialParams.uTime, wakeSlope)) discard;
+        if (materialParams.uDisplacerCount > 2.5 && displacerCut(vWorld.xy, materialParams.uDisplacerRect2, materialParams.uDisplacerWake2, materialParams.uTime, wakeSlope)) discard;
+        if (materialParams.uDisplacerCount > 3.5 && displacerCut(vWorld.xy, materialParams.uDisplacerRect3, materialParams.uDisplacerWake3, materialParams.uTime, wakeSlope)) discard;
 
         vec3 normal;
         vec3 normalIbl;
@@ -179,6 +225,13 @@ fragment {
             float f1 = clamp(materialParams.uFresnelOffset - materialParams.uFresnelScale * cosV, 0.0, 1.0);
             reflectance = clamp(f1 * f1 * 4.0, 0.0, 1.0);
             radianceScale = 1.0;
+        }
+        // Wake ripple from nearby displacers (see displacerCut above):
+        // the accumulated slope perturbs both the surface normal and the
+        // IBL reflection normal.
+        if (wakeSlope.x != 0.0 || wakeSlope.y != 0.0) {
+            normal = normalize(vec3(normal.xy + wakeSlope, normal.z));
+            normalIbl = normalize(vec3(normalIbl.xy + wakeSlope, normalIbl.z));
         }
         // reflect the actual sky (the same atmosphere the dome shows), along
         // the IBL reflection normal (waterF:226-228, 299/301). With the

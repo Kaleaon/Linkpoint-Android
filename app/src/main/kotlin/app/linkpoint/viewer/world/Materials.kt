@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.WaterPrimRender
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -403,6 +404,34 @@ class Materials(private val engine: Engine, private val context: Context) {
         mi.setParameter("uWaterFogKS", fogKS)
         mi.setParameter("uWaterHeight", waterHeight)
         mi.setParameter("uEyePos", eye[0], eye[1], eye[2])
+    }
+
+    /**
+     * The displacer-cut uniforms for one water.mat instance (Killer Frost
+     * water prims, spec §3 `d`/`x`/`k`; Phase 5 track, step (c)+(d)): the
+     * caller passes the cuts already selected for this water's level
+     * ([WaterPrimRender.cutsForLevel]) — the Z-range straddle test is
+     * CPU-side, so the shader tests XY only. The list is packed into the
+     * [WaterPrimRender.MAX_DISPLACERS] slots in order; missing slots are
+     * zeroed, and `uDisplacerCount` gates every slot in the shader, so a
+     * stale slot is never read. Set unconditionally per sync, like the
+     * other water uniforms — the same contract as [applyPrimWaterFog].
+     */
+    fun applyDisplacers(mi: MaterialInstance, cuts: List<WaterPrimRender.DisplacerCutGeometry>) {
+        val n = minOf(cuts.size, WaterPrimRender.MAX_DISPLACERS)
+        mi.setParameter("uDisplacerCount", n.toFloat())
+        val rects = arrayOf("uDisplacerRect0", "uDisplacerRect1", "uDisplacerRect2", "uDisplacerRect3")
+        val wakes = arrayOf("uDisplacerWake0", "uDisplacerWake1", "uDisplacerWake2", "uDisplacerWake3")
+        for (i in 0 until WaterPrimRender.MAX_DISPLACERS) {
+            val c = cuts.getOrNull(i)
+            if (c != null && i < n) {
+                mi.setParameter(rects[i], c.rect[0], c.rect[1], c.rect[2], c.rect[3])
+                mi.setParameter(wakes[i], c.wakeStrength)
+            } else {
+                mi.setParameter(rects[i], 0f, 0f, 0f, 0f)
+                mi.setParameter(wakes[i], 0f)
+            }
+        }
     }
 
     /**

@@ -12,6 +12,8 @@ import app.linkpoint.core.env.resolveStarBind
 import app.linkpoint.core.env.resolveSunMoonBind
 import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.env.starAlpha
+import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.WaterPrimRender
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -140,6 +142,26 @@ class EnvironmentRenderer(
      * in use; the flag flips only on a real bind/unbind, never per sync. */
     private var appliedEnvironmentMap: Texture? = null
     private var environmentMapEnabled = false
+    /**
+     * Displacer cuts for the region water (Killer Frost water prims, spec §3
+     * `d`/`x`/`k`; Phase 5 track, step (c)+(d)): the latest world-space cut
+     * geometries from [WorldRenderer.syncWaterPrims], stored here so
+     * [update] can filter them against the live region water level — the
+     * Z-range straddle test needs the level, which only update() knows.
+     * Empty until the first sync that finds a displacer.
+     */
+    private var regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList()
+
+    /**
+     * Push the latest displacer cuts for the region water (called from
+     * [WorldRenderer.syncWaterPrims] on the object-sync cadence). The
+     * uniforms themselves are applied in [update], filtered by the live
+     * water level — a stored list is never applied stale, because update()
+     * re-filters every sync.
+     */
+    fun setRegionWaterDisplacers(cuts: List<WaterPrimRender.DisplacerCutGeometry>) {
+        regionDisplacers = cuts
+    }
 
     init {
         buildSky()
@@ -339,6 +361,12 @@ class EnvironmentRenderer(
         waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", timeSeconds); waterMi.setParameter("uPixelAngle", pixelAngle)
         waterMi.setParameter("uWaterHeight", waterHeight)
+        // Displacer cuts (Killer Frost water prims, spec §3 d/x/k): the
+        // region-water cuts at this level, largest first, capped at the
+        // water.mat slots — set unconditionally every sync like the other
+        // water uniforms, so a displacer that moves or leaves takes effect
+        // on the next sync.
+        materials.applyDisplacers(waterMi, WaterPrimRender.cutsForLevel(regionDisplacers, waterHeight, DisplacerCut.REGION))
         // Normal-map path uniforms (design §6, water normal maps): the wave
         // directions and normal scale come from the EEP water settings, the
         // blend factor from the day-cycle bracket (EnvSample.waterBlend).
