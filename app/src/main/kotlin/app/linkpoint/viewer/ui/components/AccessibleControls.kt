@@ -194,7 +194,7 @@ object AccessibleControlsDefaults {
 
     /**
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` border and icon) for a teleport
-     * milestone tile against the modal surface across all 24 palettes × 6 layout packs.
+     * milestone tile against the modal surface across all 30 palettes × 8 layout packs.
      */
     fun resolveTeleportMilestoneColors(
         reached: Boolean,

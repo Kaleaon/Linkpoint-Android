@@ -127,7 +127,9 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun teleportMilestoneColorsMeetWcagContrastAcrossAll144PaletteByLayoutCombinations() {
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll240PaletteByLayoutCombinations() {
+        assertEquals(30, Palettes.ALL.size)
+        assertEquals(8, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val scheme = buildLinkpointColorScheme(palette, layout)
