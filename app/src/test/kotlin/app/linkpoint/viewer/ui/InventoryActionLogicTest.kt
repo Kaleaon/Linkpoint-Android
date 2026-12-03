@@ -1,0 +1,173 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import java.util.UUID
+import org.junit.Assert.*
+import org.junit.Test
+
+class InventoryActionLogicTest {
+
+    private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+    private val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+    private val notecardsId = UUID.fromString("00000000-0000-4000-8000-000000000003")
+    private val landmarksId = UUID.fromString("00000000-0000-4000-8000-000000000004")
+    private val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
+    private val customFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
+    private val nestedCustomId = UUID.fromString("00000000-0000-4000-8000-0000000000bb")
+    private val trashedSubfolderId = UUID.fromString("00000000-0000-4000-8000-0000000000cc")
+
+    private val landmarkItem = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000001"),
+        parentId = landmarksId,
+        name = "clubhub Arrival",
+        assetType = 3,
+        invType = 3,
+        description = "Live music venue",
+        assetId = UUID.fromString("20000000-0000-4000-8000-000000000001"),
+    )
+    private val notecardItem = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000002"),
+        parentId = nestedCustomId,
+        name = "Builder Notes",
+        assetType = 7,
+        invType = 7,
+        description = "UTF-8 instructions for skybox",
+        assetId = UUID.fromString("20000000-0000-4000-8000-000000000002"),
+    )
+    private val trashedItem = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000003"),
+        parentId = trashedSubfolderId,
+        name = "Discarded Texture",
+        assetType = 0,
+        invType = 0,
+        description = "",
+        assetId = UUID.fromString("20000000-0000-4000-8000-000000000003"),
+    )
+
+    private fun sampleState(): InventoryState {
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+            InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+            InventoryFolder(landmarksId, rootId, "Landmarks", 3, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            InventoryFolder(customFolderId, rootId, "Builds", -1, 1),
+            InventoryFolder(nestedCustomId, customFolderId, "Skyboxes", -1, 1),
+            InventoryFolder(trashedSubfolderId, trashId, "Old Builds", -1, 1),
+        ).associateBy { it.id }
+
+        val items = mapOf(
+            landmarksId to listOf(landmarkItem),
+            nestedCustomId to listOf(notecardItem),
+            trashedSubfolderId to listOf(trashedItem),
+        )
+        return InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = setOf(rootId, landmarksId, nestedCustomId, trashedSubfolderId),
+        )
+    }
+
+    @Test
+    fun blankQueryShowsOnlyCurrentFolderWhileNonBlankSearchesAllLoadedFoldersAndItems() {
+        val state = sampleState()
+
+        val rootView = InventoryActionLogic.resolveVisibleEntries(state, rootId, "")
+        assertFalse(rootView.isGlobalSearch)
+        assertEquals(listOf("Builds", "Landmarks", "Notecards", "Textures", "Trash"), rootView.folders.map { it.name })
+        assertTrue(rootView.items.isEmpty())
+
+        // Searching "skybox" from root finds BOTH nested folder "Skyboxes" AND nested item matching description!
+        val searchView = InventoryActionLogic.resolveVisibleEntries(state, rootId, "skybox")
+        assertTrue(searchView.isGlobalSearch)
+        assertEquals(listOf("Skyboxes"), searchView.folders.map { it.name })
+        assertEquals(listOf("Builder Notes"), searchView.items.map { it.name })
+        assertEquals("My Inventory / Builds / Skyboxes", state.folderBreadcrumb(nestedCustomId))
+    }
+
+    @Test
+    fun primaryTapRoutesLandmarkAndNotecardToDedicatedModals() {
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM,
+            InventoryActionLogic.primaryTapDecision(landmarkItem),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_NOTECARD_READER,
+            InventoryActionLogic.primaryTapDecision(notecardItem),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
+            InventoryActionLogic.primaryTapDecision(trashedItem),
+        )
+    }
+
+    @Test
+    fun protectedSystemFoldersCannotBeRenamedMovedOrDeleted() {
+        val state = sampleState()
+
+        for (id in listOf(rootId, texturesId, notecardsId, landmarksId)) {
+            val caps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[id]!!))
+            assertTrue(caps.isProtectedSystemFolder)
+            assertFalse(caps.canRename)
+            assertFalse(caps.canMove)
+            assertFalse(caps.canMoveToTrash)
+            assertFalse(caps.canDeletePermanentlyWithConfirm)
+            assertFalse(caps.canEmptyTrashWithConfirm)
+        }
+
+        val trashCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[trashId]!!))
+        assertTrue(trashCaps.isProtectedSystemFolder)
+        assertTrue(trashCaps.isTrashRootFolder)
+        assertTrue(trashCaps.canEmptyTrashWithConfirm)
+        assertFalse(trashCaps.canRename)
+        assertFalse(trashCaps.canMove)
+        assertFalse(trashCaps.canDeletePermanentlyWithConfirm)
+    }
+
+    @Test
+    fun itemsAndUserFoldersMoveToTrashFirstAndRequireTrashBeforePermanentDelete() {
+        val state = sampleState()
+
+        val activeFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state,
+            InventoryTarget.Folder(state.folders[customFolderId]!!),
+        )
+        assertTrue(activeFolderCaps.canRename)
+        assertTrue(activeFolderCaps.canMove)
+        assertTrue(activeFolderCaps.canMoveToTrash)
+        assertFalse("Active folder must move to Trash first", activeFolderCaps.canDeletePermanentlyWithConfirm)
+
+        val trashedFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state,
+            InventoryTarget.Folder(state.folders[trashedSubfolderId]!!),
+        )
+        assertFalse("Folder already in Trash should not offer Move to Trash", trashedFolderCaps.canMoveToTrash)
+        assertTrue("Folder in Trash should allow confirmed permanent delete", trashedFolderCaps.canDeletePermanentlyWithConfirm)
+
+        val activeItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem))
+        assertTrue(activeItemCaps.canRename)
+        assertTrue(activeItemCaps.canMove)
+        assertTrue(activeItemCaps.canMoveToTrash)
+        assertFalse("Active item must move to Trash first", activeItemCaps.canDeletePermanentlyWithConfirm)
+
+        val trashedItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
+        assertFalse(trashedItemCaps.canMoveToTrash)
+        assertTrue(trashedItemCaps.canDeletePermanentlyWithConfirm)
+    }
+
+    @Test
+    fun eligibleMoveTargetsExcludeTrashAndSelfSubtree() {
+        val state = sampleState()
+        val targetsForBuilds = state.eligibleMoveTargets(movingFolderId = customFolderId).map { it.id }.toSet()
+
+        assertTrue(rootId in targetsForBuilds)
+        assertTrue(notecardsId in targetsForBuilds)
+        assertFalse("Cannot move folder into itself", customFolderId in targetsForBuilds)
+        assertFalse("Cannot move folder into its own descendant", nestedCustomId in targetsForBuilds)
+        assertFalse("Move destination picker excludes Trash", trashId in targetsForBuilds)
+        assertFalse("Move destination picker excludes subfolders inside Trash", trashedSubfolderId in targetsForBuilds)
+    }
+}

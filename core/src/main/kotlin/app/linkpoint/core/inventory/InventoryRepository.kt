@@ -4,85 +4,72 @@ class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource
 ) {
-    suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-        if (aisClient == null) {
-            return udpDataSource.copyFolder(folderId, targetFolderId)
-        }
-        return try {
-            aisClient.copyCategory(folderId, targetFolderId)
-        } catch (e: AisCapabilityUnavailableException) {
-            udpDataSource.copyFolder(folderId, targetFolderId)
-        } catch (e: AisHttpException) {
-            if (e.statusCode == 405 || e.statusCode == 501) {
-                udpDataSource.copyFolder(folderId, targetFolderId)
-            } else {
-                throw e
-            }
-        }
-    }
+    suspend fun copyCategory(folderId: String, targetFolderId: String): String =
+        withFallback(
+            aisCall = { it.copyCategory(folderId, targetFolderId) },
+            udpCall = { udpDataSource.copyFolder(folderId, targetFolderId) },
+        )
 
-    suspend fun moveCategory(folderId: String, targetFolderId: String): String {
-        if (aisClient == null) {
-            return udpDataSource.moveFolder(folderId, targetFolderId)
-        }
-        return try {
-            aisClient.moveCategory(folderId, targetFolderId)
-        } catch (e: AisCapabilityUnavailableException) {
-            udpDataSource.moveFolder(folderId, targetFolderId)
-        } catch (e: AisHttpException) {
-            if (e.statusCode == 405 || e.statusCode == 501) {
-                udpDataSource.moveFolder(folderId, targetFolderId)
-            } else {
-                throw e
-            }
-        }
-    }
+    suspend fun moveCategory(folderId: String, targetFolderId: String): String =
+        withFallback(
+            aisCall = { it.moveCategory(folderId, targetFolderId) },
+            udpCall = { udpDataSource.moveFolder(folderId, targetFolderId) },
+        )
 
-    suspend fun createFolder(parentId: String, name: String, folderType: Int = -1): String {
-        if (aisClient == null) {
-            return udpDataSource.createFolder(parentId, name, folderType)
-        }
-        return try {
-            aisClient.createFolder(parentId, name, folderType)
-        } catch (e: AisCapabilityUnavailableException) {
-            udpDataSource.createFolder(parentId, name, folderType)
-        } catch (e: AisHttpException) {
-            if (e.statusCode == 405 || e.statusCode == 501) {
-                udpDataSource.createFolder(parentId, name, folderType)
-            } else {
-                throw e
-            }
-        }
-    }
+    suspend fun createFolder(parentId: String, name: String, folderType: Int = -1): String =
+        withFallback(
+            aisCall = { it.createFolder(parentId, name, folderType) },
+            udpCall = { udpDataSource.createFolder(parentId, name, folderType) },
+        )
 
-    suspend fun deleteFolder(folderId: String): Boolean {
-        if (aisClient == null) {
-            return udpDataSource.deleteFolder(folderId)
-        }
-        return try {
-            aisClient.deleteFolder(folderId)
-        } catch (e: AisCapabilityUnavailableException) {
-            udpDataSource.deleteFolder(folderId)
-        } catch (e: AisHttpException) {
-            if (e.statusCode == 405 || e.statusCode == 501) {
-                udpDataSource.deleteFolder(folderId)
-            } else {
-                throw e
-            }
-        }
-    }
+    suspend fun renameFolder(folderId: String, parentId: String, newName: String, folderType: Int = -1): String =
+        withFallback(
+            aisCall = { it.renameFolder(folderId, newName) },
+            udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType) },
+        )
 
-    suspend fun deleteItem(itemId: String): Boolean {
-        if (aisClient == null) {
-            return udpDataSource.deleteItem(itemId)
-        }
+    suspend fun deleteFolder(folderId: String): Boolean =
+        withFallback(
+            aisCall = { it.deleteFolder(folderId) },
+            udpCall = { udpDataSource.deleteFolder(folderId) },
+        )
+
+    suspend fun purgeFolder(folderId: String): Boolean =
+        withFallback(
+            aisCall = { it.purgeFolder(folderId) },
+            udpCall = { udpDataSource.purgeFolder(folderId) },
+        )
+
+    suspend fun moveItem(itemId: String, targetFolderId: String, newName: String = ""): String =
+        withFallback(
+            aisCall = { it.moveItem(itemId, targetFolderId, newName) },
+            udpCall = { udpDataSource.moveItem(itemId, targetFolderId, newName) },
+        )
+
+    suspend fun renameItem(itemId: String, currentFolderId: String, newName: String): String =
+        withFallback(
+            aisCall = { it.renameItem(itemId, newName) },
+            udpCall = { udpDataSource.renameItem(itemId, currentFolderId, newName) },
+        )
+
+    suspend fun deleteItem(itemId: String): Boolean =
+        withFallback(
+            aisCall = { it.deleteItem(itemId) },
+            udpCall = { udpDataSource.deleteItem(itemId) },
+        )
+
+    private suspend inline fun <T> withFallback(
+        aisCall: (AisOperations) -> T,
+        udpCall: () -> T,
+    ): T {
+        val ais = aisClient ?: return udpCall()
         return try {
-            aisClient.deleteItem(itemId)
+            aisCall(ais)
         } catch (e: AisCapabilityUnavailableException) {
-            udpDataSource.deleteItem(itemId)
+            udpCall()
         } catch (e: AisHttpException) {
             if (e.statusCode == 405 || e.statusCode == 501) {
-                udpDataSource.deleteItem(itemId)
+                udpCall()
             } else {
                 throw e
             }
