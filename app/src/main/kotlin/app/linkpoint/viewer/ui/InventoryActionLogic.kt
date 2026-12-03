@@ -1,0 +1,151 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import java.util.UUID
+
+sealed interface InventoryTarget {
+    val id: UUID
+    val name: String
+
+    data class Folder(val folder: InventoryFolder) : InventoryTarget {
+        override val id: UUID get() = folder.id
+        override val name: String get() = folder.name
+    }
+
+    data class Item(val item: InventoryItem) : InventoryTarget {
+        override val id: UUID get() = item.id
+        override val name: String get() = item.name
+    }
+}
+
+enum class InventoryPrimaryTapDecision {
+    OPEN_LANDMARK_TELEPORT_CONFIRM,
+    OPEN_NOTECARD_READER,
+    OPEN_ACTION_SHEET,
+}
+
+data class InventoryActionCapabilities(
+    val isProtectedSystemFolder: Boolean,
+    val isTrashRootFolder: Boolean,
+    val canCreateSubfolder: Boolean,
+    val canRename: Boolean,
+    val canMove: Boolean,
+    val canMoveToTrash: Boolean,
+    val canDeletePermanentlyWithConfirm: Boolean,
+    val canEmptyTrashWithConfirm: Boolean,
+)
+
+data class InventoryVisibleEntries(
+    val isGlobalSearch: Boolean,
+    val folders: List<InventoryFolder>,
+    val items: List<InventoryItem>,
+)
+
+/**
+ * Pure, testable UI rules for `InventoryScreen` search, primary item taps, and long-press
+ * organization actions.
+ */
+object InventoryActionLogic {
+
+    const val ASSET_LANDMARK = 3
+    const val ASSET_CLOTHING = 5
+    const val ASSET_OBJECT = 6
+    const val ASSET_NOTECARD = 7
+    const val ASSET_BODY_PART = 13
+    const val ASSET_GESTURE = 21
+
+    fun assetTypeLabel(type: Int): String = when (type) {
+        0 -> "Texture"
+        1 -> "Sound"
+        2 -> "Calling card"
+        ASSET_LANDMARK -> "Landmark"
+        ASSET_CLOTHING -> "Clothing"
+        ASSET_OBJECT -> "Object"
+        ASSET_NOTECARD -> "Notecard"
+        10 -> "Script"
+        ASSET_BODY_PART -> "Body part"
+        20 -> "Animation"
+        ASSET_GESTURE -> "Gesture"
+        49 -> "Mesh"
+        56 -> "Settings"
+        else -> "Item ($type)"
+    }
+
+    /**
+     * Resolves visible folders and items:
+     * - When [query] is blank, shows the direct children and items of [currentFolderId].
+     * - When [query] is non-blank, searches across ALL loaded folders and items in [state].
+     */
+    fun resolveVisibleEntries(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+    ): InventoryVisibleEntries {
+        val trimmed = query.trim()
+        return if (trimmed.isEmpty()) {
+            InventoryVisibleEntries(
+                isGlobalSearch = false,
+                folders = state.children(currentFolderId),
+                items = state.items[currentFolderId].orEmpty(),
+            )
+        } else {
+            InventoryVisibleEntries(
+                isGlobalSearch = true,
+                folders = state.searchFolders(trimmed),
+                items = state.searchItems(trimmed),
+            )
+        }
+    }
+
+    /** Primary single-tap behavior on an [InventoryItem]. */
+    fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision = when (item.assetType) {
+        ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM
+        ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
+        else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+    }
+
+    /**
+     * Computes which organization actions are permitted for [target]:
+     * - Protected system folders (`typeDefault != -1` or `rootId`) can NEVER be renamed, moved, or deleted.
+     * - Deleting user folders or items moves them to Trash first when Trash exists and they are not
+     *   already in Trash; permanent deletion is only offered (with confirmation) once in Trash or
+     *   when the grid has no Trash folder.
+     */
+    fun capabilitiesFor(state: InventoryState, target: InventoryTarget): InventoryActionCapabilities {
+        val trashId = state.trashFolderId()
+        return when (target) {
+            is InventoryTarget.Folder -> {
+                val folder = target.folder
+                val protected = state.isProtectedFolder(folder.id)
+                val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
+                val inTrash = state.isFolderInTrash(folder.id)
+                InventoryActionCapabilities(
+                    isProtectedSystemFolder = protected,
+                    isTrashRootFolder = isTrashRoot,
+                    canCreateSubfolder = !isTrashRoot,
+                    canRename = !protected,
+                    canMove = !protected,
+                    canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
+                    canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
+                    canEmptyTrashWithConfirm = isTrashRoot,
+                )
+            }
+            is InventoryTarget.Item -> {
+                val item = target.item
+                val inTrash = state.isItemInTrash(item)
+                InventoryActionCapabilities(
+                    isProtectedSystemFolder = false,
+                    isTrashRootFolder = false,
+                    canCreateSubfolder = trashId == null || !state.isInSubtree(item.parentId, trashId),
+                    canRename = true,
+                    canMove = true,
+                    canMoveToTrash = trashId != null && !inTrash,
+                    canDeletePermanentlyWithConfirm = inTrash || trashId == null,
+                    canEmptyTrashWithConfirm = false,
+                )
+            }
+        }
+    }
+}

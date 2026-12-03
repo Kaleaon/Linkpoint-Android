@@ -125,4 +125,127 @@ class AisClientTest {
         val resultId = aisClient.postInventory("folder-1", """{"name":"Custom"}""")
         assertEquals("custom-vendor-id-1234", resultId)
     }
+
+    @Test
+    fun testRenameMovePurgeAndEscapedFolderCreation() = runBlocking {
+        val calls = mutableListOf<Triple<String, String, String?>>()
+        val headersSeen = mutableListOf<Map<String, String>>()
+        val transport = OkHttpAisTransport { method, url, body, headers ->
+            calls += Triple(method, url, body)
+            headersSeen += headers
+            when {
+                method == "POST" -> AisHttpResponse(
+                    201,
+                    """{"_embedded":{"categories":[{"category_id":"created-cat-001","name":"Quotes \" & \\ Folder"}]}}""",
+                )
+                else -> AisHttpResponse(200, """{"id":"ok-id"}""")
+            }
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais/")
+
+        val createdId = aisClient.createFolder("parent-1", """Quotes " & \ Folder""", -1)
+        assertEquals("created-cat-001", createdId)
+        assertEquals("POST", calls[0].first)
+        assertEquals("http://grid.example/ais/category/parent-1", calls[0].second)
+        assertTrue(calls[0].third!!.contains("""Quotes \" & \\ Folder"""))
+
+        aisClient.renameFolder("created-cat-001", "Renamed Folder")
+        assertEquals("PATCH", calls[1].first)
+        assertEquals("http://grid.example/ais/category/created-cat-001", calls[1].second)
+        assertEquals("""{"name":"Renamed Folder"}""", calls[1].third)
+
+        aisClient.renameItem("item-42", "Renamed Notecard")
+        assertEquals("PATCH", calls[2].first)
+        assertEquals("http://grid.example/ais/item/item-42", calls[2].second)
+        assertEquals("""{"name":"Renamed Notecard"}""", calls[2].third)
+
+        aisClient.moveItem("item-42", "target-folder-9")
+        assertEquals("MOVE", calls[3].first)
+        assertEquals("http://grid.example/ais/item/item-42", calls[3].second)
+        assertEquals("http://grid.example/ais/category/target-folder-9", headersSeen[3]["Destination"])
+
+        assertTrue(aisClient.purgeFolder("trash-folder-14"))
+        assertEquals("DELETE", calls[4].first)
+        assertEquals("http://grid.example/ais/category/trash-folder-14/children", calls[4].second)
+    }
+
+    @Test
+    fun testCreateFolderExtractsCategoryIdFromLlsdXmlResponse() = runBlocking {
+        val llsdXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd>
+              <map>
+                <key>_embedded</key>
+                <map>
+                  <key>categories</key>
+                  <map>
+                    <key>11111111-2222-3333-4444-555555555555</key>
+                    <map>
+                      <key>category_id</key>
+                      <uuid>11111111-2222-3333-4444-555555555555</uuid>
+                      <key>name</key>
+                      <string>SL Subfolder</string>
+                    </map>
+                  </map>
+                </map>
+              </map>
+            </llsd>
+        """.trimIndent()
+        val transport = OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, llsdXml) }
+        val aisClient = AisClient(transport, "https://sim.agni.lindenlab.com:12043/cap/ais")
+        val id = aisClient.createFolder("00000000-0000-0000-0000-000000000001", "SL Subfolder")
+        assertEquals("11111111-2222-3333-4444-555555555555", id)
+    }
+
+    @Test
+    fun testUrlConnectionHttpSupportsPatchAndMoveOverLoopbackSocket() = runBlocking {
+        java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val seenRequestLines = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val seenDestinations = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val worker = Thread {
+                repeat(2) {
+                    server.accept().use { client ->
+                        val reader = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                        val reqLine = reader.readLine().orEmpty()
+                        seenRequestLines += reqLine
+                        var contentLength = 0
+                        while (true) {
+                            val header = reader.readLine() ?: break
+                            if (header.isEmpty()) break
+                            if (header.startsWith("Content-Length:", ignoreCase = true)) {
+                                contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
+                            }
+                            if (header.startsWith("Destination:", ignoreCase = true)) {
+                                seenDestinations += header.substringAfter(':').trim()
+                            }
+                        }
+                        if (contentLength > 0) {
+                            val chars = CharArray(contentLength)
+                            reader.read(chars)
+                        }
+                        val respBody = """{"id":"loopback-ok"}""".toByteArray(Charsets.UTF_8)
+                        val out = client.getOutputStream()
+                        out.write(
+                            ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${respBody.size}\r\nConnection: close\r\n\r\n")
+                                .toByteArray(Charsets.ISO_8859_1),
+                        )
+                        out.write(respBody)
+                        out.flush()
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+
+            val http = app.linkpoint.core.net.UrlConnectionHttp()
+            val base = "http://127.0.0.1:${server.localPort}/ais"
+            val ais = AisClient(HttpAisTransport(http), base)
+
+            assertEquals("loopback-ok", ais.renameFolder("cat-1", "Updated"))
+            assertEquals("loopback-ok", ais.moveItem("item-9", "cat-2"))
+            worker.join(3000)
+
+            assertEquals("PATCH /ais/category/cat-1 HTTP/1.1", seenRequestLines[0])
+            assertEquals("MOVE /ais/item/item-9 HTTP/1.1", seenRequestLines[1])
+            assertEquals("$base/category/cat-2", seenDestinations[0])
+        }
+    }
 }

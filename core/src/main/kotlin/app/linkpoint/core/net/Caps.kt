@@ -16,6 +16,7 @@ object Caps {
         "GetMesh",
         "GetMesh2",
         "FetchInventoryDescendents2",
+        "InventoryAPIv3",
         "ExtEnvironment",
         "ParcelVoiceInfoRequest",
         "ProvisionVoiceAccountRequest",
