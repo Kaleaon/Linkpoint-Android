@@ -46,11 +46,31 @@ class LoginTest {
     }
 
     @Test fun requestCarriesIdentityAndNoRawDeviceId() {
-        val xml = XmlRpc.methodCall("login_to_simulator", LoginClient.buildParams(req))
+        val xml = XmlRpc.methodCall("login_to_simulator", LoginClient.buildParams(req.copy(tosAccepted = true)))
         assertTrue(xml.contains("<name>channel</name><value><string>Linkpoint Viewer</string>"))
         assertTrue(xml.contains("<name>agree_to_tos</name><value><boolean>1</boolean>"))
         assertFalse(xml.contains("dev-1"))
         assertFalse(xml.contains("secret"))
+    }
+
+    @Test fun tosIsNotAssertedWithoutExplicitAcceptance() {
+        // TPV compliance: agree_to_tos / read_critical come only from the user's actual
+        // in-app acceptance and reading, never from a hardcoded default.
+        val p = LoginClient.buildParams(req)
+        assertEquals(false, p["agree_to_tos"])
+        assertEquals(false, p["read_critical"])
+        val accepted = LoginClient.buildParams(req.copy(tosAccepted = true, criticalRead = true))
+        assertEquals(true, accepted["agree_to_tos"])
+        assertEquals(true, accepted["read_critical"])
+    }
+
+    @Test fun loginVersionReflectsTheBuildVersion() {
+        // The grid must see the shell's actual stamped build version, not the fallback constant.
+        assertEquals(ViewerIdentity.VERSION, LoginClient.buildParams(req)["version"])
+        val p = LoginClient.buildParams(req.copy(viewerVersion = "2.0.0.68"))
+        assertEquals("2.0.0.68", p["version"])
+        assertEquals(LoginClient.md5Hex("Linkpoint Viewer 2.0.0.68"), p["viewer_digest"])
+        assertEquals(ViewerIdentity.VERSION, LoginClient.buildParams(req.copy(viewerVersion = "  "))["version"])
     }
 
     @Test fun mfaFieldsOnlyWhenGiven() {

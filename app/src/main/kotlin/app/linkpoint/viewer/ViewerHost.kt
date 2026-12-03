@@ -177,6 +177,9 @@ class ViewerHost(
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
+    /** Grid key whose critical login message has actually been shown to the user this session. */
+    @Volatile private var criticalMessageSeenGridKey: String? = null
     val customGrids = MutableStateFlow(prefs.loadCustomGrids())
     val contacts = MutableStateFlow(prefs.loadContacts())
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
@@ -316,8 +319,17 @@ class ViewerHost(
         start: String,
         mfaToken: String,
         savePassword: Boolean = prefs.savePasswordEnabled,
+        tosAccepted: Boolean = prefs.tosAccepted(grid.key),
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
+        // TPV compliance: never assert agree_to_tos on the user's behalf. The login screen
+        // presents the grid's Terms of Service and collects explicit acceptance first.
+        if (!tosAccepted) {
+            loginUi.value = LoginUi.Failed(
+                "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+            )
+            return
+        }
         loginUi.value = LoginUi.Working
         scope.launch {
             try {
@@ -325,6 +337,10 @@ class ViewerHost(
                     grid = grid, username = name, password = password, start = start, mfaToken = mfaToken,
                     mfaHash = prefs.mfaHash(grid.key, name), deviceId = prefs.deviceId,
                     platformVersion = "Android ${Build.VERSION.RELEASE}",
+                    // The real CI-stamped build version, so the grid sees the actual build.
+                    viewerVersion = BuildConfig.VERSION_NAME,
+                    tosAccepted = true,
+                    criticalRead = criticalMessageSeenGridKey == grid.key,
                 )
                 val result = LoginClient.login(http, req)
                 result.mfaHash?.let { if (remember) prefs.saveMfaHash(grid.key, name, it) }
@@ -344,6 +360,10 @@ class ViewerHost(
                 loginUi.value = LoginUi.Idle
                 withContext(Dispatchers.Main) { ContextCompat.startForegroundService(app, Intent(app, ViewerService::class.java)) }
             } catch (e: LoginFailure) {
+                // A critical-message refusal has now actually displayed the grid's message to
+                // the user (LoginUi.Failed shows it), so the next attempt for this grid may
+                // honestly assert read_critical.
+                if (e.code == "critical_message") criticalMessageSeenGridKey = grid.key
                 loginUi.value = if (e.mfaRequired) LoginUi.NeedsMfa(e.message) else LoginUi.Failed(e.message)
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")

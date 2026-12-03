@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -129,6 +130,9 @@ fun LoginScreen(host: ViewerHost) {
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
     var mfa by remember { mutableStateOf("") }
+    // TPV compliance: the grid's Terms of Service must be presented and explicitly
+    // accepted before login may assert agree_to_tos. Acceptance is per grid and persisted.
+    var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
     var menu by remember { mutableStateOf(false) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
     var startMenu by remember { mutableStateOf(false) }
@@ -147,6 +151,10 @@ fun LoginScreen(host: ViewerHost) {
         start = dest.toStartLocationUri()
         compactPane = CompactLoginPane.SIGN_IN
         host.consumePendingLoginDestination()
+    }
+
+    LaunchedEffect(gridKey) {
+        tosAccepted = prefs.tosAccepted(gridKey)
     }
 
     LaunchedEffect(gridKey, name) {
@@ -236,6 +244,7 @@ fun LoginScreen(host: ViewerHost) {
 
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
         val formContent: @Composable ColumnScope.() -> Unit = {
+            val uriHandler = LocalUriHandler.current
             val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
             when (layout.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> {
@@ -572,6 +581,38 @@ fun LoginScreen(host: ViewerHost) {
                     }
                 }
             }
+            // Terms of Service presentation + explicit acceptance (TPV compliance).
+            // Login stays blocked until the user accepts THIS grid's terms; acceptance
+            // is persisted per grid and is the only source of the agree_to_tos assertion.
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (grid.termsUrl.isNotBlank()) {
+                    TextButton(
+                        onClick = { uriHandler.openUri(grid.termsUrl) },
+                        enabled = !working,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("login_tos_link"),
+                    ) {
+                        Text("Read the ${grid.label} Terms of Service")
+                    }
+                } else {
+                    Text(
+                        "Before logging in, read the Terms of Service published by ${grid.label} on its website.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                ThemedCheckboxRow(
+                    title = "I agree to the Terms of Service of the grid I'm logging into",
+                    checked = tosAccepted,
+                    onCheckedChange = { checked ->
+                        tosAccepted = checked
+                        prefs.setTosAccepted(grid.key, checked)
+                    },
+                    enabled = !working,
+                    modifier = Modifier.testTag("login_tos_checkbox"),
+                )
+            }
             when (val u = ui) {
                 is LoginUi.Failed -> Text(
                     text = u.message,
@@ -581,8 +622,8 @@ fun LoginScreen(host: ViewerHost) {
                 else -> Unit
             }
             Button(
-                onClick = { host.login(grid, name, password, rememberMe, start, mfa, savePassword) },
-                enabled = !working && name.isNotBlank() && password.isNotEmpty() && (!customStartMode || selectedDest != null),
+                onClick = { host.login(grid, name, password, rememberMe, start, mfa, savePassword, tosAccepted) },
+                enabled = !working && name.isNotBlank() && password.isNotEmpty() && tosAccepted && (!customStartMode || selectedDest != null),
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -603,6 +644,12 @@ fun LoginScreen(host: ViewerHost) {
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
+            )
+            Text(
+                "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("login_linden_disclosure"),
             )
         }
 

@@ -120,6 +120,19 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("save_password", false)
         set(v) = sp.edit().putBoolean("save_password", v).apply()
 
+    /**
+     * Per-grid Terms of Service acceptance (TPV compliance): true only after the user has
+     * been shown that grid's ToS on the login screen and explicitly accepted it. Login may
+     * assert `agree_to_tos` for a grid only while this is set for that grid.
+     */
+    fun tosAccepted(gridKey: String): Boolean =
+        gridKey.isNotBlank() && sp.getBoolean("tos_accepted_$gridKey", false)
+
+    fun setTosAccepted(gridKey: String, accepted: Boolean) {
+        if (gridKey.isBlank()) return
+        sp.edit().putBoolean("tos_accepted_$gridKey", accepted).apply()
+    }
+
     fun savedPassword(grid: String, name: String): String {
         if (grid.isBlank() || name.isBlank()) return ""
         return secrets.get(AccountKey.passwordStorageKey(grid, name))

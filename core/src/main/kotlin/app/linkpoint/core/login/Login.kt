@@ -32,6 +32,8 @@ data class Grid(
     val destinationsUrl: String = "",
     val gridInfoUrl: String = "",
     val statusApiUrl: String = "",
+    /** Where this grid's Terms of Service can be read, shown on the login screen before acceptance. */
+    val termsUrl: String = "",
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
@@ -47,6 +49,7 @@ data class Grid(
             splashUrl = "https://viewer-splash.secondlife.com/",
             destinationsUrl = "https://secondlife.com/destinations",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
+            termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
         )
         val ADITI = Grid(
             key = "aditi",
@@ -55,6 +58,7 @@ data class Grid(
             splashUrl = "https://viewer-splash.secondlife.com/",
             destinationsUrl = "https://secondlife.com/destinations",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
+            termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
         )
         val OSGRID = Grid(
             key = "osgrid",
@@ -109,6 +113,7 @@ data class Grid(
                     destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(g.destinationsUrl),
                     gridInfoUrl = LoginClient.sanitizeOptionalHttpUrl(g.gridInfoUrl),
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
+                    termsUrl = LoginClient.sanitizeOptionalHttpUrl(g.termsUrl),
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -135,6 +140,23 @@ data class LoginRequest(
     /** A random id kept on this install; hashed into the id0 / mac fields, never sent raw. */
     val deviceId: String,
     val platformVersion: String = "Android",
+    /**
+     * The actual build version of the running shell (Android: `BuildConfig.VERSION_NAME`,
+     * CI-stamped `2.0.0.<run>`). Sent as the login `version` so the grid sees the real build,
+     * not a source constant. Defaults to [ViewerIdentity.VERSION] as a fallback.
+     */
+    val viewerVersion: String = ViewerIdentity.VERSION,
+    /**
+     * True only when the user has actually been shown this grid's Terms of Service in the
+     * shell and explicitly accepted them. Login asserts `agree_to_tos` from this flag and
+     * nothing else — it is never hardcoded.
+     */
+    val tosAccepted: Boolean = false,
+    /**
+     * True only after the grid's critical message has actually been displayed to the user
+     * (a `critical` login refusal surfaces it; the next attempt may then assert this).
+     */
+    val criticalRead: Boolean = false,
 )
 
 data class Buddy(val id: String, val rightsGiven: Int, val rightsHas: Int)
@@ -171,7 +193,7 @@ object LoginClient {
         "presence" to ("already_logged_in" to "This account is already logged in. Wait a minute and try again, or log out of the other session."),
         "tos" to ("terms" to "The grid requires you to accept its Terms of Service before logging in."),
         "update" to ("update_required" to "The grid requires a newer viewer version."),
-        "critical" to ("critical_message" to "The grid has a critical message that must be read before logging in."),
+        "critical" to ("critical_message" to "The grid has a critical message that must be read before logging in:"),
         "disabled" to ("account_disabled" to "This account has been disabled."),
         "mfa_failure" to ("mfa_failed" to "The multi-factor code was not accepted. Try the next code."),
     )
@@ -229,14 +251,16 @@ object LoginClient {
         params["passwd"] = hashPassword(req.password)
         params["start"] = normalizeStart(req.start)
         params["channel"] = ViewerIdentity.CHANNEL
-        params["version"] = ViewerIdentity.VERSION
+        val buildVersion = req.viewerVersion.trim().take(32).ifEmpty { ViewerIdentity.VERSION }
+        params["version"] = buildVersion
         params["platform"] = "Android"
         params["platform_version"] = req.platformVersion
         params["mac"] = md5Hex(req.deviceId + ":mac")
         params["id0"] = md5Hex(req.deviceId)
-        params["viewer_digest"] = md5Hex(ViewerIdentity.IDENTITY)
-        params["agree_to_tos"] = true
-        params["read_critical"] = true
+        params["viewer_digest"] = md5Hex("${ViewerIdentity.CHANNEL} $buildVersion")
+        // Asserted only from the user's actual in-app acceptance / reading — never hardcoded.
+        params["agree_to_tos"] = req.tosAccepted
+        params["read_critical"] = req.criticalRead
         params["options"] = OPTIONS
         if (req.mfaToken.isNotBlank()) params["token"] = req.mfaToken.replace(Regex("\\s+"), "").take(32)
         if (req.mfaHash.isNotBlank()) params["mfa_hash"] = req.mfaHash.take(256)
@@ -251,7 +275,13 @@ object LoginClient {
             reason = reason,
             code = known?.first ?: "login_failed",
             mfaRequired = reason == "mfa_challenge" || reason == "mfa_failure",
-            message = known?.second ?: (gridMessage?.takeIf { it.isNotBlank() } ?: "Login failed"),
+            // For a critical-message refusal the grid's own text IS the message the user must
+            // read before a retry may assert read_critical, so surface it verbatim after the label.
+            message = if (reason == "critical" && !gridMessage.isNullOrBlank()) {
+                "${known.second} $gridMessage"
+            } else {
+                known?.second ?: (gridMessage?.takeIf { it.isNotBlank() } ?: "Login failed")
+            },
             gridMessage = gridMessage,
         )
     }
