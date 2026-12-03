@@ -9,8 +9,8 @@ import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrimRender
+import app.linkpoint.core.scene.WaterPrimWind
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -57,7 +57,10 @@ import java.util.UUID
  * here too: [bindEnvironmentMap] (same policy as the region water's,
  * design §6 W-3) puts the reflections texture on every live prim-water
  * instance, and a prim created after the cubemap landed starts in the
- * bound state.
+ * bound state. The renderer-specific keys S/W/O (spec §3) ARE done here
+ * too, via [WaterPrimWind]: the time scale S scales uTime, the wind
+ * rotation O turns the wave directions in world frame, and the wind
+ * speed W scales their scroll rate.
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -404,15 +407,23 @@ class WaterPrimRenderer(
         val am = if (st.sunUp) st.sunAmbient else st.moonAmbient
         mi.setParameter("uSurfaceAmbient", am[0].toFloat(), am[1].toFloat(), am[2].toFloat())
         mi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
-        mi.setParameter("uTime", timeSeconds)
+        // Wind + time scale (spec §3 S/W/O, :core WaterPrimWind): the
+        // description's wave directions are prim-local (rotate with prim
+        // yaw); the resolver turns them into world frame, rotates them by
+        // the wind rotation O, and scales their scroll rate by the wind
+        // speed W. The time scale S scales uTime, so it moves every
+        // time-driven term in water.mat at once (normal-map scroll,
+        // analytic phase, displacer wake). With no keys the resolved
+        // values are today's values.
+        val wind = WaterPrimWind.resolve(
+            p.largeWaveDirection, p.smallWaveDirection, entry.rotation,
+            p.windSpeed, p.windRotation, p.timeScale,
+        )
+        mi.setParameter("uTime", WaterPrimWind.scaledTime(timeSeconds, p.timeScale))
         mi.setParameter("uPixelAngle", pixelAngle)
         mi.setParameter("uWaterHeight", entry.plan.waterLevel)
-        // Prim-local wave directions (spec §3) rotated into world frame by
-        // the prim's yaw — the shader scrolls on world XY.
-        val w1 = entry.rotation.rotate(Vec3(p.largeWaveDirection[0], p.largeWaveDirection[1], 0f))
-        val w2 = entry.rotation.rotate(Vec3(p.smallWaveDirection[0], p.smallWaveDirection[1], 0f))
-        mi.setParameter("uWaveDir1", w1.x, w1.y)
-        mi.setParameter("uWaveDir2", w2.x, w2.y)
+        mi.setParameter("uWaveDir1", wind.largeDirection[0], wind.largeDirection[1])
+        mi.setParameter("uWaveDir2", wind.smallDirection[0], wind.smallDirection[1])
         val ns = p.waveletNormalScale
         mi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
         mi.setParameter("uWaterBlend", 0f)

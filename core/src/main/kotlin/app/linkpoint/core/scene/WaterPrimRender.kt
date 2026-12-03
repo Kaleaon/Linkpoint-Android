@@ -72,9 +72,11 @@ object WaterPrimRender {
      * Effective water parameters for one prim: the description tokens win
      * where present, everything else falls back to the region/parcel EEP
      * water. Colour and clarity always come from face 0 (spec §2). The
-     * renderer-specific keys (R/D/P/W/O/T/S/C/V/Y/U) pass through as-is;
-     * the trunk water.mat does not consume them yet — they are recorded
-     * here so the renderer can grow into them without a second parse.
+     * renderer-specific keys S/W/O are consumed by WaterPrimRenderer via
+     * WaterPrimWind (time scale on uTime, wind speed/rotation on the wave
+     * directions); R/D/P/T/C/V/Y pass through as-is — water.mat has no
+     * consumer for them yet, and they are recorded here so the renderer
+     * can grow into them without a second parse.
      */
     data class ResolvedWaterParams(
         val colour: Rgb,
