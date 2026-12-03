@@ -75,6 +75,10 @@ class MockGrid(
     val moneyTransfers = java.util.concurrent.CopyOnWriteArrayList<RecordedTransfer>()
     val payPriceConfigs = java.util.concurrent.ConcurrentHashMap<UUID, Pair<Int, List<Int>>>()
     val objectMetadata = java.util.concurrent.ConcurrentHashMap<UUID, Triple<UUID, String, String>>()
+    val groupObjectOwners = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    val knownGroupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>().apply {
+        put(GROUP_ID, "Mock Builders")
+    }
 
     companion object {
         val TEX_CHECKER = UUID.fromString("c0c0c0c0-0000-4000-8000-000000000001")
@@ -288,6 +292,17 @@ class MockGrid(
                         }
                         send(Msg.UUIDNameReply, w.toByteArray())
                     }
+                    Msg.UUIDGroupNameRequest -> {
+                        val r = WireReader(p.body)
+                        val n = r.u8()
+                        val ids = List(n) { r.uuid() }
+                        val resolved = ids.mapNotNull { id -> knownGroupNames[id]?.let { id to it } }
+                        if (resolved.isNotEmpty()) {
+                            val w = WireWriter().u8(resolved.size)
+                            resolved.forEach { (id, name) -> w.uuid(id).str1(name) }
+                            send(Msg.UUIDGroupNameReply, w.toByteArray())
+                        }
+                    }
                     Msg.AvatarPropertiesRequest -> {
                         val r = WireReader(p.body); r.uuid(); r.uuid(); val who = r.uuid()
                         send(Msg.AvatarPropertiesReply, WireWriter().uuid(agent).uuid(who).uuid(UUID(9, 9)).uuid(UUID(0, 0)).uuid(UUID(0, 0))
@@ -373,11 +388,17 @@ class MockGrid(
                             }
                             else -> Triple(FRIEND, "Mock Vendor", "Scripted vendor")
                         }
-                        val groupId = if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
+                        val deededGroup = groupObjectOwners[objectId]
+                        val groupId = when {
+                            deededGroup != null -> deededGroup
+                            configured == null && objectId.mostSignificantBits == 0x1234L -> GROUP_ID
+                            else -> UUID(0, 0)
+                        }
+                        val wireOwnerId = if (deededGroup != null) UUID(0, 0) else ownerId
                         val w = WireWriter()
                             .u32(reqFlags)
                             .uuid(objectId)
-                            .uuid(ownerId)
+                            .uuid(wireOwnerId)
                             .uuid(groupId)
                         repeat(5) { w.u32(0x7FFFFFFFL) }
                         w.s32(10).u8(0).s32(0).u32(0).uuid(ownerId).str1(name).str1(desc)
@@ -563,10 +584,13 @@ class MockGrid(
         val w = WireWriter().u8(localIds.size.coerceAtMost(255))
         for (localId in localIds.take(255)) {
             val objId = UUID(0x1234, localId)
+            val deededGroup = groupObjectOwners[objId]
+            val wireOwnerId = if (deededGroup != null) deededGroup else FRIEND
+            val wireGroupId = deededGroup ?: GROUP_ID
             w.uuid(objId)
                 .uuid(FRIEND) // CreatorID
-                .uuid(FRIEND) // OwnerID
-                .uuid(GROUP_ID) // GroupID
+                .uuid(wireOwnerId) // OwnerID
+                .uuid(wireGroupId) // GroupID
                 .u64(1_700_000_000_000_000L) // CreationDate
                 .u32(0x7FFFFFFFL).u32(0x7FFFFFFFL).u32(0L).u32(0L).u32(0x0008E000L)
                 .s32(10).u8(0).s32(0)

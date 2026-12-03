@@ -644,7 +644,6 @@ class ViewerSession(
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
-        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
@@ -675,7 +674,7 @@ class ViewerSession(
             voice.localAgentId = agentId
             voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
-            _knownNames.value = names.toMap()
+            syncKnownNames()
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             _inventory.value = InventoryState(
@@ -1298,7 +1297,7 @@ class ViewerSession(
             }
             is Incoming.UuidNames -> {
                 for ((id, first, last) in m.names) names[id] = "$first $last".trim()
-                _knownNames.value = names.toMap()
+                syncKnownNames()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
@@ -1307,6 +1306,7 @@ class ViewerSession(
             }
             is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
                 val missingAgents = ArrayList<UUID>()
+                val missingGroups = ArrayList<UUID>()
                 var namesChanged = false
                 _objectProperties.update { prev ->
                     val next = LinkedHashMap(prev)
@@ -1340,13 +1340,17 @@ class ViewerSession(
                         }
                         val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                         val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                        if (validOwner != null) {
-                            _objectOwners.update { it + (item.objectId to validOwner) }
-                            scene.applyObjectOwner(item.objectId, validOwner)
-                            if (!names.containsKey(validOwner)) missingAgents += validOwner
-                        } else if (validGroup != null) {
+                        val isGroupOwned = validGroup != null && (validOwner == null || validOwner == validGroup)
+                        if (isGroupOwned) {
                             _objectOwners.update { it + (item.objectId to validGroup) }
                             _groupOwnedObjects.update { it + item.objectId }
+                            scene.applyObjectOwner(item.objectId, validGroup)
+                            missingGroups += validGroup
+                        } else if (validOwner != null) {
+                            _objectOwners.update { it + (item.objectId to validOwner) }
+                            _groupOwnedObjects.update { it - item.objectId }
+                            scene.applyObjectOwner(item.objectId, validOwner)
+                            if (!names.containsKey(validOwner)) missingAgents += validOwner
                         }
                         merged.creatorId?.let { cid ->
                             if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
@@ -1361,8 +1365,9 @@ class ViewerSession(
                     }
                     next
                 }
-                if (namesChanged) _knownNames.value = names.toMap()
+                if (namesChanged) syncKnownNames()
                 if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
+                if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
             }
             is Incoming.UuidGroupNames -> {
                 val updates = m.names.filter { it.first != UUID(0, 0) && it.second.isNotBlank() }.toMap()
@@ -1423,15 +1428,19 @@ class ViewerSession(
                 }
                 if (m.name.isNotBlank()) {
                     names[m.objectId] = m.name.trim()
-                    _knownNames.value = names.toMap()
+                    syncKnownNames()
                 }
-                if (m.ownerId != nilId) {
-                    _objectOwners.update { it + (m.objectId to m.ownerId) }
-                    scene.applyObjectOwner(m.objectId, m.ownerId)
-                    requestNames(listOf(m.ownerId))
-                } else if (m.groupId != nilId) {
+                val isGroupOwned = m.groupId != nilId && (m.ownerId == nilId || m.ownerId == m.groupId)
+                if (isGroupOwned) {
                     _objectOwners.update { it + (m.objectId to m.groupId) }
                     _groupOwnedObjects.update { it + m.objectId }
+                    scene.applyObjectOwner(m.objectId, m.groupId)
+                    requestGroupNames(listOf(m.groupId))
+                } else if (m.ownerId != nilId) {
+                    _objectOwners.update { it + (m.objectId to m.ownerId) }
+                    _groupOwnedObjects.update { it - m.objectId }
+                    scene.applyObjectOwner(m.objectId, m.ownerId)
+                    requestNames(listOf(m.ownerId))
                 }
             }
             is Incoming.TeleportStart -> {
@@ -1721,7 +1730,7 @@ class ViewerSession(
                 system("${m.fromName} accepted your friendship offer")
                 _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
                 names[from] = m.fromName
-                _knownNames.value = names.toMap()
+                syncKnownNames()
             }
             ImDialog.FRIENDSHIP_DECLINED -> system("${m.fromName} declined your friendship offer")
             ImDialog.GROUP_NOTICE_REQUESTED -> onGroupNoticeIm(m)
@@ -1810,6 +1819,13 @@ class ViewerSession(
         groupNames[groupId]?.takeIf { it.isNotBlank() && it != "—" }
             ?: _groups.value.firstOrNull { it.id == groupId }?.name?.takeIf { it.isNotBlank() && it != "—" }
 
+    private fun syncKnownNames() {
+        val merged = HashMap<UUID, String>(groupNames.size + names.size)
+        merged.putAll(groupNames)
+        merged.putAll(names)
+        _knownNames.value = merged
+    }
+
     private fun applyAgentGroupList(list: List<GroupInfo>) {
         val nameUpdates = list.filter { it.name.isNotBlank() }.associate { it.id to it.name }
         if (nameUpdates.isNotEmpty()) groupNames.putAll(nameUpdates)
@@ -1818,11 +1834,12 @@ class ViewerSession(
             g.copy(name = resolved)
         }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
         _groups.value = merged
-        if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates)
+        if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates) else syncKnownNames()
     }
 
     private fun applyGroupNames(updates: Map<UUID, String>) {
         groupNames.putAll(updates)
+        syncKnownNames()
         _groups.update { list ->
             list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
         }
@@ -2513,8 +2530,8 @@ class ViewerSession(
             ?: fallbackOwnerId?.takeIf { it != nilId }
             ?: scene.findByFullId(objectId)?.ownerId?.takeIf { it != nilId }
             ?: return null
-        if (ownerId in _groupOwnedObjects.value) {
-            return _groups.value.firstOrNull { it.id == ownerId }?.name?.let { "$it (Group)" } ?: "Group-owned"
+        if (objectId in _groupOwnedObjects.value) {
+            return resolveGroupNameOrNull(ownerId)?.let { "$it (Group)" } ?: "Group-owned"
         }
         return names[ownerId]
     }
@@ -2641,7 +2658,7 @@ class ViewerSession(
         scene.get(localId)?.fullId?.let { oid ->
             if (cleanName.isNotEmpty()) {
                 names[oid] = cleanName
-                _knownNames.value = HashMap(names)
+                syncKnownNames()
             }
             _objectProperties.update { map ->
                 val cur = map[oid] ?: return@update map

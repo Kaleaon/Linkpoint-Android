@@ -460,4 +460,50 @@ class LindenPaymentTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun groupOwnedObjectsResolveGroupNameOnPropertiesFamilyAndObjectProperties() = runBlocking {
+        MockGrid().start().use { grid ->
+            val externalGroupA = UUID.fromString("b1b1b1b1-0000-4000-8000-000000000001")
+            val externalGroupB = UUID.fromString("b2b2b2b2-0000-4000-8000-000000000002")
+            grid.knownGroupNames[externalGroupA] = "Starlight Venue Collective"
+            grid.knownGroupNames[externalGroupB] = "Harbor Guild"
+
+            // Deeded vendor via ObjectPropertiesFamily (OwnerID = nil, GroupID = externalGroupA)
+            val groupVendorId = UUID.fromString("66666666-7777-4888-8999-000000000010")
+            grid.payPriceConfigs[groupVendorId] = 20 to listOf(20, 40, 80, 160)
+            grid.objectMetadata[groupVendorId] = Triple(UUID(0, 0), "Group Donation Kiosk", "Supports live events")
+            grid.groupObjectOwners[groupVendorId] = externalGroupA
+
+            // Deeded scene object #30 via ObjectSelect -> ObjectProperties (OwnerID == GroupID == externalGroupB)
+            val signId = UUID(0x1234, 30L)
+            grid.groupObjectOwners[signId] = externalGroupB
+
+            val http = UrlConnectionHttp()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val login = LoginClient.login(
+                http,
+                LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "group-pay-test"),
+            )
+            val s = ViewerSession(http, scope)
+            s.connect(login)
+            eventually(what = "initial balance") { s.balance.value?.takeIf { it == 1234 } }
+
+            val payPrice = s.requestObjectPayPrice(groupVendorId)
+            assertNotNull(payPrice)
+            eventually(what = "group vendor owner resolved via UUIDGroupNameReply") {
+                s.knownObjectOwnerName(groupVendorId)?.takeIf { it == "Starlight Venue Collective (Group)" }
+            }
+            assertTrue(groupVendorId in s.groupOwnedObjects.value)
+
+            s.inspectObject(30L)
+            eventually(what = "deeded scene object owner resolved via ObjectProperties + UUIDGroupNameReply") {
+                s.knownObjectOwnerName(signId)?.takeIf { it == "Harbor Guild (Group)" }
+            }
+            assertTrue(signId in s.groupOwnedObjects.value)
+
+            s.logout()
+            scope.cancel()
+        }
+    }
 }

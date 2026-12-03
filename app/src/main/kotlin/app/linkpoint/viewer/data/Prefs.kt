@@ -7,6 +7,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import java.util.UUID
@@ -233,12 +234,12 @@ class Prefs(private val sp: SharedPreferences) {
     /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
     var updateSkippedTag: String
         get() = sp.getString("update_skipped_tag", "") ?: ""
-        set(v) = sp.edit().putString("update_skipped_tag", v).apply()
+        set(v) = sp.edit { putString("update_skipped_tag", v) }
 
     /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
     var updateLastCheckMs: Long
         get() = sp.getLong("update_last_check_ms", 0L)
-        set(v) = sp.edit().putLong("update_last_check_ms", v).apply()
+        set(v) = sp.edit { putLong("update_last_check_ms", v) }
 
     /** Timestamp of the most recent Android ApplicationExitInfo already recorded. */
     var bugLastExitTimestampMs: Long
@@ -248,7 +249,7 @@ class Prefs(private val sp: SharedPreferences) {
     /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
     var quickTouchEnabled: Boolean
         get() = sp.getBoolean("quick_touch_enabled", false)
-        set(v) = sp.edit().putBoolean("quick_touch_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
 
     /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
     var lastMuteCrc: Long
@@ -297,13 +298,13 @@ class Prefs(private val sp: SharedPreferences) {
     /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
     var cacheLocationExternal: Boolean
         get() = sp.getBoolean("cache_location_external", false)
-        set(v) = sp.edit().putBoolean("cache_location_external", v).apply()
+        set(v) = sp.edit { putBoolean("cache_location_external", v) }
 
     fun isCacheBucketEnabled(bucket: CacheBucket): Boolean =
         sp.getBoolean("cache_bucket_${bucket.dirName}", true)
 
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
-        sp.edit().putBoolean("cache_bucket_${bucket.dirName}", enabled).apply()
+        sp.edit { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
     }
 }
 
