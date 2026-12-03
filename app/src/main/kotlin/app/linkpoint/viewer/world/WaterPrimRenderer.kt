@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.EnvironmentMapBind
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.scene.DisplacerCut
@@ -40,16 +41,23 @@ import java.util.UUID
  * itself stays in the scene graph, so picking still hits it — touch, edit
  * and right-click keep working.
  *
- * Not done here, by design: the underwater variant when the eye drops
- * below a prim's level (the "camera inside" parity from the :core
- * decision). It is the remaining follow-up, recorded in PLAN-STATE.md.
- * Displacer cuts of this prim's water (spec §3 `d`/`x`/`k`) ARE done
- * here: the caller passes the region's displacers and each prim water
- * instance takes the ones whose Z range straddles its own level. The
- * reflections cubemap bind IS done here too: [bindEnvironmentMap]
- * (same policy as the region water's, design §6 W-3) puts the
- * reflections texture on every live prim-water instance, and a prim
- * created after the cubemap landed starts in the bound state.
+ * The underwater variant (spec §4 "camera inside"): while the eye is
+ * inside a prim's water volume — ray parity against the mesh plus below
+ * the level, decided in :core ([WaterPrimRender.isEyeInsideVolume]) and
+ * carried on the [Entry] — the surface entity swaps to the underwater
+ * material instance (underwater.mat with the prim's own fog: face-0
+ * colour, clarity density modified by the `u` fog modifier), exactly the
+ * region water's swap in [EnvironmentRenderer], per prim. The
+ * description's `U0` disables the effect for that prim; an absent `U`
+ * leaves it on. The finite-box walls keep drawing while underwater and
+ * take the same modified fog density. Displacer cuts of this prim's
+ * water (spec §3 `d`/`x`/`k`) ARE done here: the caller passes the
+ * region's displacers and each prim water instance takes the ones whose
+ * Z range straddles its own level. The reflections cubemap bind IS done
+ * here too: [bindEnvironmentMap] (same policy as the region water's,
+ * design §6 W-3) puts the reflections texture on every live prim-water
+ * instance, and a prim created after the cubemap landed starts in the
+ * bound state.
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -72,6 +80,15 @@ class WaterPrimRenderer(
         val rotation: Quat,
         /** The finite-box side walls (empty unless the plan is a finite box). */
         val walls: WaterPrimRender.WallGeometry,
+        /**
+         * Whether the eye is inside this prim's water volume — ray parity
+         * against the mesh plus below the water level, decided in :core
+         * ([WaterPrimRender.isEyeInsideVolume]) at plan time in
+         * [WorldRenderer.syncWaterPrims]. The renderer swaps this prim's
+         * surface to the underwater variant while this is true, unless
+         * the description sets `U0`.
+         */
+        val underwater: Boolean,
     )
 
     private class PrimWater(
@@ -80,10 +97,14 @@ class WaterPrimRenderer(
         var vb: VertexBuffer?,
         var ib: IndexBuffer?,
         val mi: MaterialInstance,
+        /** The underwater variant (underwater.mat, the prim's own fog) — swapped in while the eye is inside this prim's water. */
+        val underwaterMi: MaterialInstance,
         var positions: FloatArray,
         var appliedNormalMap: UUID?,
         var normalMapEnabled: Boolean,
         var wall: WallWater?,
+        /** Whether the entity currently shows the underwater variant. */
+        var underwater: Boolean,
     )
 
     /**
@@ -144,6 +165,16 @@ class WaterPrimRenderer(
         else mi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
         mi.setParameter("uUseEnvironmentMap", if (bind.useEnvironmentMap) 1f else 0f)
     }
+
+    /**
+     * The effective underwater state for one entry: the eye is inside
+     * the prim's water volume, unless the description sets `U0` (spec
+     * §3, underwater effect off for this prim). An absent `U` leaves
+     * the effect on — the region/parcel EEP water has no such toggle to
+     * fall back to.
+     */
+    private fun isUnderwaterEffect(entry: Entry): Boolean =
+        entry.underwater && entry.plan.params.underwaterEffect != false
 
     /**
      * Reconcile the drawn water prims with the current plans and push the
@@ -246,14 +277,14 @@ class WaterPrimRenderer(
         return Geometry.upload(engine, face)
     }
 
-    /** Per-sync wall uniforms: the live lighting plus the prim's own water-fog parameters (face-0 colour, clarity density, water level). */
+    /** Per-sync wall uniforms: the live lighting plus the prim's own water-fog parameters (face-0 colour, clarity density, water level). The density is modified by the `u` fog modifier while the eye is inside this prim's water (WaterFog.getModifiedWaterFogDensity) — above water the raw density is returned unchanged, so the above-water look is identical. */
     private fun updateWallUniforms(wall: WallWater, entry: Entry, camera: FloatArray, light: Lighting) {
         val p = entry.plan.params
         materials.applyLight(wall.mi, light)
         materials.applyPrimWaterFog(
             wall.mi,
             floatArrayOf(p.colour.r, p.colour.g, p.colour.b),
-            p.fogDensity,
+            WaterFog.modifiedWaterFogDensity(p.fogDensity.toDouble(), p.fogModifier.toDouble(), isUnderwaterEffect(entry)).toFloat(),
             1f / maxOf(light.lightDir[2], 0.3f),
             entry.plan.waterLevel,
             camera,
@@ -270,6 +301,7 @@ class WaterPrimRenderer(
 
     private fun create(id: UUID, entry: Entry): PrimWater {
         val mi = materials.water.createInstance()
+        val underwaterMi = materials.underwater.createInstance()
         // Wave tables from the web renderer (WATER_WAVES in sky.ts) — the
         // same constants EnvironmentRenderer sets on the region water
         // instance; the analytic fallback path needs them.
@@ -302,7 +334,7 @@ class WaterPrimRenderer(
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, mi)
             .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
         scene.addEntity(entity)
-        return PrimWater(id, entity, vb, ib, mi, entry.geometry.positions, null, false, null)
+        return PrimWater(id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions, null, false, null, false)
     }
 
     private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
@@ -412,6 +444,31 @@ class WaterPrimRenderer(
         // set unconditionally every sync like the other water uniforms, so
         // a displacer that moves or leaves takes effect on the next sync.
         materials.applyDisplacers(mi, WaterPrimRender.cutsForLevel(displacers, entry.plan.waterLevel, DisplacerCut.PRIMS))
+        // Underwater variant (spec §4 "camera inside", `U` key): the
+        // prim's own underwater material instance rides every sync with
+        // the prim's fog — face-0 colour, clarity density modified by
+        // the `u` fog modifier (WaterFog.getModifiedWaterFogDensity,
+        // always the underwater branch: this instance is only bound
+        // while the eye is inside) — at the prim's level, so the swap
+        // never shows stale values. The entity swaps material instances
+        // when the eye crosses into/out of the prim's water — the region
+        // water's swap in EnvironmentRenderer, per prim.
+        val uwMi = pw.underwaterMi
+        uwMi.setParameter("uFogColor", c.r, c.g, c.b)
+        uwMi.setParameter("uFogDensity", WaterFog.modifiedWaterFogDensity(p.fogDensity.toDouble(), p.fogModifier.toDouble(), true).toFloat())
+        uwMi.setParameter("uFogKS", WaterFog.waterFogKS(st.lightDirection[2]).toFloat())
+        uwMi.setParameter("uWaterHeight", entry.plan.waterLevel)
+        uwMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
+        uwMi.setParameter("uSurfaceAmbient", am[0].toFloat(), am[1].toFloat(), am[2].toFloat())
+        uwMi.setParameter("uLightColor", st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
+        val wantUnderwater = isUnderwaterEffect(entry)
+        if (wantUnderwater != pw.underwater) {
+            val inst = engine.renderableManager.getInstance(pw.entity)
+            if (inst != 0) {
+                engine.renderableManager.setMaterialInstanceAt(inst, 0, if (wantUnderwater) uwMi else mi)
+            }
+            pw.underwater = wantUnderwater
+        }
     }
 
     private fun destroyPrim(pw: PrimWater) {
@@ -422,6 +479,7 @@ class WaterPrimRenderer(
         pw.vb?.let { engine.destroyVertexBuffer(it) }
         pw.ib?.let { engine.destroyIndexBuffer(it) }
         engine.destroyMaterialInstance(pw.mi)
+        engine.destroyMaterialInstance(pw.underwaterMi)
     }
 
     fun destroy() {

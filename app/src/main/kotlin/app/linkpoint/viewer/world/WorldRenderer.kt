@@ -918,7 +918,15 @@ class WorldRenderer(
                 is WaterPrimRender.Plan.Water -> {
                     val geometry = WaterPrimRender.surfaceFootprint(plan, mesh, wt.first, wt.second, o.scale)
                     val walls = WaterPrimRender.wallGeometry(plan, mesh, wt.first, wt.second, o.scale)
-                    entries += WaterPrimRenderer.Entry(plan, geometry, wt.second, walls)
+                    // "Camera inside" (spec §4, best-effort): the eye is in
+                    // this prim's water when it is inside the closed mesh
+                    // (ray parity) and below the water level — decided here
+                    // at plan time, while the mesh is in hand; the renderer
+                    // swaps this prim's surface to the underwater variant
+                    // while it holds.
+                    val eye = Vec3(camPos[0], camPos[1], camPos[2])
+                    val underwater = WaterPrimRender.isEyeInsideVolume(mesh, eye, plan.waterLevel, wt.first, wt.second, o.scale)
+                    entries += WaterPrimRenderer.Entry(plan, geometry, wt.second, walls, underwater)
                     hidden += o.localId
                 }
                 WaterPrimRender.Plan.NotWater -> {}

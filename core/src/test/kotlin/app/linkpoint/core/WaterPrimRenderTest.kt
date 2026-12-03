@@ -107,6 +107,48 @@ class WaterPrimRenderTest {
         assertNull(water.boxBounds)
     }
 
+    // "Camera inside" (ray parity + below the level) — the underwater test.
+
+    private fun eyeInside(obj: SimObject, eye: Vec3): Boolean {
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        return WaterPrimRender.isEyeInsideVolume(mesh, eye, plan.waterLevel, obj.position, obj.rotation, obj.scale)
+    }
+
+    @Test fun eyeInsideBoxBelowLevel() {
+        assertTrue(eyeInside(boxObj(), Vec3(10f, 20f, 30f)))
+    }
+
+    @Test fun eyeAboveLevelIsNotInside() {
+        assertFalse(eyeInside(boxObj(), Vec3(10f, 20f, 31f)))
+    }
+
+    @Test fun eyeOutsideFootprintBelowLevelIsNotInside() {
+        assertFalse(eyeInside(boxObj(), Vec3(13f, 20f, 30f)))
+    }
+
+    @Test fun eyeInsideYawRotatedBoxButNotAabbCorner() {
+        val obj = boxObj(rotation = Quat.aroundZ((PI / 4).toFloat()))
+        assertTrue(eyeInside(obj, Vec3(10f, 20f, 30f)))
+        // Inside the yawed box's AABB (half-extent 3/√2 ≈ 2.12) but
+        // outside the box itself (local x 2.12 > half-width 1 after
+        // rotating back) — the test is parity, not an AABB test.
+        assertFalse(eyeInside(obj, Vec3(11.5f, 21.5f, 30f)))
+    }
+
+    @Test fun eyeInHollowCoreIsNotInside() {
+        // The hollow core is outside the solid: the ray crosses the
+        // inner wall and the outer wall (even parity).
+        val obj = boxObj(params = PrimParams(profileHollow = 0.5f))
+        assertFalse(eyeInside(obj, Vec3(10f, 20f, 30f)))
+    }
+
+    @Test fun eyeInsidePitchedBoxBelowLevel() {
+        val pitch = Quat(0.25881905f, 0f, 0f, 0.9659258f) // 30° about X
+        val obj = boxObj(rotation = pitch)
+        assertTrue(eyeInside(obj, Vec3(10f, 20f, 30f)))
+    }
+
     // Cylinder: flat top face, same surface rule.
 
     @Test fun cylinderSurfaceIsTopFaceOnly() {
