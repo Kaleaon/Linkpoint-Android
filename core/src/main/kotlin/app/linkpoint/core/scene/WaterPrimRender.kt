@@ -83,7 +83,9 @@ object WaterPrimRender {
      * gate in water.mat, both paths — Y = 0 freezes the wave field);
      * C is consumed as uCaustics (surface-caustic shimmer on the
      * refracted colour in water.mat, from the wave-field normal);
-     * R/D/P/V pass through as-is — water.mat has no consumer for them
+     * V is consumed as uVolumetric (sun-direction brightening of the
+     * underwater fog in underwater.mat — the surface does not consume V);
+     * R/D/P pass through as-is — water.mat has no consumer for them
      * yet, and they are recorded here so the renderer can grow into them
      * without a second parse.
      */

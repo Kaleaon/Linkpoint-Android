@@ -37,7 +37,15 @@ material {
         { type : float,  name : uWaterHeight },
         { type : float3, name : uCameraPos },
         { type : float3, name : uSurfaceAmbient },
-        { type : float3, name : uLightColor }
+        { type : float3, name : uLightColor },
+        // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
+        // Phase 5 track, step (c)+(d)): see the fragment below. The sun
+        // direction rides beside it (set by the prim renderer every sync,
+        // like uLightColor); the region water never sets either and stays
+        // at the .mat default 0 — a prim without the key renders exactly
+        // as before.
+        { type : float3, name : uLightDir },
+        { type : float,  name : uVolumetric, default : 0.0 }
     ]
 }
 
@@ -78,7 +86,27 @@ fragment {
         float fogL = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
         float fogD = pow(0.98, l * kd);
         vec3 fogLinear = pow(materialParams.uFogColor, vec3(2.2));
-        color = color * fogD + fogLinear * fogL;
+        // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
+        // Phase 5 track, step (c)+(d)): a trunk choice — the spec gives
+        // the key but no formula, and a true light-shaft pass (a
+        // screen-space ray march through the volume) is out of scope for
+        // this chunk. This surface form brightens the underwater fog
+        // where the eye looks toward the sun: volumetric =
+        // max(dot(view, lightDir), 0)^2, so looking straight at the sun
+        // doubles the fog contribution at V = 1 and looking away leaves
+        // it untouched; V = 0 is today's fog exactly. Only the fog term
+        // is modulated — the refracted surface tint (color * fogD) is
+        // not. The term is gated on uVolumetric: the region water never
+        // sets the uniform (its .mat default is 0) and its uLightDir
+        // stays unset, so the normalize below only ever runs when the
+        // prim renderer has set a real sun direction beside
+        // uVolumetric = 1. water.mat (the surface) and the finite-box
+        // walls have no fog term of their own and do not consume V.
+        float volumetric = 0.0;
+        if (materialParams.uVolumetric > 0.5) {
+            volumetric = pow(max(dot(view, normalize(materialParams.uLightDir)), 0.0), 2.0);
+        }
+        color = color * fogD + fogLinear * fogL * (1.0 + materialParams.uVolumetric * volumetric);
 
         // Opacity from the fog density along the view path, as in water.mat.
         // Viewed from below viewDir.z is negative, so facing clamps to 0.12

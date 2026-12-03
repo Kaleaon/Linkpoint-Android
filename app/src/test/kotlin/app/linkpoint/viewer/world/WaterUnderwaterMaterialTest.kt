@@ -66,7 +66,12 @@ class WaterUnderwaterMaterialTest {
         assertTrue("t3", src.contains("float t3 = pow(0.98, t2 * l) - 1.0;"))
         assertTrue("L exponent 1/1.7", src.contains("pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7)"))
         assertTrue("D attenuation", src.contains("float fogD = pow(0.98, l * kd);"))
-        assertTrue("colour fogged", src.contains("color = color * fogD + fogLinear * fogL;"))
+        // Volumetric lighting (spec §3 `V`, Phase 5 track): the fog term
+        // is scaled by 1 + V * volumetric — V = 0 (or absent) is exactly
+        // this line's old form (factor 1.0), so the fog itself is
+        // unchanged; WaterVolumetricMaterialTest pins the term.
+        assertTrue("colour fogged",
+            src.contains("color = color * fogD + fogLinear * fogL * (1.0 + materialParams.uVolumetric * volumetric);"))
         assertTrue("refracted fog colour kept",
             src.contains("(materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6)"))
     }

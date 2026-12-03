@@ -66,7 +66,9 @@ import java.util.UUID
  * freezes the wave field at Y = 0 (the displacer wake keeps animating
  * — it reads raw uTime). C rides as uCaustics, the surface-caustic
  * shimmer on the refracted colour (see the .mat comment for the trunk
- * choice).
+ * choice). V rides as uVolumetric, the sun-direction brightening of the
+ * underwater fog in underwater.mat (see the .mat comment for the trunk
+ * choice) — the surface itself does not consume V.
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -497,6 +499,17 @@ class WaterPrimRenderer(
         uwMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         uwMi.setParameter("uSurfaceAmbient", am[0].toFloat(), am[1].toFloat(), am[2].toFloat())
         uwMi.setParameter("uLightColor", st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
+        // Volumetric lighting (spec §3 `V`, 0/1): the sun-direction
+        // brightening of the underwater fog, applied in underwater.mat
+        // (see the .mat comment for the trunk choice). V = 1 brightens
+        // the fog where the eye looks toward the sun; absent = 0 =
+        // today's fog exactly. The sun direction rides beside it every
+        // sync, so the shader's normalize only ever runs on a real
+        // direction. The region water never sets either and stays at the
+        // .mat defaults. water.mat (the surface) and the finite-box
+        // walls have no fog term of their own and do not consume V.
+        uwMi.setParameter("uLightDir", st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
+        uwMi.setParameter("uVolumetric", if (p.volumetricLighting == true) 1f else 0f)
         val wantUnderwater = isUnderwaterEffect(entry)
         if (wantUnderwater != pw.underwater) {
             val inst = engine.renderableManager.getInstance(pw.entity)
