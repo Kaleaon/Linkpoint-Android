@@ -56,17 +56,13 @@ Joe's calls.
 
 ## Status
 
-Proven against a real simulator, not yet against Second Life or hardware:
-
 - Verified end-to-end against **real OpenSim 0.9.3**: login (incl. MFA),
   teleports, region crossing, chat/IM, inventory, sounds, and a
   15,000-object OAR stress run; the JPEG2000 decoder is bit-exact against
   OpenJPEG. **210 core tests.**
-- **Never run against Second Life**, and the Filament view has **never run
-  on a physical device**. Those are the Phase 0 gates of the design's
-  roadmap and come before feature work: a counts-only live-SL smoke test
-  (needs a designated test account) and a physical-device Filament run
-  with frame-time numbers.
+- **Running against Second Life** (first live-grid login Nov 28, 2026) and
+  **on physical devices**: the published APKs are in the hands of several
+  testers, who report the app — the Filament 3D view included — works well.
 
 ## Layout
 
