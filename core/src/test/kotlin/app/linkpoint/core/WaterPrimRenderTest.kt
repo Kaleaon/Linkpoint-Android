@@ -2,11 +2,13 @@ package app.linkpoint.core
 
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimRender
@@ -14,6 +16,7 @@ import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 
 /**
  * Killer Frost water prims, rendering rules (studio-plan/water-prims-format.md
@@ -218,6 +221,101 @@ class WaterPrimRenderTest {
         val ys = (0 until geo.indexCount).map { p[it * 3 + 1] }
         assertEquals(8f, xs.min(), 1e-4f); assertEquals(12f, xs.max(), 1e-4f)
         assertEquals(19f, ys.min(), 1e-4f); assertEquals(21f, ys.max(), 1e-4f)
+    }
+
+    // Side walls: the finite water box's four vertical faces, bottom to level.
+
+    @Test fun boxWallsSpanBottomToLevel() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        val walls = WaterPrimRender.wallGeometry(plan, mesh, obj.position, obj.rotation, obj.scale)
+        assertEquals(24, walls.indexCount)
+        assertEquals(72, walls.positions.size)
+        assertEquals(72, walls.normals.size)
+        assertEquals(48, walls.uvs.size)
+        val p = walls.positions
+        val zs = (0 until walls.indexCount).map { p[it * 3 + 2] }
+        assertEquals(29.5f, zs.min(), 1e-4f)
+        assertEquals(30.5f, zs.max(), 1e-4f)
+        assertEquals(plan.waterLevel, zs.max(), 1e-4f)
+        val xs = (0 until walls.indexCount).map { p[it * 3] }
+        val ys = (0 until walls.indexCount).map { p[it * 3 + 1] }
+        assertEquals(9f, xs.min(), 1e-4f); assertEquals(11f, xs.max(), 1e-4f)
+        assertEquals(18f, ys.min(), 1e-4f); assertEquals(22f, ys.max(), 1e-4f)
+        // Normals are outward, horizontal, unit; every wall's 6 vertices share one.
+        for (i in 0 until walls.indexCount) {
+            assertEquals(0f, walls.normals[i * 3 + 2], 0f)
+            assertEquals(1f, sqrt(walls.normals[i * 3] * walls.normals[i * 3] + walls.normals[i * 3 + 1] * walls.normals[i * 3 + 1]), 1e-4f)
+        }
+        for (w in 0 until 4) {
+            for (v in 1 until 6) {
+                assertEquals(walls.normals[w * 18], walls.normals[(w * 6 + v) * 3], 1e-4f)
+                assertEquals(walls.normals[w * 18 + 1], walls.normals[(w * 6 + v) * 3 + 1], 1e-4f)
+            }
+        }
+        // The four outward normals are -Y, +Y, +X, -X, in wall order.
+        val dirs = (0 until 4).map { w -> walls.normals[w * 18] to walls.normals[w * 18 + 1] }
+        assertEquals(listOf(0f to -1f, 0f to 1f, 1f to 0f, -1f to 0f), dirs)
+        // UVs stay in [0,1]; each wall runs 0→1 across and 0→1 bottom→top.
+        for (u in walls.uvs) assertTrue(u in 0f..1f)
+        for (w in 0 until 4) {
+            val u = walls.uvs
+            assertEquals(0f, u[w * 12], 0f); assertEquals(1f, u[w * 12 + 2], 0f)
+            assertEquals(0f, u[w * 12 + 1], 0f); assertEquals(1f, u[w * 12 + 5], 0f)
+        }
+    }
+
+    @Test fun yawRotatedBoxWallsFollowTheBoxNotTheAabb() {
+        val obj = boxObj(rotation = Quat.aroundZ((PI / 4).toFloat()))
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        val walls = WaterPrimRender.wallGeometry(plan, mesh, obj.position, obj.rotation, obj.scale)
+        assertEquals(24, walls.indexCount)
+        // Every wall vertex lies on the rotated box's boundary: rotate back
+        // by -45° and it must sit on local x = ±1 or y = ±2 (the box's
+        // half-extents). An AABB wall would put vertices strictly inside
+        // that rectangle.
+        val back = Quat.aroundZ((-PI / 4).toFloat())
+        val p = walls.positions
+        for (i in 0 until walls.indexCount) {
+            val local = back.rotate(Vec3(p[i * 3] - 10f, p[i * 3 + 1] - 20f, 0f))
+            val onX = abs(abs(local.x) - 1f) < 1e-4f
+            val onY = abs(abs(local.y) - 2f) < 1e-4f
+            assertTrue("vertex $i local=(${local.x}, ${local.y}) is not on the box boundary", onX || onY)
+        }
+        val zs = (0 until walls.indexCount).map { p[it * 3 + 2] }
+        assertEquals(29.5f, zs.min(), 1e-4f); assertEquals(30.5f, zs.max(), 1e-4f)
+    }
+
+    @Test fun pitchedBoxHasNoWalls() {
+        val pitch = Quat(0.25881905f, 0f, 0f, 0.9659258f)
+        val obj = boxObj(rotation = pitch)
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        assertEquals(0, WaterPrimRender.wallGeometry(plan, mesh, obj.position, obj.rotation, obj.scale).indexCount)
+    }
+
+    @Test fun cylinderHasNoWalls() {
+        val obj = boxObj(params = PrimParams(profileCurve = 0))
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        assertEquals(0, WaterPrimRender.wallGeometry(plan, mesh, obj.position, obj.rotation, obj.scale).indexCount)
+    }
+
+    @Test fun wallAlphaComesFromFaceZero() {
+        val te = TextureEntry(
+            FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.2f, 0.4f, 0.6f, 0.5f), 1f, 1f, 0f),
+            emptyMap(),
+        )
+        val obj = boxObj().copy(textures = te)
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        assertEquals(0.2f, plan.params.colour.r, 1e-4f)
+        assertEquals(0.4f, plan.params.colour.g, 1e-4f)
+        assertEquals(0.6f, plan.params.colour.b, 1e-4f)
+        assertEquals(0.5f, plan.params.wallAlpha, 1e-4f)
+        assertEquals(WaterPrim.clarityFromFaceAlpha(0.5f), plan.params.clarity, 1e-4f)
     }
 
     @Test fun sculptPrimIsNotWater() {

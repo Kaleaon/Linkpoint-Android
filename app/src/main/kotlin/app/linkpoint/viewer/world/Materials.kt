@@ -380,10 +380,28 @@ class Materials(private val engine: Engine, private val context: Context) {
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting, eye: FloatArray) {
-        mi.setParameter("uWaterFogColor", l.fogColor[0], l.fogColor[1], l.fogColor[2])
-        mi.setParameter("uWaterFogDensity", l.fogDensity)
-        mi.setParameter("uWaterFogKS", l.fogKS)
-        mi.setParameter("uWaterHeight", l.waterHeight)
+        applyPrimWaterFog(
+            mi,
+            floatArrayOf(l.fogColor[0], l.fogColor[1], l.fogColor[2]),
+            l.fogDensity, l.fogKS, l.waterHeight, eye,
+        )
+    }
+
+    /**
+     * The water-fog uniforms for one water prim's walls (studio-plan
+     * water prims, Phase 5 track): unlike [applyFogParams], which takes the
+     * region's [Lighting] fog, a prim's walls are fogged by the prim's OWN
+     * water — its face-0 colour, its clarity-derived density, its water
+     * level — because the eye→fragment ray passes through that prim's water.
+     * `fogKS` is `1 / max(lightDir.z, 0.3)` (`llsettingsvo.cpp:1123`), the
+     * same formula [Lighting.fogKS] uses; the caller passes the live light
+     * direction's value.
+     */
+    fun applyPrimWaterFog(mi: MaterialInstance, fogColor: FloatArray, fogDensity: Float, fogKS: Float, waterHeight: Float, eye: FloatArray) {
+        mi.setParameter("uWaterFogColor", fogColor[0], fogColor[1], fogColor[2])
+        mi.setParameter("uWaterFogDensity", fogDensity)
+        mi.setParameter("uWaterFogKS", fogKS)
+        mi.setParameter("uWaterHeight", waterHeight)
         mi.setParameter("uEyePos", eye[0], eye[1], eye[2])
     }
 

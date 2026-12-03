@@ -906,12 +906,13 @@ class WorldRenderer(
             val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)
             val water = plan as? WaterPrimRender.Plan.Water ?: continue
             val geometry = WaterPrimRender.surfaceFootprint(water, mesh, wt.first, wt.second, o.scale)
-            entries += WaterPrimRenderer.Entry(water, geometry, wt.second)
+            val walls = WaterPrimRender.wallGeometry(water, mesh, wt.first, wt.second, o.scale)
+            entries += WaterPrimRenderer.Entry(water, geometry, wt.second, walls)
             hidden += o.localId
         }
         waterHiddenLocalIds = hidden
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-        waterPrimRenderer.sync(entries, sample, camPos, elapsedSeconds, pixelAngle)
+        waterPrimRenderer.sync(entries, sample, camPos, elapsedSeconds, pixelAngle, lighting)
     }
 
     /**

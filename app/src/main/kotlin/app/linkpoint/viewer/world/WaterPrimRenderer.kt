@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterGlint
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrimRender
@@ -35,13 +36,11 @@ import java.util.UUID
  * itself stays in the scene graph, so picking still hits it — touch, edit
  * and right-click keep working.
  *
- * Not done here, by design: finite-box side walls (water.mat cannot draw
- * them — its vertex stage flattens z — they need their own material),
- * displacer cuts of the region water / other prim water, the reflections
- * cubemap bind (uUseEnvironmentMap stays 0, analytic atmosphereColor),
- * and the underwater variant when the eye drops below a prim's level
- * (the "camera inside" parity from the :core decision). All four are
- * follow-ups, recorded in PLAN-STATE.md.
+ * Not done here, by design: displacer cuts of the region water / other
+ * prim water, the reflections cubemap bind (uUseEnvironmentMap stays 0,
+ * analytic atmosphereColor), and the underwater variant when the eye drops
+ * below a prim's level (the "camera inside" parity from the :core
+ * decision). All three are follow-ups, recorded in PLAN-STATE.md.
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -62,6 +61,8 @@ class WaterPrimRenderer(
          * into world frame before they reach the shader's world-XY scroll.
          */
         val rotation: Quat,
+        /** The finite-box side walls (empty unless the plan is a finite box). */
+        val walls: WaterPrimRender.WallGeometry,
     )
 
     private class PrimWater(
@@ -73,6 +74,25 @@ class WaterPrimRenderer(
         var positions: FloatArray,
         var appliedNormalMap: UUID?,
         var normalMapEnabled: Boolean,
+        var wall: WallWater?,
+    )
+
+    /**
+     * One drawn finite-box wall set: a `prim_blend` entity over the wall
+     * geometry. The walls reuse the plain-prim material, not water.mat —
+     * water.mat's vertex stage flattens z to uWaterHeight, so it cannot
+     * draw vertical faces — with the prim's face-0 colour and alpha as
+     * uColor: the walls look like the prim's own side faces, which is what
+     * other viewers show for the same prim (spec §2: the plain prim stays
+     * a fair stand-in). The water-fog term on those faces runs on the
+     * prim's own fog colour/density/level, not the region's — the eye sees
+     * the walls through this prim's water.
+     */
+    private class WallWater(
+        val entity: Int,
+        var gpuFace: GpuFace,
+        val mi: MaterialInstance,
+        var positions: FloatArray,
     )
 
     private val prims = HashMap<UUID, PrimWater>()
@@ -91,6 +111,7 @@ class WaterPrimRenderer(
         camera: FloatArray,
         timeSeconds: Float,
         pixelAngle: Float,
+        light: Lighting,
     ) {
         val keep = HashSet<UUID>()
         for (entry in entries) {
@@ -105,9 +126,93 @@ class WaterPrimRenderer(
                 rebuildGeometry(pw, entry.geometry)
             }
             updateUniforms(pw, entry, sample, camera, timeSeconds, pixelAngle)
+            syncWall(pw, entry, camera, light)
         }
         val stale = prims.keys.filter { it !in keep }
         for (id in stale) destroyPrim(prims.remove(id)!!)
+    }
+
+    /**
+     * Reconcile the finite-box walls for one prim: create the wall entity
+     * on the first sync that carries walls, rebuild it when the wall
+     * geometry moves, and destroy it when the plan stops being a finite
+     * box (or the geometry empties). A wall entity is never created for a
+     * plan without walls.
+     */
+    private fun syncWall(pw: PrimWater, entry: Entry, camera: FloatArray, light: Lighting) {
+        val walls = entry.walls
+        if (walls.indexCount == 0 || walls.indexCount > 65535) {
+            pw.wall?.let { destroyWall(it); pw.wall = null }
+            return
+        }
+        var wall = pw.wall
+        if (wall == null) {
+            wall = createWall(entry, camera, light)
+            pw.wall = wall
+        } else if (!walls.positions.contentEquals(wall.positions)) {
+            wall.gpuFace.destroy(engine)
+            wall.gpuFace = uploadWalls(walls)
+            val inst = engine.renderableManager.getInstance(wall.entity)
+            if (inst != 0) {
+                engine.renderableManager.setGeometryAt(
+                    inst, 0, RenderableManager.PrimitiveType.TRIANGLES,
+                    wall.gpuFace.vb, wall.gpuFace.ib, 0, walls.indexCount,
+                )
+            }
+            wall.positions = walls.positions
+        }
+        updateWallUniforms(wall, entry, camera, light)
+    }
+
+    private fun createWall(entry: Entry, camera: FloatArray, light: Lighting): WallWater {
+        val p = entry.plan.params
+        val mi = materials.primBlend.createInstance()
+        val c = p.colour
+        mi.setParameter("uColor", c.r, c.g, c.b, p.wallAlpha)
+        mi.setParameter("uGlow", 0f)
+        mi.setParameter("uFullbright", 0f)
+        mi.setParameter("uUseTexture", 0f)
+        mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
+        mi.setParameter("uRotation", 0f)
+        mi.setParameter("uTexture", materials.white, materials.sampler)
+        materials.applyLight(mi, light)
+        val gpuFace = uploadWalls(entry.walls)
+        val entity = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(gpuFace.bounds)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, entry.walls.indexCount).material(0, mi)
+            .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
+        scene.addEntity(entity)
+        val wall = WallWater(entity, gpuFace, mi, entry.walls.positions)
+        updateWallUniforms(wall, entry, camera, light)
+        return wall
+    }
+
+    /** Pack the wall triangle soup into the prim vertex layout (position + tangent frame + UV), world space, identity transform. */
+    private fun uploadWalls(walls: WaterPrimRender.WallGeometry): GpuFace {
+        val face = MeshFace(0, walls.positions, walls.normals, walls.uvs, IntArray(walls.indexCount) { it })
+        return Geometry.upload(engine, face)
+    }
+
+    /** Per-sync wall uniforms: the live lighting plus the prim's own water-fog parameters (face-0 colour, clarity density, water level). */
+    private fun updateWallUniforms(wall: WallWater, entry: Entry, camera: FloatArray, light: Lighting) {
+        val p = entry.plan.params
+        materials.applyLight(wall.mi, light)
+        materials.applyPrimWaterFog(
+            wall.mi,
+            floatArrayOf(p.colour.r, p.colour.g, p.colour.b),
+            p.fogDensity,
+            1f / maxOf(light.lightDir[2], 0.3f),
+            entry.plan.waterLevel,
+            camera,
+        )
+    }
+
+    private fun destroyWall(wall: WallWater) {
+        scene.remove(wall.entity)
+        engine.destroyEntity(wall.entity)
+        EntityManager.get().destroy(wall.entity)
+        wall.gpuFace.destroy(engine)
+        engine.destroyMaterialInstance(wall.mi)
     }
 
     private fun create(id: UUID, entry: Entry): PrimWater {
@@ -138,7 +243,7 @@ class WaterPrimRenderer(
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, mi)
             .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
         scene.addEntity(entity)
-        return PrimWater(id, entity, vb, ib, mi, entry.geometry.positions, null, false)
+        return PrimWater(id, entity, vb, ib, mi, entry.geometry.positions, null, false, null)
     }
 
     private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
@@ -245,6 +350,7 @@ class WaterPrimRenderer(
     }
 
     private fun destroyPrim(pw: PrimWater) {
+        pw.wall?.let { destroyWall(it); pw.wall = null }
         scene.remove(pw.entity)
         engine.destroyEntity(pw.entity)
         EntityManager.get().destroy(pw.entity)
