@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.EnvironmentMapBind
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterGlint
+import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
@@ -15,6 +17,7 @@ import com.google.android.filament.IndexBuffer
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
+import com.google.android.filament.Texture
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -37,13 +40,16 @@ import java.util.UUID
  * itself stays in the scene graph, so picking still hits it — touch, edit
  * and right-click keep working.
  *
- * Not done here, by design: the reflections cubemap bind
- * (uUseEnvironmentMap stays 0, analytic atmosphereColor), and the
- * underwater variant when the eye drops below a prim's level (the "camera
- * inside" parity from the :core decision). Both are follow-ups, recorded in
- * PLAN-STATE.md. Displacer cuts of this prim's water (spec §3 `d`/`x`/`k`)
- * ARE done here: the caller passes the region's displacers and each prim
- * water instance takes the ones whose Z range straddles its own level.
+ * Not done here, by design: the underwater variant when the eye drops
+ * below a prim's level (the "camera inside" parity from the :core
+ * decision). It is the remaining follow-up, recorded in PLAN-STATE.md.
+ * Displacer cuts of this prim's water (spec §3 `d`/`x`/`k`) ARE done
+ * here: the caller passes the region's displacers and each prim water
+ * instance takes the ones whose Z range straddles its own level. The
+ * reflections cubemap bind IS done here too: [bindEnvironmentMap]
+ * (same policy as the region water's, design §6 W-3) puts the
+ * reflections texture on every live prim-water instance, and a prim
+ * created after the cubemap landed starts in the bound state.
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -99,6 +105,45 @@ class WaterPrimRenderer(
     )
 
     private val prims = HashMap<UUID, PrimWater>()
+
+    /**
+     * Reflections cubemap currently bound to prim water's
+     * `uEnvironmentMap` (design §6, W-3; same applied-id pattern as
+     * [EnvironmentRenderer.bindEnvironmentMap]): the cubemap is rebuilt
+     * as a fresh Texture object when the SH fingerprint moves, so an
+     * identity check is the rebind trigger. Null while the analytic
+     * atmosphereColor path is in use. No separate enabled flag: the
+     * identity gate in [resolveEnvironmentMapBind] subsumes it — a null
+     * bind after a null bind is a no-change, never a re-set.
+     */
+    private var appliedEnvironmentMap: Texture? = null
+
+    /**
+     * Bind the reflections cubemap into every live prim-water instance
+     * (design §6, W-3; Killer Frost water prims, spec §3, Phase 5 track,
+     * step (c)+(d)). The caller is [WorldRenderer.syncEnvironment],
+     * beside the region water's bind, so both water kinds always see
+     * the same cubemap: [texture] is `ReflectionsManager.reflections`,
+     * or null when the cubemap was torn down (dynamic-sky IBL flag off)
+     * or never built (format unsupported). A null bind restores the
+     * white placeholder and flips the flag back to 0, so the analytic
+     * path resumes. Rebinds only when the texture identity moves; a
+     * prim created after a bind starts in the bound state — see [create].
+     */
+    fun bindEnvironmentMap(texture: Texture?) {
+        val bind = resolveEnvironmentMapBind(texture, appliedEnvironmentMap)
+        if (bind.changed) {
+            for (pw in prims.values) applyEnvironmentMapBind(pw.mi, bind)
+        }
+        appliedEnvironmentMap = texture
+    }
+
+    /** Apply one resolved cubemap bind to a single water material instance. */
+    private fun applyEnvironmentMapBind(mi: MaterialInstance, bind: EnvironmentMapBind<Texture>) {
+        if (bind.texture != null) mi.setParameter("uEnvironmentMap", bind.texture, materials.sampler)
+        else mi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
+        mi.setParameter("uUseEnvironmentMap", if (bind.useEnvironmentMap) 1f else 0f)
+    }
 
     /**
      * Reconcile the drawn water prims with the current plans and push the
@@ -240,10 +285,16 @@ class WaterPrimRenderer(
         mi.setParameter("uNormalMap2", materials.white, materials.sampler)
         mi.setParameter("uUseNormalMap", 0f)
         mi.setParameter("uWaterBlend", 0f)
-        // Reflection env: analytic atmosphereColor until the cubemap bind
-        // lands (follow-up); the white placeholder is never sampled.
+        // Reflection env: white placeholder + analytic atmosphereColor
+        // until the cubemap binds — unless it already has: a prim created
+        // after the cubemap landed resolves against the current applied
+        // state and starts in the bound state, so it never shows the
+        // analytic path until a rebind that may never come. See
+        // bindEnvironmentMap() for the bind policy.
         mi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
         mi.setParameter("uUseEnvironmentMap", 0f)
+        val initialEnvBind = resolveEnvironmentMapBind(appliedEnvironmentMap, null)
+        if (initialEnvBind.changed) applyEnvironmentMapBind(mi, initialEnvBind)
         val (vb, ib) = buildBuffers(entry.geometry)
         val entity = EntityManager.get().create()
         val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
