@@ -57,10 +57,12 @@ import java.util.UUID
  * here too: [bindEnvironmentMap] (same policy as the region water's,
  * design §6 W-3) puts the reflections texture on every live prim-water
  * instance, and a prim created after the cubemap landed starts in the
- * bound state. The renderer-specific keys S/W/O (spec §3) ARE done here
+ * bound state. The renderer-specific keys S/W/O/T (spec §3) ARE done here
  * too, via [WaterPrimWind]: the time scale S scales uTime, the wind
  * rotation O turns the wave directions in world frame, and the wind
- * speed W scales their scroll rate.
+ * speed W scales their scroll rate; T rides as uTurbulence, the
+ * small-wave boost in water.mat (see the .mat comment for the trunk
+ * choice).
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -426,6 +428,11 @@ class WaterPrimRenderer(
         mi.setParameter("uWaveDir2", wind.smallDirection[0], wind.smallDirection[1])
         val ns = p.waveletNormalScale
         mi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
+        // Turbulence (spec §3 `T`, 0-1): the small-wave boost, applied in
+        // water.mat in both the normal-mapped and the analytic paths (see
+        // the .mat comment). Absent = 0 = today's surface exactly; the
+        // region water never sets it and stays at the .mat default 0.
+        mi.setParameter("uTurbulence", p.turbulence ?: 0f)
         mi.setParameter("uWaterBlend", 0f)
         // Normal-map path (design §6, water normal maps): the description's
         // single normal map in both slots — no cross-fade, so the blend

@@ -96,7 +96,12 @@ material {
         { type : float,  name : uDisplacerWake0 },
         { type : float,  name : uDisplacerWake1 },
         { type : float,  name : uDisplacerWake2 },
-        { type : float,  name : uDisplacerWake3 }
+        { type : float,  name : uDisplacerWake3 },
+        // Turbulence (Killer Frost water prims, spec §3 `T`, 0-1; Phase 5
+        // track, step (c)+(d)): see the fragment below. Default 0 — a prim
+        // without the key, and the region water (which has no description),
+        // render exactly as before.
+        { type : float,  name : uTurbulence }
     ]
 }
 
@@ -174,7 +179,22 @@ fragment {
             vec3 wave3 = mix(texture(materialParams_uNormalMap, littleB).rgb * 2.0 - 1.0,
                               texture(materialParams_uNormalMap2, littleB).rgb * 2.0 - 1.0,
                               materialParams.uWaterBlend);
-            vec3 wavef = (wave1 + wave2 * 0.4 + wave3 * 0.6) * 0.5;
+            // Turbulence (Killer Frost water prims, spec §3 `T`, 0-1; Phase 5
+            // track, step (c)+(d)): a trunk choice — the spec gives the key
+            // and range but no formula. A uniform scale of wavef would be
+            // normalised away by the normalize() below, so T boosts the
+            // small-wave layers (littleA/littleB, the high-frequency chop)
+            // relative to the big wave: at T = 0 the weights are today's
+            // 0.4/0.6 exactly; at T = 1 the small waves count double. The
+            // surface normal and the IBL normal both move (they derive from
+            // wavef); the per-layer fresnel uses the raw layers, so it does
+            // not move with T. The analytic fallback scales its slope by
+            // the same factor, below. Rejected: scaling uNormalScaleMap
+            // (the `n` key) — that only touches the IBL reflection normal,
+            // duplicates `n`'s job, and never moves the surface or the
+            // glint; and scroll jitter on the fetch coordinates — chaotic
+            // phase, harder to pin at source level, risks aliasing.
+            vec3 wavef = (wave1 + wave2 * 0.4 * (1.0 + materialParams.uTurbulence) + wave3 * 0.6 * (1.0 + materialParams.uTurbulence)) * 0.5;
             // The main surface normal is the unscaled field (waterF:230);
             // normScale touches only the reflection normal (waterF:226-228).
             normal = normalize(wavef);
@@ -218,6 +238,12 @@ fragment {
                 float arg = dot(direction[i], vWorld.xy) * frequency[i] + materialParams.uTime * phase[i];
                 slope += direction[i] * amplitude[i] * frequency[i] * cos(arg) * weight;
             }
+            // Turbulence (see the normal-mapped path above): the analytic
+            // slope scales by the same (1 + T) factor — scaling the slope
+            // changes the normal's direction (slope vs the fixed 1.0 z),
+            // so it survives the normalize(), unlike a uniform scale of
+            // the final normal. T = 0 leaves today's slope untouched.
+            slope *= 1.0 + materialParams.uTurbulence;
             normal = normalize(vec3(-slope * materialParams.uNormalScale, 1.0));
             normalIbl = normal;
             // Fresnel from the water settings: more reflective at grazing angles.
