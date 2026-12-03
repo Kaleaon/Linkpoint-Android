@@ -50,6 +50,8 @@ data class WorldStats(
     val vramUsedMb: Int = 0,
     /** Rigged meshes currently accelerated with GPU hardware bone skinning. */
     val gpuSkinned: Int = 0,
+    /** Marked water prims currently drawn (studio-plan water prims, Phase 5 track). */
+    val waterPrims: Int = 0,
     /** True when directional Sun/Moon cascaded shadow maps are active. */
     val sunShadowsActive: Boolean = false,
 )
@@ -172,6 +174,15 @@ class WorldRenderer(
     private val rm get() = engine.renderableManager
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
+    /**
+     * Killer Frost water prims (studio-plan water prims, Phase 5 track,
+     * steps (c)+(d)): draws the surface water for marked prims and owns
+     * their entities; the prims' own faces are hidden in [refreshTextures]
+     * via [waterHiddenLocalIds]. Synced from [syncObjects].
+     */
+    private val waterPrimRenderer = WaterPrimRenderer(engine, scene, materials, gpuTextures)
+    /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
+    private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher)
     private val ibl = IndirectLightManager()
     private val reflections = ReflectionsManager(skybox)
@@ -672,6 +683,7 @@ class WorldRenderer(
         val me = session.selfId
         ownLocalId = if (me == null) null else all.firstOrNull { it.isAvatar && it.fullId == me }?.localId
         updateWornHuds(all)
+        syncWaterPrims(all)
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and BoM are ready.
         avatarRenderer.updatePoses(all, session.scene, 0f, now, ownAvatarId = me, cameraPos = camVec)
@@ -860,7 +872,46 @@ class WorldRenderer(
             culled = culled,
             jellyDolls = avatarRenderer.jellyDollCount(),
             gpuSkinned = drawn.values.count { it.isGpuSkinned },
+            waterPrims = waterHiddenLocalIds.size,
         )
+    }
+
+    /**
+     * Killer Frost water prims (studio-plan water prims, Phase 5 track,
+     * steps (c)+(d)): compute the render plan for every marked in-world
+     * prim, hand the [WaterPrimRender.Plan.Water] entries to
+     * [WaterPrimRenderer] for drawing, and record the hidden set for
+     * [refreshTextures]. Runs before the candidate loop in [syncObjects],
+     * so the hide is in place when the prims' faces refresh.
+     *
+     * Only parametric prims reach the plan: sculpt/mesh prims are
+     * [WaterPrimRender.Plan.NotWater] until the LlMesh→PrimMesh supply
+     * lands, and attachments never carry a marker ([ViewerSession]
+     * ignores them at detection). Child prims resolve their world
+     * transform through the linkset chain; displacers are tracked by the
+     * plan but not drawn yet (the region-water cut is the next chunk).
+     */
+    private fun syncWaterPrims(all: List<SimObject>) {
+        val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
+        val byId = HashMap<UUID, SimObject>(session.waterPrims.value.size)
+        for (o in all) o.fullId?.let { byId[it] = o }
+        val entries = ArrayList<WaterPrimRenderer.Entry>()
+        val hidden = HashSet<Long>()
+        for ((id, settings) in session.waterPrims.value) {
+            val o = byId[id] ?: continue
+            if (o.isAvatar || o.sculpt != null) continue
+            if (session.scene.attachmentRoot(o) != null) continue
+            val wt = session.scene.worldTransform(o) ?: continue
+            val mesh = PrimVolume.build(o.params)
+            val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)
+            val water = plan as? WaterPrimRender.Plan.Water ?: continue
+            val geometry = WaterPrimRender.surfaceFootprint(water, mesh, wt.first, wt.second, o.scale)
+            entries += WaterPrimRenderer.Entry(water, geometry, wt.second)
+            hidden += o.localId
+        }
+        waterHiddenLocalIds = hidden
+        val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
+        waterPrimRenderer.sync(entries, sample, camPos, elapsedSeconds, pixelAngle)
     }
 
     /**
@@ -1617,6 +1668,28 @@ class WorldRenderer(
             refreshAvatarTextures(d, o, inst)
             return
         }
+        if (o.localId in waterHiddenLocalIds) {
+            // Killer Frost water prim (studio-plan water prims, Phase 5
+            // track): the prim's own faces are hidden — the water surface
+            // is drawn by WaterPrimRenderer — while the entity stays in the
+            // scene graph, so picking still hits the prim (touch/edit/
+            // right-click keep working). Un-hiding re-applies through the
+            // normal path below: appliedHidden flips back and pbrFp was
+            // reset to the never-applied sentinel.
+            for (i in d.faces.indices) {
+                if (!d.appliedHidden[i]) {
+                    rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f))
+                    d.applied[i] = null
+                    d.appliedHidden[i] = true
+                    d.appliedIsBom[i] = false
+                    d.appliedNormal[i] = null
+                    d.appliedMr[i] = null
+                    d.appliedEmissive[i] = null
+                    d.pbrFp[i] = Int.MIN_VALUE
+                }
+            }
+            return
+        }
         val ownerAvatar = if (!hud && d.ownerAvatarLocalId != null) session.scene.get(d.ownerAvatarLocalId) else null
         val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
         for ((i, app) in d.apps.withIndex()) {
@@ -2085,6 +2158,7 @@ class WorldRenderer(
         gpuTextures.destroy()
         terrain.destroy()
         environmentRenderer.destroy()
+        waterPrimRenderer.destroy()
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         scene.remove(sunEntity)

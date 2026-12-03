@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
@@ -183,6 +184,58 @@ class WaterPrimRenderTest {
         assertEquals(1.5f, p.caustics!!, 1e-4f)
         assertEquals(app.linkpoint.core.scene.RefractionMode.IOR, p.refractionMode)
         assertEquals(2.5f, p.refractionDepth!!, 1e-4f)
+    }
+
+    // Surface footprint: the surface faces' triangles in world XY at z = 0.
+
+    @Test fun boxFootprintIsTopFaceAtZeroZ() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        val geo = WaterPrimRender.surfaceFootprint(plan, mesh, obj.position, obj.rotation, obj.scale)
+        // The top face is a swept grid, not one quad: assert the shape, not
+        // the triangle count — a non-empty triangle soup at z = 0 covering
+        // the box top.
+        assertTrue(geo.indexCount > 0)
+        assertEquals(0, geo.indexCount % 3)
+        assertEquals(geo.indexCount * 3, geo.positions.size)
+        val p = geo.positions
+        for (i in 0 until geo.indexCount) assertEquals(0f, p[i * 3 + 2], 0f)
+        val xs = (0 until geo.indexCount).map { p[it * 3] }
+        val ys = (0 until geo.indexCount).map { p[it * 3 + 1] }
+        assertEquals(9f, xs.min(), 1e-4f); assertEquals(11f, xs.max(), 1e-4f)
+        assertEquals(18f, ys.min(), 1e-4f); assertEquals(22f, ys.max(), 1e-4f)
+    }
+
+    @Test fun yawRotatedBoxFootprintRotates() {
+        val obj = boxObj(rotation = Quat.aroundZ((PI / 2).toFloat()))
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        val geo = WaterPrimRender.surfaceFootprint(plan, mesh, obj.position, obj.rotation, obj.scale)
+        // A 90° yaw swaps the 2×4 footprint: x spans ±2, y spans ±1 around the centre.
+        val p = geo.positions
+        val xs = (0 until geo.indexCount).map { p[it * 3] }
+        val ys = (0 until geo.indexCount).map { p[it * 3 + 1] }
+        assertEquals(8f, xs.min(), 1e-4f); assertEquals(12f, xs.max(), 1e-4f)
+        assertEquals(19f, ys.min(), 1e-4f); assertEquals(21f, ys.max(), 1e-4f)
+    }
+
+    @Test fun sculptPrimIsNotWater() {
+        // Sculpt type 1 → SculptKind.SCULPT (only type 5 is MESH): the
+        // drawn shape is the sculpt map, not the parametric volume.
+        val sculpt = SculptInfo(UUID.fromString("22222222-3333-4444-5555-666666666666"), 1)
+        val obj = boxObj().copy(sculpt = sculpt)
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        assertEquals(WaterPrimRender.Plan.NotWater, plan)
+    }
+
+    @Test fun meshPrimIsNotWater() {
+        val sculpt = SculptInfo(UUID.fromString("22222222-3333-4444-5555-666666666666"), 5)
+        val obj = boxObj().copy(sculpt = sculpt)
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        assertEquals(WaterPrimRender.Plan.NotWater, plan)
     }
 
     private fun sqrt(x: Float): Float = kotlin.math.sqrt(x.toDouble()).toFloat()

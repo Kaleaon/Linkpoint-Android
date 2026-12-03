@@ -19,8 +19,8 @@ import kotlin.math.sqrt
  * still hit it); only its faces are hidden.
  *
  * The mesh handed in is the prim's local-frame geometry ([PrimVolume.build]
- * for parametric prims). Mesh/sculpt prims are [Plan.NotWater] for now: the
- * spec says any shape works, but supplying a mesh as a [PrimMesh] needs the
+ * for parametric prims). Sculpt prims are [Plan.NotWater] for now: the spec
+ * says any shape works, but supplying a sculpt as a [PrimMesh] needs the
  * LlMesh→PrimMesh conversion, which is a follow-up — the surface/level math
  * here is shape-agnostic once the mesh arrives.
  *
@@ -117,9 +117,11 @@ object WaterPrimRender {
         worldRotation: Quat = obj.rotation,
     ): Plan {
         if (settings.isDisplacer) return Plan.Displacer(settings.displacerCut, settings.wakeStrength)
-        // Mesh/sculpt prims: the surface math is shape-agnostic, but this
-        // module only receives parametric-prim meshes today.
-        if (obj.sculpt?.kind == SculptKind.MESH) return Plan.NotWater
+        // Any sculpt (map or mesh): the drawn shape is the sculpt, not the
+        // parametric volume, so the parametric surface math does not apply.
+        // Supplying a sculpt as a PrimMesh (LlMesh→PrimMesh) is the
+        // follow-up that lifts this; until then sculpt prims are NotWater.
+        if (obj.sculpt != null) return Plan.NotWater
         val surface = surfaceFaceIndices(mesh, obj.scale)
         if (surface.isEmpty()) return Plan.NotWater
         val level = waterLevel(mesh, surface, obj.scale, worldPosition, worldRotation)
@@ -181,6 +183,41 @@ object WaterPrimRender {
             }
         }
         return top
+    }
+
+    /** World-space XY footprint of the water surface, as a de-indexed triangle soup at z = 0. */
+    data class SurfaceGeometry(val positions: FloatArray, val indexCount: Int)
+
+    /**
+     * The surface faces' triangles in world space, projected to the XY plane
+     * at z = 0: water.mat's vertex stage lifts every vertex to
+     * [Plan.Water.waterLevel], so the mesh carries world XY only and the
+     * entity transform stays identity (the region water quad works the same
+     * way). A tilted top face projects to its footprint — the water surface
+     * is flat at the plan's level by the spec's rule, whatever the prim's
+     * tilt; overlapping projected triangles blend like the region water's
+     * single quad. Empty indices fall back to the face's vertex order.
+     */
+    fun surfaceFootprint(
+        plan: Plan.Water,
+        mesh: PrimMesh,
+        worldPosition: Vec3,
+        worldRotation: Quat,
+        scale: Vec3,
+    ): SurfaceGeometry {
+        val wanted = plan.surfaceFaceIndices.toSet()
+        val positions = ArrayList<Float>()
+        for (face in mesh.faces) {
+            if (face.faceIndex !in wanted) continue
+            val idx = if (face.indices.isNotEmpty()) face.indices else IntArray(face.vertexCount) { it }
+            for (vi in idx) {
+                val local = Vec3(face.positions[vi * 3], face.positions[vi * 3 + 1], face.positions[vi * 3 + 2])
+                val world = worldPosition + worldRotation.rotate(scaled(local, scale))
+                positions += world.x; positions += world.y; positions += 0f
+            }
+        }
+        val out = positions.toFloatArray()
+        return SurfaceGeometry(out, out.size / 3)
     }
 
     /** World-space AABB of the mesh: the 8 corners of the local bounds, scaled, rotated, translated. */

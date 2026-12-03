@@ -26,6 +26,27 @@ import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.sqrt
 
+/** Float3 helper for the atmosphere uniforms below. */
+private fun f3(a: DoubleArray) = floatArrayOf(a[0].toFloat(), a[1].toFloat(), a[2].toFloat())
+
+/**
+ * The shared atmosphere uniforms (the `uBlueHorizon` … `uSunMoonGlow`
+ * parameters all the .mat files take): the sky, cloud and water materials
+ * all take the same block from the same sample — and the water-prim
+ * instances take it too — so one function binds it everywhere and the
+ * four can never disagree.
+ */
+internal fun setAtmosphereUniforms(mi: MaterialInstance, s: EnvSample) {
+    val sky = s.sky; val st = s.state
+    fun v(name: String, a: DoubleArray) { val f = f3(a); mi.setParameter(name, f[0], f[1], f[2]) }
+    v("uBlueHorizon", sky.blueHorizon); v("uBlueDensity", sky.blueDensity); v("uAmbient", sky.ambient)
+    v("uSunlight", sky.sunlightColor); v("uGlow", sky.glow); v("uLightNorm", st.lightDirection)
+    mi.setParameter("uHazeHorizon", sky.hazeHorizon.toFloat()); mi.setParameter("uHazeDensity", sky.hazeDensity.toFloat())
+    mi.setParameter("uDensityMultiplier", sky.densityMultiplier.toFloat()); mi.setParameter("uMaxY", sky.maxY.toFloat())
+    mi.setParameter("uCloudShadow", sky.cloudShadow.toFloat()); mi.setParameter("uSunUp", if (st.sunUp) 1f else 0f)
+    mi.setParameter("uSunMoonGlow", st.sunMoonGlowFactor.toFloat())
+}
+
 /**
  * The sky dome (atmospheric scattering with sun and moon discs), the star field on that
  * dome, the procedural cloud layer, and the animated water surface, driven by the region's
@@ -266,22 +287,9 @@ class EnvironmentRenderer(
         waterEntity = e; waterVb = vb; waterIb = ib
     }
 
-    private fun f3(a: DoubleArray) = floatArrayOf(a[0].toFloat(), a[1].toFloat(), a[2].toFloat())
-
-    private fun atmosphere(mi: MaterialInstance, s: EnvSample) {
-        val sky = s.sky; val st = s.state
-        fun v(name: String, a: DoubleArray) { val f = f3(a); mi.setParameter(name, f[0], f[1], f[2]) }
-        v("uBlueHorizon", sky.blueHorizon); v("uBlueDensity", sky.blueDensity); v("uAmbient", sky.ambient)
-        v("uSunlight", sky.sunlightColor); v("uGlow", sky.glow); v("uLightNorm", st.lightDirection)
-        mi.setParameter("uHazeHorizon", sky.hazeHorizon.toFloat()); mi.setParameter("uHazeDensity", sky.hazeDensity.toFloat())
-        mi.setParameter("uDensityMultiplier", sky.densityMultiplier.toFloat()); mi.setParameter("uMaxY", sky.maxY.toFloat())
-        mi.setParameter("uCloudShadow", sky.cloudShadow.toFloat()); mi.setParameter("uSunUp", if (st.sunUp) 1f else 0f)
-        mi.setParameter("uSunMoonGlow", st.sunMoonGlowFactor.toFloat())
-    }
-
     /** Apply a new environment sample. [waterHeight] is the region's water level, [camera] the eye position. */
     fun update(s: EnvSample, waterHeight: Float, camera: FloatArray, timeSeconds: Float, pixelAngle: Float, lighting: Lighting) {
-        atmosphere(skyMi, s)
+        setAtmosphereUniforms(skyMi, s)
         val sky = s.sky; val st = s.state
         fun v(name: String, a: DoubleArray) { val f = f3(a); skyMi.setParameter(name, f[0], f[1], f[2]) }
         v("uSunDir", st.sunDirection); v("uMoonDir", st.moonDirection)
@@ -292,7 +300,7 @@ class EnvironmentRenderer(
         bindSunMoonTextures(s)
         bindRainbowHaloTextures(s)
 
-        atmosphere(cloudMi, s)
+        setAtmosphereUniforms(cloudMi, s)
         val c = s.sky
         val cd = f3(c.cloudColor); cloudMi.setParameter("uCloudColor", cd[0], cd[1], cd[2])
         // Scroll fold (design §6, CLOUD_SCROLL resolved): the accumulated delta is
@@ -313,7 +321,7 @@ class EnvironmentRenderer(
         bindCloudNoise(s)
         bindStarBloom(s, timeSeconds)
 
-        atmosphere(waterMi, s)
+        setAtmosphereUniforms(waterMi, s)
         val w = s.water
         val fog = f3(w.fogColor)
         waterMi.setParameter("uFogColor", fog[0], fog[1], fog[2])
