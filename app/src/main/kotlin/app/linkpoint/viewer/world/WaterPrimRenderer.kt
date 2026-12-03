@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterPrimWind
+import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -275,7 +276,11 @@ class WaterPrimRenderer(
         val entity = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(gpuFace.bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, entry.walls.indexCount).material(0, mi)
-            .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
+            .culling(false).castShadows(false).receiveShadows(false)
+            // Water layer only: the refraction pass deselects this bit, so the
+            // walls never appear in the behind-water target (see WaterRenderLayers).
+            .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
+            .build(engine, entity)
         scene.addEntity(entity)
         val wall = WallWater(entity, gpuFace, mi, entry.walls.positions)
         updateWallUniforms(wall, entry, camera, light)
@@ -343,7 +348,11 @@ class WaterPrimRenderer(
         val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
         RenderableManager.Builder(1).boundingBox(bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, mi)
-            .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
+            .culling(false).castShadows(false).receiveShadows(false)
+            // Water layer only: the refraction pass deselects this bit, so the
+            // surface never appears in the behind-water target (see WaterRenderLayers).
+            .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
+            .build(engine, entity)
         scene.addEntity(entity)
         return PrimWater(id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions, null, false, null, false)
     }

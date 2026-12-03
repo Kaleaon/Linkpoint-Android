@@ -213,6 +213,14 @@ class WorldRenderer(
      * via [waterHiddenLocalIds]. Synced from [syncObjects].
      */
     private val waterPrimRenderer = WaterPrimRenderer(engine, scene, materials, gpuTextures)
+    /**
+     * The refraction screen-sample pass (studio-plan water prims, Phase 5
+     * track, step (c)+(d)): renders the scene without water into a half-res
+     * offscreen target for water.mat to sample later. Resized in
+     * [surfaceChanged], rendered in [doFrame] before the main view, destroyed
+     * in [destroy]. The texture is unconsumed until the shader chunk lands.
+     */
+    private val refractionPass = RefractionPass(engine, scene, camera)
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher)
@@ -514,6 +522,10 @@ class WorldRenderer(
     init {
         view.scene = scene
         view.camera = camera
+        // A View shows only layer 0 by default — water entities live on the
+        // water layer only, so opt the main View into it or the water would
+        // vanish from the main render (see WaterRenderLayers).
+        view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.isPostProcessingEnabled = false // materials already output display-ready colour; syncGlow turns it on (with LINEAR tone mapping) iff glow is on, so bloom can run
@@ -724,6 +736,7 @@ class WorldRenderer(
         aspect = width.toDouble() / height.coerceAtLeast(1)
         camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
         hudRenderer.setViewport(width, height)
+        refractionPass.resize(width, height)
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
         vsyncDirty = true
     }
@@ -798,6 +811,12 @@ class WorldRenderer(
                     lastAppliedFov = fovDegrees.toDouble()
                     lastStereoApplied = false
                 }
+                // Refraction pass: the behind-water scene, rendered into the
+                // offscreen target before the main view. Mono path only — the
+                // stereoscopic preview and the cubemap capture do not get a
+                // pass yet (the texture is unconsumed; a per-eye pass is a
+                // follow-up for the shader-consumption chunk).
+                refractionPass.render(renderer)
                 renderer.render(view)
                 hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
             }
@@ -2757,6 +2776,7 @@ class WorldRenderer(
         terrain.destroy()
         environmentRenderer.destroy()
         waterPrimRenderer.destroy()
+        refractionPass.destroy()
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         scene.remove(sunEntity)

@@ -14,6 +14,7 @@ import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.WaterPrimRender
+import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -312,7 +313,11 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(128f, 128f, 0f, 1536f, 1536f, 1f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, waterMi)
-            .culling(false).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).castShadows(false).receiveShadows(false)
+            // Water layer only: the refraction pass deselects this bit, so the
+            // region water never appears in the behind-water target (see WaterRenderLayers).
+            .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
+            .build(engine, e)
         scene.addEntity(e)
         waterEntity = e; waterVb = vb; waterIb = ib
     }
