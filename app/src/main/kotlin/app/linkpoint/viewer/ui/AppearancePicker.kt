@@ -1,9 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +25,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,14 +35,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -254,9 +265,97 @@ private fun AppearanceColourPackSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
+    val activePalette = Palettes.byKey(currentPaletteKey)
+    val activeGroup = activePalette.family()
+
+    // All colour preset groups start minimized and clearly labelled; users expand any group on demand.
+    var expandedGroupKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+
+    val groupsToRender = if (selectedFamily == PaletteFamily.ALL) {
+        PRESET_GROUP_ORDER
+    } else {
+        listOf(selectedFamily)
+    }
+    val allVisibleExpanded = groupsToRender.isNotEmpty() && groupsToRender.all { it.name in expandedGroupKeys }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ThemedSectionTitle("Colour Preset Groups")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ThemedSectionTitle(
+                title = "Colour Presets (${Palettes.ALL.size})",
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    expandedGroupKeys = if (allVisibleExpanded) {
+                        expandedGroupKeys.filterNot { k -> groupsToRender.any { it.name == k } }
+                    } else {
+                        (expandedGroupKeys + groupsToRender.map { it.name }).distinct()
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("colour_presets_expand_all_toggle"),
+            ) {
+                Text(
+                    text = if (allVisibleExpanded) "Minimize all" else "Expand all",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+
+        // Compact active colour preset indicator visible even when all preset groups are minimized.
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = cs.surfaceContainerLow,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("colour_presets_active_summary"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(Color(activePalette.c.getValue(k)))
+                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Active: ${SettingsThemeStyle.formatTitle(activePalette.name, layout)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${activeGroup.label} · Tap any preset group below to expand",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -276,12 +375,6 @@ private fun AppearanceColourPackSection(
             }
         }
 
-        val groupsToRender = if (selectedFamily == PaletteFamily.ALL) {
-            PRESET_GROUP_ORDER
-        } else {
-            listOf(selectedFamily)
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -292,18 +385,85 @@ private fun AppearanceColourPackSection(
                 val palettesInGroup = Palettes.ALL.filter { it.family() == group }
                 if (palettesInGroup.isEmpty()) continue
                 val groupAccent = SettingsThemeStyle.presetGroupAccent(group, cs, lp)
-                PresetGroupHeaderStrip(
-                    family = group,
-                    count = palettesInGroup.size,
-                    modifier = Modifier.testTag("preset_group_header_${group.name.lowercase()}"),
-                )
-                for (p in palettesInGroup) {
-                    PaletteRow(
-                        palette = p,
-                        groupAccent = groupAccent,
-                        selected = currentPaletteKey == p.key,
-                        onClick = { onSelectPalette(p.key) },
-                    )
+                val isExpanded = group.name in expandedGroupKeys
+                val containsActive = activeGroup == group
+                val previewSwatches = remember(group, palettesInGroup, activePalette.key, containsActive) {
+                    if (containsActive) {
+                        listOf("bg", "surf", "pri", "sec", "sec2").map { Color(activePalette.c.getValue(it)) }
+                    } else {
+                        palettesInGroup.take(6).map { Color(it.c.getValue("pri")) }
+                    }
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(
+                        width = if (containsActive || isExpanded) 1.5.dp else 1.dp,
+                        color = if (containsActive || isExpanded) groupAccent.copy(alpha = 0.72f) else cs.outlineVariant,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minHeight = 56.dp)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
+                                ) {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    expandedGroupKeys = if (isExpanded) {
+                                        expandedGroupKeys - group.name
+                                    } else {
+                                        expandedGroupKeys + group.name
+                                    }
+                                }
+                                .semantics {
+                                    stateDescription = if (isExpanded) "Expanded" else "Minimized"
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("preset_group_toggle_${group.name.lowercase()}"),
+                        ) {
+                            PresetGroupHeaderStrip(
+                                family = group,
+                                count = palettesInGroup.size,
+                                expanded = isExpanded,
+                                activePresetName = if (containsActive) activePalette.name else null,
+                                previewColors = previewSwatches,
+                                modifier = Modifier.testTag("preset_group_header_${group.name.lowercase()}"),
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = isExpanded,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                                for (p in palettesInGroup) {
+                                    PaletteRow(
+                                        palette = p,
+                                        groupAccent = groupAccent,
+                                        selected = currentPaletteKey == p.key,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            onSelectPalette(p.key)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -16,7 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -281,12 +285,17 @@ fun SettingsHeroBanner(
 
 /**
  * Themed header banner for each [PaletteFamily] preset group inside [AppearancePicker] & [SettingsScreen].
+ * Displays the group label, descriptive tagline, preset count, optional active preset indicator,
+ * representative colour swatches when minimized, and an expand/collapse indicator.
  */
 @Composable
 fun PresetGroupHeaderStrip(
     family: PaletteFamily,
     count: Int,
     modifier: Modifier = Modifier,
+    expanded: Boolean? = null,
+    activePresetName: String? = null,
+    previewColors: List<Color> = emptyList(),
 ) {
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -330,16 +339,27 @@ fun PresetGroupHeaderStrip(
                 )
             }
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = SettingsThemeStyle.formatTitle(family.label, layout),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    letterSpacing = layout.headerLetterSpacing.sp,
-                ),
-                color = groupAccent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = SettingsThemeStyle.formatTitle(family.label, layout),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
+                    color = groupAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!activePresetName.isNullOrBlank()) {
+                    SettingsAccentBadge(text = activePresetName, accent = cs.primary)
+                }
+            }
             Text(
                 text = SettingsThemeStyle.presetGroupTagline(family),
                 style = MaterialTheme.typography.labelSmall,
@@ -347,8 +367,33 @@ fun PresetGroupHeaderStrip(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (expanded != true && previewColors.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 2.dp),
+                ) {
+                    for (sw in previewColors.take(6)) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 16.dp, height = 8.dp)
+                                .clip(shape)
+                                .background(sw)
+                                .border(0.75.dp, cs.outlineVariant, shape),
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.width(4.dp))
-        SettingsAccentBadge(text = "$count", accent = groupAccent)
+        SettingsAccentBadge(text = "$count presets", accent = groupAccent)
+        if (expanded != null) {
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = groupAccent,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

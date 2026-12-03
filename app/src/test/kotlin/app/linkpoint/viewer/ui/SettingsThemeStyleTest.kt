@@ -7,6 +7,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.family
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,5 +53,26 @@ class SettingsThemeStyleTest {
             val matches = Palettes.ALL.filter { it.family() == group }
             assertTrue("Preset group ${group.label} should not be empty", matches.isNotEmpty())
         }
+    }
+
+    @Test
+    fun `color preset groups default to minimized and labelled with expand controls in settings`() {
+        fun read(relPath: String): String =
+            listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
+
+        val pickerSrc = read("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
+        val styleSrc = read("src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt")
+
+        // All groups initialize collapsed (emptyList) rather than expanded.
+        assertTrue(
+            "All colour preset groups must default to minimized",
+            pickerSrc.contains("mutableStateOf(emptyList<String>())"),
+        )
+        assertTrue(pickerSrc.contains("AnimatedVisibility("))
+        assertTrue(pickerSrc.contains("testTag(\"preset_group_toggle_\${group.name.lowercase()}\")"))
+        assertTrue(pickerSrc.contains("testTag(\"colour_presets_expand_all_toggle\")"))
+        assertTrue(pickerSrc.contains("testTag(\"colour_presets_active_summary\")"))
+        assertTrue(styleSrc.contains("Icons.Filled.ExpandLess"))
+        assertTrue(styleSrc.contains("Icons.Filled.ExpandMore"))
     }
 }
