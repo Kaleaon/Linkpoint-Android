@@ -30,7 +30,7 @@
         errorLine2="             ~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="51"
+            line="52"
             column="14"/>
     </issue>
 
@@ -41,7 +41,18 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
-            line="63"
+            line="64"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt"
+            line="95"
             column="5"/>
     </issue>
 
@@ -52,7 +63,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt"
-            line="68"
+            line="80"
             column="5"/>
     </issue>
 
@@ -68,13 +79,24 @@
     </issue>
 
     <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt"
+            line="82"
+            column="5"/>
+    </issue>
+
+    <issue
         id="DataExtractionRules"
         message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
         errorLine1="        android:allowBackup=&quot;false&quot;"
         errorLine2="                             ~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="25"
+            line="26"
             column="30"/>
     </issue>
 
@@ -125,7 +147,7 @@
         errorLine2="                                 ~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt"
-            line="242"
+            line="342"
             column="34"/>
     </issue>
 
@@ -136,7 +158,7 @@
         errorLine2="                                            ~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt"
-            line="98"
+            line="207"
             column="45"/>
     </issue>
 
@@ -158,7 +180,7 @@
         errorLine2="                              ~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"
-            line="119"
+            line="131"
             column="31"/>
     </issue>
 
@@ -171,6 +193,17 @@
             file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
             line="2"
             column="1"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val viewIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt"
+            line="310"
+            column="53"/>
     </issue>
 
     <issue
@@ -191,7 +224,7 @@
         errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt"
-            line="129"
+            line="133"
             column="66"/>
     </issue>
 
@@ -638,7 +671,7 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;bug_last_exit_ts&quot;, v).apply()"
+        errorLine1="        set(v) = sp.edit().putString(&quot;update_skipped_tag&quot;, v).apply()"
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
@@ -649,7 +682,7 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;last_mute_crc&quot;, v and 0xFFFFFFFFL).apply()"
+        errorLine1="        set(v) = sp.edit().putLong(&quot;update_last_check_ms&quot;, v).apply()"
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
@@ -660,11 +693,33 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(v) = sp.edit().putLong(&quot;bug_last_exit_ts&quot;, v).apply()"
+        errorLine2="                 ~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
+            line="246"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(v) = sp.edit().putLong(&quot;last_mute_crc&quot;, v and 0xFFFFFFFFL).apply()"
+        errorLine2="                 ~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
+            line="251"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
         errorLine1="        sp.edit()"
         errorLine2="        ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="260"
+            line="270"
             column="9"/>
     </issue>
 
@@ -675,7 +730,7 @@
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="277"
+            line="287"
             column="18"/>
     </issue>
 
@@ -686,7 +741,7 @@
         errorLine2="                 ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="285"
+            line="295"
             column="18"/>
     </issue>
 
@@ -697,7 +752,7 @@
         errorLine2="        ~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="291"
+            line="301"
             column="9"/>
     </issue>
 
@@ -726,12 +781,23 @@
     <issue
         id="UseKtx"
         message="Use the KTX function `createBitmap` instead?"
-        errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
-        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1="        val bmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt"
-            line="35"
+            line="47"
             column="19"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.scale` instead?"
+        errorLine1="            val scaled = Bitmap.createScaledBitmap(bmp, targetWidth, targetHeight, true)"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt"
+            line="65"
+            column="26"/>
     </issue>
 
     <issue
@@ -768,25 +834,25 @@
     </issue>
 
     <issue
-        id="ClickableViewAccessibility"
-        message="Custom view ``SurfaceView`` has `setOnTouchListener` called on it but does not override `performClick`"
-        errorLine1="        sv.setOnTouchListener(Touch())"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="            Uri.parse(&quot;package:${ctx.packageName}&quot;),"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
-            line="370"
-            column="9"/>
+            file="src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt"
+            line="42"
+            column="13"/>
     </issue>
 
     <issue
-        id="ClickableViewAccessibility"
-        message="`Touch#onTouch` should call `View#performClick` when a click is detected"
-        errorLine1="        override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {"
-        errorLine2="                     ~~~~~~~">
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(launchUrl))"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
-            line="1661"
-            column="22"/>
+            file="src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"
+            line="735"
+            column="49"/>
     </issue>
 
 </issues>
