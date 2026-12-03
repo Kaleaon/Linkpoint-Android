@@ -77,13 +77,13 @@ fun buildLinkpointColorScheme(
     val ink = ColorContrast.ensureMinContrastAgainstBoth(rawInk, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
     val ink2 = ColorContrast.ensureMinContrastAgainstBoth(rawInk2, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
 
-    val pri = ColorContrast.ensureMinContrastAgainstBoth(palette.color("pri"), rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
+    val pri = ColorContrast.ensureMinContrastAgainstBoth(palette.color("pri"), rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
     val onPri = ColorContrast.bestOnColor(pri, palette.color("onpri"), ink, ColorContrast.WCAG_AA_TEXT)
 
     val rawPriC = if (forceVoid && palette.light) ColorContrast.blend(pri, rawBg, 0.72f) else palette.color("priC")
     val onPriC = ColorContrast.bestOnColor(rawPriC, palette.color("onpriC"), ink, ColorContrast.WCAG_AA_TEXT)
 
-    val sec = ColorContrast.ensureMinContrastAgainstBoth(palette.color("sec"), rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
+    val sec = ColorContrast.ensureMinContrastAgainstBoth(palette.color("sec"), rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
     val onSec = ColorContrast.bestOnColor(sec, palette.color("onsec"), ink, ColorContrast.WCAG_AA_TEXT)
 
     val secContainer = if (effectiveLight) {
@@ -93,7 +93,7 @@ fun buildLinkpointColorScheme(
     }
     val onSecContainer = ColorContrast.bestOnColor(secContainer, ink, rawBg, ColorContrast.WCAG_AA_TEXT)
 
-    val tert = ColorContrast.ensureMinContrastAgainstBoth(palette.color("sec2"), rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
+    val tert = ColorContrast.ensureMinContrastAgainstBoth(palette.color("sec2"), rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
     val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, ColorContrast.WCAG_AA_TEXT)
 
     val tertContainer = if (effectiveLight) {
@@ -112,11 +112,12 @@ fun buildLinkpointColorScheme(
     }
     val onErrContainer = ColorContrast.bestOnColor(errContainer, ink, err, ColorContrast.WCAG_AA_TEXT)
 
-    val outv = if (forceVoid) {
+    val rawOutv = if (forceVoid) {
         ColorContrast.blend(pri, rawSurf2, 0.55f)
     } else {
         palette.color("outv")
     }
+    val outv = ColorContrast.ensureMinContrastAgainstBoth(rawOutv, rawBg, rawSurf, ColorContrast.WCAG_AA_CHROME)
 
     val surfLowest = if (effectiveLight) Color.White else rawBg
     val surfLow = ColorContrast.blend(rawBg, rawSurf, 0.55f)
@@ -197,16 +198,16 @@ fun buildLinkpointExtraColors(
         ColorContrast.WCAG_AA_TEXT,
     )
 
-    fun statusToken(raw: Color): Color = ColorContrast.ensureMinContrast(
-        ColorContrast.ensureMinContrastAgainstBoth(raw, bg, surf, ColorContrast.WCAG_AA_CHROME),
-        surf2,
-        ColorContrast.WCAG_AA_CHROME,
-    )
+    fun statusToken(raw: Color, bgSurfRatio: Double): Color {
+        val vsBgSurf = ColorContrast.ensureMinContrastAgainstBoth(raw, bg, surf, bgSurfRatio)
+        val vsAll = ColorContrast.ensureMinContrast(vsBgSurf, surf2, ColorContrast.WCAG_AA_CHROME)
+        return ColorContrast.ensureMinContrastAgainstBoth(vsAll, bg, surf, bgSurfRatio)
+    }
 
-    val ok = statusToken(palette.color("ok"))
-    val warn = statusToken(palette.color("warn"))
-    val info = statusToken(palette.color("info"))
-    val badge = statusToken(palette.color("bdg"))
+    val ok = statusToken(palette.color("ok"), ColorContrast.WCAG_AA_TEXT)
+    val warn = statusToken(palette.color("warn"), ColorContrast.WCAG_AA_TEXT)
+    val info = statusToken(palette.color("info"), ColorContrast.WCAG_AA_TEXT)
+    val badge = statusToken(palette.color("bdg"), ColorContrast.WCAG_AA_CHROME)
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, ColorContrast.WCAG_AA_TEXT)
     val onOk = ColorContrast.bestOnColor(ok, bg, ink, ColorContrast.WCAG_AA_TEXT)
     val onWarn = ColorContrast.bestOnColor(warn, bg, ink, ColorContrast.WCAG_AA_TEXT)

@@ -58,6 +58,21 @@ class CachingHttp(
         timeoutMs: Int,
     ): HttpResponse = delegate.delete(url, headers, timeoutMs)
 
+    override suspend fun request(
+        method: String,
+        url: String,
+        body: ByteArray?,
+        contentType: String?,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse = when (method.uppercase()) {
+        "GET" -> get(url, headers, timeoutMs)
+        "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
+        "PUT" -> put(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs)
+        "DELETE" -> delete(url, headers, timeoutMs)
+        else -> delegate.request(method, url, body, contentType, headers, timeoutMs)
+    }
+
     companion object {
         internal fun isCacheableGet(url: String, headers: Map<String, String>): Boolean {
             if (headers["Cache-Control"]?.contains("no-store", ignoreCase = true) == true) return false

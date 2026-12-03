@@ -1,0 +1,189 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.core.scene.WaterPrimRender
+import java.util.UUID
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.PI
+
+/**
+ * Killer Frost water prims, rendering rules (studio-plan/water-prims-format.md
+ * §4; Phase 5 track, steps (c)+(d)): the :core render decision — surface
+ * faces, water level, untortured yaw-only box, displacers, and the
+ * description-over-EEP parameter resolution. The app renderer consumes the
+ * plan; nothing on screen changes from this file alone, and the plan stays
+ * labelled unverified until a device/CI run proves it.
+ */
+class WaterPrimRenderTest {
+    private val idA = UUID.fromString("11111111-2222-3333-4444-555555555555")
+
+    private fun boxObj(
+        scale: Vec3 = Vec3(2f, 4f, 1f),
+        position: Vec3 = Vec3(10f, 20f, 30f),
+        rotation: Quat = Quat.IDENTITY,
+        params: PrimParams = PrimParams(),
+    ) = SimObject(localId = 1, fullId = idA, scale = scale, position = position, rotation = rotation, params = params)
+
+    // Untortured yaw-only box detection.
+
+    @Test fun defaultBoxIsUntortured() {
+        assertTrue(WaterPrimRender.isUntorturedBox(PrimParams()))
+    }
+
+    @Test fun torturedBoxIsNotUntortured() {
+        assertFalse(WaterPrimRender.isUntorturedBox(PrimParams(twist = 0.5f)))
+        assertFalse(WaterPrimRender.isUntorturedBox(PrimParams(taperX = 0.5f)))
+        assertFalse(WaterPrimRender.isUntorturedBox(PrimParams(profileHollow = 0.5f)))
+        assertFalse(WaterPrimRender.isUntorturedBox(PrimParams(profileCurve = 0)))
+        assertFalse(WaterPrimRender.isUntorturedBox(PrimParams(pathCurve = 0x20)))
+    }
+
+    @Test fun yawOnlyRotation() {
+        assertTrue(WaterPrimRender.isYawOnly(Quat.IDENTITY))
+        assertTrue(WaterPrimRender.isYawOnly(Quat.aroundZ((PI / 4).toFloat())))
+        assertFalse(WaterPrimRender.isYawOnly(Quat(0.1f, 0f, 0f, 0.995f)))
+        assertFalse(WaterPrimRender.isYawOnly(Quat(0f, 0.1f, 0f, 0.995f)))
+    }
+
+    // Surface faces + water level for a box.
+
+    @Test fun boxSurfaceIsTopFaceOnly() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        assertEquals(listOf(0), WaterPrimRender.surfaceFaceIndices(mesh, obj.scale))
+    }
+
+    @Test fun boxWaterLevelIsTopOfTopFace() {
+        val obj = boxObj() // position z 30, scale z 1 → top at 30.5
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val water = plan as WaterPrimRender.Plan.Water
+        assertEquals(listOf(0), water.surfaceFaceIndices)
+        assertEquals(30.5f, water.waterLevel, 1e-4f)
+        assertTrue(water.isFiniteBox)
+        assertNotNull(water.boxBounds)
+        // Yaw-only box bounds are the scaled box, centred on the position.
+        val b = water.boxBounds!!
+        assertEquals(9f, b[0], 1e-4f); assertEquals(18f, b[1], 1e-4f); assertEquals(29.5f, b[2], 1e-4f)
+        assertEquals(11f, b[3], 1e-4f); assertEquals(22f, b[4], 1e-4f); assertEquals(30.5f, b[5], 1e-4f)
+        assertFalse(water.isFlexible)
+    }
+
+    @Test fun yawRotatedBoxStaysFiniteWithSameLevel() {
+        val obj = boxObj(rotation = Quat.aroundZ((PI / 4).toFloat()))
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val water = plan as WaterPrimRender.Plan.Water
+        assertTrue(water.isFiniteBox)
+        assertEquals(30.5f, water.waterLevel, 1e-4f)
+        // A 45° yaw widens the AABB in x/y (2×4 box → half-extents (1+2)/√2 each way).
+        val b = water.boxBounds!!
+        assertEquals(10f - 3f / sqrt(2f), b[0], 1e-4f)
+        assertEquals(10f + 3f / sqrt(2f), b[3], 1e-4f)
+    }
+
+    @Test fun pitchedBoxIsWaterButNotFinite() {
+        // 30° pitch about X: local top face still points up in the local frame,
+        // so it is still the surface — but the box is no longer a finite water box.
+        val pitch = Quat(0.25881905f, 0f, 0f, 0.9659258f)
+        val obj = boxObj(rotation = pitch)
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val water = plan as WaterPrimRender.Plan.Water
+        assertEquals(listOf(0), water.surfaceFaceIndices)
+        assertFalse(water.isFiniteBox)
+        assertNull(water.boxBounds)
+    }
+
+    // Cylinder: flat top face, same surface rule.
+
+    @Test fun cylinderSurfaceIsTopFaceOnly() {
+        val obj = boxObj(params = PrimParams(profileCurve = 0))
+        val mesh = PrimVolume.build(obj.params)
+        assertEquals(listOf(0), WaterPrimRender.surfaceFaceIndices(mesh, obj.scale))
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val water = plan as WaterPrimRender.Plan.Water
+        assertEquals(30.5f, water.waterLevel, 1e-4f)
+        assertFalse(water.isFiniteBox) // not a square profile
+    }
+
+    // Non-uniform scale: the inverse-transpose keeps the top face selected.
+
+    @Test fun flatWideBoxKeepsTopFace() {
+        val obj = boxObj(scale = Vec3(20f, 20f, 0.1f))
+        val mesh = PrimVolume.build(obj.params)
+        assertEquals(listOf(0), WaterPrimRender.surfaceFaceIndices(mesh, obj.scale))
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val water = plan as WaterPrimRender.Plan.Water
+        assertEquals(30.05f, water.waterLevel, 1e-4f)
+    }
+
+    // Displacers.
+
+    @Test fun displacerPlan() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription("d xp k2.5"), mesh, Env.DEFAULT_WATER)
+        val d = plan as WaterPrimRender.Plan.Displacer
+        assertEquals(DisplacerCut.PRIMS, d.cut)
+        assertEquals(2.5f, d.wakeStrength!!, 1e-4f)
+    }
+
+    @Test fun displacerDefaultsToBoth() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription("d"), mesh, Env.DEFAULT_WATER)
+        assertEquals(DisplacerCut.BOTH, (plan as WaterPrimRender.Plan.Displacer).cut)
+        assertNull(plan.wakeStrength)
+    }
+
+    // Parameter resolution: description over EEP, face 0 colour/clarity.
+
+    @Test fun emptyDescriptionFallsBackToEep() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val p = (plan as WaterPrimRender.Plan.Water).params
+        val eep = Env.DEFAULT_WATER
+        assertEquals(1f, p.colour.r, 1e-4f) // no texture entry → white face 0
+        assertEquals(WaterPrim.clarityFromFaceAlpha(1f), p.clarity, 1e-4f)
+        assertEquals(eep.fogMod.toFloat(), p.fogModifier, 1e-4f)
+        assertEquals(eep.fresnelScale.toFloat(), p.fresnelScale, 1e-4f)
+        assertEquals(eep.fresnelOffset.toFloat(), p.fresnelOffset, 1e-4f)
+        assertEquals(eep.scaleAbove.toFloat(), p.refractionAbove, 1e-4f)
+        assertEquals(eep.scaleBelow.toFloat(), p.refractionBelow, 1e-4f)
+        assertEquals(eep.blurMultiplier.toFloat(), p.blurMultiplier, 1e-4f)
+        assertEquals(eep.normalMap, p.normalMapId)
+        assertEquals(eep.normalScale[0].toFloat(), p.waveletNormalScale[0], 1e-4f)
+        assertEquals(eep.wave1Direction[0].toFloat(), p.largeWaveDirection[0], 1e-4f)
+        assertEquals(eep.wave2Direction[0].toFloat(), p.smallWaveDirection[0], 1e-4f)
+        assertNull(p.refractionMode)
+        assertNull(p.windSpeed)
+    }
+
+    @Test fun descriptionOverridesEep() {
+        val obj = boxObj()
+        val mesh = PrimVolume.build(obj.params)
+        val settings = WaterPrim.parseDescription("w0.5,-0.3 v1.2,0.8 a0.04 b0.2 C1.5 Ri D2.5")
+        val plan = WaterPrimRender.planFor(obj, settings, mesh, Env.DEFAULT_WATER)
+        val p = (plan as WaterPrimRender.Plan.Water).params
+        assertEquals(0.5f, p.largeWaveDirection[0], 1e-4f)
+        assertEquals(-0.3f, p.largeWaveDirection[1], 1e-4f)
+        assertEquals(1.2f, p.smallWaveDirection[0], 1e-4f)
+        assertEquals(0.04f, p.refractionAbove, 1e-4f)
+        assertEquals(0.2f, p.refractionBelow, 1e-4f)
+        assertEquals(1.5f, p.caustics!!, 1e-4f)
+        assertEquals(app.linkpoint.core.scene.RefractionMode.IOR, p.refractionMode)
+        assertEquals(2.5f, p.refractionDepth!!, 1e-4f)
+    }
+
+    private fun sqrt(x: Float): Float = kotlin.math.sqrt(x.toDouble()).toFloat()
+}
