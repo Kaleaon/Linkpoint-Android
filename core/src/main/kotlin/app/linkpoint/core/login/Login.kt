@@ -277,7 +277,7 @@ object LoginClient {
             mfaRequired = reason == "mfa_challenge" || reason == "mfa_failure",
             // For a critical-message refusal the grid's own text IS the message the user must
             // read before a retry may assert read_critical, so surface it verbatim after the label.
-            message = if (reason == "critical" && !gridMessage.isNullOrBlank()) {
+            message = if (reason == "critical" && known != null && !gridMessage.isNullOrBlank()) {
                 "${known.second} $gridMessage"
             } else {
                 known?.second ?: (gridMessage?.takeIf { it.isNotBlank() } ?: "Login failed")
