@@ -5,6 +5,8 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
 import androidx.activity.ComponentActivity
@@ -25,6 +27,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        installKeyInterceptingWindowCallback()
         inputManager = getSystemService(InputManager::class.java)
         inputManager?.registerInputDeviceListener(this, null)
         host.worldInput.refreshConnectedGamepads()
@@ -32,12 +35,6 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             handleIncomingIntent(host, intent)
         }
         setContent { Root(host) }
-        val baseCallback = window.callback
-        if (baseCallback != null && baseCallback !is WorldKeyWindowCallback) {
-            window.callback = WorldKeyWindowCallback(baseCallback) { event ->
-                ::host.isInitialized && host.worldInput.onKeyEvent(event)
-            }
-        }
     }
 
     override fun onDestroy() {
@@ -49,13 +46,10 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onInputDeviceRemoved(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
     override fun onInputDeviceChanged(deviceId: Int) = host.worldInput.refreshConnectedGamepads()
 
-    private class WorldKeyWindowCallback(
-        private val delegate: Window.Callback,
-        private val onWorldKeyEvent: (KeyEvent) -> Boolean,
-    ) : Window.Callback by delegate {
-        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-            if (onWorldKeyEvent(event)) return true
-            return delegate.dispatchKeyEvent(event)
+    private fun installKeyInterceptingWindowCallback() {
+        val baseCallback = window.callback ?: return
+        window.callback = wrapKeyInterceptingWindowCallback(baseCallback) { event ->
+            ::host.isInitialized && host.worldInput.onKeyEvent(event)
         }
     }
 
@@ -94,3 +88,26 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         )
     }
 }
+
+internal fun wrapKeyInterceptingWindowCallback(
+    baseCallback: Window.Callback,
+    onKeyEvent: (KeyEvent) -> Boolean,
+): Window.Callback = object : Window.Callback by baseCallback {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (onKeyEvent(event)) return true
+        return baseCallback.dispatchKeyEvent(event)
+    }
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        baseCallback.onPointerCaptureChanged(hasCapture)
+    }
+
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<KeyboardShortcutGroup>?,
+        menu: Menu?,
+        deviceId: Int,
+    ) {
+        baseCallback.onProvideKeyboardShortcuts(data, menu, deviceId)
+    }
+}
+

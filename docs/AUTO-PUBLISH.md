@@ -14,7 +14,7 @@ Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache
 To enable the matching local pre-commit guardrail in your clone:
 
 ```sh
-git config core.hooksPath .githooks
+./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
 ## Automatic release publishing (`.github/workflows/publish.yml`)
@@ -53,36 +53,45 @@ git config core.hooksPath .githooks
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
 
-## Verifying a release
+Every build ever published is at:
+<https://github.com/Kaleaon/Linkpoint-Android/releases>
 
-Download `Linkpoint-<versionName>.apk` and
-`Linkpoint-<versionName>.apk.sha256` into the same directory, then verify
-the SHA-256 checksum and the GitHub SLSA build provenance attestation:
+## Verifying a downloaded APK
+
+Download both `Linkpoint-<versionName>.apk` and
+`Linkpoint-<versionName>.apk.sha256` from the release page, then verify
+the SHA-256 checksum and GitHub Actions SLSA build provenance attestation:
 
 ```sh
 sha256sum -c Linkpoint-<versionName>.apk.sha256
 gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
 ```
 
+## Installing and updating on Android
+
+1. Download `Linkpoint-<versionName>.apk` from the *latest* release on
+   your phone or Quest.
+2. Open it and tap **Install** (or **Update** if Linkpoint is already
+   installed — Android preserves your saved login, settings, and cache
+   because the signing key matches and `versionCode` is higher).
+3. On Quest (Horizon OS), sideload with `adb install -r Linkpoint-*.apk`
+   or SideQuest.
+
 ## Signing key
 
-`debug.keystore` (repo root) is the project's **shared debug keystore**:
-alias `androiddebugkey`, passwords `android` — the standard Android debug
-credentials. It is committed deliberately (`.gitignore` has an explicit
-`!debug.keystore` exception) so CI, Google AI Studio, and local builds all
-sign with the same key (SHA-256 fingerprint
-`BD:1F:90:8D:53:B8:CD:33:BB:C5:7C:BA:96:87:91:A2:DF:E2:19:CF:82:99:CB:17:B4:A5:30:FE:CE:52:14:87`).
+Every published APK is signed with `debug.keystore` at the repository
+root (standard Android debug credentials, committed intentionally with a
+`!debug.keystore` exception in `.gitignore`). Keep that file intact so
+future releases continue to install in place over older ones without
+requiring an uninstall.
 
-That is what makes update-in-place work: Android only accepts an update
-when the signature matches and the versionCode is higher. A build signed
-with any other key (for example a private AI Studio keystore) will refuse
-to install over a published build — uninstall first, once.
-
-This is a debug key, not a store key. If Linkpoint ever ships through
-Google Play or another store, generate a private release keystore, move
-it into GitHub Actions secrets, point the release build type at it, and
-expect existing installs to need a one-time uninstall for the signature
-change.
+If Linkpoint is ever distributed through Google Play or the Meta Horizon
+Store, generate a private upload keystore, store it in GitHub Actions
+secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
+`KEY_PASSWORD`), and wire `signingConfigs.release` in
+`app/build.gradle.kts` to read them — users on the debug-signed side-load
+track will need a one-time uninstall when switching tracks, and never
+again after.
 
 ## If a publish fails
 

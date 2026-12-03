@@ -4,3 +4,8 @@
 *.j2k binary
 *.filamat binary
 *.keystore binary
+
+# Shell scripts & Git hooks must keep LF line endings across OSes.
+gradlew text eol=lf
+.githooks/* text eol=lf
+
