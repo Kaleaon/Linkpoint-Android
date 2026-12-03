@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -10,7 +11,6 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.SurfaceView
-import androidx.core.graphics.scale
 import app.linkpoint.core.image.EquirectangularStitcher
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat

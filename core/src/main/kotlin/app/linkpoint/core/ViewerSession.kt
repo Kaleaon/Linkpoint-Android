@@ -643,6 +643,7 @@ class ViewerSession(
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
+        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
