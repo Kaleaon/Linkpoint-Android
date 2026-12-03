@@ -1,0 +1,254 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.env.Water
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * Killer Frost water prims, rendering rules (studio-plan/water-prims-format.md
+ * §4; Phase 5 track, step (c)+(d)): the pure render decision for a marked
+ * prim, computed from the [SimObject], its parsed [WaterPrimSettings], and
+ * the region/parcel EEP [Water] the settings fall back to.
+ *
+ * The app renderer consumes [Plan.Water]: it hides the marked prim's own
+ * faces, draws water on the surface faces at [Plan.Water.waterLevel], and —
+ * for an untortured yaw-only box ([Plan.Water.isFiniteBox]) — draws the
+ * finite water box with visible side walls down to the prim's bottom. The
+ * prim itself stays in the scene graph for picking (touch/edit/right-click
+ * still hit it); only its faces are hidden.
+ *
+ * The mesh handed in is the prim's local-frame geometry ([PrimVolume.build]
+ * for parametric prims). Mesh/sculpt prims are [Plan.NotWater] for now: the
+ * spec says any shape works, but supplying a mesh as a [PrimMesh] needs the
+ * LlMesh→PrimMesh conversion, which is a follow-up — the surface/level math
+ * here is shape-agnostic once the mesh arrives.
+ *
+ * "Scaled normal" (spec §4) is the face normal transformed by the
+ * inverse-transpose of the prim's (diagonal) scale — the geometrically
+ * correct normal transform for non-uniform scale — then normalised; a face
+ * is a surface face when that z exceeds 0.5 ([WaterPrim.isSurfaceFace]).
+ * For uniform scale this reduces to the raw local normal. The water level
+ * is the top (max world Z) of the surface faces' vertices.
+ *
+ * "Camera inside" (ray parity against the mesh) is NOT computed here: the
+ * trunk has no per-prim underwater path yet, and the spec marks it
+ * best-effort. It belongs with the underwater renderer work, not this
+ * decision module.
+ *
+ * Unverified until a device/CI run proves it: no Filament entity exists
+ * for a water prim yet, so nothing on screen changes from this file alone.
+ */
+object WaterPrimRender {
+
+    sealed interface Plan {
+        /** Not a water prim (unmarked, mesh/sculpt, or no surface faces). */
+        data object NotWater : Plan
+
+        /** A displacer, not water: it cuts region water / water prims. */
+        data class Displacer(val cut: DisplacerCut, val wakeStrength: Float?) : Plan
+
+        data class Water(
+            val objectId: UUID?,
+            /** Face indices whose scaled normal z > 0.5 (local frame). */
+            val surfaceFaceIndices: List<Int>,
+            /** World Z of the top of the surface faces. */
+            val waterLevel: Float,
+            val params: ResolvedWaterParams,
+            /** Untortured box rotated only around the vertical axis. */
+            val isFiniteBox: Boolean,
+            /** World-space AABB (minX, minY, minZ, maxX, maxY, maxZ); only for a finite box. */
+            val boxBounds: FloatArray?,
+            /** The prim flexes; the level is from the undeformed mesh until the flexi deform lands. */
+            val isFlexible: Boolean,
+        ) : Plan
+    }
+
+    /**
+     * Effective water parameters for one prim: the description tokens win
+     * where present, everything else falls back to the region/parcel EEP
+     * water. Colour and clarity always come from face 0 (spec §2). The
+     * renderer-specific keys (R/D/P/W/O/T/S/C/V/Y/U) pass through as-is;
+     * the trunk water.mat does not consume them yet — they are recorded
+     * here so the renderer can grow into them without a second parse.
+     */
+    data class ResolvedWaterParams(
+        val colour: Rgb,
+        val clarity: Float,
+        val fogDensity: Float,
+        val fogModifier: Float,
+        val waveletNormalScale: FloatArray,
+        val largeWaveDirection: FloatArray,
+        val smallWaveDirection: FloatArray,
+        val fresnelScale: Float,
+        val fresnelOffset: Float,
+        val refractionAbove: Float,
+        val refractionBelow: Float,
+        val blurMultiplier: Float,
+        val normalMapId: UUID,
+        val refractionMode: RefractionMode?,
+        val refractionDepth: Float?,
+        val dispersion: Float?,
+        val windSpeed: Float?,
+        val windRotation: Float?,
+        val turbulence: Float?,
+        val timeScale: Float?,
+        val caustics: Float?,
+        val volumetricLighting: Boolean?,
+        val dynamicWaves: Boolean?,
+        val underwaterEffect: Boolean?,
+    )
+
+    private const val EPS = 1e-4f
+
+    /**
+     * The render plan for a marked prim. [worldPosition]/[worldRotation]
+     * are the prim's region-space transform — for a root prim they are the
+     * object's own position/rotation; for a child prim the caller must
+     * resolve the linkset chain first, because the object fields are
+     * parent-relative.
+     */
+    fun planFor(
+        obj: SimObject,
+        settings: WaterPrimSettings,
+        mesh: PrimMesh,
+        eep: Water,
+        worldPosition: Vec3 = obj.position,
+        worldRotation: Quat = obj.rotation,
+    ): Plan {
+        if (settings.isDisplacer) return Plan.Displacer(settings.displacerCut, settings.wakeStrength)
+        // Mesh/sculpt prims: the surface math is shape-agnostic, but this
+        // module only receives parametric-prim meshes today.
+        if (obj.sculpt?.kind == SculptKind.MESH) return Plan.NotWater
+        val surface = surfaceFaceIndices(mesh, obj.scale)
+        if (surface.isEmpty()) return Plan.NotWater
+        val level = waterLevel(mesh, surface, obj.scale, worldPosition, worldRotation)
+        val finiteBox = isUntorturedBox(obj.params) && isYawOnly(worldRotation)
+        val bounds = if (finiteBox) worldBounds(mesh, obj.scale, worldPosition, worldRotation) else null
+        return Plan.Water(
+            objectId = obj.fullId,
+            surfaceFaceIndices = surface,
+            waterLevel = level,
+            params = resolveParams(settings, eep, obj.textures),
+            isFiniteBox = finiteBox,
+            boxBounds = bounds,
+            isFlexible = obj.hasFlexible,
+        )
+    }
+
+    /** Untortured box: square profile (low nibble 1, no hole), line path, everything else at default. */
+    fun isUntorturedBox(p: PrimParams): Boolean =
+        p.pathCurve == 0x10 && p.profileCurve == 1 &&
+            p.pathBegin == 0f && p.pathEnd == 1f &&
+            p.pathScaleX == 1f && p.pathScaleY == 1f &&
+            p.shearX == 0f && p.shearY == 0f &&
+            p.twist == 0f && p.twistBegin == 0f &&
+            p.radiusOffset == 0f &&
+            p.taperX == 0f && p.taperY == 0f &&
+            p.revolutions == 1f && p.skew == 0f &&
+            p.profileBegin == 0f && p.profileEnd == 1f && p.profileHollow == 0f
+
+    /** True when the rotation is about the vertical (Z) axis only. */
+    fun isYawOnly(q: Quat): Boolean = abs(q.x) < EPS && abs(q.y) < EPS
+
+    /** Face indices whose scaled (inverse-transpose) mean normal has z > 0.5. */
+    fun surfaceFaceIndices(mesh: PrimMesh, scale: Vec3): List<Int> {
+        val out = ArrayList<Int>()
+        for (face in mesh.faces) {
+            val n = meanNormal(face) ?: continue
+            val scaled = scaledNormal(n, scale)
+            if (WaterPrim.isSurfaceFace(scaled.z)) out.add(face.faceIndex)
+        }
+        return out
+    }
+
+    /** Max world Z over the vertices of the given faces. */
+    fun waterLevel(
+        mesh: PrimMesh,
+        surfaceFaces: List<Int>,
+        scale: Vec3,
+        worldPosition: Vec3,
+        worldRotation: Quat,
+    ): Float {
+        val wanted = surfaceFaces.toSet()
+        var top = Float.NEGATIVE_INFINITY
+        for (face in mesh.faces) {
+            if (face.faceIndex !in wanted) continue
+            for (i in 0 until face.vertexCount) {
+                val local = Vec3(face.positions[i * 3], face.positions[i * 3 + 1], face.positions[i * 3 + 2])
+                val world = worldPosition + worldRotation.rotate(scaled(local, scale))
+                if (world.z > top) top = world.z
+            }
+        }
+        return top
+    }
+
+    /** World-space AABB of the mesh: the 8 corners of the local bounds, scaled, rotated, translated. */
+    fun worldBounds(mesh: PrimMesh, scale: Vec3, worldPosition: Vec3, worldRotation: Quat): FloatArray? {
+        val b = mesh.bounds() ?: return null
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        for (cx in 0..1) for (cy in 0..1) for (cz in 0..1) {
+            val local = Vec3(
+                if (cx == 0) b[0] else b[3],
+                if (cy == 0) b[1] else b[4],
+                if (cz == 0) b[2] else b[5],
+            )
+            val w = worldPosition + worldRotation.rotate(scaled(local, scale))
+            if (w.x < minX) minX = w.x; if (w.y < minY) minY = w.y; if (w.z < minZ) minZ = w.z
+            if (w.x > maxX) maxX = w.x; if (w.y > maxY) maxY = w.y; if (w.z > maxZ) maxZ = w.z
+        }
+        return floatArrayOf(minX, minY, minZ, maxX, maxY, maxZ)
+    }
+
+    /** Description tokens over EEP water; colour/clarity from face 0 (spec §2–§3). */
+    fun resolveParams(settings: WaterPrimSettings, eep: Water, entry: TextureEntry?): ResolvedWaterParams {
+        val clarity = WaterPrim.clarityFromEntry(entry)
+        return ResolvedWaterParams(
+            colour = WaterPrim.faceZeroRgb(entry),
+            clarity = clarity,
+            fogDensity = WaterPrim.fogDensityFromClarity(clarity),
+            fogModifier = settings.underwaterFogModifier ?: eep.fogMod.toFloat(),
+            waveletNormalScale = settings.waveletNormalScale ?: eep.normalScale.map { it.toFloat() }.toFloatArray(),
+            largeWaveDirection = settings.largeWaveDirection ?: eep.wave1Direction.map { it.toFloat() }.toFloatArray(),
+            smallWaveDirection = settings.smallWaveDirection ?: eep.wave2Direction.map { it.toFloat() }.toFloatArray(),
+            fresnelScale = settings.fresnel?.getOrNull(0) ?: eep.fresnelScale.toFloat(),
+            fresnelOffset = settings.fresnel?.getOrNull(1) ?: eep.fresnelOffset.toFloat(),
+            refractionAbove = settings.refractionAbove ?: eep.scaleAbove.toFloat(),
+            refractionBelow = settings.refractionBelow ?: eep.scaleBelow.toFloat(),
+            blurMultiplier = settings.blurMultiplier ?: eep.blurMultiplier.toFloat(),
+            normalMapId = settings.normalMapId ?: eep.normalMap,
+            refractionMode = settings.refractionMode,
+            refractionDepth = settings.refractionDepth,
+            dispersion = settings.dispersion,
+            windSpeed = settings.windSpeed,
+            windRotation = settings.windRotation,
+            turbulence = settings.turbulence,
+            timeScale = settings.timeScale,
+            caustics = settings.caustics,
+            volumetricLighting = settings.volumetricLighting,
+            dynamicWaves = settings.dynamicWaves,
+            underwaterEffect = settings.underwaterEffect,
+        )
+    }
+
+    /** Mean of the face's vertex normals, or null when the face has no vertices. */
+    private fun meanNormal(face: MeshFace): Vec3? {
+        if (face.vertexCount == 0) return null
+        var x = 0f; var y = 0f; var z = 0f
+        for (i in 0 until face.vertexCount) {
+            x += face.normals[i * 3]; y += face.normals[i * 3 + 1]; z += face.normals[i * 3 + 2]
+        }
+        return Vec3(x, y, z).normalized()
+    }
+
+    /** Inverse-transpose normal transform for a diagonal scale (guarded against a zero axis). */
+    private fun scaledNormal(n: Vec3, scale: Vec3): Vec3 {
+        val sx = if (abs(scale.x) < 1e-6f) 1e-6f else scale.x
+        val sy = if (abs(scale.y) < 1e-6f) 1e-6f else scale.y
+        val sz = if (abs(scale.z) < 1e-6f) 1e-6f else scale.z
+        return Vec3(n.x / sx, n.y / sy, n.z / sz).normalized()
+    }
+
+    private fun scaled(v: Vec3, scale: Vec3): Vec3 = Vec3(v.x * scale.x, v.y * scale.y, v.z * scale.z)
+}
