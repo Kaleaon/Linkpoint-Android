@@ -49,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,12 +61,11 @@ import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
-import app.linkpoint.core.diagnostics.MeshAnomalyType
+import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.StitchLoopService
-import app.linkpoint.core.diagnostics.StitchLoopTelemetryBundle
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -83,29 +85,37 @@ private fun formatReportTime(ms: Long): String = runCatching {
 }.getOrDefault("$ms")
 
 /**
- * Automatically displayed on the Login Screen (and at startup) whenever an unreviewed fatal JVM
- * crash or Android 11+ native/ANR crash was captured from the previous launch.
- * Styled natively for all 8 Layout Packs.
+ * Automatically displayed on LoginScreen (and at startup) whenever an unacknowledged fatal JVM crash
+ * or Android 11+ native/ANR crash was captured from the previous launch. Styled natively across all
+ * 8 Linkpoint Layout Packs and 30 Ktheme palettes with a prominent one-tap "Send bug report" button
+ * that opens a pre-filled GitHub issue on `Kaleaon/Linkpoint-Android`.
  */
 @Composable
-fun CrashDetectedDialog(host: ViewerHost) {
+fun CrashDetectedDialog(
+    host: ViewerHost,
+    reportOverride: BugReport? = null,
+) {
     val crash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
-    val report = crash ?: return
+    val report = reportOverride ?: crash ?: return
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var notes by remember(report.id) { mutableStateOf(report.userNotes) }
     var showTrace by remember(report.id) { mutableStateOf(false) }
+    val githubPreview = remember(report, notes) {
+        GitHubBugReportBuilder.build(report = report, additionalNotes = notes)
+    }
 
-    Dialog(onDismissRequest = { host.bugReporter.markReviewed(report.id, dismiss = false) }) {
+    Dialog(onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) }) {
         ThemedToolPanel(
-            title = "Previous Session Crashed",
+            title = "Previous Crash Detected",
             subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
             accentColor = cs.error,
-            onClose = { host.bugReporter.markReviewed(report.id, dismiss = false) },
+            onClose = { host.bugReporter.dismissCrashPrompt(report.id) },
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .semantics { paneTitle = "Previous crash detected" }
                 .testTag("crash_detected_dialog"),
         ) {
             Text(
@@ -114,7 +124,7 @@ fun CrashDetectedDialog(host: ViewerHost) {
                 color = cs.onSurface,
             )
             Text(
-                text = "Linkpoint automatically captured and sanitized this crash (credentials, tokens, and IPs are redacted). Tap \"Send Bug Report\" to open a pre-filled GitHub issue (full report is also copied to your clipboard).",
+                text = "Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -129,7 +139,10 @@ fun CrashDetectedDialog(host: ViewerHost) {
             )
             TextButton(
                 onClick = { showTrace = !showTrace },
-                modifier = Modifier.testTag("crash_dialog_toggle_trace"),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("crash_dialog_toggle_trace"),
             ) {
                 Text(if (showTrace) "Hide Sanitized Stack Trace" else "Inspect Sanitized Stack Trace")
             }
@@ -155,11 +168,21 @@ fun CrashDetectedDialog(host: ViewerHost) {
                     )
                 }
             }
+            if (githubPreview.isTruncated) {
+                Text(
+                    text = "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.tertiary,
+                    modifier = Modifier.testTag("crash_dialog_truncation_notice"),
+                )
+            }
             Button(
                 onClick = {
-                    if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
-                    val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
-                    host.bugReporter.sendBugReportToGitHub(ctx, latest)
+                    host.bugReporter.sendBugReportToGitHub(
+                        ctx = ctx,
+                        report = report,
+                        additionalNotes = notes,
+                    )
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = cs.error,
@@ -167,12 +190,14 @@ fun CrashDetectedDialog(host: ViewerHost) {
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Send bug report to GitHub" }
                     .testTag("crash_dialog_send_github"),
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Send Bug Report (GitHub)", fontWeight = FontWeight.SemiBold)
+                Text("Send bug report", fontWeight = FontWeight.SemiBold)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -183,10 +208,12 @@ fun CrashDetectedDialog(host: ViewerHost) {
                         if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
                         val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
                         host.bugReporter.shareReport(ctx, latest)
+                        host.bugReporter.dismissCrashPrompt(report.id)
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("crash_dialog_share"),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null)
@@ -198,7 +225,7 @@ fun CrashDetectedDialog(host: ViewerHost) {
                         onClick = {
                             if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
                             host.bugReporter.uploadReportNow(report.id)
-                            host.bugReporter.markReviewed(report.id)
+                            host.bugReporter.dismissCrashPrompt(report.id)
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.secondary,
@@ -206,12 +233,13 @@ fun CrashDetectedDialog(host: ViewerHost) {
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("crash_dialog_upload"),
                     ) {
                         Icon(Icons.Filled.CloudUpload, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Send")
+                        Text("Upload")
                     }
                 }
             }
@@ -224,17 +252,24 @@ fun CrashDetectedDialog(host: ViewerHost) {
                         if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
                         val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
                         host.bugReporter.copyReportToClipboard(ctx, latest)
-                        host.bugReporter.markReviewed(report.id)
+                        host.bugReporter.dismissCrashPrompt(report.id)
                     },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("crash_dialog_copy"),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("crash_dialog_copy"),
                 ) {
                     Text("Copy Markdown")
                 }
                 TextButton(
-                    onClick = { host.bugReporter.markReviewed(report.id, dismiss = true) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("crash_dialog_dismiss"),
+                    onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = "Dismiss crash report prompt" }
+                        .testTag("crash_dialog_dismiss"),
                 ) {
-                    Text("Dismiss")
+                    Text("Not now")
                 }
             }
         }
@@ -267,7 +302,7 @@ fun PostCrashLoginBanner(
         title = "Crash Detected — Send Bug Report",
         subtitle = "${crashReport.severity.label} · ${formatReportTime(crashReport.timestampMs)}",
         accentColor = cs.error,
-        onClose = { host.bugReporter.markReviewed(crashReport.id, dismiss = true) },
+        onClose = { host.bugReporter.dismissCrashPrompt(crashReport.id) },
         modifier = modifier.testTag("login_post_crash_banner"),
     ) {
         Text(
@@ -295,17 +330,20 @@ fun PostCrashLoginBanner(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("login_send_bug_report_button"),
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Send bug report to GitHub" }
+                    .testTag("login_banner_send_bug_report_button"),
             ) {
                 Icon(Icons.Filled.BugReport, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Send Bug Report")
+                Text("Send bug report")
             }
             OutlinedButton(
                 onClick = { host.bugReporter.reopenCrashPrompt(crashReport.id) },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("login_review_crash_button"),
             ) {
                 Text("Details")
@@ -451,13 +489,16 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     accentColor = cs.primary,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Switch(
                             checked = autoCapture,
                             onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
-                            modifier = Modifier.testTag("bug_auto_capture_switch"),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = "Automatic Crash, ANR, and Error Capture" }
+                                .testTag("bug_auto_capture_switch"),
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -471,13 +512,16 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     }
                     HorizontalDivider(color = cs.outlineVariant)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Switch(
                             checked = autoUpload,
                             onCheckedChange = { host.bugReporter.setAutoUploadEnabled(it) },
-                            modifier = Modifier.testTag("bug_auto_upload_switch"),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = "Auto-Upload to Collector Endpoint" }
+                                .testTag("bug_auto_upload_switch"),
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -516,7 +560,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                     statusNotice = if (endpointDraft.isBlank()) "Upload endpoint cleared." else "Saved bug collector endpoint."
                                 }
                             },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bug_save_endpoint"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("bug_save_endpoint"),
                         ) {
                             Text("Save Endpoint")
                         }
@@ -530,7 +578,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 )
                                 statusNotice = "Captured sanitized test bug report."
                             },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bug_test_capture"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("bug_test_capture"),
                         ) {
                             Icon(Icons.Filled.BugReport, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
@@ -546,7 +598,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             item(key = "manual_bug_report") {
                 ThemedToolPanel(
                     title = "Report a Bug",
-                    subtitle = "Auto-attaches breadcrumbs, device info & shader status",
+                    subtitle = "Opens a sanitized, pre-filled GitHub issue on Kaleaon/Linkpoint-Android",
                 ) {
                     OutlinedTextField(
                         value = manualTitle,
@@ -563,49 +615,52 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth().testTag("manual_bug_notes"),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Button(
+                        onClick = {
+                            val payload = host.bugReporter.createAndSendManualBugReportToGitHub(
+                                ctx = ctx,
+                                summary = manualTitle,
+                                notes = manualNotes,
+                            )
+                            manualTitle = ""
+                            manualNotes = ""
+                            statusNotice = if (payload.isTruncated) {
+                                "Opened GitHub issue on Kaleaon/Linkpoint-Android (full report copied to clipboard)."
+                            } else {
+                                "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Android."
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "Send bug report to GitHub" }
+                            .testTag("manual_bug_send_github"),
                     ) {
-                        OutlinedButton(
-                            enabled = manualTitle.isNotBlank(),
-                            onClick = {
-                                host.bugReporter.captureEvent(
-                                    severity = BugReportSeverity.USER_FEEDBACK,
-                                    title = manualTitle.trim(),
-                                    message = manualNotes.trim().ifBlank { manualTitle.trim() },
-                                    userNotes = manualNotes.trim(),
-                                )
-                                manualTitle = ""
-                                manualNotes = ""
-                                statusNotice = "Bug report saved with full diagnostics snapshot."
-                            },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("manual_bug_submit"),
-                        ) {
-                            Text("Save Local")
-                        }
-                        Button(
-                            enabled = manualTitle.isNotBlank(),
-                            onClick = {
-                                val created = host.bugReporter.captureEvent(
-                                    severity = BugReportSeverity.USER_FEEDBACK,
-                                    title = manualTitle.trim(),
-                                    message = manualNotes.trim().ifBlank { manualTitle.trim() },
-                                    userNotes = manualNotes.trim(),
-                                )
-                                manualTitle = ""
-                                manualNotes = ""
-                                if (created != null) {
-                                    host.bugReporter.sendBugReportToGitHub(ctx, created)
-                                    statusNotice = "Opened GitHub issue & copied full report to clipboard."
-                                }
-                            },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("manual_bug_send_github"),
-                        ) {
-                            Icon(Icons.Filled.BugReport, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Send Bug Report")
-                        }
+                        Icon(Icons.Filled.BugReport, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Send bug report")
+                    }
+                    OutlinedButton(
+                        enabled = manualTitle.isNotBlank(),
+                        onClick = {
+                            host.bugReporter.captureEvent(
+                                severity = BugReportSeverity.USER_FEEDBACK,
+                                title = manualTitle.trim(),
+                                message = manualNotes.trim().ifBlank { manualTitle.trim() },
+                                userNotes = manualNotes.trim(),
+                            )
+                            manualTitle = ""
+                            manualNotes = ""
+                            statusNotice = "Bug report saved with full diagnostics snapshot."
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("manual_bug_submit"),
+                    ) {
+                        Text("Save Local Snapshot")
                     }
                 }
             }
@@ -620,7 +675,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     if (reports.isNotEmpty()) {
                         TextButton(
                             onClick = { host.bugReporter.clearAll() },
-                            modifier = Modifier.testTag("bug_clear_all"),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("bug_clear_all"),
                         ) {
                             Text("Clear All", color = cs.error)
                         }
@@ -637,7 +695,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         label = "All (${reports.size})",
                         active = severityFilter == null,
                         onClick = { severityFilter = null },
-                        modifier = Modifier.testTag("bug_filter_all"),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bug_filter_all"),
                     )
                     for (sev in BugReportSeverity.entries) {
                         val count = reports.count { it.severity == sev }
@@ -646,7 +707,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 label = "${sev.label} ($count)",
                                 active = severityFilter == sev,
                                 onClick = { severityFilter = if (severityFilter == sev) null else sev },
-                                modifier = Modifier.testTag("bug_filter_${sev.name.lowercase()}"),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("bug_filter_${sev.name.lowercase()}"),
                             )
                         }
                     }
@@ -671,8 +735,12 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             expandedReportId = if (expandedReportId == report.id) null else report.id
                         },
                         onSendGitHub = {
-                            host.bugReporter.sendBugReportToGitHub(ctx, report)
-                            statusNotice = "Opened GitHub issue for ${report.fingerprint} (full Markdown copied)."
+                            val payload = host.bugReporter.sendBugReportToGitHub(ctx, report)
+                            statusNotice = if (payload.isTruncated) {
+                                "Opened GitHub issue for ${report.fingerprint} (full report copied to clipboard)."
+                            } else {
+                                "Opened GitHub issue for ${report.fingerprint} (full Markdown copied)."
+                            }
                         },
                         onShare = { host.bugReporter.shareReport(ctx, report) },
                         onCopy = {
@@ -766,6 +834,19 @@ private fun BugReportCard(
                 )
             }
         }
+        Button(
+            onClick = onSendGitHub,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = "Send bug report ${report.title} to GitHub" }
+                .testTag("bug_card_send_github_${report.fingerprint}"),
+        ) {
+            Icon(Icons.Filled.BugReport, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Send bug report")
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -773,20 +854,11 @@ private fun BugReportCard(
         ) {
             TextButton(
                 onClick = onToggleExpand,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {
                 Text(if (expanded) "Hide Details" else "Details")
-            }
-            Button(
-                onClick = onSendGitHub,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("bug_report_send_github_${report.fingerprint}"),
-            ) {
-                Icon(Icons.Filled.BugReport, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Send Bug Report")
             }
             Spacer(Modifier.weight(1f))
             if (canUpload && report.status != BugReportStatus.SENT) {
@@ -1062,7 +1134,7 @@ private fun MeshAssetReportRow(
                 }
                 TextButton(
                     onClick = onToggleExpand,
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Text(if (expanded) "Hide" else "Metadata")
                 }
@@ -1254,7 +1326,10 @@ fun StitchLoopIntegrationPanel(
 
         TextButton(
             onClick = { showPayloadPreview = !showPayloadPreview },
-            modifier = Modifier.testTag("stitch_loop_toggle_preview"),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("stitch_loop_toggle_preview"),
         ) {
             Text(if (showPayloadPreview) "Hide Stitch Loop Brief & JSON" else "Inspect Stitch Loop Brief & JSON")
         }
@@ -1283,5 +1358,3 @@ fun StitchLoopIntegrationPanel(
         }
     }
 }
-
-
