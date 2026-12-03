@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Login
@@ -25,12 +26,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.diagnostics.BugReport
+import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
@@ -49,6 +55,27 @@ import kotlinx.coroutines.launch
 private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DIAGNOSTICS }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
+/**
+ * Pure decision helper governing when the post-crash GitHub bug report popup should be
+ * automatically presented on [LoginScreen].
+ */
+internal object LoginCrashPromptLogic {
+    fun shouldShowPostCrashPopup(
+        pendingCrash: BugReport?,
+        isLoginWorking: Boolean = false,
+        isOverlayOpen: Boolean = false,
+    ): Boolean {
+        val crash = pendingCrash ?: return false
+        if (isLoginWorking || isOverlayOpen) return false
+        val isCrashSeverity = crash.severity == BugReportSeverity.FATAL_CRASH ||
+            crash.severity == BugReportSeverity.NATIVE_OR_ANR
+        if (!isCrashSeverity) return false
+        if (crash.reviewed) return false
+        if (crash.status == BugReportStatus.DISMISSED || crash.status == BugReportStatus.SENT) return false
+        return true
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
@@ -56,6 +83,8 @@ fun LoginScreen(host: ViewerHost) {
     val ui by host.loginUi.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
+    val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
+    val savedReports by host.bugReporter.reports.collectAsState()
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
 
@@ -102,6 +131,7 @@ fun LoginScreen(host: ViewerHost) {
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
+    var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
 
@@ -129,7 +159,15 @@ fun LoginScreen(host: ViewerHost) {
 
     BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
         startupOverlay = when (startupOverlay) {
-            StartupOverlay.CONTROLS, StartupOverlay.DIAGNOSTICS -> StartupOverlay.SETTINGS
+            StartupOverlay.DIAGNOSTICS -> {
+                if (openedDiagnosticsDirectly) {
+                    openedDiagnosticsDirectly = false
+                    StartupOverlay.NONE
+                } else {
+                    StartupOverlay.SETTINGS
+                }
+            }
+            StartupOverlay.CONTROLS -> StartupOverlay.SETTINGS
             StartupOverlay.SETTINGS -> StartupOverlay.NONE
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
@@ -154,9 +192,22 @@ fun LoginScreen(host: ViewerHost) {
             ) {
                 IconButton(
                     onClick = {
-                        startupOverlay = if (startupOverlay == StartupOverlay.SETTINGS) StartupOverlay.NONE else StartupOverlay.SETTINGS
+                        startupOverlay = when (startupOverlay) {
+                            StartupOverlay.DIAGNOSTICS -> {
+                                if (openedDiagnosticsDirectly) {
+                                    openedDiagnosticsDirectly = false
+                                    StartupOverlay.NONE
+                                } else {
+                                    StartupOverlay.SETTINGS
+                                }
+                            }
+                            StartupOverlay.SETTINGS -> StartupOverlay.NONE
+                            else -> StartupOverlay.SETTINGS
+                        }
                     },
-                    modifier = Modifier.testTag("startup_settings_back"),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("startup_settings_back"),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
@@ -167,7 +218,10 @@ fun LoginScreen(host: ViewerHost) {
                 StartupOverlay.SETTINGS -> SettingsScreen(
                     host = host,
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
-                    onOpenBugReports = { startupOverlay = StartupOverlay.DIAGNOSTICS },
+                    onOpenBugReports = {
+                        openedDiagnosticsDirectly = false
+                        startupOverlay = StartupOverlay.DIAGNOSTICS
+                    },
                 )
                 StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
                 StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
@@ -723,10 +777,44 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+
+            Spacer(Modifier.height(12.dp))
+            val savedCrashCount = savedReports.count {
+                it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR
+            }
+            OutlinedButton(
+                onClick = {
+                    openedDiagnosticsDirectly = true
+                    startupOverlay = StartupOverlay.DIAGNOSTICS
+                },
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .widthIn(min = 200.dp, max = 520.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Send bug report to GitHub or view saved crash reports" }
+                    .testTag("login_send_bug_report_button"),
+            ) {
+                Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (savedCrashCount > 0) "Send bug report ($savedCrashCount saved)" else "Send bug report",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 
-    CrashDetectedDialog(host)
+    if (
+        LoginCrashPromptLogic.shouldShowPostCrashPopup(
+            pendingCrash = pendingCrash,
+            isLoginWorking = working,
+            isOverlayOpen = startupOverlay != StartupOverlay.NONE,
+        )
+    ) {
+        CrashDetectedDialog(host = host, reportOverride = pendingCrash)
+    }
 
     if (showAppearance) {
         AppearanceBottomSheet(host = host, onDismiss = { showAppearance = false })
