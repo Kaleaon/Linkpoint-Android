@@ -85,8 +85,10 @@ object WaterPrimRender {
      * refracted colour in water.mat, from the wave-field normal);
      * V is consumed as uVolumetric (sun-direction brightening of the
      * underwater fog in underwater.mat — the surface does not consume V);
-     * R/D/P pass through as-is — water.mat has no consumer for them
-     * yet, and they are recorded here so the renderer can grow into them
+     * R/D/P/a/b are resolved by WaterPrimRefraction into the
+     * refraction plan the screen-sample pass will consume — water.mat
+     * has no consumer for them yet (the trunk has no screen sample),
+     * and they are recorded here so the renderer can grow into them
      * without a second parse.
      */
     data class ResolvedWaterParams(
