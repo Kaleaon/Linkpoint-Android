@@ -31,6 +31,58 @@ class PrimMesh(val faces: List<MeshFace>) {
         }
         return if (any) b else null
     }
+
+    /**
+     * One [MeshFace] per triangle, each with a fresh sequential faceIndex
+     * and indices (0, 1, 2). The mesh/sculpt supply needs this: one
+     * [LlMesh] submesh face — and [Sculpt.build]'s single grid face even
+     * more so — spans the whole shape, so a per-face mean normal is
+     * meaningless there; the triangle is the unit whose normal points up
+     * or not (water-prims-format.md §4). The sequential indices are
+     * triangle ids, NOT the source SL face numbers — [WaterPrimRender]
+     * treats them as the surface units, and nothing downstream reads
+     * them as SL faces (face-0 colour comes from the [TextureEntry],
+     * hiding is by localId). Skin joints/weights are dropped: a water
+     * plan is computed on the bind pose, and rigged water is out of
+     * scope. Triangles with an out-of-range index are dropped (the
+     * decoders already filter, this is defence in depth); degenerate
+     * (zero-area) triangles are kept — they contribute no area to a
+     * footprint and their vertices are real mesh vertices.
+     */
+    fun triangulated(): PrimMesh {
+        val out = ArrayList<MeshFace>()
+        var next = 0
+        for (face in faces) {
+            val idx = if (face.indices.isNotEmpty()) face.indices else IntArray(face.vertexCount) { it }
+            var i = 0
+            while (i + 2 < idx.size) {
+                val a = idx[i]; val b = idx[i + 1]; val c = idx[i + 2]
+                if (a in 0 until face.vertexCount && b in 0 until face.vertexCount && c in 0 until face.vertexCount) {
+                    out += MeshFace(
+                        next++,
+                        floatArrayOf(
+                            face.positions[a * 3], face.positions[a * 3 + 1], face.positions[a * 3 + 2],
+                            face.positions[b * 3], face.positions[b * 3 + 1], face.positions[b * 3 + 2],
+                            face.positions[c * 3], face.positions[c * 3 + 1], face.positions[c * 3 + 2],
+                        ),
+                        floatArrayOf(
+                            face.normals[a * 3], face.normals[a * 3 + 1], face.normals[a * 3 + 2],
+                            face.normals[b * 3], face.normals[b * 3 + 1], face.normals[b * 3 + 2],
+                            face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
+                        ),
+                        floatArrayOf(
+                            face.uvs[a * 2], face.uvs[a * 2 + 1],
+                            face.uvs[b * 2], face.uvs[b * 2 + 1],
+                            face.uvs[c * 2], face.uvs[c * 2 + 1],
+                        ),
+                        intArrayOf(0, 1, 2),
+                    )
+                }
+                i += 3
+            }
+        }
+        return PrimMesh(out)
+    }
 }
 
 /**

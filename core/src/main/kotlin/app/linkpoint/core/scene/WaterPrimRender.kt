@@ -23,9 +23,11 @@ import kotlin.math.sqrt
  * water surface in water.mat, with the wake strength rippling the edge.
  *
  * The mesh handed in is the prim's local-frame geometry ([PrimVolume.build]
- * for parametric prims). Sculpt prims are [Plan.NotWater] for now: the spec
- * says any shape works, but supplying a sculpt as a [PrimMesh] needs the
- * LlMesh→PrimMesh conversion, which is a follow-up — the surface/level math
+ * for parametric prims, the triangulated LlMesh/Sculpt supply for mesh/sculpt
+ * prims: [PrimMesh.triangulated] — one [LlMesh] submesh face, and
+ * [Sculpt.build]'s single grid face even more so, spans the whole shape, so
+ * the surface test only means something per triangle; the triangulated mesh's
+ * face indices are triangle ids, not SL face numbers). The surface/level math
  * here is shape-agnostic once the mesh arrives.
  *
  * "Scaled normal" (spec §4) is the face normal transformed by the
@@ -46,7 +48,7 @@ import kotlin.math.sqrt
 object WaterPrimRender {
 
     sealed interface Plan {
-        /** Not a water prim (unmarked, mesh/sculpt, or no surface faces). */
+        /** Not a water prim (unmarked, or no surface faces). */
         data object NotWater : Plan
 
         /** A displacer, not water: it cuts region water / water prims. */
@@ -54,7 +56,9 @@ object WaterPrimRender {
 
         data class Water(
             val objectId: UUID?,
-            /** Face indices whose scaled normal z > 0.5 (local frame). */
+            /** Face indices whose scaled normal z > 0.5 (local frame) — SL face
+             * numbers for parametric prims, per-triangle ids for the
+             * triangulated mesh/sculpt supply. */
             val surfaceFaceIndices: List<Int>,
             /** World Z of the top of the surface faces. */
             val waterLevel: Float,
@@ -111,11 +115,14 @@ object WaterPrimRender {
     private const val EPS = 1e-4f
 
     /**
-     * The render plan for a marked prim. [worldPosition]/[worldRotation]
-     * are the prim's region-space transform — for a root prim they are the
-     * object's own position/rotation; for a child prim the caller must
-     * resolve the linkset chain first, because the object fields are
-     * parent-relative.
+     * The render plan for a marked prim. [mesh] is the prim's local-frame
+     * geometry: [PrimVolume.build] for parametric prims, the triangulated
+     * LlMesh/Sculpt supply for mesh/sculpt prims (the caller resolves the
+     * asset first; a mesh whose asset has not arrived yet is planned on a
+     * later sync, not here). [worldPosition]/[worldRotation] are the prim's
+     * region-space transform — for a root prim they are the object's own
+     * position/rotation; for a child prim the caller must resolve the
+     * linkset chain first, because the object fields are parent-relative.
      */
     fun planFor(
         obj: SimObject,
@@ -126,15 +133,17 @@ object WaterPrimRender {
         worldRotation: Quat = obj.rotation,
     ): Plan {
         if (settings.isDisplacer) return Plan.Displacer(settings.displacerCut, settings.wakeStrength)
-        // Any sculpt (map or mesh): the drawn shape is the sculpt, not the
-        // parametric volume, so the parametric surface math does not apply.
-        // Supplying a sculpt as a PrimMesh (LlMesh→PrimMesh) is the
-        // follow-up that lifts this; until then sculpt prims are NotWater.
-        if (obj.sculpt != null) return Plan.NotWater
+        // Mesh/sculpt prims reach here with the triangulated supply (the
+        // caller hands in PrimMesh.triangulated() of the LlMesh faces /
+        // sculpt-map grid face), so the surface math below applies to them
+        // exactly as to parametric prims. Only the finite-box rule stays
+        // parametric: a mesh/sculpt prim's params are defaults, which would
+        // false-positive as an untortured box, and its shape is the asset,
+        // not the parametric volume.
         val surface = surfaceFaceIndices(mesh, obj.scale)
         if (surface.isEmpty()) return Plan.NotWater
         val level = waterLevel(mesh, surface, obj.scale, worldPosition, worldRotation)
-        val finiteBox = isUntorturedBox(obj.params) && isYawOnly(worldRotation)
+        val finiteBox = obj.sculpt == null && isUntorturedBox(obj.params) && isYawOnly(worldRotation)
         val bounds = if (finiteBox) worldBounds(mesh, obj.scale, worldPosition, worldRotation) else null
         return Plan.Water(
             objectId = obj.fullId,

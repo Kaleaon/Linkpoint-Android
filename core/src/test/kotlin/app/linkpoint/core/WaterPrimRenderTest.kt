@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -437,22 +439,112 @@ class WaterPrimRenderTest {
         assertEquals(WaterPrim.clarityFromFaceAlpha(0.5f), plan.params.clarity, 1e-4f)
     }
 
-    @Test fun sculptPrimIsNotWater() {
-        // Sculpt type 1 → SculptKind.SCULPT (only type 5 is MESH): the
-        // drawn shape is the sculpt map, not the parametric volume.
+    // Mesh/sculpt supply: triangulated LlMesh/Sculpt geometry.
+
+    /**
+     * One MeshFace holding every triangle of a box — the shape
+     * [app.linkpoint.core.scene.Sculpt.build]'s single grid face has (one
+     * face spans the whole shape, so its mean normal is meaningless).
+     */
+    private fun singleFaceBoxMesh(): PrimMesh {
+        val faces = PrimVolume.build(PrimParams()).faces
+        val pos = ArrayList<Float>(); val nor = ArrayList<Float>(); val uv = ArrayList<Float>(); val idx = ArrayList<Int>()
+        for (f in faces) {
+            val base = pos.size / 3
+            for (v in f.positions) pos += v
+            for (v in f.normals) nor += v
+            for (v in f.uvs) uv += v
+            val fi = if (f.indices.isNotEmpty()) f.indices else IntArray(f.vertexCount) { it }
+            for (i in fi) idx += base + i
+        }
+        return PrimMesh(listOf(MeshFace(0, pos.toFloatArray(), nor.toFloatArray(), uv.toFloatArray(), idx.toIntArray())))
+    }
+
+    @Test fun triangulatedSplitsOneFaceIntoTriangles() {
+        val src = singleFaceBoxMesh()
+        val mesh = src.triangulated()
+        // One face per source triangle, each with a fresh sequential id.
+        val expected = src.faces.sumOf { (if (it.indices.isNotEmpty()) it.indices else IntArray(it.vertexCount) { i -> i }).size / 3 }
+        assertEquals(expected, mesh.faces.size)
+        assertEquals((0 until expected).toList(), mesh.faces.map { it.faceIndex })
+        for (f in mesh.faces) {
+            assertEquals(3, f.vertexCount)
+            assertArrayEquals(intArrayOf(0, 1, 2), f.indices)
+        }
+        assertArrayEquals(src.bounds()!!, mesh.bounds()!!, 1e-6f)
+    }
+
+    @Test fun triangulatedDropsOutOfRangeTriangles() {
+        val bad = MeshFace(
+            0,
+            floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            intArrayOf(0, 1, 7, 0, 1, 2),
+        )
+        assertEquals(1, PrimMesh(listOf(bad)).triangulated().faces.size)
+    }
+
+    @Test fun sculptPrimIsWaterFromTriangulatedMesh() {
+        // Sculpt type 1 → SculptKind.SCULPT: the drawn shape is the sculpt
+        // map, supplied as one triangulated grid face. Only the top face's
+        // triangles point up; the level is the box top; a sculpt is never
+        // a finite box (its shape is the asset, not the parametric volume).
         val sculpt = SculptInfo(UUID.fromString("22222222-3333-4444-5555-666666666666"), 1)
         val obj = boxObj().copy(sculpt = sculpt)
-        val mesh = PrimVolume.build(obj.params)
-        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
+        val mesh = singleFaceBoxMesh().triangulated()
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        val topTriangles = PrimVolume.build(PrimParams()).faces[0].indices.size / 3
+        assertEquals(topTriangles, plan.surfaceFaceIndices.size)
+        assertEquals(30.5f, plan.waterLevel, 1e-4f)
+        assertFalse(plan.isFiniteBox)
+        assertNull(plan.boxBounds)
+        // The footprint is exactly the top triangles (3 vertices each, z = 0).
+        val fp = WaterPrimRender.surfaceFootprint(plan, mesh, obj.position, obj.rotation, obj.scale)
+        assertEquals(topTriangles * 3, fp.indexCount)
+    }
+
+    @Test fun meshPrimIsWaterNotFiniteBox() {
+        // Mesh type 5 → SculptKind.MESH, supplied as LlMesh submesh faces
+        // (here the parametric box's faces, triangulated). Default params
+        // look like an untortured box, but the shape is the asset — so no
+        // finite-box walls, even though the params would say otherwise.
+        val sculpt = SculptInfo(UUID.fromString("22222222-3333-4444-5555-666666666666"), 5)
+        val obj = boxObj().copy(sculpt = sculpt)
+        val mesh = PrimMesh(PrimVolume.build(obj.params).faces).triangulated()
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER) as WaterPrimRender.Plan.Water
+        assertEquals(30.5f, plan.waterLevel, 1e-4f)
+        assertFalse(plan.isFiniteBox)
+        assertNull(plan.boxBounds)
+    }
+
+    @Test fun sculptPrimWithNoSurfaceIsNotWater() {
+        // A single vertical quad: no triangle points up.
+        val quad = MeshFace(
+            0,
+            floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f, 0f, 0f, 1f),
+            floatArrayOf(0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f, 0f),
+            floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val sculpt = SculptInfo(UUID.fromString("22222222-3333-4444-5555-666666666666"), 1)
+        val obj = boxObj().copy(sculpt = sculpt)
+        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), PrimMesh(listOf(quad)).triangulated(), Env.DEFAULT_WATER)
         assertEquals(WaterPrimRender.Plan.NotWater, plan)
     }
 
-    @Test fun meshPrimIsNotWater() {
+    @Test fun sculptDisplacerCutFromTriangulatedMesh() {
         val sculpt = SculptInfo(UUID.fromString("22222222-3333-4444-5555-666666666666"), 5)
         val obj = boxObj().copy(sculpt = sculpt)
-        val mesh = PrimVolume.build(obj.params)
-        val plan = WaterPrimRender.planFor(obj, WaterPrim.parseDescription(""), mesh, Env.DEFAULT_WATER)
-        assertEquals(WaterPrimRender.Plan.NotWater, plan)
+        val mesh = PrimMesh(PrimVolume.build(obj.params).faces).triangulated()
+        val cut = WaterPrimRender.displacerCut(obj, WaterPrim.parseDescription("d xp k2"), mesh)
+        assertNotNull(cut)
+        // Box bounds in world space: x 9..11, y 18..22, z 29.5..30.5.
+        assertArrayEquals(floatArrayOf(9f, 18f, 11f, 22f), cut!!.rect, 1e-4f)
+        assertEquals(29.5f, cut.zMin, 1e-4f)
+        assertEquals(30.5f, cut.zMax, 1e-4f)
+        assertEquals(DisplacerCut.PRIMS, cut.cut)
+        assertEquals(2f, cut.wakeStrength, 1e-4f)
     }
 
     private fun sqrt(x: Float): Float = kotlin.math.sqrt(x.toDouble()).toFloat()

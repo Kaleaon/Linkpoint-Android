@@ -884,9 +884,12 @@ class WorldRenderer(
      * [refreshTextures]. Runs before the candidate loop in [syncObjects],
      * so the hide is in place when the prims' faces refresh.
      *
-     * Only parametric prims reach the plan: sculpt/mesh prims are
-     * [WaterPrimRender.Plan.NotWater] until the LlMesh→PrimMesh supply
-     * lands, and attachments never carry a marker ([ViewerSession]
+     * Mesh/sculpt prims reach the plan through the LlMesh→PrimMesh supply
+     * ([cpuFacesForPick]: the fetched asset's faces, triangulated so the
+     * per-face surface test works per triangle — one LlMesh submesh face,
+     * and a sculpt map's single grid face even more so, spans the whole
+     * shape); while the asset is still downloading the prim is planned on
+     * a later sync. Attachments never carry a marker ([ViewerSession]
      * ignores them at detection). Child prims resolve their world
      * transform through the linkset chain. Displacers ([WaterPrimRender.Plan.Displacer])
      * are collected into world-space cut geometries and handed to both
@@ -894,9 +897,9 @@ class WorldRenderer(
      * level ([EnvironmentRenderer.setRegionWaterDisplacers]), each prim
      * water instance takes the ones straddling its own level — while the
      * displacer prim's own faces stay drawn (it is a normal prim, not
-     * water) and it stays pickable. Sculpt displacers are skipped with the
-     * other sculpt prims: their footprint needs the same LlMesh→PrimMesh
-     * supply as sculpt water.
+     * water) and it stays pickable. Sculpt/mesh displacers resolve through
+     * the same supply (their cut is bounds-based, so the triangulated mesh
+     * works for them too).
      */
     private fun syncWaterPrims(all: List<SimObject>) {
         val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
@@ -905,12 +908,23 @@ class WorldRenderer(
         val entries = ArrayList<WaterPrimRenderer.Entry>()
         val displacers = ArrayList<WaterPrimRender.DisplacerCutGeometry>()
         val hidden = HashSet<Long>()
+        val eye = Vec3(camPos[0], camPos[1], camPos[2])
         for ((id, settings) in session.waterPrims.value) {
             val o = byId[id] ?: continue
-            if (o.isAvatar || o.sculpt != null) continue
+            if (o.isAvatar) continue
             if (session.scene.attachmentRoot(o) != null) continue
             val wt = session.scene.worldTransform(o) ?: continue
-            val mesh = PrimVolume.build(o.params)
+            val mesh = if (o.sculpt != null) {
+                // Mesh/sculpt supply: the fetched asset's faces, triangulated
+                // so the plan's per-face surface test works per triangle.
+                // While the asset is still downloading cpuFacesForPick
+                // returns null and the prim is planned on a later sync (the
+                // fetchers request each asset once).
+                val faces = cpuFacesForPick(o, (wt.first - eye).length()) ?: continue
+                PrimMesh(faces).triangulated()
+            } else {
+                PrimVolume.build(o.params)
+            }
             when (val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)) {
                 is WaterPrimRender.Plan.Displacer -> {
                     WaterPrimRender.displacerCut(o, settings, mesh, wt.first, wt.second, o.scale)?.let { displacers += it }
@@ -924,7 +938,6 @@ class WorldRenderer(
                     // at plan time, while the mesh is in hand; the renderer
                     // swaps this prim's surface to the underwater variant
                     // while it holds.
-                    val eye = Vec3(camPos[0], camPos[1], camPos[2])
                     val underwater = WaterPrimRender.isEyeInsideVolume(mesh, eye, plan.waterLevel, wt.first, wt.second, o.scale)
                     entries += WaterPrimRenderer.Entry(plan, geometry, wt.second, walls, underwater)
                     hidden += o.localId
