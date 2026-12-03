@@ -12,7 +12,10 @@ import java.io.File
  *
  * - the three scrolling coordinate sets use the viewer's recipe (big 0.04 /
  *   waveDir1 / 0.055, little A (0.45, 0.9) / waveDir2 / 0.13, little B
- *   (0.1, 0.2) / waveDir1 / 0.1) with phase time uTime * 0.5;
+ *   (0.1, 0.2) / waveDir1 / 0.1) with phase time uTime * 0.5, gated by
+ *   uDynamicWaves — the Killer Frost dynamic-waves key (spec §3, Y = 0
+ *   freezes the wave field; Y = 1 reproduces the viewer's phase time
+ *   exactly);
  * - six fetches (three per map), decoded * 2.0 - 1.0, each layer mixed
  *   current/next by uWaterBlend, combined (wave1 + wave2*0.4*(1+T) +
  *   wave3*0.6*(1+T))*0.5 — T is the Killer Frost turbulence key (spec §3,
@@ -54,7 +57,8 @@ class WaterNormalMapTest {
         assertTrue("big wave scale 0.04, waveDir1, 0.055", src.contains("vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055"))
         assertTrue("little A scale (0.45, 0.9), waveDir2, 0.13", src.contains("vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13"))
         assertTrue("little B scale (0.1, 0.2), waveDir1, 0.1", src.contains("vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1"))
-        assertTrue("phase time is elapsed * 0.5", src.contains("float t = materialParams.uTime * 0.5;"))
+        assertTrue("phase time is elapsed * 0.5, gated by uDynamicWaves (Y = 1 is the viewer's phase time)",
+            src.contains("float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;"))
     }
 
     @Test fun sixFetchesMixedPerLayerByWaterBlend() {

@@ -176,6 +176,14 @@ class EnvironmentRenderer(
         waterMi.setParameter("uDirection23", -0.5f, 0.7f, 0.63f, -0.3f)
         waterMi.setParameter("uNormalScale", 0.06f)
         waterMi.setParameter("uSunUp", 1f)
+        // Dynamic waves (Killer Frost water prims, spec §3 `Y`, 0/1): the
+        // region water has no description, so it is always animated —
+        // uDynamicWaves 1, the same value the .mat declares as its
+        // default. (The .mat default cannot be confirmed from matc's
+        // reflection output, so the region instance sets it explicitly
+        // rather than relying on it; prim water sets it per sync in
+        // WaterPrimRenderer.updateUniforms.)
+        waterMi.setParameter("uDynamicWaves", 1f)
         // Normal-map path (design §6, water normal maps): bound white until the
         // first fetch lands; uUseNormalMap flips to 1 in update() once the
         // current map has uploaded, and the analytic waves remain the fallback

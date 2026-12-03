@@ -57,12 +57,14 @@ import java.util.UUID
  * here too: [bindEnvironmentMap] (same policy as the region water's,
  * design §6 W-3) puts the reflections texture on every live prim-water
  * instance, and a prim created after the cubemap landed starts in the
- * bound state. The renderer-specific keys S/W/O/T (spec §3) ARE done here
+ * bound state. The renderer-specific keys S/W/O/T/Y (spec §3) ARE done here
  * too, via [WaterPrimWind]: the time scale S scales uTime, the wind
  * rotation O turns the wave directions in world frame, and the wind
  * speed W scales their scroll rate; T rides as uTurbulence, the
  * small-wave boost in water.mat (see the .mat comment for the trunk
- * choice).
+ * choice), and Y rides as uDynamicWaves, the wave-time gate that
+ * freezes the wave field at Y = 0 (the displacer wake keeps animating
+ * — it reads raw uTime).
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -433,6 +435,13 @@ class WaterPrimRenderer(
         // the .mat comment). Absent = 0 = today's surface exactly; the
         // region water never sets it and stays at the .mat default 0.
         mi.setParameter("uTurbulence", p.turbulence ?: 0f)
+        // Dynamic waves (spec §3 `Y`, 0/1): the wave-time gate, applied
+        // in water.mat in both paths (see the .mat comment). Y = 0 freezes
+        // the wave field at its t = 0 shape; absent = 1 = today's
+        // animated surface. The region water never sets it and stays at
+        // the .mat default 1; underwater.mat has no wave terms and does
+        // not consume Y.
+        mi.setParameter("uDynamicWaves", if (p.dynamicWaves == false) 0f else 1f)
         mi.setParameter("uWaterBlend", 0f)
         // Normal-map path (design §6, water normal maps): the description's
         // single normal map in both slots — no cross-fade, so the blend

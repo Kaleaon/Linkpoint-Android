@@ -101,7 +101,12 @@ material {
         // track, step (c)+(d)): see the fragment below. Default 0 — a prim
         // without the key, and the region water (which has no description),
         // render exactly as before.
-        { type : float,  name : uTurbulence }
+        { type : float,  name : uTurbulence },
+        // Dynamic waves (Killer Frost water prims, spec §3 `Y`, 0/1; Phase
+        // 5 track, step (c)+(d)): see the fragment below. Default 1 — a
+        // prim without the key, and the region water (which has no
+        // description), render exactly as before, animated.
+        { type : float,  name : uDynamicWaves, default : 1.0 }
     ]
 }
 
@@ -166,7 +171,22 @@ fragment {
             // (waterV:90-91) is not part of the normal field. The tangent
             // basis is the identity (tangent +X, bitangent +Y, normal +Z),
             // so the sampled field is already world-space.
-            float t = materialParams.uTime * 0.5;
+            // Dynamic waves (Killer Frost water prims, spec §3 `Y`, 0/1;
+            // Phase 5 track, step (c)+(d)): a trunk choice — the spec
+            // gives the key but no formula. Y = 0 freezes the wave field:
+            // the wave time below is gated by uDynamicWaves, so the
+            // surface holds a static snapshot of the wave pattern (the
+            // spatial terms still vary across the surface, only the phase
+            // stops). Y = 1 (or absent) is today's animated surface. The
+            // displacer wake is NOT gated — it reads raw uTime, so a wake
+            // keeps rippling against a frozen surface — and S still scales
+            // uTime itself, so S = 0 freezes everything including the
+            // wake while Y = 0 freezes only the waves. Rejected: dropping
+            // the waves entirely at Y = 0 (a flat normal) — the key reads
+            // as a motion toggle, and a frozen pattern still reads as
+            // water; and gating the glint/fresnel — they derive from the
+            // same normal, so they freeze with it for free.
+            float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;
             vec2 bigWave = vWorld.xy * vec2(0.04, 0.04) + materialParams.uWaveDir1 * t * 0.055;
             vec2 littleA = vWorld.xy * vec2(0.45, 0.9) + materialParams.uWaveDir2 * t * 0.13;
             vec2 littleB = vWorld.xy * vec2(0.1, 0.2) + materialParams.uWaveDir1 * t * 0.1;
@@ -235,7 +255,10 @@ fragment {
             vec2 slope = vec2(0.0);
             for (int i = 0; i < 4; i++) {
                 float weight = clamp(1.0 - footprint * frequency[i] / 3.14159, 0.0, 1.0);
-                float arg = dot(direction[i], vWorld.xy) * frequency[i] + materialParams.uTime * phase[i];
+                // Dynamic waves (see the normal-mapped path above): the
+                // phase is gated by uDynamicWaves, so Y = 0 freezes the
+                // analytic wave field at its t = 0 shape.
+                float arg = dot(direction[i], vWorld.xy) * frequency[i] + materialParams.uTime * materialParams.uDynamicWaves * phase[i];
                 slope += direction[i] * amplitude[i] * frequency[i] * cos(arg) * weight;
             }
             // Turbulence (see the normal-mapped path above): the analytic

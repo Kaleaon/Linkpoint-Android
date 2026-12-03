@@ -79,9 +79,11 @@ object WaterPrimRender {
      * renderer-specific keys S/W/O are consumed by WaterPrimRenderer via
      * WaterPrimWind (time scale on uTime, wind speed/rotation on the wave
      * directions); T is consumed as uTurbulence (small-wave boost in
-     * water.mat, both paths); R/D/P/C/V/Y pass through as-is — water.mat
-     * has no consumer for them yet, and they are recorded here so the
-     * renderer can grow into them without a second parse.
+     * water.mat, both paths); Y is consumed as uDynamicWaves (wave-time
+     * gate in water.mat, both paths — Y = 0 freezes the wave field);
+     * R/D/P/C/V pass through as-is — water.mat has no consumer for them
+     * yet, and they are recorded here so the renderer can grow into them
+     * without a second parse.
      */
     data class ResolvedWaterParams(
         val colour: Rgb,
