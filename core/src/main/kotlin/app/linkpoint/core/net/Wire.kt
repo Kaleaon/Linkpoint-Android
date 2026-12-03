@@ -51,7 +51,10 @@ object Msg {
     val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
-    val ObjectPropertiesFamily = medium(9)
+    /** ObjectProperties: Medium 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
+    val ObjectProperties = medium(9)
+    /** ObjectPropertiesFamily: Medium 10, Trusted, Zerocoded (message_template.msg). Simulator reply with object name, description, owner, and group. */
+    val ObjectPropertiesFamily = medium(10)
     val AttachedSound = medium(13)
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
@@ -71,7 +74,6 @@ object Msg {
     val ClassifiedInfoReply = low(46)
     val ClassifiedInfoUpdate = low(47)
     val ClassifiedDelete = low(48)
-    val ObjectProperties = low(9)
     val GroupNoticesListRequest = low(58)
     val GroupNoticesListReply = low(59)
     val GroupNoticeRequest = low(60)

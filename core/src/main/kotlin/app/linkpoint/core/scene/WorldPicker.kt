@@ -20,18 +20,70 @@ data class PickHit(
     val uv: Vec3,
     val isAvatar: Boolean,
     val fullId: UUID?,
+    /** Texture coordinates `(s, t, 0)` after applying the hit face's TextureEntry transform. */
+    val st: Vec3 = Vec3.ZERO,
 )
 
 /**
  * Pure-Kotlin 3D world ray picker for touch taps, Mouselook center-reticle interaction,
  * and Game Controller `Interact` targeting.
  *
- * Uses exact oriented bounding box (OBB) intersection in each object's local frame so
- * prims, meshes, linkset children, and avatars pick accurately regardless of rotation.
+ * Uses two-stage picking so 15,000-object regions stay responsive:
+ * 1. Broadphase bounding-sphere + oriented bounding box (OBB) slab rejection, sorted by
+ *    entry distance within a tight candidate budget.
+ * 2. Narrowphase two-sided Möller–Trumbore ray-triangle hit testing across prim, mesh,
+ *    and sculpt [MeshFace]s to compute exact `faceIndex`, interpolated `uv`, and
+ *    TextureEntry-transformed `st` coordinates (falling back to OBB only for avatars or
+ *    while external mesh/sculpt assets are still downloading).
  */
 object WorldPicker {
     private const val MIN_PICK_DIST = 0.05f
     private const val MAX_PICK_DIST = 256f
+    private const val MAX_TRIANGLE_CANDIDATES = 64
+    private const val PRIM_CACHE_MAX = 256
+
+    private val primFaceCacheLock = Any()
+    private val primFaceCache = object : LinkedHashMap<PrimParams, List<MeshFace>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PrimParams, List<MeshFace>>?): Boolean =
+            size > PRIM_CACHE_MAX
+    }
+
+    /** Thread-safe cached CPU [MeshFace]s for a standard procedural prim. */
+    fun primFaces(params: PrimParams): List<MeshFace> = synchronized(primFaceCacheLock) {
+        primFaceCache.getOrPut(params) { PrimVolume.build(params).faces }
+    }
+
+    /** Default CPU geometry lookup used when no renderer-specific mesh/sculpt cache is supplied. */
+    val defaultGeometryProvider: (SimObject, Float) -> List<MeshFace>? = { obj, _ ->
+        if (!obj.isAvatar && obj.pcode == PCode.PRIM && obj.sculpt == null) {
+            primFaces(obj.params)
+        } else {
+            null
+        }
+    }
+
+    /** Construct a synthetic center-of-face [PickHit] for list-based Touch / Details actions. */
+    fun defaultTouchHit(
+        obj: SimObject,
+        worldPos: Vec3,
+        distance: Float,
+        faceIndex: Int = 0,
+    ): PickHit {
+        val u = 0.5f
+        val v = 0.5f
+        val st = if (obj.isAvatar) Vec3(u, v, 0f) else HudLayout.stCoords(u, v, obj.textures?.face(faceIndex))
+        return PickHit(
+            obj = obj,
+            distance = distance,
+            worldPoint = worldPos,
+            localPoint = Vec3.ZERO,
+            faceIndex = faceIndex,
+            uv = Vec3(u, v, 0f),
+            isAvatar = obj.isAvatar,
+            fullId = obj.fullId,
+            st = st,
+        )
+    }
 
     /**
      * Build a world-space ray passing through normalized screen coordinates `(normX, normY)`
@@ -64,18 +116,27 @@ object WorldPicker {
     fun centerRay(eye: Vec3, lookAt: Vec3, fovYDegrees: Float = 60f, aspect: Float = 16f / 9f): Ray3 =
         screenToRay(0.5f, 0.5f, eye, lookAt, fovYDegrees = fovYDegrees, aspect = aspect)
 
+    private class ObbCandidate(
+        val obj: SimObject,
+        val localOrigin: Vec3,
+        val localDir: Vec3,
+        val boxHit: BoxHit,
+        val entryT: Float,
+    )
+
     /**
      * Intersect [ray] against all non-HUD world objects and avatars in [scene].
-     * Optionally ignores [ignoreLocalId] (e.g. our own avatar in mouselook).
+     * Optionally ignores [ignoreLocalId] (e.g. our own avatar in mouselook) and uses
+     * [geometryProvider] for exact per-face triangle hit testing.
      */
     fun pick(
         ray: Ray3,
         scene: SceneStore,
         ignoreLocalId: Long? = null,
         maxDistance: Float = MAX_PICK_DIST,
+        geometryProvider: ((SimObject, Float) -> List<MeshFace>?)? = defaultGeometryProvider,
     ): PickHit? {
-        var best: PickHit? = null
-        var bestDist = maxDistance
+        val candidates = ArrayList<ObbCandidate>()
 
         for (obj in scene.snapshot()) {
             if (obj.localId == ignoreLocalId) continue
@@ -89,15 +150,17 @@ object WorldPicker {
             val worldPos = wt.first
             val worldRot = wt.second
 
-            // Avatars use a realistic human torso/body OBB; prims/meshes use their world scale.
+            // Avatars use a realistic human torso/body OBB; prims/meshes use their world scale
+            // (with a modest margin when shear/radiusOffset shifts vertices past [-0.5, 0.5]).
             val halfExtents = if (obj.isAvatar) {
                 val h = obj.scale.z.coerceIn(0.6f, 4.0f)
                 Vec3(0.32f, 0.38f, h * 0.5f)
             } else {
+                val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
                 Vec3(
-                    (obj.scale.x * 0.5f).coerceAtLeast(0.05f),
-                    (obj.scale.y * 0.5f).coerceAtLeast(0.05f),
-                    (obj.scale.z * 0.5f).coerceAtLeast(0.05f),
+                    (obj.scale.x * pad).coerceAtLeast(0.025f),
+                    (obj.scale.y * pad).coerceAtLeast(0.025f),
+                    (obj.scale.z * pad).coerceAtLeast(0.025f),
                 )
             }
 
@@ -106,7 +169,7 @@ object WorldPicker {
             val proj = dot(toCenter, ray.dir)
             val boundRadiusSq = halfExtents.x * halfExtents.x + halfExtents.y * halfExtents.y + halfExtents.z * halfExtents.z
             val boundRadius = sqrt(boundRadiusSq)
-            if (proj + boundRadius < MIN_PICK_DIST || proj - boundRadius > bestDist) continue
+            if (proj + boundRadius < MIN_PICK_DIST || proj - boundRadius > maxDistance) continue
             val perpSq = dot(toCenter, toCenter) - proj * proj
             if (perpSq > boundRadiusSq * 1.05f) continue
 
@@ -115,38 +178,182 @@ object WorldPicker {
             val localOrigin = invRot.rotate(ray.origin - worldPos)
             val localDir = invRot.rotate(ray.dir)
 
-            val hit = intersectBox(localOrigin, localDir, halfExtents) ?: continue
-            val t = hit.t
-            if (t < MIN_PICK_DIST || t >= bestDist) continue
+            val boxHit = intersectBox(localOrigin, localDir, halfExtents) ?: continue
+            if (boxHit.tMax < MIN_PICK_DIST || boxHit.tMin > maxDistance) continue
+            val entryT = boxHit.tMin.coerceAtLeast(0f)
+            candidates += ObbCandidate(obj, localOrigin, localDir, boxHit, entryT)
+        }
 
-            bestDist = t
-            val worldPt = ray.pointAt(t)
-            val localPt = Vec3(
-                localOrigin.x + localDir.x * t,
-                localOrigin.y + localDir.y * t,
-                localOrigin.z + localDir.z * t,
-            )
-            best = PickHit(
-                obj = obj,
-                distance = t,
-                worldPoint = worldPt,
-                localPoint = localPt,
-                faceIndex = hit.faceIndex,
-                uv = Vec3(hit.u, hit.v, 0f),
-                isAvatar = obj.isAvatar,
-                fullId = obj.fullId,
-            )
+        if (candidates.isEmpty()) return null
+        if (candidates.size > 1) {
+            candidates.sortBy { it.entryT }
+        }
+
+        var best: PickHit? = null
+        var bestDist = maxDistance
+        var evaluated = 0
+
+        for (cand in candidates) {
+            if (cand.entryT >= bestDist) break
+            if (evaluated >= MAX_TRIANGLE_CANDIDATES) break
+            evaluated++
+
+            val obj = cand.obj
+            val faces = if (!obj.isAvatar && geometryProvider != null) {
+                geometryProvider(obj, cand.entryT)
+            } else {
+                null
+            }
+
+            if (faces != null) {
+                val triHit = intersectMeshFaces(cand.localOrigin, cand.localDir, obj.scale, faces, bestDist)
+                if (triHit != null) {
+                    bestDist = triHit.t
+                    val worldPt = ray.pointAt(triHit.t)
+                    val localPt = Vec3(
+                        cand.localOrigin.x + cand.localDir.x * triHit.t,
+                        cand.localOrigin.y + cand.localDir.y * triHit.t,
+                        cand.localOrigin.z + cand.localDir.z * triHit.t,
+                    )
+                    val st = HudLayout.stCoords(triHit.u, triHit.v, obj.textures?.face(triHit.faceIndex))
+                    best = PickHit(
+                        obj = obj,
+                        distance = triHit.t,
+                        worldPoint = worldPt,
+                        localPoint = localPt,
+                        faceIndex = triHit.faceIndex,
+                        uv = Vec3(triHit.u, triHit.v, 0f),
+                        isAvatar = false,
+                        fullId = obj.fullId,
+                        st = st,
+                    )
+                }
+                // Note: if faces are present and no triangle was hit (e.g. hollow opening, cut
+                // prim, or mesh doorway), the ray passes cleanly through to objects behind it.
+            } else {
+                val t = cand.boxHit.t
+                if (t >= MIN_PICK_DIST && t < bestDist) {
+                    bestDist = t
+                    val worldPt = ray.pointAt(t)
+                    val localPt = Vec3(
+                        cand.localOrigin.x + cand.localDir.x * t,
+                        cand.localOrigin.y + cand.localDir.y * t,
+                        cand.localOrigin.z + cand.localDir.z * t,
+                    )
+                    val st = if (obj.isAvatar) {
+                        Vec3(cand.boxHit.u, cand.boxHit.v, 0f)
+                    } else {
+                        HudLayout.stCoords(cand.boxHit.u, cand.boxHit.v, obj.textures?.face(cand.boxHit.faceIndex))
+                    }
+                    best = PickHit(
+                        obj = obj,
+                        distance = t,
+                        worldPoint = worldPt,
+                        localPoint = localPt,
+                        faceIndex = cand.boxHit.faceIndex,
+                        uv = Vec3(cand.boxHit.u, cand.boxHit.v, 0f),
+                        isAvatar = obj.isAvatar,
+                        fullId = obj.fullId,
+                        st = st,
+                    )
+                }
+            }
         }
         return best
     }
 
-    private data class BoxHit(val t: Float, val faceIndex: Int, val u: Float, val v: Float)
+    private class TriHit(val t: Float, val faceIndex: Int, val u: Float, val v: Float)
+
+    private fun intersectMeshFaces(
+        localOrigin: Vec3,
+        localDir: Vec3,
+        scale: Vec3,
+        faces: List<MeshFace>,
+        maxT: Float,
+    ): TriHit? {
+        val sx = scale.x.coerceAtLeast(0.001f)
+        val sy = scale.y.coerceAtLeast(0.001f)
+        val sz = scale.z.coerceAtLeast(0.001f)
+        // Dividing both origin and direction by scale maps into unit [-0.5, 0.5] prim space
+        // while preserving world-space ray distance parameter t!
+        val ox = localOrigin.x / sx
+        val oy = localOrigin.y / sy
+        val oz = localOrigin.z / sz
+        val dx = localDir.x / sx
+        val dy = localDir.y / sy
+        val dz = localDir.z / sz
+
+        var bestT = maxT
+        var bestFace = 0
+        var bestU = 0f
+        var bestV = 0f
+        var hitAny = false
+
+        for (face in faces) {
+            val pos = face.positions
+            val uvs = face.uvs
+            val idx = face.indices
+            var i = 0
+            while (i + 2 < idx.size) {
+                val i0 = idx[i]
+                val i1 = idx[i + 1]
+                val i2 = idx[i + 2]
+                val a = i0 * 3
+                val b = i1 * 3
+                val c = i2 * 3
+                if (a + 2 < pos.size && b + 2 < pos.size && c + 2 < pos.size) {
+                    val v0x = pos[a]; val v0y = pos[a + 1]; val v0z = pos[a + 2]
+                    val e1x = pos[b] - v0x; val e1y = pos[b + 1] - v0y; val e1z = pos[b + 2] - v0z
+                    val e2x = pos[c] - v0x; val e2y = pos[c + 1] - v0y; val e2z = pos[c + 2] - v0z
+
+                    val px = dy * e2z - dz * e2y
+                    val py = dz * e2x - dx * e2z
+                    val pz = dx * e2y - dy * e2x
+                    val det = e1x * px + e1y * py + e1z * pz
+                    if (abs(det) >= 1e-8f) {
+                        val invDet = 1f / det
+                        val tx = ox - v0x; val ty = oy - v0y; val tz = oz - v0z
+                        val bu = (tx * px + ty * py + tz * pz) * invDet
+                        if (bu >= -1e-5f && bu <= 1f + 1e-5f) {
+                            val qx = ty * e1z - tz * e1y
+                            val qy = tz * e1x - tx * e1z
+                            val qz = tx * e1y - ty * e1x
+                            val bv = (dx * qx + dy * qy + dz * qz) * invDet
+                            if (bv >= -1e-5f && bu + bv <= 1f + 1e-5f) {
+                                val t = (e2x * qx + e2y * qy + e2z * qz) * invDet
+                                if (t >= MIN_PICK_DIST && t < bestT) {
+                                    bestT = t
+                                    bestFace = face.faceIndex
+                                    val w0 = 1f - bu - bv
+                                    val uv0 = i0 * 2; val uv1 = i1 * 2; val uv2 = i2 * 2
+                                    if (uv0 + 1 < uvs.size && uv1 + 1 < uvs.size && uv2 + 1 < uvs.size) {
+                                        bestU = w0 * uvs[uv0] + bu * uvs[uv1] + bv * uvs[uv2]
+                                        bestV = w0 * uvs[uv0 + 1] + bu * uvs[uv1 + 1] + bv * uvs[uv2 + 1]
+                                    } else {
+                                        bestU = bu.coerceIn(0f, 1f)
+                                        bestV = bv.coerceIn(0f, 1f)
+                                    }
+                                    hitAny = true
+                                }
+                            }
+                        }
+                    }
+                }
+                i += 3
+            }
+        }
+        return if (hitAny) TriHit(bestT, bestFace, bestU, bestV) else null
+    }
+
+    private data class BoxHit(val t: Float, val tMin: Float, val tMax: Float, val faceIndex: Int, val u: Float, val v: Float)
 
     private fun intersectBox(origin: Vec3, dir: Vec3, half: Vec3): BoxHit? {
         var tMin = -Float.MAX_VALUE
         var tMax = Float.MAX_VALUE
-        var hitAxis = 0
-        var hitSign = 1
+        var minAxis = 0
+        var minSign = 1
+        var maxAxis = 0
+        var maxSign = 1
 
         fun slab(o: Float, d: Float, h: Float, axis: Int): Boolean {
             if (abs(d) < 1e-7f) {
@@ -155,17 +362,23 @@ object WorldPicker {
             val invD = 1f / d
             var t1 = (-h - o) * invD
             var t2 = (h - o) * invD
-            var s = -1
+            var sEntry = -1
+            var sExit = 1
             if (t1 > t2) {
                 val tmp = t1; t1 = t2; t2 = tmp
-                s = 1
+                sEntry = 1
+                sExit = -1
             }
             if (t1 > tMin) {
                 tMin = t1
-                hitAxis = axis
-                hitSign = s
+                minAxis = axis
+                minSign = sEntry
             }
-            if (t2 < tMax) tMax = t2
+            if (t2 < tMax) {
+                tMax = t2
+                maxAxis = axis
+                maxSign = sExit
+            }
             return tMin <= tMax
         }
 
@@ -174,7 +387,10 @@ object WorldPicker {
         if (!slab(origin.z, dir.z, half.z, 2)) return null
         if (tMax < 0f) return null
 
-        val t = if (tMin >= 0f) tMin else tMax
+        val useMin = tMin >= MIN_PICK_DIST
+        val t = if (useMin) tMin else tMax
+        val hitAxis = if (useMin) minAxis else maxAxis
+        val hitSign = if (useMin) minSign else maxSign
         val px = origin.x + dir.x * t
         val py = origin.y + dir.y * t
         val pz = origin.z + dir.z * t
@@ -188,7 +404,7 @@ object WorldPicker {
             else -> if (hitSign > 0) Triple(2, (-px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
             else Triple(4, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
         }
-        return BoxHit(t, face, u, v)
+        return BoxHit(t, tMin, tMax, face, u, v)
     }
 
     private fun conjugate(q: Quat): Quat = Quat(-q.x, -q.y, -q.z, q.w)

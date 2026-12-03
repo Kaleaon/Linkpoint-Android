@@ -49,7 +49,16 @@ sealed class ViewerNotice {
     data class Error(val text: String) : ViewerNotice()
 }
 
-data class InventoryFolder(val id: UUID, val parentId: UUID?, val name: String, val typeDefault: Int, val version: Int)
+data class InventoryFolder(
+    val id: UUID,
+    val parentId: UUID?,
+    val name: String,
+    val typeDefault: Int,
+    val version: Int,
+) {
+    /** System root and default-typed folders (`typeDefault != -1`) cannot be renamed, moved, or deleted. */
+    val isProtectedDefault: Boolean get() = typeDefault != -1
+}
 
 data class InventoryItem(
     val id: UUID, val parentId: UUID, val name: String,
@@ -97,7 +106,134 @@ data class InventoryState(
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
 ) {
-    fun children(folder: UUID): List<InventoryFolder> = folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
+    fun children(folder: UUID): List<InventoryFolder> =
+        folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
+
+    /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
+    fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
+
+    /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1`. */
+    fun isProtectedFolder(folderId: UUID): Boolean {
+        if (folderId == rootId) return true
+        val folder = folders[folderId] ?: return false
+        return folder.isProtectedDefault
+    }
+
+    /**
+     * Cycle-safe check returning true when [folderOrAncestorId] equals [ancestorId] or lies inside
+     * [ancestorId]'s subtree.
+     */
+    fun isInSubtree(folderOrAncestorId: UUID, ancestorId: UUID): Boolean {
+        var cur: UUID? = folderOrAncestorId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            if (cur == ancestorId) return true
+            cur = folders[cur]?.parentId
+        }
+        return false
+    }
+
+    /** True when [item] resides directly in Trash or inside a subfolder under Trash. */
+    fun isItemInTrash(item: InventoryItem): Boolean {
+        val trash = trashFolderId() ?: return false
+        return isInSubtree(item.parentId, trash)
+    }
+
+    /** True when [folderId] is inside Trash (strictly below the Trash root itself). */
+    fun isFolderInTrash(folderId: UUID): Boolean {
+        val trash = trashFolderId() ?: return false
+        return folderId != trash && isInSubtree(folderId, trash)
+    }
+
+    /** Collects [folderId] and all loaded/known descendant folder UUIDs recursively. */
+    fun subtreeFolderIds(folderId: UUID): Set<UUID> {
+        val result = LinkedHashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        queue.add(folderId)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!result.add(current)) continue
+            for (f in folders.values) {
+                if (f.parentId == current && f.id !in result) {
+                    queue.add(f.id)
+                }
+            }
+        }
+        return result
+    }
+
+    /** Human-readable `/` path for [folderId] (e.g. `My Inventory / Notecards`). */
+    fun folderBreadcrumb(folderId: UUID): String {
+        val segments = ArrayList<String>()
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            val f = folders[cur] ?: break
+            segments.add(f.name.ifBlank { "Folder" })
+            if (cur == rootId) break
+            cur = f.parentId
+        }
+        if (segments.isEmpty()) return "—"
+        return segments.asReversed().joinToString(" / ")
+    }
+
+    /** Navigation path from immediately below [rootId] down to [folderId], suitable for UI `path` state. */
+    fun navigationPathTo(folderId: UUID): List<UUID> {
+        if (folderId == rootId) return emptyList()
+        val chain = ArrayList<UUID>()
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && cur != rootId && visited.add(cur)) {
+            val f = folders[cur] ?: break
+            chain.add(f.id)
+            cur = f.parentId
+        }
+        return chain.asReversed()
+    }
+
+    /** Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively. */
+    fun searchFolders(query: String): List<InventoryFolder> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        return folders.values
+            .filter { it.id != rootId && it.name.contains(q, ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /** Searches across all loaded items in all loaded folders matching [query] by name or description. */
+    fun searchItems(query: String): List<InventoryItem> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val seen = HashSet<UUID>()
+        val matches = ArrayList<InventoryItem>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) && seen.add(item.id)) {
+                    matches.add(item)
+                }
+            }
+        }
+        return matches.sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Eligible destination folders when moving an item or folder:
+     * excludes Trash and its descendants (use "Move to Trash" explicitly for trashing), and when
+     * moving [movingFolderId], excludes that folder and its descendants to prevent cycles.
+     */
+    fun eligibleMoveTargets(movingFolderId: UUID? = null): List<InventoryFolder> {
+        val trash = trashFolderId()
+        return folders.values
+            .filter { candidate ->
+                val notTrash = trash == null || !isInSubtree(candidate.id, trash)
+                val notSelfOrDescendant = movingFolderId == null || !isInSubtree(candidate.id, movingFolderId)
+                notTrash && notSelfOrDescendant
+            }
+            .sortedWith(
+                compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
+                    .thenBy { folderBreadcrumb(it.id).lowercase() },
+            )
+    }
 }
 
 data class GroupInfo(val id: UUID, val name: String, val acceptNotices: Boolean)
@@ -861,24 +997,29 @@ object MuteListCodec {
     }
 }
 
-/** Detailed properties returned by `ObjectSelect` -> `ObjectProperties` (Low 9). */
+/**
+ * Simulator-reported metadata, permissions, and sale details for an in-world object
+ * (`ObjectProperties` Medium 9 / `ObjectPropertiesFamily` Medium 10).
+ * Nothing here is invented; fields absent in `ObjectPropertiesFamily` stay empty or null
+ * until full `ObjectProperties` arrives.
+ */
 data class ObjectInspectInfo(
     val objectId: UUID,
-    val creatorId: UUID,
-    val ownerId: UUID,
-    val groupId: UUID,
-    val lastOwnerId: UUID,
-    val baseMask: Long,
-    val ownerMask: Long,
-    val groupMask: Long,
-    val everyoneMask: Long,
-    val nextOwnerMask: Long,
-    val saleType: Int,
-    val salePrice: Int,
-    val name: String,
-    val description: String,
-    val touchName: String,
-    val sitName: String,
+    val creatorId: UUID? = null,
+    val ownerId: UUID? = null,
+    val groupId: UUID? = null,
+    val lastOwnerId: UUID? = null,
+    val baseMask: Long = 0L,
+    val ownerMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val nextOwnerMask: Long = 0L,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val name: String = "",
+    val description: String = "",
+    val touchName: String = "",
+    val sitName: String = "",
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() = when (saleType) {
@@ -888,6 +1029,8 @@ data class ObjectInspectInfo(
         else -> "Not for sale"
     }
 }
+
+typealias ObjectPropertiesInfo = ObjectInspectInfo
 
 /** Detailed group metadata returned by `GroupProfileReply` (Low 352). */
 data class GroupProfile(

@@ -8,6 +8,13 @@ import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.inventory.AisClient
+import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -35,7 +42,7 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
-import app.linkpoint.core.tools.NotecardParser
+import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaRestriction
@@ -217,6 +224,10 @@ class ViewerSession(
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
+    private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+    /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
+    val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
+    private val requestedObjectProps = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
     private val _rlvaRestrictions = MutableStateFlow<List<RlvaRestriction>>(emptyList())
@@ -243,9 +254,6 @@ class ViewerSession(
     val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> = _parcelAllowedList
     private val _parcelBannedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>> = _parcelBannedList
-    private val _objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
-    /** Full metadata/permissions/sale details received via `ObjectProperties` (Low 9). */
-    val objectProperties: StateFlow<Map<UUID, ObjectInspectInfo>> = _objectProperties
     private val _activeGroupId = MutableStateFlow<UUID?>(null)
     val activeGroupId: StateFlow<UUID?> = _activeGroupId
     private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
@@ -620,7 +628,7 @@ class ViewerSession(
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
     private var circuitJobs = mutableListOf<Job>()
-    private val names = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+    private val names: MutableMap<UUID, String> = java.util.concurrent.ConcurrentHashMap()
     private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
     private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
@@ -650,7 +658,9 @@ class ViewerSession(
         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
         _activeGestures.value = emptyList(); _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList(); _parcelBannedList.value = emptyList()
-        _objectProperties.value = emptyMap(); _activeGroupId.value = null
+        _objectProperties.value = emptyMap(); requestedObjectProps.clear()
+        pendingSitState = null; pendingSitUntilMs = 0L; standUpLatchUntilMs = 0L
+        _activeGroupId.value = null
         _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
         _taskInventories.value = emptyMap(); _scriptRunningStates.value = emptyMap(); _estateCovenant.value = null
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
@@ -1301,6 +1311,69 @@ class ViewerSession(
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
                 coarse?.let { applyCoarse(it) }
             }
+            is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
+                val missingAgents = ArrayList<UUID>()
+                val missingGroups = ArrayList<UUID>()
+                var namesChanged = false
+                _objectProperties.update { prev ->
+                    val next = LinkedHashMap(prev)
+                    for (item in m.items) {
+                        val existing = next[item.objectId]
+                        val merged = if (existing == null) {
+                            item
+                        } else {
+                            item.copy(
+                                name = item.name.ifBlank { existing.name },
+                                description = item.description.ifBlank { existing.description },
+                                ownerId = item.ownerId ?: existing.ownerId,
+                                creatorId = item.creatorId ?: existing.creatorId,
+                                groupId = item.groupId ?: existing.groupId,
+                                lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
+                                baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
+                                ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
+                                groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
+                                everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
+                                nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
+                                saleType = if (item.saleType != 0) item.saleType else existing.saleType,
+                                salePrice = if (item.saleType != 0 || item.salePrice != 0) item.salePrice else existing.salePrice,
+                                touchName = item.touchName.ifBlank { existing.touchName },
+                                sitName = item.sitName.ifBlank { existing.sitName },
+                            )
+                        }
+                        next[item.objectId] = merged
+                        if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
+                            names[item.objectId] = merged.name
+                            namesChanged = true
+                        }
+                        val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+                        val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+                        if (validOwner != null) {
+                            _objectOwners.update { it + (item.objectId to validOwner) }
+                            _groupOwnedObjects.update { it - item.objectId }
+                            scene.applyObjectOwner(item.objectId, validOwner)
+                            if (!names.containsKey(validOwner)) missingAgents += validOwner
+                        } else if (validGroup != null) {
+                            _objectOwners.update { it + (item.objectId to validGroup) }
+                            _groupOwnedObjects.update { it + item.objectId }
+                            missingGroups += validGroup
+                        }
+                        merged.creatorId?.let { cid ->
+                            if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
+                                missingAgents += cid
+                            }
+                        }
+                        merged.lastOwnerId?.let { lid ->
+                            if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
+                                missingAgents += lid
+                            }
+                        }
+                    }
+                    next
+                }
+                if (namesChanged) _knownNames.value = names.toMap()
+                if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
+                if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
+            }
             is Incoming.UuidGroupNames -> {
                 val updates = m.names.filter { it.first != UUID(0, 0) && it.second.isNotBlank() }.toMap()
                 if (updates.isNotEmpty()) applyGroupNames(updates)
@@ -1317,6 +1390,47 @@ class ViewerSession(
             }
             is Incoming.ObjectPropertiesFamily -> {
                 val nilId = UUID(0, 0)
+                if (m.objectId != nilId) {
+                    val ownerOrNull = m.ownerId.takeIf { it != nilId }
+                    val groupOrNull = m.groupId.takeIf { it != nilId }
+                    val lastOwnerOrNull = m.lastOwnerId.takeIf { it != nilId }
+                    _objectProperties.update { prev ->
+                        val existing = prev[m.objectId]
+                        val info = if (existing == null) {
+                            ObjectInspectInfo(
+                                objectId = m.objectId,
+                                ownerId = ownerOrNull,
+                                groupId = groupOrNull,
+                                lastOwnerId = lastOwnerOrNull,
+                                baseMask = m.baseMask,
+                                ownerMask = m.ownerMask,
+                                groupMask = m.groupMask,
+                                everyoneMask = m.everyoneMask,
+                                nextOwnerMask = m.nextOwnerMask,
+                                saleType = m.saleType,
+                                salePrice = m.salePrice,
+                                name = m.name,
+                                description = m.description,
+                            )
+                        } else {
+                            existing.copy(
+                                name = m.name.ifBlank { existing.name },
+                                description = m.description.ifBlank { existing.description },
+                                ownerId = ownerOrNull ?: existing.ownerId,
+                                groupId = groupOrNull ?: existing.groupId,
+                                lastOwnerId = lastOwnerOrNull ?: existing.lastOwnerId,
+                                baseMask = if (m.baseMask != 0L) m.baseMask else existing.baseMask,
+                                ownerMask = if (m.ownerMask != 0L) m.ownerMask else existing.ownerMask,
+                                groupMask = if (m.groupMask != 0L) m.groupMask else existing.groupMask,
+                                everyoneMask = if (m.everyoneMask != 0L) m.everyoneMask else existing.everyoneMask,
+                                nextOwnerMask = if (m.nextOwnerMask != 0L) m.nextOwnerMask else existing.nextOwnerMask,
+                                saleType = if (m.saleType != 0) m.saleType else existing.saleType,
+                                salePrice = if (m.saleType != 0 || m.salePrice != 0) m.salePrice else existing.salePrice,
+                            )
+                        }
+                        prev + (m.objectId to info)
+                    }
+                }
                 if (m.name.isNotBlank()) {
                     names[m.objectId] = m.name.trim()
                     _knownNames.value = names.toMap()
@@ -1477,28 +1591,6 @@ class ViewerSession(
             is Incoming.EstateCovenantReply -> {
                 _estateCovenant.value = m.info
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
-            }
-            is Incoming.ObjectProperties -> {
-                _objectProperties.update { map -> map + m.items.associateBy { it.objectId } }
-                val nilId = UUID(0, 0)
-                val groupIds = mutableListOf<UUID>()
-                for (prop in m.items) {
-                    if (prop.name.isNotBlank()) names[prop.objectId] = prop.name
-                    if (prop.ownerId != nilId) {
-                        _objectOwners.update { it + (prop.objectId to prop.ownerId) }
-                        scene.applyObjectOwner(prop.objectId, prop.ownerId)
-                    } else if (prop.groupId != nilId) {
-                        _objectOwners.update { it + (prop.objectId to prop.groupId) }
-                        _groupOwnedObjects.update { it + prop.objectId }
-                        groupIds += prop.groupId
-                    }
-                }
-                _knownNames.value = names.toMap()
-                if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
-                requestNames(
-                    m.items.flatMap { listOf(it.creatorId, it.ownerId, it.lastOwnerId) }
-                        .filter { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                )
             }
             is Incoming.GroupProfileReply -> {
                 _groupProfiles.update { it + (m.profile.groupId to m.profile) }
@@ -1770,9 +1862,10 @@ class ViewerSession(
         val now = clock()
         _groupChat.update { cur ->
             val existing = cur[groupId].orEmpty()
-            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back.
+            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
+            // (tolerate minor negative wall-clock / NTP slews across threads).
             if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
-                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in 0..10_000L }
+                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
             }
             val updated = (existing + GroupChatEntry(
@@ -2078,8 +2171,59 @@ class ViewerSession(
 
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
-    fun trashFolderId(): UUID? =
-        _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
+        override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
+            circuit?.send(Messages.createInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+        }
+
+        override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
+            circuit?.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+        }
+
+        override fun moveFolder(folderId: UUID, targetFolderId: UUID) {
+            circuit?.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, targetFolderId))
+        }
+
+        override fun removeFolder(folderId: UUID) {
+            circuit?.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
+        }
+
+        override fun purgeFolder(folderId: UUID) {
+            circuit?.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+        }
+
+        override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {
+            circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+        }
+
+        override fun removeItem(itemId: UUID) {
+            circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+        }
+    }
+
+    private fun buildInventoryRepository(pendingFolderId: UUID? = null): InventoryRepository {
+        val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+        val ais: AisOperations? = aisUrl?.let { AisClient(HttpAisTransport(http), it) }
+        val udp = UdpInventoryDataSource(
+            packetSender = udpInventoryPacketSender,
+            folderIdGenerator = { pendingFolderId ?: UUID.randomUUID() },
+        )
+        return InventoryRepository(ais, udp)
+    }
+
+    private fun requireMutableFolder(folderId: UUID): InventoryFolder {
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        if (state.isProtectedFolder(folderId)) {
+            val msg = "System folder \"${existing.name}\" is protected and cannot be renamed, moved, or deleted."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        return existing
+    }
+
+    fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the resident's preferred destination folder for an incoming asset type, falling back to inventory root. */
     fun defaultFolderForAssetType(assetType: Int): UUID {
@@ -2094,61 +2238,196 @@ class ViewerSession(
         return inv.rootId ?: UUID(0, 0)
     }
 
-    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean {
-        if (id == UUID(0, 0) || id == inv.rootId) return true
-        val folder = inv.folders[id] ?: return false
-        return folder.typeDefault >= 0
-    }
+    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean =
+        id == UUID(0, 0) || inv.isProtectedFolder(id)
 
-    fun createInventoryFolder(parentId: UUID, name: String): UUID {
+    suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID {
         requireConnected()
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
-        val newId = UUID.randomUUID()
-        circuit!!.send(Messages.createInventoryFolder(agentId, sessionId, newId, parentId, clean, type = -1))
+        val fallbackId = UUID.randomUUID()
+        val returnedIdStr = buildInventoryRepository(pendingFolderId = fallbackId)
+            .createFolder(parentId.toString(), clean, folderType = -1)
+        val newId = runCatching { UUID.fromString(returnedIdStr) }
+            .getOrNull()
+            ?.takeIf { it != parentId }
+            ?: fallbackId
         _inventory.update { st ->
-            st.copy(folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)))
+            st.copy(
+                folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
+                items = st.items + (newId to st.items[newId].orEmpty()),
+                loaded = st.loaded + newId,
+            )
         }
         return newId
     }
 
-    fun renameInventoryFolder(folderId: UUID, newName: String) {
+    fun createInventoryFolder(parentId: UUID, name: String): UUID {
+        requireConnected()
+        val pendingId = UUID.randomUUID()
+        scope.launch {
+            try {
+                val clean = name.trim().ifBlank { "New Folder" }.take(63)
+                val returnedIdStr = buildInventoryRepository(pendingFolderId = pendingId)
+                    .createFolder(parentId.toString(), clean, folderType = -1)
+                val newId = runCatching { UUID.fromString(returnedIdStr) }
+                    .getOrNull()
+                    ?.takeIf { it != parentId }
+                    ?: pendingId
+                _inventory.update { st ->
+                    st.copy(
+                        folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
+                        items = st.items + (newId to st.items[newId].orEmpty()),
+                        loaded = st.loaded + newId,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not create folder"))
+            }
+        }
+        return pendingId
+    }
+
+    suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) {
         requireConnected()
         val clean = newName.trim().take(63)
-        if (clean.isEmpty()) return
-        val existing = _inventory.value.folders[folderId] ?: return
-        circuit!!.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, existing.parentId ?: UUID(0L, 0L), clean, existing.typeDefault))
+        require(clean.isNotEmpty()) { "Folder name cannot be blank" }
+        val existing = requireMutableFolder(folderId)
+        buildInventoryRepository().renameFolder(
+            folderId = folderId.toString(),
+            parentId = (existing.parentId ?: UUID(0L, 0L)).toString(),
+            newName = clean,
+            folderType = existing.typeDefault,
+        )
         _inventory.update { st ->
-            st.copy(folders = st.folders + (folderId to existing.copy(name = clean)))
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(name = clean)))
+        }
+    }
+
+    fun renameInventoryFolder(folderId: UUID, newName: String) {
+        requireConnected()
+        scope.launch {
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename folder"))
+            }
+        }
+    }
+
+    suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) {
+        requireConnected()
+        val existing = requireMutableFolder(folderId)
+        if (existing.parentId == newParentId) return
+        if (_inventory.value.isInSubtree(newParentId, folderId)) {
+            val msg = "Cannot move \"${existing.name}\" into itself or one of its subfolders."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        buildInventoryRepository().moveCategory(folderId.toString(), newParentId.toString())
+        _inventory.update { st ->
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(parentId = newParentId)))
         }
     }
 
     fun moveInventoryFolder(folderId: UUID, newParentId: UUID) {
         requireConnected()
-        val existing = _inventory.value.folders[folderId] ?: return
-        if (folderId == newParentId) return
-        circuit!!.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, newParentId))
+        scope.launch {
+            try {
+                moveInventoryFolderAsync(folderId, newParentId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder"))
+            }
+        }
+    }
+
+    suspend fun trashInventoryFolderAsync(folderId: UUID) {
+        val trash = trashFolderId()
+            ?: throw IllegalStateException("This grid has no Trash folder.")
+        moveInventoryFolderAsync(folderId, trash)
+    }
+
+    suspend fun removeInventoryFolderAsync(folderId: UUID) {
+        requireConnected()
+        requireMutableFolder(folderId)
+        buildInventoryRepository().deleteFolder(folderId.toString())
         _inventory.update { st ->
-            st.copy(folders = st.folders + (folderId to existing.copy(parentId = newParentId)))
+            val removedIds = st.subtreeFolderIds(folderId)
+            st.copy(
+                folders = st.folders - removedIds,
+                items = st.items - removedIds,
+                loaded = st.loaded - removedIds,
+            )
         }
     }
 
     fun removeInventoryFolder(folderId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
-        _inventory.update { st ->
-            st.copy(folders = st.folders - folderId, items = st.items - folderId)
+        scope.launch {
+            try {
+                removeInventoryFolderAsync(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete folder"))
+            }
         }
     }
 
-    fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "") {
+    suspend fun renameInventoryItemAsync(itemId: UUID, newName: String) {
         requireConnected()
-        circuit!!.send(Messages.moveInventoryItem(agentId, sessionId, itemId, newFolderId, newName))
+        val clean = newName.trim().take(63)
+        require(clean.isNotEmpty()) { "Item name cannot be blank" }
+        val currentItem = _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == itemId }
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        buildInventoryRepository().renameItem(
+            itemId = itemId.toString(),
+            currentFolderId = currentItem.parentId.toString(),
+            newName = clean,
+        )
+        _inventory.update { st ->
+            val updatedItems = st.items.mapValues { (fid, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) it.copy(name = clean) else it }
+                        .sortedBy { it.name.lowercase() }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+    }
+
+    fun renameInventoryItem(itemId: UUID, newName: String) {
+        requireConnected()
+        scope.launch {
+            try {
+                renameInventoryItemAsync(itemId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item"))
+            }
+        }
+    }
+
+    suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
+        requireConnected()
+        val cleanName = newName.trim().take(63)
+        buildInventoryRepository().moveItem(itemId.toString(), newFolderId.toString(), cleanName)
         _inventory.update { st ->
             var moved: InventoryItem? = null
             val stripped = st.items.mapValues { (_, list) ->
                 val hit = list.firstOrNull { it.id == itemId }
                 if (hit != null) {
-                    moved = hit.copy(parentId = newFolderId, name = newName.ifBlank { hit.name })
+                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name })
                     list.filterNot { it.id == itemId }
                 } else list
             }
@@ -2160,25 +2439,107 @@ class ViewerSession(
         }
     }
 
-    fun removeInventoryItem(itemId: UUID) {
+    fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "") {
         requireConnected()
-        circuit!!.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+        scope.launch {
+            try {
+                moveInventoryItemAsync(itemId, newFolderId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item"))
+            }
+        }
+    }
+
+    suspend fun trashInventoryItemAsync(itemId: UUID) {
+        val trash = trashFolderId()
+            ?: throw IllegalStateException("This grid has no Trash folder.")
+        moveInventoryItemAsync(itemId, trash)
+    }
+
+    suspend fun removeInventoryItemAsync(itemId: UUID) {
+        requireConnected()
+        buildInventoryRepository().deleteItem(itemId.toString())
         _inventory.update { st ->
             st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == itemId } })
         }
     }
 
-    fun purgeInventoryFolder(folderId: UUID) {
+    fun removeInventoryItem(itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+        scope.launch {
+            try {
+                removeInventoryItemAsync(itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item"))
+            }
+        }
+    }
+
+    suspend fun purgeInventoryFolderAsync(folderId: UUID) {
+        requireConnected()
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
+        if (state.isProtectedFolder(folderId) && !isPurgeableSystemFolder) {
+            val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        buildInventoryRepository().purgeFolder(folderId.toString())
         _inventory.update { st ->
-            val childFolderIds = st.folders.values.filter { it.parentId == folderId }.map { it.id }.toSet()
+            val descendantFolderIds = st.subtreeFolderIds(folderId) - folderId
             st.copy(
-                folders = st.folders - childFolderIds,
-                items = (st.items - childFolderIds) + (folderId to emptyList()),
+                folders = st.folders - descendantFolderIds,
+                items = (st.items - descendantFolderIds) + (folderId to emptyList()),
+                loaded = st.loaded - descendantFolderIds,
             )
         }
         system("Emptied folder")
+    }
+
+    fun purgeInventoryFolder(folderId: UUID) {
+        requireConnected()
+        scope.launch {
+            try {
+                purgeInventoryFolderAsync(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder"))
+            }
+        }
+    }
+
+    /**
+     * Fetches a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset` capability
+     * (`?notecard_id=<assetId>`) and extracts its UTF-8 body text via [NotecardParser].
+     */
+    suspend fun fetchNotecardText(item: InventoryItem): String {
+        requireConnected()
+        val assetId = item.assetId
+            ?: throw java.io.IOException("This notecard has no readable asset ID.")
+        val cacheKey = "notecard_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        val bytes = if (cached != null) {
+            cached
+        } else {
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+                ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}notecard_id=$assetId"
+            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
+            if (!r.ok) {
+                throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
+            }
+            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            r.body
+        }
+        return NotecardParser.extractBodyText(bytes)
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
@@ -2202,13 +2563,17 @@ class ViewerSession(
                 is RlvaEffect.ForceSit -> {
                     c.send(Messages.agentRequestSit(agentId, sessionId, eff.targetId))
                     c.send(Messages.agentSit(agentId, sessionId))
+                    pendingSitState = true
+                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+                    standUpLatchUntilMs = 0L
                     _isSeated.value = true
                 }
                 RlvaEffect.ForceUnsit -> {
-                    controlFlags = controlFlags or AgentControl.STAND_UP
-                    sendAgentUpdate()
-                    controlFlags = controlFlags and AgentControl.STAND_UP.inv()
+                    pendingSitState = false
+                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+                    standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
                     _isSeated.value = false
+                    sendAgentUpdate()
                 }
                 is RlvaEffect.ForceYaw -> {
                     bodyYaw = eff.yawRadians
@@ -2235,6 +2600,9 @@ class ViewerSession(
         }
         circuit!!.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
         circuit!!.send(Messages.agentSit(agentId, sessionId))
+        pendingSitState = true
+        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = 0L
         _isSeated.value = true
         return true
     }
@@ -2246,11 +2614,11 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
-        val prev = controlFlags
-        controlFlags = prev or AgentControl.STAND_UP
-        sendAgentUpdate()
-        controlFlags = prev and AgentControl.STAND_UP.inv()
+        pendingSitState = false
+        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
         _isSeated.value = false
+        sendAgentUpdate()
         return true
     }
 
@@ -2379,7 +2747,7 @@ class ViewerSession(
 
     /**
      * Query an object's `PayPriceReply` (Low 162) via `RequestPayPrice` (Low 161), and also
-     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 9) + owner `UUIDNameRequest` so
+     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 10) + owner `UUIDNameRequest` so
      * both object name and owner name are known before user confirmation (`llfloaterpay.cpp`).
      */
     suspend fun requestObjectPayPrice(
@@ -2522,7 +2890,7 @@ class ViewerSession(
         circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
     }
 
-    /** Request full `ObjectProperties` (Low 9) metadata for [localId] via `ObjectSelect` (Low 110). */
+    /** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
     fun inspectObject(localId: Long) {
         requireConnected()
         circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
@@ -2644,8 +3012,8 @@ class ViewerSession(
             withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
             r.body
         }
-        val text = NotecardParser.parseText(bytes)
-        return text to NotecardParser.extractSlurls(text)
+        val text = ToolsNotecardParser.parseText(bytes)
+        return text to ToolsNotecardParser.extractSlurls(text)
     }
 
     /** Activate a group title/tag (`groupId = null` activates "none"). */
@@ -3768,6 +4136,7 @@ class ViewerSession(
         if (groupId !in _activeGroupSessions.value || groupId !in startedGroupSessions) {
             startGroupSession(groupId)
         }
+        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
         circuit!!.send(
             Messages.instantMessage(
                 agentId = agentId,
@@ -3779,7 +4148,6 @@ class ViewerSession(
                 sessionIdForIm = groupId,
             ),
         )
-        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
     }
 
     /** Explicitly leave an active group chat session (`IM_SESSION_LEAVE`, dialog = 18). */
@@ -3876,8 +4244,15 @@ class ViewerSession(
             }.sortedBy { it.name.lowercase() }
         }
         _inventory.update { st ->
+            // Preserve system folder `typeDefault` from the login skeleton when `FetchInventoryDescendents2`
+            // omits `type_default` or reports `-1` for an already-known system folder.
+            val mergedFolders = folderUpdates.associate { fetched ->
+                val prior = st.folders[fetched.id]
+                val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
+                fetched.id to fetched.copy(typeDefault = effectiveType)
+            }
             // Replace the folder's contents wholesale rather than merging, so deleted items disappear.
-            st.copy(folders = st.folders + folderUpdates.associateBy { it.id }, items = st.items + newItems, loaded = st.loaded + newItems.keys)
+            st.copy(folders = st.folders + mergedFolders, items = st.items + newItems, loaded = st.loaded + newItems.keys)
         }
     }
 
@@ -4105,6 +4480,37 @@ class ViewerSession(
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
     fun knownName(id: UUID): String? = names[id]
 
+    /** Request an agent's display/legacy name via `UUIDNameRequest` if not yet cached. */
+    fun requestAgentName(id: UUID) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return
+        requestNames(listOf(id))
+    }
+
+    /**
+     * Request simulator metadata (name, description, owner, touch/sit labels) for an in-world
+     * object. Sends `ObjectSelect` + `ObjectDeselect` for [localId] (and
+     * `RequestObjectPropertiesFamily` when [fullId] is known) once per object unless [force] is set.
+     */
+    fun requestObjectProperties(localId: Long, fullId: UUID? = null, force: Boolean = false) {
+        if (_state.value != ConnectionState.CONNECTED || localId <= 0L) return
+        val c = circuit ?: return
+        val resolvedFullId = fullId ?: scene.get(localId)?.fullId
+        scene.get(localId)?.ownerId?.let { requestAgentName(it) }
+        if (!force && !requestedObjectProps.add(localId)) return
+        c.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
+        c.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
+        if (resolvedFullId != null && (resolvedFullId.mostSignificantBits != 0L || resolvedFullId.leastSignificantBits != 0L)) {
+            c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, resolvedFullId))
+        }
+    }
+
+    /** Lookup cached [ObjectPropertiesInfo] for an object by its full UUID or localId. */
+    fun objectPropertiesFor(localId: Long, fullId: UUID? = null): ObjectPropertiesInfo? {
+        val id = fullId ?: scene.get(localId)?.fullId ?: return null
+        return _objectProperties.value[id]
+    }
+
     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
 
     /** Teleport to a region by name. Looks the region up on the grid map first; throws if it is unknown. */
@@ -4177,6 +4583,11 @@ class ViewerSession(
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
         _objectProperties.value = emptyMap()
+        _knownNames.value = emptyMap()
+        requestedObjectProps.clear()
+        pendingSitState = null
+        pendingSitUntilMs = 0L
+        standUpLatchUntilMs = 0L
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -4203,6 +4614,9 @@ class ViewerSession(
 
     @Volatile private var controlFlags = 0L
     @Volatile private var bodyYaw = 0f
+    @Volatile private var pendingSitState: Boolean? = null
+    @Volatile private var pendingSitUntilMs = 0L
+    @Volatile private var standUpLatchUntilMs = 0L
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
 
@@ -4240,18 +4654,38 @@ class ViewerSession(
     private fun sendAgentUpdate() {
         val p = _region.value?.position
         val x = p?.get(0) ?: 128f; val y = p?.get(1) ?: 128f; val z = p?.get(2) ?: 30f
-        circuit?.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = controlFlags, bodyYaw = bodyYaw))
+        val effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        circuit?.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = effectiveFlags, bodyYaw = bodyYaw))
     }
 
     /** The simulator tells us where our avatar is through ordinary object updates; follow it (not while seated on something). */
     private fun followOwnAvatar() {
         val me = scene.findByFullId(agentId) ?: return
-        _isSeated.value = me.parentId != 0L
-        if (me.parentId != 0L) return
+        val parented = me.parentId != 0L
+        val now = clock()
+        val pending = pendingSitState
+        if (pending != null) {
+            if (parented == pending) {
+                pendingSitState = null
+                if (!parented) standUpLatchUntilMs = 0L
+                _isSeated.value = parented
+            } else if (now >= pendingSitUntilMs) {
+                pendingSitState = null
+                _isSeated.value = parented
+            }
+        } else {
+            _isSeated.value = parented
+        }
+        if (_isSeated.value || parented) return
         val p = _region.value?.position
         val x = me.position.x; val y = me.position.y; val z = me.position.z
         if (p != null && kotlin.math.abs(p[0] - x) < 0.01f && kotlin.math.abs(p[1] - y) < 0.01f && kotlin.math.abs(p[2] - z) < 0.01f) return
         _region.update { it?.copy(position = floatArrayOf(x, y, z)) }
+    }
+
+    private companion object {
+        const val SIT_TRANSITION_GRACE_MS = 3_000L
+        const val STAND_UP_LATCH_MS = 600L
     }
 
     private suspend fun agentUpdateLoop() {

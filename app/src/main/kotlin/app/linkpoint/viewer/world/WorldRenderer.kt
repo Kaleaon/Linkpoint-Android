@@ -5,12 +5,15 @@ import android.graphics.Rect
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.SurfaceHolder
+import android.view.ViewConfiguration
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.scene.*
 import com.google.android.filament.*
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -239,7 +242,14 @@ class WorldRenderer(
 
     private var lastAppliedFov = 60.0
     private var lastStereoApplied = false
-    private var lastCameraPose = CameraPose(Vec3(120f, 128f, 32f), Vec3(128f, 128f, 31f), Vec3(0f, 0f, 1f))
+    @Volatile private var lastCameraPose = CameraPose(Vec3(120f, 128f, 32f), Vec3(128f, 128f, 31f), Vec3(0f, 0f, 1f))
+    private val pickExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "linkpoint-world-picker").apply { isDaemon = true }
+    }
+    private val pickGeneration = AtomicLong(0L)
+    private val sculptFaceCache = object : LinkedHashMap<String, List<MeshFace>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MeshFace>>?): Boolean = size > 64
+    }
     private var frustumCuller: FrustumCuller? = null
     private var elapsedSeconds = 0f
     private var beaconEntity: Int = 0
@@ -394,24 +404,47 @@ class WorldRenderer(
     fun attach(sv: WorldSurfaceView) {
         attachedSurface = sv
         sv.holder.addCallback(this)
-        sv.onSurfaceTap = { x, y ->
-            val w = sv.width.coerceAtLeast(1)
-            val h = sv.height.coerceAtLeast(1)
-            if (displayedHudId != null) {
-                hudRenderer.onTap(x, y, w, h)
-            } else {
-                val hit = pickAtScreen(x, y, w, h)
-                if (hit != null) {
-                    onWorldPick?.invoke(hit)
-                    true
-                } else {
-                    false
-                }
-            }
-        }
+        sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
         sv.setOnTouchListener(Touch())
+    }
+
+    private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean {
+        val w = hostView.width
+        val h = hostView.height
+        if (w <= 0 || h <= 0) return false
+        if (displayedHudId != null) {
+            return hudRenderer.onTap(tapX, tapY, w, h)
+        }
+        val pose = lastCameraPose
+        val fov = fovDegrees
+        val ignoreId = ownLocalId
+        val gen = pickGeneration.incrementAndGet()
+        pickExecutor.execute {
+            if (destroyed || pickGeneration.get() != gen) return@execute
+            val ray = WorldPicker.screenToRay(
+                normX = (tapX / w).coerceIn(0f, 1f),
+                normY = (tapY / h).coerceIn(0f, 1f),
+                eye = pose.eye,
+                lookAt = pose.center,
+                upHint = pose.up,
+                fovYDegrees = fov,
+                aspect = w.toFloat() / h.coerceAtLeast(1).toFloat(),
+            )
+            val hit = WorldPicker.pick(
+                ray = ray,
+                scene = session.scene,
+                ignoreLocalId = ignoreId,
+                geometryProvider = ::cpuFacesForPick,
+            )
+            if (hit != null && !destroyed && pickGeneration.get() == gen) {
+                hostView.post {
+                    if (!destroyed) onWorldPick?.invoke(hit)
+                }
+            }
+        }
+        return true
     }
 
     fun start() { if (!started) { started = true; Choreographer.getInstance().postFrameCallback(this) } }
@@ -512,24 +545,57 @@ class WorldRenderer(
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
     fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? {
         if (widthPx <= 0 || heightPx <= 0) return null
+        val pose = lastCameraPose
         val normX = (xPx / widthPx).coerceIn(0f, 1f)
         val normY = (yPx / heightPx).coerceIn(0f, 1f)
         val ray = WorldPicker.screenToRay(
             normX = normX,
             normY = normY,
-            eye = lastCameraPose.eye,
-            lookAt = lastCameraPose.center,
-            upHint = lastCameraPose.up,
+            eye = pose.eye,
+            lookAt = pose.center,
+            upHint = pose.up,
             fovYDegrees = fovDegrees,
             aspect = widthPx.toFloat() / heightPx.coerceAtLeast(1).toFloat(),
         )
-        return WorldPicker.pick(ray, session.scene, ignoreLocalId = ownLocalId)
+        return WorldPicker.pick(
+            ray = ray,
+            scene = session.scene,
+            ignoreLocalId = ownLocalId,
+            geometryProvider = ::cpuFacesForPick,
+        )
     }
 
     /** Cast a picking ray straight through the center reticle (Mouselook / Gamepad interact). */
     fun pickCenter(): PickHit? {
-        val ray = WorldPicker.centerRay(lastCameraPose.eye, lastCameraPose.center, fovDegrees, aspect.toFloat().coerceAtLeast(0.2f))
-        return WorldPicker.pick(ray, session.scene, ignoreLocalId = ownLocalId)
+        val pose = lastCameraPose
+        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, aspect.toFloat().coerceAtLeast(0.2f))
+        return WorldPicker.pick(
+            ray = ray,
+            scene = session.scene,
+            ignoreLocalId = ownLocalId,
+            geometryProvider = ::cpuFacesForPick,
+        )
+    }
+
+    /** Thread-safe CPU triangle faces for exact ray-picking of prims, meshes, and sculpts. */
+    internal fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
+        if (o.isAvatar || o.pcode != PCode.PRIM) return null
+        val s = o.sculpt
+        if (s != null) {
+            if (s.kind != SculptKind.MESH) {
+                val key = "${s.assetId}:${s.type}"
+                synchronized(sculptFaceCache) { sculptFaceCache[key]?.let { return it } }
+                if (!sculpts.request(s.assetId)) return null
+                val image = sculpts.peek(s.assetId) ?: return null
+                val built = listOf(Sculpt.build(image, s.type))
+                synchronized(sculptFaceCache) { sculptFaceCache[key] = built }
+                return built
+            }
+            val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactor)
+            meshes.request(s.assetId)
+            return meshes.peek(s.assetId, lod)?.faces
+        }
+        return WorldPicker.primFaces(o.params)
     }
 
     /** Current world eye position (used by 360-degree panorama cubemap capture). */
@@ -596,7 +662,7 @@ class WorldRenderer(
         val roleDesc: String,
     )
 
-    private var ownLocalId: Long? = null
+    @Volatile private var ownLocalId: Long? = null
     private var particleObjects: List<Long> = emptyList()
     @Volatile private var nearbyInteractiveTargets: List<InteractiveSceneTarget> = emptyList()
     private var lastA11yTargetsSyncNs: Long = 0L
@@ -977,16 +1043,7 @@ class WorldRenderer(
         val dist = sqrt(dx * dx + dy * dy + dz * dz)
         val picked = pickAtScreen(node.centerXPx, node.centerYPx, viewWidth, viewHeight)
             ?.takeIf { it.obj.localId == obj.localId }
-            ?: PickHit(
-                obj = obj,
-                distance = dist,
-                worldPoint = wt.first,
-                localPoint = Vec3.ZERO,
-                faceIndex = 0,
-                uv = Vec3(0.5f, 0.5f, 0f),
-                isAvatar = obj.isAvatar,
-                fullId = obj.fullId,
-            )
+            ?: WorldPicker.defaultTouchHit(obj, wt.first, dist)
         onWorldPick?.invoke(picked)
         return true
     }
@@ -1922,47 +1979,69 @@ class WorldRenderer(
     // ---- input ---------------------------------------------------------------------------------
 
     private inner class Touch : android.view.View.OnTouchListener {
-        private var lastX = 0f; private var lastY = 0f; private var lastDist = 0f
-        private var downX = 0f; private var downY = 0f; private var downTime = 0L; private var dragged = false
+        private val tapDetector = ViewportTapDetector(
+            touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
+            tapMaxDurationMs = TAP_MAX_MS,
+        )
+
+        private var lastDownTimeMs = 0L
+
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
             val worldSv = v as? WorldSurfaceView
             val hudShown = displayedHudId != null
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastX = e.x; lastY = e.y
-                    downX = e.x; downY = e.y; downTime = e.eventTime; dragged = false
+                    lastDownTimeMs = e.eventTime
+                    tapDetector.onDown(e.x, e.y, e.eventTime)
                     worldSv?.onViewportTouchDown?.invoke()
                 }
-                MotionEvent.ACTION_POINTER_DOWN -> lastDist = spread(e)
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
+                }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(e.x - downX) + abs(e.y - downY) > TAP_SLOP_PX) dragged = true
-                    if (e.pointerCount >= 2) {
-                        val d = spread(e)
-                        if (lastDist > 0f) {
-                            if (hudShown) hudScaleFactor = (hudScaleFactor * d / lastDist).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-                            else distance = (distance * lastDist / d).coerceIn(1.5f, 80f)
+                    val move = tapDetector.onMove(
+                        x = e.x,
+                        y = e.y,
+                        pointerCount = e.pointerCount,
+                        spreadPx = if (e.pointerCount >= 2) spread(e) else 0f,
+                    )
+                    if (move.isPinching) {
+                        if (hudShown) {
+                            hudScaleFactor = (hudScaleFactor * move.pinchRatio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+                        } else {
+                            distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
                         }
-                        lastDist = d
-                    } else if (hudShown) {
-                        // Dragging pans the displayed HUD (Lumiya's hud offsets);
-                        // the camera stays where it is while a HUD is up.
-                        val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
-                        hudOffsetX = (hudOffsetX - (e.x - lastX) / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                        hudOffsetY = (hudOffsetY - (e.y - lastY) / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                        lastX = e.x; lastY = e.y
-                    } else {
-                        yaw -= (e.x - lastX) * 0.006f
-                        pitch = (pitch + (e.y - lastY) * 0.004f).coerceIn(-0.2f, 1.45f)
-                        lastX = e.x; lastY = e.y
+                    } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
+                        if (hudShown) {
+                            // Dragging pans the displayed HUD (Lumiya's hud offsets);
+                            // the camera stays where it is while a HUD is up.
+                            val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
+                            hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+                            hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+                        } else {
+                            yaw -= move.panDx * 0.006f
+                            pitch = (pitch + move.panDy * 0.004f).coerceIn(-0.2f, 1.45f)
+                        }
                     }
                 }
-                MotionEvent.ACTION_POINTER_UP -> { lastX = e.x; lastY = e.y }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    val remIdx = if (e.actionIndex == 0 && e.pointerCount > 1) 1 else 0
+                    tapDetector.onPointerUp(e.getX(remIdx), e.getY(remIdx))
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    tapDetector.onCancel()
+                }
                 MotionEvent.ACTION_UP -> {
                     val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                    val withinTapWindow = touchExploration || (e.eventTime - downTime < TAP_MAX_MS)
-                    if (!dragged && withinTapWindow) {
-                        worldSv?.recordTapPosition(e.x, e.y)
-                        v.performClick()
+                    val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
+                    if (tapDetector.onUp(e.x, e.y, upTimeMs)) {
+                        if (worldSv != null) {
+                            worldSv.recordTapPosition(e.x, e.y)
+                            v.performClick()
+                        } else {
+                            v.performClick()
+                            dispatchViewportTap(v, e.x, e.y)
+                        }
                     }
                 }
             }
@@ -1975,6 +2054,10 @@ class WorldRenderer(
 
     fun destroy() {
         if (destroyed) return
+        destroyed = true
+        pickGeneration.incrementAndGet()
+        pickExecutor.shutdownNow()
+        synchronized(sculptFaceCache) { sculptFaceCache.clear() }
         stop()
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
@@ -2010,7 +2093,6 @@ class WorldRenderer(
         materials.destroy()
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
-        destroyed = true
         engine.destroyView(view); engine.destroyScene(scene); engine.destroyRenderer(renderer)
         engine.destroyCameraComponent(cameraEntity); EntityManager.get().destroy(cameraEntity)
         engine.destroy()
@@ -2028,9 +2110,8 @@ class WorldRenderer(
         const val MAX_A11Y_SCENE_DISTANCE = 64f
         const val A11Y_SYNC_INTERVAL_NS = 1_000_000_000L
         const val FLAG_OBJECT_SCRIPTED = 0x00000004L
-        /** Tap detection for HUD touches: under this travel and duration, an up event is a tap. */
-        const val TAP_SLOP_PX = 24f
-        const val TAP_MAX_MS = 500L
+        /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
+        const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS
         /** HUD scale bounds (React-Linkpoint's HUD_SIZE range, cross-checked against Lumiya's model). */
         const val HUD_SCALE_MIN = 0.4f
         const val HUD_SCALE_MAX = 1.9f
