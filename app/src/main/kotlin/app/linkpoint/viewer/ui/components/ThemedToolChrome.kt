@@ -243,7 +243,7 @@ fun ThemedToolPanel(
                             if (onClose != null) {
                                 IconButton(
                                     onClick = onClose,
-                                    modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg, modifier = Modifier.size(18.dp))
                                 }
@@ -287,7 +287,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg, modifier = Modifier.size(18.dp))
                             }
@@ -340,7 +340,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg)
                             }
@@ -384,7 +384,7 @@ fun ThemedToolPanel(
                             if (onClose != null) {
                                 IconButton(
                                     onClick = onClose,
-                                    modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
@@ -428,7 +428,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg)
                             }
@@ -485,7 +485,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = orbitalAccentFg)
                             }
@@ -528,7 +528,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
@@ -571,7 +571,7 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.testTag("tool_panel_close").minimumInteractiveComponentSize(),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = cs.onSurfaceVariant)
                             }
