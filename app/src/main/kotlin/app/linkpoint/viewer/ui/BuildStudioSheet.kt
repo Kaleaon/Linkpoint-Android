@@ -89,10 +89,10 @@ enum class BuildStudioTab(val label: String) {
 fun BuildStudioSheet(
     host: ViewerHost,
     selectedObject: SimObject?,
-    initialFaceIndex: Int = -1,
-    initialTab: BuildStudioTab = if (selectedObject == null) BuildStudioTab.CREATE else BuildStudioTab.OBJECT,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    initialFaceIndex: Int = -1,
+    initialTab: BuildStudioTab = if (selectedObject == null) BuildStudioTab.CREATE else BuildStudioTab.OBJECT,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme

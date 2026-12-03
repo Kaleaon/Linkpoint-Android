@@ -77,9 +77,9 @@ fun WorldActionSheet(
     hit: PickHit,
     avatarComplexity: AvatarComplexityReport?,
     onFocusCamera: (Vec3) -> Unit,
-    onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
 ) {
     val session = host.session
     val isSeated by session.isSeated.collectAsState()

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.SurfaceView
+import androidx.core.graphics.scale
 import app.linkpoint.core.image.EquirectangularStitcher
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -62,7 +63,7 @@ object SnapshotCapture {
             return null
         }
         if (targetWidth > 0 && targetHeight > 0 && (targetWidth != srcW || targetHeight != srcH)) {
-            val scaled = Bitmap.createScaledBitmap(bmp, targetWidth, targetHeight, true)
+            val scaled = bmp.scale(targetWidth, targetHeight)
             if (scaled !== bmp) bmp.recycle()
             return scaled
         }
