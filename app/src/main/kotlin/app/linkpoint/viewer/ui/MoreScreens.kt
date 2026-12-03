@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +33,8 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.KeyChord
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -345,10 +348,21 @@ internal fun SettingsScreen(
                 )
             }
             item(key = "settings_controls_panel") {
+                val inputCfg by host.worldInput.config.collectAsState()
+                val connectedPads by host.worldInput.connectedGamepads.collectAsState()
+                val presetName = remember(inputCfg) { inputCfg.matchingGamepadPreset()?.label ?: "Custom" }
+                val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
+                val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
+
                 ThemedToolPanel(
                     title = "Controls & Input",
-                    subtitle = if (hapticsEnabled) "Tactile haptics active · SL keyboard & gamepad bindings"
-                    else "Tactile haptics off · SL keyboard & gamepad bindings",
+                    subtitle = if (connectedPads.isNotEmpty()) {
+                        "${connectedPads.first()} · $presetName Gamepad"
+                    } else if (hapticsEnabled) {
+                        "Tactile haptics active · $presetName SL Controls"
+                    } else {
+                        "Tactile haptics off · $presetName SL Controls"
+                    },
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONTROLS, activeGroup, cs, lp),
                 ) {
                     ThemedSwitchRow(
@@ -368,7 +382,19 @@ internal fun SettingsScreen(
                         },
                         modifier = Modifier.testTag("settings_haptics_toggle"),
                     )
-                    OutlinedButton(
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Controller: L-Stick Move · R-Stick Camera · Jump $jumpPad · Fly $flyPad",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                    FilledTonalButton(
                         onClick = onOpenControls,
                         shape = buttonShape,
                         modifier = Modifier
@@ -376,7 +402,9 @@ internal fun SettingsScreen(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_open_controls"),
                     ) {
-                        Text("Edit Keyboard (SL Defaults) & Game Controller Bindings")
+                        Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Visual Game Controller & Key Mapping (SL Defaults)")
                     }
                 }
             }
