@@ -67,6 +67,7 @@ fun GesturesScreen(host: ViewerHost) {
                     }
                 } else {
                     items(activeGestures, key = { "active_${it.itemId}" }) { g ->
+                        val gestureName = g.name.ifBlank { g.trigger.ifBlank { "Gesture ${g.itemId.toString().take(8)}" } }
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
@@ -79,7 +80,7 @@ fun GesturesScreen(host: ViewerHost) {
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = g.name.ifBlank { g.trigger.ifBlank { "Gesture ${g.itemId.toString().take(8)}" } },
+                                        text = gestureName,
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -108,15 +109,15 @@ fun GesturesScreen(host: ViewerHost) {
                                 }
                                 FilledTonalIconButton(
                                     onClick = { host.session.playGesture(g) },
-                                    modifier = Modifier.size(40.dp).testTag("gesture_play_${g.itemId}"),
+                                    modifier = Modifier.testTag("gesture_play_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play gesture")
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play $gestureName")
                                 }
                                 IconButton(
                                     onClick = { host.session.deactivateGesture(g.itemId) },
-                                    modifier = Modifier.size(40.dp).testTag("gesture_deactivate_${g.itemId}"),
+                                    modifier = Modifier.testTag("gesture_deactivate_${g.itemId}").minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Deactivate gesture")
+                                    Icon(Icons.Filled.Close, contentDescription = "Deactivate $gestureName")
                                 }
                             }
                         }
@@ -138,6 +139,7 @@ fun GesturesScreen(host: ViewerHost) {
                 } else {
                     items(inventoryGestures, key = { "inv_${it.id}" }) { item ->
                         val isActive = item.id in activeIds
+                        val itemName = item.name.ifBlank { "Gesture ${item.id.toString().take(8)}" }
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
@@ -149,7 +151,7 @@ fun GesturesScreen(host: ViewerHost) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(itemName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         if (isActive) "Active" else item.description.ifBlank { "Inactive gesture" },
                                         style = MaterialTheme.typography.labelSmall,
@@ -160,20 +162,20 @@ fun GesturesScreen(host: ViewerHost) {
                                 }
                                 IconButton(
                                     onClick = { host.session.playGestureItem(item) },
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play gesture")
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play $itemName")
                                 }
                                 IconButton(
                                     onClick = {
                                         if (isActive) host.session.deactivateGesture(item.id)
                                         else host.session.activateGesture(item)
                                     },
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
                                     Icon(
                                         Icons.Filled.PowerSettingsNew,
-                                        contentDescription = if (isActive) "Deactivate" else "Activate",
+                                        contentDescription = if (isActive) "Deactivate $itemName" else "Activate $itemName",
                                         tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

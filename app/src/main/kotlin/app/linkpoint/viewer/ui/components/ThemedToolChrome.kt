@@ -2,13 +2,13 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -28,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,31 +39,88 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
- * The foreground token the theme pairs with [accent] when it is one of the scheme's or
- * Linkpoint's accent slots (secondary / tertiary / error / ok / warn / info / badge).
- * Falls back to onPrimary for the primary slot and any custom accent colour.
- * Using the matched on-colour keeps panel titles and active HUD-chip labels legible for
- * every palette × layout combination (onPrimary alone drops below 2.4:1 on some accents).
+ * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
+ * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
+ * semantic on-colour for both Material [ColorScheme] and [LinkpointColors] accent slots.
  */
-private fun ColorScheme.onColorFor(accent: Color, extra: LinkpointColors): Color = when (accent) {
-    secondary -> onSecondary
-    tertiary -> onTertiary
-    error -> onError
-    extra.ok -> extra.onOk
-    extra.warn -> extra.onWarn
-    extra.info -> extra.onInfo
-    extra.badge -> extra.onBadge
-    else -> onPrimary
+internal fun activeAccentForeground(
+    accent: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Color {
+    val preferred = when {
+        accent == colorScheme.primary -> colorScheme.onPrimary
+        accent == colorScheme.secondary -> colorScheme.onSecondary
+        accent == colorScheme.tertiary -> colorScheme.onTertiary
+        accent == colorScheme.error -> colorScheme.onError
+        extra != null && accent == extra.ok -> extra.onOk
+        extra != null && accent == extra.warn -> extra.onWarn
+        extra != null && accent == extra.info -> extra.onInfo
+        extra != null && accent == extra.badge -> extra.onBadge
+        else -> colorScheme.onPrimary
+    }
+    return ColorContrast.bestOnColor(
+        container = accent,
+        preferred = preferred,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+/**
+ * Computes the header title/icon foreground and effective header container background for
+ * [ThemedToolPanel] across all 8 [NavChrome] styles.
+ */
+internal fun panelHeaderColors(
+    navChrome: NavChrome,
+    accentColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Pair<Color, Color> = when (navChrome) {
+    NavChrome.LCARS_SPLIT_FRAME -> {
+        val bg = accentColor.copy(alpha = 1f)
+        activeAccentForeground(bg, colorScheme, extra) to bg
+    }
+    NavChrome.BOTTOM_TERMINAL -> {
+        val bg = ColorContrast.blend(colorScheme.background, accentColor, 0.14f)
+        val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
+    NavChrome.ORBITAL_HUD -> {
+        val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
+        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
+    NavChrome.TOP_PIVOT -> {
+        val bg = colorScheme.surface
+        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
+    NavChrome.BOTTOM_DOCK -> {
+        val bg = colorScheme.surfaceContainerHigh
+        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
+    NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL, NavChrome.COMPACT_DOCK -> {
+        val bg = colorScheme.surfaceContainer
+        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
 }
 
 /**
@@ -82,6 +141,8 @@ fun ThemedToolPanel(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val (headerFg, _) = panelHeaderColors(pack.navChrome, accentColor, cs, lp)
+    val closeContentDescription = "Close $title"
 
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
@@ -173,18 +234,18 @@ fun ThemedToolPanel(
                                     letterSpacing = 1.6.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = cs.onColorFor(accentColor, lp),
+                                color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).semantics { heading() },
                             )
                             headerActions?.invoke()
                             if (onClose != null) {
                                 IconButton(
                                     onClick = onClose,
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onColorFor(accentColor, lp), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -217,18 +278,18 @@ fun ThemedToolPanel(
                         Text(
                             text = "[ ${title.uppercase()} ]",
                             style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
-                            color = accentColor,
+                            color = headerFg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).semantics { heading() },
                         )
                         headerActions?.invoke()
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = accentColor, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -261,15 +322,17 @@ fun ThemedToolPanel(
                             Text(
                                 text = title.lowercase(),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
-                                color = cs.onSurface,
+                                color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (!subtitle.isNullOrBlank()) {
+                                val subColor = ColorContrast.ensureMinContrast(accentColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = accentColor,
+                                    color = subColor,
                                 )
                             }
                         }
@@ -277,9 +340,9 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurface)
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg)
                             }
                         }
                     }
@@ -304,9 +367,10 @@ fun ThemedToolPanel(
                                 Text(
                                     text = title.uppercase(),
                                     style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp),
-                                    color = cs.onSurface,
+                                    color = headerFg,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() },
                                 )
                                 if (!subtitle.isNullOrBlank()) {
                                     Text(
@@ -320,9 +384,9 @@ fun ThemedToolPanel(
                             if (onClose != null) {
                                 IconButton(
                                     onClick = onClose,
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -347,9 +411,10 @@ fun ThemedToolPanel(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = cs.onSurface,
+                                color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
@@ -363,9 +428,9 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurface, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg)
                             }
                         }
                     }
@@ -382,6 +447,8 @@ fun ThemedToolPanel(
 
             NavChrome.ORBITAL_HUD -> {
                 // Orbital HUD: translucent spatial canopy with glowing orbital badge + tracked uppercase title
+                val orbitalHeaderBg = ColorContrast.blend(cs.surfaceContainerHigh, accentColor, 0.10f)
+                val orbitalAccentFg = ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
@@ -401,15 +468,16 @@ fun ThemedToolPanel(
                             Text(
                                 text = title.uppercase(),
                                 style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.1.sp),
-                                color = cs.onSurface,
+                                color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = accentColor,
+                                    color = orbitalAccentFg,
                                 )
                             }
                         }
@@ -417,9 +485,9 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = accentColor, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = orbitalAccentFg)
                             }
                         }
                     }
@@ -443,9 +511,10 @@ fun ThemedToolPanel(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
@@ -459,9 +528,9 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -485,9 +554,10 @@ fun ThemedToolPanel(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface,
+                                color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
@@ -501,9 +571,9 @@ fun ThemedToolPanel(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("tool_panel_close"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = cs.onSurfaceVariant)
                             }
                         }
                     }
@@ -519,6 +589,37 @@ fun ThemedToolPanel(
     }
 }
 
+/**
+ * Computes the foreground and opaque reference background for [ThemedHudChip] in both
+ * active and inactive states across all 8 [NavChrome] styles.
+ */
+internal fun hudChipColors(
+    active: Boolean,
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Pair<Color, Color> {
+    if (active) {
+        val bg = accent.copy(alpha = 1f)
+        return activeAccentForeground(bg, colorScheme, extra) to bg
+    }
+    return when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> {
+            val fg = ColorContrast.ensureMinContrast(accent, Color.Black, ColorContrast.WCAG_AA_TEXT)
+            fg to Color.Black
+        }
+        NavChrome.BOTTOM_TERMINAL -> {
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.background
+        }
+        else -> {
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.surfaceContainerHigh
+        }
+    }
+}
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 @Composable
 fun ThemedHudChip(
@@ -528,10 +629,13 @@ fun ThemedHudChip(
     icon: ImageVector? = null,
     active: Boolean = false,
     accent: Color = MaterialTheme.colorScheme.primary,
+    role: Role = Role.Button,
+    selected: Boolean? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val isActive = selected ?: active
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
         NavChrome.LCARS_SPLIT_FRAME, NavChrome.ORBITAL_HUD, NavChrome.BOTTOM_DOCK -> RoundedCornerShape(999.dp)
@@ -539,60 +643,68 @@ fun ThemedHudChip(
         NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(4.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(8.dp)
     }
+    val (fg, baseBg) = hudChipColors(
+        active = isActive,
+        accent = accent,
+        navChrome = pack.navChrome,
+        colorScheme = cs,
+        extra = lp,
+    )
     val bg = when {
-        active && pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> accent
-        active -> accent.copy(alpha = 0.90f)
+        isActive -> baseBg
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.85f)
         pack.navChrome == NavChrome.BOTTOM_TERMINAL -> cs.background.copy(alpha = 0.88f)
         pack.navChrome == NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh.copy(alpha = 0.82f)
         else -> cs.surfaceContainerHigh.copy(alpha = 0.86f)
     }
-    val fg = when {
-        active -> cs.onColorFor(accent, lp)
-        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> accent
-        pack.navChrome == NavChrome.BOTTOM_TERMINAL -> accent
-        pack.navChrome == NavChrome.ORBITAL_HUD -> cs.onSurface
-        else -> cs.onSurface
-    }
     val border = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, accent.copy(alpha = if (active) 1f else 0.6f))
-        NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, accent.copy(alpha = if (active) 1f else 0.45f))
+        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, accent)
         NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
-        NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, if (active) accent else cs.outlineVariant.copy(alpha = 0.6f))
-        NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, if (active) accent else cs.outlineVariant.copy(alpha = 0.5f))
+        NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.TOP_PIVOT -> null
     }
     val displayLabel = if (pack.uppercaseHeaders) label.uppercase() else label
+    val interactionModifier = if (selected != null || role == Role.Tab) {
+        Modifier.selectable(
+            selected = isActive,
+            onClick = onClick,
+            role = role,
+        )
+    } else {
+        Modifier.clickable(
+            onClick = onClick,
+            role = role,
+        )
+    }
 
-    Surface(
+    Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .then(interactionModifier)
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minHeight = 36.dp)
             .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = bg,
-        border = border,
+            .background(bg, shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-            }
-            Text(
-                text = displayLabel,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (active || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
-                    letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
-                ),
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
         }
+        Text(
+            text = displayLabel,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+            ),
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -605,7 +717,11 @@ fun ThemedSectionTitle(
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { heading() },
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -626,9 +742,18 @@ fun ThemedSectionTitle(
                 )
             } else if (pack.navChrome == NavChrome.LEFT_RAIL) {
                 Box(Modifier.size(width = 3.dp, height = 14.dp).background(cs.primary))
+            } else if (pack.navChrome == NavChrome.BOTTOM_TERMINAL) {
+                Text(
+                    text = ">",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        letterSpacing = pack.headerLetterSpacing.sp,
+                    ),
+                    color = cs.primary,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
             Text(
-                text = if (pack.navChrome == NavChrome.BOTTOM_TERMINAL) "> $text" else text,
+                text = text,
                 style = MaterialTheme.typography.labelLarge.copy(
                     letterSpacing = pack.headerLetterSpacing.sp,
                 ),

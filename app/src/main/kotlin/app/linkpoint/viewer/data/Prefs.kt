@@ -246,9 +246,14 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getLong("bug_last_exit_ts", 0L)
         set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
 
+    /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
+    var quickTouchEnabled: Boolean
+        get() = sp.getBoolean("quick_touch_enabled", false)
+        set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
+
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
-     * Written via [setUnacknowledgedCrashIdSync] (`commit()`) inside `UncaughtExceptionHandler` so
+     * Written via [setUnacknowledgedCrashIdSync] (`commit = true`) inside `UncaughtExceptionHandler` so
      * it is guaranteed to flush before the OS terminates the crashing process.
      */
     val unacknowledgedCrashId: String?
@@ -256,13 +261,13 @@ class Prefs(private val sp: SharedPreferences) {
 
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {
-        val editor = sp.edit()
-        if (reportId.isNullOrBlank()) {
-            editor.remove("bug_unacknowledged_crash_id")
-        } else {
-            editor.putString("bug_unacknowledged_crash_id", reportId)
+        sp.edit(commit = true) {
+            if (reportId.isNullOrBlank()) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", reportId)
+            }
         }
-        editor.commit()
     }
 
     /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
