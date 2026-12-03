@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,6 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -492,13 +497,13 @@ private fun HeaderActionIcons(
     }
     IconButton(
         onClick = onOpenAppearance,
-        modifier = Modifier.testTag("topbar_appearance_button"),
+        modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
     ) {
         Icon(Icons.Filled.Palette, contentDescription = "Theme and layout")
     }
     IconButton(
         onClick = onLogout,
-        modifier = Modifier.testTag("topbar_logout_button"),
+        modifier = Modifier.testTag("topbar_logout_button").minimumInteractiveComponentSize(),
     ) {
         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Log out")
     }
@@ -534,7 +539,7 @@ private fun PolishedGlassShell(
                     NavigationRailItem(
                         selected = selectedTab == t,
                         onClick = { onSelectTab(t) },
-                        icon = { Icon(t.icon, contentDescription = t.label) },
+                        icon = { Icon(t.icon, contentDescription = null) },
                         label = { Text(t.label, maxLines = 1) },
                         modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
                     )
@@ -556,7 +561,13 @@ private fun PolishedGlassShell(
                         ),
                         title = {
                             Column {
-                                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() },
+                                )
                                 if (subtitle.isNotBlank()) {
                                     Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -589,7 +600,8 @@ private fun PolishedGlassShell(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .selectableGroup(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -600,16 +612,21 @@ private fun PolishedGlassShell(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .defaultMinSize(minHeight = 52.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                             .clip(MaterialTheme.shapes.medium)
                                             .background(pillBg)
-                                            .clickable { onSelectTab(t) }
+                                            .selectable(
+                                                selected = active,
+                                                onClick = { onSelectTab(t) },
+                                                role = Role.Tab,
+                                            )
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
                                             .testTag("nav_tab_${t.name.lowercase()}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(t.icon, contentDescription = t.label, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        Icon(t.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             t.label,
@@ -668,26 +685,43 @@ private fun TerminalWireframeShell(
                     color = cs.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
-                for (t in Tab.entries) {
-                    val active = selectedTab == t
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
-                            .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
-                            .clickable { onSelectTab(t) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (active) "> ${t.label.uppercase()}" else "  ${t.label.uppercase()}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (active) cs.onPrimaryContainer else cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                Column(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (t in Tab.entries) {
+                        val active = selectedTab == t
+                        val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
+                                .background(if (active) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
+                                .selectable(
+                                    selected = active,
+                                    onClick = { onSelectTab(t) },
+                                    role = Role.Tab,
+                                )
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                                .testTag("nav_tab_${t.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (active) "> " else "  ",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = tabFg,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                            Text(
+                                text = t.label.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = tabFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -718,6 +752,7 @@ private fun TerminalWireframeShell(
                                 color = cs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (subtitle.isNotBlank()) {
                                 Text(
@@ -748,18 +783,25 @@ private fun TerminalWireframeShell(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             for (t in Tab.entries) {
                                 val active = selectedTab == t
+                                val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .border(1.dp, if (active) cs.primary else cs.outlineVariant, MaterialTheme.shapes.small)
                                         .background(if (active) cs.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
-                                        .clickable { onSelectTab(t) }
+                                        .selectable(
+                                            selected = active,
+                                            onClick = { onSelectTab(t) },
+                                            role = Role.Tab,
+                                        )
                                         .padding(vertical = 5.dp, horizontal = 2.dp)
                                         .testTag("nav_tab_${t.name.lowercase()}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -767,17 +809,27 @@ private fun TerminalWireframeShell(
                                 ) {
                                     Icon(
                                         t.icon,
-                                        contentDescription = t.label,
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        contentDescription = null,
+                                        tint = tabFg,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Text(
-                                        text = if (active) ">${t.label.uppercase()}" else t.label.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (active) {
+                                            Text(
+                                                text = ">",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = tabFg,
+                                                modifier = Modifier.clearAndSetSemantics {},
+                                            )
+                                        }
+                                        Text(
+                                            text = t.label.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tabFg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -900,6 +952,7 @@ private fun LcarsSplitFrameShell(
                                 color = cs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             if (subtitle.isNotBlank()) {
                                 Text(
@@ -929,7 +982,8 @@ private fun LcarsSplitFrameShell(
                     modifier = Modifier
                         .width(spineWidth)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Tab.entries.forEachIndexed { idx, t ->
@@ -945,16 +999,21 @@ private fun LcarsSplitFrameShell(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(shape)
                                 .background(bg)
-                                .clickable { onSelectTab(t) }
+                                .selectable(
+                                    selected = active,
+                                    onClick = { onSelectTab(t) },
+                                    role = Role.Tab,
+                                )
                                 .padding(horizontal = 6.dp, vertical = 6.dp)
                                 .testTag("nav_tab_${t.name.lowercase()}"),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(t.icon, contentDescription = t.label, tint = fg, modifier = Modifier.size(18.dp))
+                            Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = t.label.uppercase(),
@@ -1027,6 +1086,7 @@ private fun MetroPivotShell(
                             color = cs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
                         )
                         if (subtitle.isNotBlank()) {
                             Text(
@@ -1045,7 +1105,8 @@ private fun MetroPivotShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
@@ -1053,8 +1114,13 @@ private fun MetroPivotShell(
                         val active = selectedTab == t
                         Column(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clickable { onSelectTab(t) }
+                                .selectable(
+                                    selected = active,
+                                    onClick = { onSelectTab(t) },
+                                    role = Role.Tab,
+                                )
                                 .padding(horizontal = 4.dp, vertical = 4.dp)
                                 .testTag("nav_tab_${t.name.lowercase()}"),
                             verticalArrangement = Arrangement.Bottom,
@@ -1063,7 +1129,7 @@ private fun MetroPivotShell(
                                 text = t.label.lowercase(),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = if (active) FontWeight.Normal else FontWeight.Light,
-                                color = if (active) cs.onBackground else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                color = if (active) cs.onBackground else cs.onSurfaceVariant,
                                 maxLines = 1,
                             )
                             Spacer(Modifier.height(4.dp))
@@ -1133,46 +1199,53 @@ private fun RuleAndRailShell(
                     .background(cs.primary),
             )
             Spacer(Modifier.height(10.dp))
-            for (t in Tab.entries) {
-                val active = selectedTab == t
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
-                        .clickable { onSelectTab(t) }
-                        .testTag("nav_tab_${t.name.lowercase()}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
+            Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+                for (t in Tab.entries) {
+                    val active = selectedTab == t
+                    Row(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(32.dp)
-                            .background(if (active) cs.primary else Color.Transparent),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 56.dp)
+                            .background(if (active) cs.surfaceContainerHigh else Color.Transparent)
+                            .selectable(
+                                selected = active,
+                                onClick = { onSelectTab(t) },
+                                role = Role.Tab,
+                            )
+                            .testTag("nav_tab_${t.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            t.icon,
-                            contentDescription = t.label,
-                            tint = if (active) cs.primary else cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(32.dp)
+                                .background(if (active) cs.primary else Color.Transparent),
                         )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = t.label.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onSurface else cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                t.icon,
+                                contentDescription = null,
+                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = t.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.5f))
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.5f))
             }
         }
 
@@ -1197,7 +1270,13 @@ private fun RuleAndRailShell(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
+                            )
                             if (subtitle.isNotBlank()) {
                                 Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -1249,26 +1328,36 @@ private fun PressEditorialShell(
             ) {
                 Text("CONTENTS", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground, modifier = Modifier.padding(vertical = 6.dp))
-                for (t in Tab.entries) {
-                    val active = selectedTab == t
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable { onSelectTab(t) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = t.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            color = if (active) cs.primary else cs.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                Column(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    for (t in Tab.entries) {
+                        val active = selectedTab == t
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .selectable(
+                                    selected = active,
+                                    onClick = { onSelectTab(t) },
+                                    role = Role.Tab,
+                                )
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                                .testTag("nav_tab_${t.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = t.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = if (active) cs.primary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
                 }
             }
             VerticalDivider(thickness = 1.dp, color = cs.outlineVariant)
@@ -1293,7 +1382,13 @@ private fun PressEditorialShell(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
+                            )
                             if (subtitle.isNotBlank()) {
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -1316,7 +1411,9 @@ private fun PressEditorialShell(
                     ) {
                         HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             for (t in Tab.entries) {
@@ -1324,8 +1421,13 @@ private fun PressEditorialShell(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 52.dp)
-                                        .clickable { onSelectTab(t) }
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                        .selectable(
+                                            selected = active,
+                                            onClick = { onSelectTab(t) },
+                                            role = Role.Tab,
+                                        )
                                         .testTag("nav_tab_${t.name.lowercase()}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
@@ -1338,7 +1440,7 @@ private fun PressEditorialShell(
                                     Spacer(Modifier.height(6.dp))
                                     Icon(
                                         t.icon,
-                                        contentDescription = t.label,
+                                        contentDescription = null,
                                         tint = if (active) cs.onSurface else cs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -1402,39 +1504,50 @@ private fun OrbitalHudShell(
                         .clip(RoundedCornerShape(999.dp))
                         .background(cs.primary),
                 )
-                for (t in Tab.entries) {
-                    val active = selectedTab == t
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .border(
-                                width = if (active) 1.5.dp else 1.dp,
-                                color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(999.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    for (t in Tab.entries) {
+                        val active = selectedTab == t
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .border(
+                                    width = if (active) 1.5.dp else 1.dp,
+                                    color = if (active) cs.primary else cs.outlineVariant,
+                                    shape = RoundedCornerShape(999.dp),
+                                )
+                                .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
+                                .selectable(
+                                    selected = active,
+                                    onClick = { onSelectTab(t) },
+                                    role = Role.Tab,
+                                )
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                                .testTag("nav_tab_${t.name.lowercase()}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                t.icon,
+                                contentDescription = null,
+                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
                             )
-                            .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
-                            .clickable { onSelectTab(t) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
-                            .testTag("nav_tab_${t.name.lowercase()}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            t.icon,
-                            contentDescription = t.label,
-                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = t.label.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = t.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -1474,7 +1587,13 @@ private fun OrbitalHudShell(
                             )
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() },
+                                )
                                 if (subtitle.isNotBlank()) {
                                     Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -1505,7 +1624,8 @@ private fun OrbitalHudShell(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .selectableGroup(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -1514,10 +1634,15 @@ private fun OrbitalHudShell(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .defaultMinSize(minHeight = 48.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(if (active) cs.primaryContainer else Color.Transparent)
-                                            .clickable { onSelectTab(t) }
+                                            .selectable(
+                                                selected = active,
+                                                onClick = { onSelectTab(t) },
+                                                role = Role.Tab,
+                                            )
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
                                             .testTag("nav_tab_${t.name.lowercase()}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1525,7 +1650,7 @@ private fun OrbitalHudShell(
                                     ) {
                                         Icon(
                                             t.icon,
-                                            contentDescription = t.label,
+                                            contentDescription = null,
                                             tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -1577,6 +1702,7 @@ private fun CompactDockShell(
                     .navigationBarsPadding()
                     .padding(vertical = 6.dp, horizontal = 4.dp)
                     .verticalScroll(rememberScrollState())
+                    .selectableGroup()
                     .testTag("shell_compact_rail"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1586,10 +1712,15 @@ private fun CompactDockShell(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
                             .background(if (active) cs.primaryContainer else Color.Transparent)
-                            .clickable { onSelectTab(t) }
+                            .selectable(
+                                selected = active,
+                                onClick = { onSelectTab(t) },
+                                role = Role.Tab,
+                            )
                             .padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("nav_tab_${t.name.lowercase()}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1597,7 +1728,7 @@ private fun CompactDockShell(
                     ) {
                         Icon(
                             t.icon,
-                            contentDescription = t.label,
+                            contentDescription = null,
                             tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1633,7 +1764,13 @@ private fun CompactDockShell(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
+                            )
                             if (subtitle.isNotBlank()) {
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -1656,7 +1793,8 @@ private fun CompactDockShell(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             for (t in Tab.entries) {
@@ -1664,10 +1802,15 @@ private fun CompactDockShell(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(MaterialTheme.shapes.small)
                                         .background(if (active) cs.primaryContainer else Color.Transparent)
-                                        .clickable { onSelectTab(t) }
+                                        .selectable(
+                                            selected = active,
+                                            onClick = { onSelectTab(t) },
+                                            role = Role.Tab,
+                                        )
                                         .padding(vertical = 4.dp, horizontal = 2.dp)
                                         .testTag("nav_tab_${t.name.lowercase()}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1675,7 +1818,7 @@ private fun CompactDockShell(
                                 ) {
                                     Icon(
                                         t.icon,
-                                        contentDescription = t.label,
+                                        contentDescription = null,
                                         tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
