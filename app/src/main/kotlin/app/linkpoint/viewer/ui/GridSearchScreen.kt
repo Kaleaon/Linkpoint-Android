@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
@@ -24,6 +25,7 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -46,7 +48,10 @@ fun GridSearchScreen(host: ViewerHost) {
             modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("grid_search_screen"),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (t in GridSearchTab.entries) {
@@ -98,10 +103,19 @@ fun GridSearchScreen(host: ViewerHost) {
             }
 
             if (searchState.searching) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus("Searching ${tab.label.lowercase()}…"),
+                )
             }
             statusMessage?.let { msg ->
-                Text(msg, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
             }
 
             LazyColumn(
@@ -235,6 +249,8 @@ private fun EmptySearchHint(text: String) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 12.dp),
+        modifier = Modifier
+            .padding(vertical = 12.dp)
+            .linkpointPoliteStatus(),
     )
 }

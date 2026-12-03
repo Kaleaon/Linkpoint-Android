@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -24,7 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -43,9 +43,12 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -113,27 +116,45 @@ fun PhototoolsDrawer(
         ) {
             // Snapshot capture actions
             ThemedSectionTitle("Capture & Export")
+            if (!captureStatus.isNullOrBlank()) {
+                Text(
+                    text = captureStatus,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SnapshotFormat.entries.forEach { fmt ->
-                    FilterChip(
-                        selected = selectedFormat == fmt,
-                        onClick = { onSelectFormat(fmt) },
-                        label = { Text(fmt.label) },
-                        modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
-                    )
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SnapshotFormat.entries.forEach { fmt ->
+                        FilterChip(
+                            selected = selectedFormat == fmt,
+                            onClick = { onSelectFormat(fmt) },
+                            label = { Text(fmt.label) },
+                            modifier = Modifier.testTag("phototools_fmt_${fmt.name.lowercase()}"),
+                        )
+                    }
                 }
-                SnapshotResolution.entries.forEach { res ->
-                    FilterChip(
-                        selected = selectedResolution == res,
-                        onClick = { onSelectResolution(res) },
-                        label = { Text(res.label) },
-                        modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
-                    )
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SnapshotResolution.entries.forEach { res ->
+                        FilterChip(
+                            selected = selectedResolution == res,
+                            onClick = { onSelectResolution(res) },
+                            label = { Text(res.label) },
+                            modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
+                        )
+                    }
                 }
             }
             Row(
@@ -194,7 +215,8 @@ fun PhototoolsDrawer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
@@ -228,9 +250,9 @@ fun PhototoolsDrawer(
                 }
             }
 
-            Column {
-                Text("Sun Azimuth: ${sunAzimuthDeg.roundToInt()}°", style = MaterialTheme.typography.labelMedium)
-                Slider(
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThemedLabeledSlider(
+                    label = "Sun Azimuth",
                     value = sunAzimuthDeg,
                     onValueChange = {
                         sunAzimuthDeg = it
@@ -238,10 +260,11 @@ fun PhototoolsDrawer(
                         applyCustomSun(sunAzimuthDeg, sunElevationDeg)
                     },
                     valueRange = 0f..360f,
-                    modifier = Modifier.testTag("phototools_sun_azimuth"),
+                    unit = SliderValueUnit.DEGREES,
+                    sliderModifier = Modifier.testTag("phototools_sun_azimuth"),
                 )
-                Text("Sun Elevation: ${sunElevationDeg.roundToInt()}°", style = MaterialTheme.typography.labelMedium)
-                Slider(
+                ThemedLabeledSlider(
+                    label = "Sun Elevation",
                     value = sunElevationDeg,
                     onValueChange = {
                         sunElevationDeg = it
@@ -249,7 +272,8 @@ fun PhototoolsDrawer(
                         applyCustomSun(sunAzimuthDeg, sunElevationDeg)
                     },
                     valueRange = -35f..88f,
-                    modifier = Modifier.testTag("phototools_sun_elevation"),
+                    unit = SliderValueUnit.DEGREES,
+                    sliderModifier = Modifier.testTag("phototools_sun_elevation"),
                 )
             }
 
@@ -260,7 +284,8 @@ fun PhototoolsDrawer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (m in CameraMode.entries) {
@@ -277,8 +302,8 @@ fun PhototoolsDrawer(
                     }
                 }
 
-                Text("Field of View (FOV): ${fovDeg.roundToInt()}°", style = MaterialTheme.typography.labelMedium)
-                Slider(
+                ThemedLabeledSlider(
+                    label = "Field of View (FOV)",
                     value = fovDeg,
                     onValueChange = {
                         fovDeg = it
@@ -286,7 +311,8 @@ fun PhototoolsDrawer(
                         onCameraChanged()
                     },
                     valueRange = 25f..110f,
-                    modifier = Modifier.testTag("phototools_fov_slider"),
+                    unit = SliderValueUnit.DEGREES,
+                    sliderModifier = Modifier.testTag("phototools_fov_slider"),
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
