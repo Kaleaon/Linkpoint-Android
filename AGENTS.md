@@ -3,7 +3,9 @@
 Native Android port of Linkpoint (Kotlin, Compose, Filament).
 
 Read `README.md` first: it lists what is implemented, what is
-verified and by what, and what is not done (voice has not run live; the Filament view has not run on a physical device).
+verified and by what, and what is not done (voice has not run live; the app
+and its Filament view do run on physical devices — several testers run the
+published APKs and report they work well).
 
 ## Run the tests, lint, and guardrails
 
