@@ -25,12 +25,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 
 /**
  * Non-blocking banner shown when an in-world LSL script requests runtime permissions
@@ -45,9 +48,13 @@ fun ScriptPermissionBanner(
     val prompt = prompts.firstOrNull() ?: return
     val cs = MaterialTheme.colorScheme
 
+    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
+    val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
+    val permsLabel = prompt.permissionLabels.joinToString(", ")
+
     ThemedToolPanel(
         title = "Script Permission Request",
-        subtitle = "${prompt.objectName.ifBlank { "Scripted Object" }} · Owner: ${prompt.objectOwner.ifBlank { "Unknown" }}",
+        subtitle = "$objectLabel · Owner: $ownerLabel",
         accentColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
@@ -55,9 +62,12 @@ fun ScriptPermissionBanner(
             .testTag("script_permission_banner"),
     ) {
         Text(
-            text = "Requests: ${prompt.permissionLabels.joinToString(", ")}",
+            text = "Requests: $permsLabel",
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
+            modifier = Modifier.linkpointAssertiveAlert(
+                announcement = "Script permission request from $objectLabel, owner $ownerLabel. Requests: $permsLabel",
+            ),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -65,13 +75,23 @@ fun ScriptPermissionBanner(
         ) {
             OutlinedButton(
                 onClick = { host.session.answerScriptPermission(prompt, grant = false) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("script_permission_deny"),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("script_permission_deny"),
             ) {
                 Text("Deny")
             }
             Button(
                 onClick = { host.session.answerScriptPermission(prompt, grant = true) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("script_permission_grant"),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("script_permission_grant"),
             ) {
                 Text("Grant")
             }

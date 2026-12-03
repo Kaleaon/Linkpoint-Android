@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -31,8 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -54,9 +55,13 @@ import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
 /**
@@ -247,11 +252,21 @@ fun VoiceControlsSheet(
             }
         }
 
+        if (state == VoiceSessionState.CONNECTING || state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CLOSING) {
+            Text(
+                text = statusSubtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
         if (!failure.isNullOrBlank()) {
             Text(
                 text = failure.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
+                modifier = Modifier.linkpointPoliteStatus(),
             )
         }
 
@@ -285,33 +300,24 @@ fun VoiceControlsSheet(
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
         ThemedSectionTitle("Audio Processing")
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Echo Cancellation (AEC)", style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = processing.echoCancellation,
-                onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(echoCancellation = it)) },
-                modifier = Modifier.testTag("voice_aec_toggle"),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Automatic Gain Control (AGC)", style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = processing.automaticGainControl,
-                onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(automaticGainControl = it)) },
-                modifier = Modifier.testTag("voice_agc_toggle"),
-            )
-        }
+        ThemedSwitchRow(
+            title = "Echo Cancellation (AEC)",
+            checked = processing.echoCancellation,
+            onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(echoCancellation = it)) },
+            modifier = Modifier.testTag("voice_aec_toggle"),
+        )
+        ThemedSwitchRow(
+            title = "Automatic Gain Control (AGC)",
+            checked = processing.automaticGainControl,
+            onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(automaticGainControl = it)) },
+            modifier = Modifier.testTag("voice_agc_toggle"),
+        )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Noise Suppression", style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 for ((lvl, lbl) in listOf(
                     VoiceProcessingSettings.NS_NONE to "Off",
                     VoiceProcessingSettings.NS_LOW to "Low",
@@ -356,7 +362,11 @@ private fun ParticipantMixerRow(
                 )
                 LinearProgressIndicator(
                     progress = { participant.level.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).padding(top = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .padding(top = 2.dp)
+                        .semantics { contentDescription = "$displayName audio level" },
                     color = if (participant.speaking) cs.primary else cs.outlineVariant,
                 )
             }
@@ -375,14 +385,16 @@ private fun ParticipantMixerRow(
                 )
             }
         }
-        Slider(
+        ThemedLabeledSlider(
+            label = "$displayName volume",
             value = vol,
             onValueChange = {
                 vol = it
                 onVolumeChange(it)
             },
             valueRange = 0f..1f,
-            modifier = Modifier.fillMaxWidth(),
+            unit = SliderValueUnit.PERCENT,
+            showHeader = false,
         )
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
@@ -38,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -62,6 +63,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
 /**
@@ -104,7 +107,7 @@ internal fun objectGeometryKindLabel(obj: SimObject): String = when {
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
  * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
  * distance, and Touch, Sit/Stand, Buy, Details, Quick-Touch, Edit, and Block/Unblock actions,
- * adapting to all 6 Layout Packs.
+ * adapting to all 8 Layout Packs.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -162,6 +165,12 @@ fun WorldActionSheet(
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
+
+    DisposableEffect(host.worldInput) {
+        onDispose {
+            host.worldInput.textInputFocused = false
+        }
+    }
 
     ThemedToolPanel(
         title = displayName,
@@ -280,7 +289,10 @@ fun WorldActionSheet(
                 } ?: "Avatar Rendering Override"
                 ThemedSectionTitle(arcLabel)
                 val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     for ((ov, lbl) in listOf(
                         AvatarRenderOverride.AUTO to "Auto",
                         AvatarRenderOverride.ALWAYS_RENDER to "Always Render",
@@ -537,7 +549,7 @@ fun WorldActionSheet(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .worldTextInputFocus(host.worldInput)
                     .testTag("world_edit_name_input"),
             )
             Row(
@@ -552,7 +564,7 @@ fun WorldActionSheet(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("world_edit_desc_input"),
                 )
                 OutlinedButton(
@@ -567,7 +579,12 @@ fun WorldActionSheet(
         }
 
         statusMsg?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
         }
     }
 
@@ -744,7 +761,12 @@ fun ObjectDetailsDialog(
                     ) { Text("Beacon") }
                 }
                 feedback?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
                 }
             }
         },
