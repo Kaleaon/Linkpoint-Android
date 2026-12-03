@@ -1764,9 +1764,10 @@ class ViewerSession(
         val now = clock()
         _groupChat.update { cur ->
             val existing = cur[groupId].orEmpty()
-            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back.
+            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
+            // (tolerate minor negative wall-clock / NTP slews across threads).
             if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
-                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in 0..10_000L }
+                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
             }
             val updated = (existing + GroupChatEntry(
@@ -4027,6 +4028,7 @@ class ViewerSession(
         if (groupId !in _activeGroupSessions.value || groupId !in startedGroupSessions) {
             startGroupSession(groupId)
         }
+        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
         circuit!!.send(
             Messages.instantMessage(
                 agentId = agentId,
@@ -4038,7 +4040,6 @@ class ViewerSession(
                 sessionIdForIm = groupId,
             ),
         )
-        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
     }
 
     /** Explicitly leave an active group chat session (`IM_SESSION_LEAVE`, dialog = 18). */
