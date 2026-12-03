@@ -14,7 +14,9 @@ import java.io.File
  *   waveDir1 / 0.055, little A (0.45, 0.9) / waveDir2 / 0.13, little B
  *   (0.1, 0.2) / waveDir1 / 0.1) with phase time uTime * 0.5;
  * - six fetches (three per map), decoded * 2.0 - 1.0, each layer mixed
- *   current/next by uWaterBlend, combined (wave1 + wave2*0.4 + wave3*0.6)*0.5;
+ *   current/next by uWaterBlend, combined (wave1 + wave2*0.4*(1+T) +
+ *   wave3*0.6*(1+T))*0.5 — T is the Killer Frost turbulence key (spec §3,
+ *   uTurbulence); T = 0 reproduces the viewer's 0.4/0.6 weights exactly.
  * - normScale touches only the reflection normal (waterF:226-228), never the
  *   main surface normal (waterF:230);
  * - per-layer fresnel (waterF:162-179): df3 squared, df2.x the mix weight,
@@ -62,8 +64,8 @@ class WaterNormalMapTest {
         assertTrue("samples decode * 2.0 - 1.0", src.contains(").rgb * 2.0 - 1.0"))
         assertTrue("each layer mixes current/next by uWaterBlend",
             src.contains("materialParams.uWaterBlend"))
-        assertTrue("wavef combination (wave1 + wave2*0.4 + wave3*0.6)*0.5",
-            src.contains("vec3 wavef = (wave1 + wave2 * 0.4 + wave3 * 0.6) * 0.5;"))
+        assertTrue("wavef combination (wave1 + wave2*0.4*(1+T) + wave3*0.6*(1+T))*0.5",
+            src.contains("vec3 wavef = (wave1 + wave2 * 0.4 * (1.0 + materialParams.uTurbulence) + wave3 * 0.6 * (1.0 + materialParams.uTurbulence)) * 0.5;"))
     }
 
     @Test fun normalScaleTouchesOnlyTheReflectionNormal() {
