@@ -36,6 +36,9 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.core.scene.WaterPrimSettings
+import app.linkpoint.core.scene.WaterPrimTracker
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -87,6 +90,9 @@ private const val MAX_GROUP_CHAT_PER_SESSION = 500
 
 /** ObjectMedia cap fetches launched per object batch; the next batch picks up the rest. */
 private const val MAX_MEDIA_FETCHES_PER_SYNC = 8
+
+/** Water-prim marker fetches launched per object batch; the next batch picks up the rest. */
+private const val MAX_WATER_PRIM_FETCHES_PER_SYNC = 8
 
 /** Cooldown after a failed ObjectMedia cap fetch, so a dead cap does not retry on every object batch. */
 private const val MEDIA_FETCH_COOLDOWN_MS = 30_000L
@@ -407,6 +413,42 @@ class ViewerSession(
             mediaFetchJobs.remove(fullId)
         }
     }
+
+    /**
+     * Killer Frost water prims (studio-plan/water-prims-format.md, Phase 5
+     * track): after an object batch lands, any in-world prim whose hover text
+     * is exactly one U+2800 marker gets its description fetched via
+     * `RequestObjectPropertiesFamily`; the description is parsed when the reply
+     * arrives (see the `ObjectPropertiesFamily` branch). Viewers only re-read
+     * when the marker (re)appears, so the tracker fires once per appearance;
+     * clearing the marker drops the settings. Bounded per batch like the media
+     * fetches; the next batch picks up the rest. Attachments are ignored.
+     */
+    private fun checkWaterPrimMarkers() {
+        val c = circuit
+        var launched = 0
+        val live = HashSet<UUID>()
+        for (obj in scene.snapshot()) {
+            val id = obj.fullId ?: continue
+            live += id
+            val attached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
+            when (val e = waterPrimTracker.note(id, WaterPrim.isWaterMarker(obj.text), !attached && !obj.isAvatar)) {
+                is WaterPrimTracker.Event.Fetch -> {
+                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) continue
+                    launched++
+                    waterPrimTracker.markFetched(id)
+                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, id))
+                }
+                is WaterPrimTracker.Event.Clear -> _waterPrims.update { it - id }
+                WaterPrimTracker.Event.None -> Unit
+            }
+        }
+        if (_waterPrims.value.keys.any { it !in live }) {
+            _waterPrims.update { it.filterKeys { k -> k in live } }
+        }
+        waterPrimTracker.prune(live)
+    }
+
     private val _viewerTime = MutableStateFlow<ViewerTime?>(null)
     /** The simulator's time from the last SimulatorViewerTimeMessage, or null before the first one. */
     val viewerTime: StateFlow<ViewerTime?> = _viewerTime
@@ -449,6 +491,16 @@ class ViewerSession(
     private val mediaFetchJobs = HashMap<UUID, Job>()
     /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
     private val mediaFetchCooldownUntil = HashMap<UUID, Long>()
+
+    /**
+     * Killer Frost water prims (studio-plan/water-prims-format.md): parsed
+     * description settings per marked object full id. The renderer reads the
+     * face 0 colour/alpha live from the [SimObject] itself, so only the
+     * settings are stored here.
+     */
+    private val waterPrimTracker = WaterPrimTracker()
+    private val _waterPrims = MutableStateFlow<Map<UUID, WaterPrimSettings>>(emptyMap())
+    val waterPrims: StateFlow<Map<UUID, WaterPrimSettings>> = _waterPrims
 
     /** Playback impls, one per (object full id, face index) with media (design §6, Phase 5 playback). */
     private val mediaImpls = HashMap<Pair<UUID, Int>, MediaImplState>()
@@ -647,6 +699,7 @@ class ViewerSession(
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
         _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
+        _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
@@ -956,6 +1009,7 @@ class ViewerSession(
         previousJobs.forEach { it.cancel() }
         scene.clear(); heightmap.clear(); _nearby.value = emptyList()
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
+        _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         mediaImpls.clear(); mediaFrameQueue.clear()
         startedGroupSessions.clear()
@@ -1209,6 +1263,7 @@ class ViewerSession(
             // Objects announced by id only (we keep no cache) must be requested in full.
             for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
             checkObjectMedia()
+            checkWaterPrimMarkers()
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
@@ -1434,6 +1489,12 @@ class ViewerSession(
                 if (m.name.isNotBlank()) {
                     names[m.objectId] = m.name.trim()
                     _knownNames.value = names.toMap()
+                }
+                // Killer Frost water prims: a marked prim's description carries
+                // its water settings; parse them only for objects whose marker
+                // the tracker saw (replies for other objects are ignored here).
+                if (waterPrimTracker.isMarked(m.objectId)) {
+                    _waterPrims.update { it + (m.objectId to WaterPrim.parseDescription(m.description)) }
                 }
                 if (m.ownerId != nilId) {
                     _objectOwners.update { it + (m.objectId to m.ownerId) }

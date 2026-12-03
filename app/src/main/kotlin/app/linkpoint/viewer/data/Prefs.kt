@@ -249,7 +249,26 @@ class Prefs(private val sp: SharedPreferences) {
     /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
     var quickTouchEnabled: Boolean
         get() = sp.getBoolean("quick_touch_enabled", false)
-        set(v) = sp.edit().putBoolean("quick_touch_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
+
+    /**
+     * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
+     * Written via [setUnacknowledgedCrashIdSync] (`commit = true`) inside `UncaughtExceptionHandler` so
+     * it is guaranteed to flush before the OS terminates the crashing process.
+     */
+    val unacknowledgedCrashId: String?
+        get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
+
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun setUnacknowledgedCrashIdSync(reportId: String?) {
+        sp.edit(commit = true) {
+            if (reportId.isNullOrBlank()) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", reportId)
+            }
+        }
+    }
 
     /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
     var lastMuteCrc: Long
@@ -290,10 +309,12 @@ class Prefs(private val sp: SharedPreferences) {
     var cacheTotalLimitMb: Int
         get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
             .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
-        set(v) = sp.edit().putInt(
-            "cache_total_limit_mb",
-            v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
-        ).apply()
+        set(v) = sp.edit {
+            putInt(
+                "cache_total_limit_mb",
+                v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
+            )
+        }
 
     /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
     var cacheLocationExternal: Boolean
