@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.linkpoint.core.diagnostics.BugBreadcrumb
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
@@ -307,7 +308,7 @@ class AutoBugReporter(
     fun sendBugReportToGitHub(ctx: Context, report: BugReport) {
         copyReportToClipboard(ctx, report)
         val url = BugReportFormatter.toGitHubIssueUrl(report)
-        val viewIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        val viewIntent = Intent(Intent.ACTION_VIEW, url.toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val launched = runCatching {
             ctx.startActivity(viewIntent)

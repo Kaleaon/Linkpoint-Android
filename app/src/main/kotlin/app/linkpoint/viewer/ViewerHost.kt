@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -732,7 +733,7 @@ class ViewerHost(
         )
         val launchUrl = StitchLoopService.buildStitchLoopLaunchUrl(bundle)
         bugReporter.recordBreadcrumb("stitch_loop", "Launched Stitch Loop (${bundle.appVersion} / ${bundle.versionCode})")
-        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(launchUrl))
+        val intent = Intent(Intent.ACTION_VIEW, launchUrl.toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(intent) }
     }
