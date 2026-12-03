@@ -31,7 +31,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
-import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
@@ -90,10 +90,9 @@ class ViewerHost(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val networkMonitor = BasicNetworkMonitor()
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
-
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
-    private val http = UrlConnectionHttp()
+    private val http: Http = OkHttpViewerHttp()
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRoot(external: Boolean): File {
         val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
@@ -150,7 +149,6 @@ class ViewerHost(
     val cacheOverview = MutableStateFlow(caches.overview())
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
-
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },

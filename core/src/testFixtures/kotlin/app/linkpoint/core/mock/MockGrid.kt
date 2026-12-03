@@ -156,7 +156,12 @@ class MockGrid(
             val req = Llsd.parseXml(ex.requestBody.readBytes()) as? Map<*, *>
             val asked = ((req?.get("folders") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("folder_id") as? UUID
             val children = when (asked) {
-                INV_ROOT -> listOf(INV_TEXTURES to "Textures", INV_OBJECTS to "Objects", INV_NOTES to "Notecards", INV_CARDS to "Calling Cards")
+                INV_ROOT -> listOf(
+                    Triple(INV_TEXTURES, "Textures", 0),
+                    Triple(INV_OBJECTS, "Objects", 6),
+                    Triple(INV_NOTES, "Notecards", 7),
+                    Triple(INV_CARDS, "Calling Cards", 2),
+                )
                 else -> emptyList()
             }
             val items = when (asked) {
@@ -167,7 +172,7 @@ class MockGrid(
             }
             val body = mapOf("folders" to listOf(mapOf(
                 "folder_id" to asked, "owner_id" to agent, "version" to 1, "descendents" to children.size + items.size,
-                "categories" to children.map { (id, name) -> mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to -1, "version" to 1) },
+                "categories" to children.map { (id, name, typeDefault) -> mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to typeDefault, "version" to 1) },
                 "items" to items.map { (id, name, type) -> mapOf("item_id" to id, "parent_id" to asked, "name" to name, "type" to type, "inv_type" to type, "desc" to "$name (mock)", "asset_id" to UUID(200, id.leastSignificantBits)) },
             )))
             reply(ex, 200, "application/llsd+xml", Llsd.toXml(body).toByteArray())
@@ -179,9 +184,20 @@ class MockGrid(
             if (file == null) reply(ex, 404, "text/plain", ByteArray(0)) else reply(ex, 200, "image/x-j2c", resource(file))
         }
         http.createContext("/asset") { ex ->
-            val id = ex.requestURI.query?.substringAfter("sound_id=", "")?.substringBefore('&').orEmpty()
-            if (id.isNotEmpty()) soundRequests += id
-            if (id == SOUND_TONE.toString()) reply(ex, 200, "application/ogg", resource("tone.ogg")) else reply(ex, 404, "text/plain", ByteArray(0))
+            val query = ex.requestURI.query.orEmpty()
+            val soundId = query.substringAfter("sound_id=", "").substringBefore('&')
+            val notecardId = query.substringAfter("notecard_id=", "").substringBefore('&')
+            if (soundId.isNotEmpty()) soundRequests += soundId
+            when {
+                soundId == SOUND_TONE.toString() -> reply(ex, 200, "application/ogg", resource("tone.ogg"))
+                notecardId == UUID(200, 3).toString() -> {
+                    val payload = app.linkpoint.core.inventory.NotecardParser.encodeLindenNotecard(
+                        "Welcome to Mock Isle!\n\nThis is a UTF-8 notecard served over ViewerAsset.",
+                    )
+                    reply(ex, 200, "application/vnd.ll.notecard", payload)
+                }
+                else -> reply(ex, 404, "text/plain", ByteArray(0))
+            }
         }
         http.createContext("/mesh") { ex ->
             val id = ex.requestURI.query?.substringAfter("mesh_id=")?.substringBefore('&').orEmpty()

@@ -8,6 +8,13 @@ import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.inventory.AisClient
+import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -35,7 +42,7 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
-import app.linkpoint.core.tools.NotecardParser
+import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaRestriction
@@ -644,7 +651,6 @@ class ViewerSession(
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
-        _groups.value = emptyList(); _parcel.value = null; _offers.value = emptyList(); _dialogs.value = emptyList()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
         groupNames.clear(); requestedGroupNames.clear(); startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
@@ -1851,9 +1857,10 @@ class ViewerSession(
         val now = clock()
         _groupChat.update { cur ->
             val existing = cur[groupId].orEmpty()
-            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back.
+            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
+            // (tolerate minor negative wall-clock / NTP slews across threads).
             if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
-                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in 0..10_000L }
+                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
             }
             val updated = (existing + GroupChatEntry(
@@ -2159,8 +2166,59 @@ class ViewerSession(
 
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
-    fun trashFolderId(): UUID? =
-        _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
+        override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
+            circuit?.send(Messages.createInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+        }
+
+        override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
+            circuit?.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+        }
+
+        override fun moveFolder(folderId: UUID, targetFolderId: UUID) {
+            circuit?.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, targetFolderId))
+        }
+
+        override fun removeFolder(folderId: UUID) {
+            circuit?.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
+        }
+
+        override fun purgeFolder(folderId: UUID) {
+            circuit?.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+        }
+
+        override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {
+            circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+        }
+
+        override fun removeItem(itemId: UUID) {
+            circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+        }
+    }
+
+    private fun buildInventoryRepository(pendingFolderId: UUID? = null): InventoryRepository {
+        val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
+        val ais: AisOperations? = aisUrl?.let { AisClient(HttpAisTransport(http), it) }
+        val udp = UdpInventoryDataSource(
+            packetSender = udpInventoryPacketSender,
+            folderIdGenerator = { pendingFolderId ?: UUID.randomUUID() },
+        )
+        return InventoryRepository(ais, udp)
+    }
+
+    private fun requireMutableFolder(folderId: UUID): InventoryFolder {
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        if (state.isProtectedFolder(folderId)) {
+            val msg = "System folder \"${existing.name}\" is protected and cannot be renamed, moved, or deleted."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        return existing
+    }
+
+    fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the resident's preferred destination folder for an incoming asset type, falling back to inventory root. */
     fun defaultFolderForAssetType(assetType: Int): UUID {
@@ -2175,61 +2233,196 @@ class ViewerSession(
         return inv.rootId ?: UUID(0, 0)
     }
 
-    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean {
-        if (id == UUID(0, 0) || id == inv.rootId) return true
-        val folder = inv.folders[id] ?: return false
-        return folder.typeDefault >= 0
-    }
+    private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean =
+        id == UUID(0, 0) || inv.isProtectedFolder(id)
 
-    fun createInventoryFolder(parentId: UUID, name: String): UUID {
+    suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID {
         requireConnected()
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
-        val newId = UUID.randomUUID()
-        circuit!!.send(Messages.createInventoryFolder(agentId, sessionId, newId, parentId, clean, type = -1))
+        val fallbackId = UUID.randomUUID()
+        val returnedIdStr = buildInventoryRepository(pendingFolderId = fallbackId)
+            .createFolder(parentId.toString(), clean, folderType = -1)
+        val newId = runCatching { UUID.fromString(returnedIdStr) }
+            .getOrNull()
+            ?.takeIf { it != parentId }
+            ?: fallbackId
         _inventory.update { st ->
-            st.copy(folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)))
+            st.copy(
+                folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
+                items = st.items + (newId to st.items[newId].orEmpty()),
+                loaded = st.loaded + newId,
+            )
         }
         return newId
     }
 
-    fun renameInventoryFolder(folderId: UUID, newName: String) {
+    fun createInventoryFolder(parentId: UUID, name: String): UUID {
+        requireConnected()
+        val pendingId = UUID.randomUUID()
+        scope.launch {
+            try {
+                val clean = name.trim().ifBlank { "New Folder" }.take(63)
+                val returnedIdStr = buildInventoryRepository(pendingFolderId = pendingId)
+                    .createFolder(parentId.toString(), clean, folderType = -1)
+                val newId = runCatching { UUID.fromString(returnedIdStr) }
+                    .getOrNull()
+                    ?.takeIf { it != parentId }
+                    ?: pendingId
+                _inventory.update { st ->
+                    st.copy(
+                        folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
+                        items = st.items + (newId to st.items[newId].orEmpty()),
+                        loaded = st.loaded + newId,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not create folder"))
+            }
+        }
+        return pendingId
+    }
+
+    suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) {
         requireConnected()
         val clean = newName.trim().take(63)
-        if (clean.isEmpty()) return
-        val existing = _inventory.value.folders[folderId] ?: return
-        circuit!!.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, existing.parentId ?: UUID(0L, 0L), clean, existing.typeDefault))
+        require(clean.isNotEmpty()) { "Folder name cannot be blank" }
+        val existing = requireMutableFolder(folderId)
+        buildInventoryRepository().renameFolder(
+            folderId = folderId.toString(),
+            parentId = (existing.parentId ?: UUID(0L, 0L)).toString(),
+            newName = clean,
+            folderType = existing.typeDefault,
+        )
         _inventory.update { st ->
-            st.copy(folders = st.folders + (folderId to existing.copy(name = clean)))
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(name = clean)))
+        }
+    }
+
+    fun renameInventoryFolder(folderId: UUID, newName: String) {
+        requireConnected()
+        scope.launch {
+            try {
+                renameInventoryFolderAsync(folderId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename folder"))
+            }
+        }
+    }
+
+    suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) {
+        requireConnected()
+        val existing = requireMutableFolder(folderId)
+        if (existing.parentId == newParentId) return
+        if (_inventory.value.isInSubtree(newParentId, folderId)) {
+            val msg = "Cannot move \"${existing.name}\" into itself or one of its subfolders."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        buildInventoryRepository().moveCategory(folderId.toString(), newParentId.toString())
+        _inventory.update { st ->
+            val latest = st.folders[folderId] ?: existing
+            st.copy(folders = st.folders + (folderId to latest.copy(parentId = newParentId)))
         }
     }
 
     fun moveInventoryFolder(folderId: UUID, newParentId: UUID) {
         requireConnected()
-        val existing = _inventory.value.folders[folderId] ?: return
-        if (folderId == newParentId) return
-        circuit!!.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, newParentId))
+        scope.launch {
+            try {
+                moveInventoryFolderAsync(folderId, newParentId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder"))
+            }
+        }
+    }
+
+    suspend fun trashInventoryFolderAsync(folderId: UUID) {
+        val trash = trashFolderId()
+            ?: throw IllegalStateException("This grid has no Trash folder.")
+        moveInventoryFolderAsync(folderId, trash)
+    }
+
+    suspend fun removeInventoryFolderAsync(folderId: UUID) {
+        requireConnected()
+        requireMutableFolder(folderId)
+        buildInventoryRepository().deleteFolder(folderId.toString())
         _inventory.update { st ->
-            st.copy(folders = st.folders + (folderId to existing.copy(parentId = newParentId)))
+            val removedIds = st.subtreeFolderIds(folderId)
+            st.copy(
+                folders = st.folders - removedIds,
+                items = st.items - removedIds,
+                loaded = st.loaded - removedIds,
+            )
         }
     }
 
     fun removeInventoryFolder(folderId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
-        _inventory.update { st ->
-            st.copy(folders = st.folders - folderId, items = st.items - folderId)
+        scope.launch {
+            try {
+                removeInventoryFolderAsync(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete folder"))
+            }
         }
     }
 
-    fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "") {
+    suspend fun renameInventoryItemAsync(itemId: UUID, newName: String) {
         requireConnected()
-        circuit!!.send(Messages.moveInventoryItem(agentId, sessionId, itemId, newFolderId, newName))
+        val clean = newName.trim().take(63)
+        require(clean.isNotEmpty()) { "Item name cannot be blank" }
+        val currentItem = _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == itemId }
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        buildInventoryRepository().renameItem(
+            itemId = itemId.toString(),
+            currentFolderId = currentItem.parentId.toString(),
+            newName = clean,
+        )
+        _inventory.update { st ->
+            val updatedItems = st.items.mapValues { (fid, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) it.copy(name = clean) else it }
+                        .sortedBy { it.name.lowercase() }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+    }
+
+    fun renameInventoryItem(itemId: UUID, newName: String) {
+        requireConnected()
+        scope.launch {
+            try {
+                renameInventoryItemAsync(itemId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item"))
+            }
+        }
+    }
+
+    suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
+        requireConnected()
+        val cleanName = newName.trim().take(63)
+        buildInventoryRepository().moveItem(itemId.toString(), newFolderId.toString(), cleanName)
         _inventory.update { st ->
             var moved: InventoryItem? = null
             val stripped = st.items.mapValues { (_, list) ->
                 val hit = list.firstOrNull { it.id == itemId }
                 if (hit != null) {
-                    moved = hit.copy(parentId = newFolderId, name = newName.ifBlank { hit.name })
+                    moved = hit.copy(parentId = newFolderId, name = cleanName.ifBlank { hit.name })
                     list.filterNot { it.id == itemId }
                 } else list
             }
@@ -2241,25 +2434,107 @@ class ViewerSession(
         }
     }
 
-    fun removeInventoryItem(itemId: UUID) {
+    fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "") {
         requireConnected()
-        circuit!!.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+        scope.launch {
+            try {
+                moveInventoryItemAsync(itemId, newFolderId, newName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item"))
+            }
+        }
+    }
+
+    suspend fun trashInventoryItemAsync(itemId: UUID) {
+        val trash = trashFolderId()
+            ?: throw IllegalStateException("This grid has no Trash folder.")
+        moveInventoryItemAsync(itemId, trash)
+    }
+
+    suspend fun removeInventoryItemAsync(itemId: UUID) {
+        requireConnected()
+        buildInventoryRepository().deleteItem(itemId.toString())
         _inventory.update { st ->
             st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == itemId } })
         }
     }
 
-    fun purgeInventoryFolder(folderId: UUID) {
+    fun removeInventoryItem(itemId: UUID) {
         requireConnected()
-        circuit!!.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+        scope.launch {
+            try {
+                removeInventoryItemAsync(itemId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item"))
+            }
+        }
+    }
+
+    suspend fun purgeInventoryFolderAsync(folderId: UUID) {
+        requireConnected()
+        val state = _inventory.value
+        val existing = state.folders[folderId]
+            ?: throw IllegalArgumentException("Folder not found: $folderId")
+        val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
+        if (state.isProtectedFolder(folderId) && !isPurgeableSystemFolder) {
+            val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        buildInventoryRepository().purgeFolder(folderId.toString())
         _inventory.update { st ->
-            val childFolderIds = st.folders.values.filter { it.parentId == folderId }.map { it.id }.toSet()
+            val descendantFolderIds = st.subtreeFolderIds(folderId) - folderId
             st.copy(
-                folders = st.folders - childFolderIds,
-                items = (st.items - childFolderIds) + (folderId to emptyList()),
+                folders = st.folders - descendantFolderIds,
+                items = (st.items - descendantFolderIds) + (folderId to emptyList()),
+                loaded = st.loaded - descendantFolderIds,
             )
         }
         system("Emptied folder")
+    }
+
+    fun purgeInventoryFolder(folderId: UUID) {
+        requireConnected()
+        scope.launch {
+            try {
+                purgeInventoryFolderAsync(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder"))
+            }
+        }
+    }
+
+    /**
+     * Fetches a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset` capability
+     * (`?notecard_id=<assetId>`) and extracts its UTF-8 body text via [NotecardParser].
+     */
+    suspend fun fetchNotecardText(item: InventoryItem): String {
+        requireConnected()
+        val assetId = item.assetId
+            ?: throw java.io.IOException("This notecard has no readable asset ID.")
+        val cacheKey = "notecard_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        val bytes = if (cached != null) {
+            cached
+        } else {
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+                ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}notecard_id=$assetId"
+            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
+            if (!r.ok) {
+                throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
+            }
+            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            r.body
+        }
+        return NotecardParser.extractBodyText(bytes)
     }
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
@@ -2732,8 +3007,8 @@ class ViewerSession(
             withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
             r.body
         }
-        val text = NotecardParser.parseText(bytes)
-        return text to NotecardParser.extractSlurls(text)
+        val text = ToolsNotecardParser.parseText(bytes)
+        return text to ToolsNotecardParser.extractSlurls(text)
     }
 
     /** Activate a group title/tag (`groupId = null` activates "none"). */
@@ -3856,6 +4131,7 @@ class ViewerSession(
         if (groupId !in _activeGroupSessions.value || groupId !in startedGroupSessions) {
             startGroupSession(groupId)
         }
+        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
         circuit!!.send(
             Messages.instantMessage(
                 agentId = agentId,
@@ -3867,7 +4143,6 @@ class ViewerSession(
                 sessionIdForIm = groupId,
             ),
         )
-        appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
     }
 
     /** Explicitly leave an active group chat session (`IM_SESSION_LEAVE`, dialog = 18). */
@@ -3964,8 +4239,15 @@ class ViewerSession(
             }.sortedBy { it.name.lowercase() }
         }
         _inventory.update { st ->
+            // Preserve system folder `typeDefault` from the login skeleton when `FetchInventoryDescendents2`
+            // omits `type_default` or reports `-1` for an already-known system folder.
+            val mergedFolders = folderUpdates.associate { fetched ->
+                val prior = st.folders[fetched.id]
+                val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
+                fetched.id to fetched.copy(typeDefault = effectiveType)
+            }
             // Replace the folder's contents wholesale rather than merging, so deleted items disappear.
-            st.copy(folders = st.folders + folderUpdates.associateBy { it.id }, items = st.items + newItems, loaded = st.loaded + newItems.keys)
+            st.copy(folders = st.folders + mergedFolders, items = st.items + newItems, loaded = st.loaded + newItems.keys)
         }
     }
 
