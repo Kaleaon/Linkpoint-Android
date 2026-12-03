@@ -106,7 +106,12 @@ material {
         // 5 track, step (c)+(d)): see the fragment below. Default 1 — a
         // prim without the key, and the region water (which has no
         // description), render exactly as before, animated.
-        { type : float,  name : uDynamicWaves, default : 1.0 }
+        { type : float,  name : uDynamicWaves, default : 1.0 },
+        // Caustics (Killer Frost water prims, spec §3 `C`, 0-10; Phase 5
+        // track, step (c)+(d)): see the fragment below. Default 0 — a prim
+        // without the key, and the region water (which has no description),
+        // render exactly as before.
+        { type : float,  name : uCaustics, default : 0.0 }
     ]
 }
 
@@ -305,6 +310,22 @@ fragment {
         // refracted colour: the water's fog tint, lit by what reaches the surface
         vec3 refracted = pow(clamp(materialParams.uFogColor
             * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0), vec3(1.0 / 2.2));
+        // Caustics (Killer Frost water prims, spec §3 `C`, 0-10; Phase 5
+        // track, step (c)+(d)): a trunk choice — the spec gives the key
+        // and range but no formula, and the floor-projection form (light
+        // focused onto the floor below the surface) needs a
+        // light-projection pass the trunk does not have. This surface form
+        // brightens the refracted colour where the wave field tilts the
+        // surface normal: caustic = ((1 - normal.z) * 4)^2, so flat water
+        // (normal.z = 1) is untouched and the tilted facets shimmer as the
+        // waves move. The strength scales with C/10, so C = 0 is today's
+        // colour exactly and C = 10 doubles the refracted colour at full
+        // tilt. The wake tilt moves it too (normal is post-wake, above);
+        // only the refracted colour is modulated — the sky reflection and
+        // the glint are not. Underwater.mat and the finite-box walls have
+        // no wave terms and do not consume C.
+        float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);
+        refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;
         // Sun / moon glint — GGX pbrPunctual (waterF.glsl:321, 323;
         // class1/deferred/deferredUtil.glsl:457-517), NOT a Blinn-Phong
         // exponent: with metallic 1.0 the diffuse is zero and the term is

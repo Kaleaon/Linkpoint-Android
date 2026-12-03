@@ -81,7 +81,9 @@ object WaterPrimRender {
      * directions); T is consumed as uTurbulence (small-wave boost in
      * water.mat, both paths); Y is consumed as uDynamicWaves (wave-time
      * gate in water.mat, both paths — Y = 0 freezes the wave field);
-     * R/D/P/C/V pass through as-is — water.mat has no consumer for them
+     * C is consumed as uCaustics (surface-caustic shimmer on the
+     * refracted colour in water.mat, from the wave-field normal);
+     * R/D/P/V pass through as-is — water.mat has no consumer for them
      * yet, and they are recorded here so the renderer can grow into them
      * without a second parse.
      */

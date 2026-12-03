@@ -64,7 +64,9 @@ import java.util.UUID
  * small-wave boost in water.mat (see the .mat comment for the trunk
  * choice), and Y rides as uDynamicWaves, the wave-time gate that
  * freezes the wave field at Y = 0 (the displacer wake keeps animating
- * — it reads raw uTime).
+ * — it reads raw uTime). C rides as uCaustics, the surface-caustic
+ * shimmer on the refracted colour (see the .mat comment for the trunk
+ * choice).
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -442,6 +444,13 @@ class WaterPrimRenderer(
         // the .mat default 1; underwater.mat has no wave terms and does
         // not consume Y.
         mi.setParameter("uDynamicWaves", if (p.dynamicWaves == false) 0f else 1f)
+        // Caustics (spec §3 `C`, 0-10): the surface-caustic shimmer on
+        // the refracted colour, applied in water.mat from the wave-field
+        // normal (see the .mat comment). Absent = 0 = today's colour
+        // exactly; the region water never sets it and stays at the .mat
+        // default 0. Underwater.mat and the finite-box walls have no wave
+        // terms and do not consume C.
+        mi.setParameter("uCaustics", p.caustics ?: 0f)
         mi.setParameter("uWaterBlend", 0f)
         // Normal-map path (design §6, water normal maps): the description's
         // single normal map in both slots — no cross-fade, so the blend
