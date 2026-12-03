@@ -1368,6 +1368,7 @@ class ViewerSession(
             }
             is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
                 val missingAgents = ArrayList<UUID>()
+                val missingGroups = ArrayList<UUID>()
                 var namesChanged = false
                 _objectProperties.update { prev ->
                     val next = LinkedHashMap(prev)
@@ -1403,11 +1404,13 @@ class ViewerSession(
                         val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                         if (validOwner != null) {
                             _objectOwners.update { it + (item.objectId to validOwner) }
+                            _groupOwnedObjects.update { it - item.objectId }
                             scene.applyObjectOwner(item.objectId, validOwner)
                             if (!names.containsKey(validOwner)) missingAgents += validOwner
                         } else if (validGroup != null) {
                             _objectOwners.update { it + (item.objectId to validGroup) }
                             _groupOwnedObjects.update { it + item.objectId }
+                            missingGroups += validGroup
                         }
                         merged.creatorId?.let { cid ->
                             if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
@@ -1423,6 +1426,7 @@ class ViewerSession(
                     next
                 }
                 if (namesChanged) _knownNames.value = names.toMap()
+                if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
                 if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
             }
             is Incoming.UuidGroupNames -> {
@@ -1499,6 +1503,7 @@ class ViewerSession(
                 } else if (m.groupId != nilId) {
                     _objectOwners.update { it + (m.objectId to m.groupId) }
                     _groupOwnedObjects.update { it + m.objectId }
+                    requestGroupNames(listOf(m.groupId))
                 }
             }
             is Incoming.TeleportStart -> {
@@ -2803,7 +2808,7 @@ class ViewerSession(
 
     /**
      * Query an object's `PayPriceReply` (Low 162) via `RequestPayPrice` (Low 161), and also
-     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 9) + owner `UUIDNameRequest` so
+     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 10) + owner `UUIDNameRequest` so
      * both object name and owner name are known before user confirmation (`llfloaterpay.cpp`).
      */
     suspend fun requestObjectPayPrice(
@@ -2849,8 +2854,8 @@ class ViewerSession(
             ?: fallbackOwnerId?.takeIf { it != nilId }
             ?: scene.findByFullId(objectId)?.ownerId?.takeIf { it != nilId }
             ?: return null
-        if (ownerId in _groupOwnedObjects.value) {
-            return _groups.value.firstOrNull { it.id == ownerId }?.name?.let { "$it (Group)" } ?: "Group-owned"
+        if (objectId in _groupOwnedObjects.value) {
+            return resolveGroupNameOrNull(ownerId)?.let { "$it (Group)" } ?: "Group-owned"
         }
         return names[ownerId]
     }
@@ -2977,7 +2982,7 @@ class ViewerSession(
         scene.get(localId)?.fullId?.let { oid ->
             if (cleanName.isNotEmpty()) {
                 names[oid] = cleanName
-                _knownNames.value = HashMap(names)
+                _knownNames.value = names.toMap()
             }
             _objectProperties.update { map ->
                 val cur = map[oid] ?: return@update map

@@ -416,7 +416,7 @@ fun WorldActionSheet(
                                     id = targetId,
                                     name = displayName,
                                     localId = obj.localId,
-                                    ownerId = ownerId,
+                                    ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
                                 ),
                             )
                         },
