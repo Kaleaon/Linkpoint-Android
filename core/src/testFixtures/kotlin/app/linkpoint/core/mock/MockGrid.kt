@@ -51,6 +51,25 @@ class MockGrid(
     val soundRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** ExtEnvironment request query strings (`?parcelid=...`, or null for the region default), in arrival order. */
     val envQueries = java.util.concurrent.CopyOnWriteArrayList<String?>()
+    val touchesReceived = java.util.concurrent.CopyOnWriteArrayList<RecordedTouch>()
+    val sitRequestsReceived = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, Vec3>>()
+    val agentSitCount = java.util.concurrent.atomic.AtomicInteger()
+    val standUpCount = java.util.concurrent.atomic.AtomicInteger()
+    val controlFlagsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
+    val selectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
+    val deselectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
+    @Volatile var pendingSitTargetId: UUID? = null
+    @Volatile var seatedOnLocalId: Long = 0L
+
+    data class RecordedTouch(
+        val isDeGrab: Boolean,
+        val localId: Long,
+        val faceIndex: Int,
+        val position: Vec3,
+        val uv: Vec3,
+        val st: Vec3,
+    )
+
     @Volatile var currentBalance: Int = 1234
     data class RecordedTransfer(val sourceId: UUID, val destId: UUID, val amount: Int, val transactionType: Int, val description: String)
     val moneyTransfers = java.util.concurrent.CopyOnWriteArrayList<RecordedTransfer>()
@@ -277,6 +296,61 @@ class MockGrid(
                     Msg.TeleportLureRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); lureAccepted += r.uuid() }
                     Msg.AcceptFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipAccepted += r.uuid() }
                     Msg.DeclineFriendship -> { val r = WireReader(p.body); r.uuid(); r.uuid(); friendshipDeclined += r.uuid() }
+                    Msg.ObjectGrab -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val localId = r.u32()
+                        r.vec3() // GrabOffset
+                        val count = r.u8()
+                        if (count > 0) {
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val uv = r.vec3()
+                            val st = r.vec3()
+                            touchesReceived += RecordedTouch(
+                                isDeGrab = false,
+                                localId = localId,
+                                faceIndex = face,
+                                position = Vec3(pos[0], pos[1], pos[2]),
+                                uv = Vec3(uv[0], uv[1], uv[2]),
+                                st = Vec3(st[0], st[1], st[2]),
+                            )
+                        }
+                    }
+                    Msg.ObjectDeGrab -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val localId = r.u32()
+                        val count = r.u8()
+                        if (count > 0) {
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val uv = r.vec3()
+                            val st = r.vec3()
+                            touchesReceived += RecordedTouch(
+                                isDeGrab = true,
+                                localId = localId,
+                                faceIndex = face,
+                                position = Vec3(pos[0], pos[1], pos[2]),
+                                uv = Vec3(uv[0], uv[1], uv[2]),
+                                st = Vec3(st[0], st[1], st[2]),
+                            )
+                        }
+                    }
+                    Msg.ObjectSelect -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val n = r.u8()
+                        val localIds = List(n) { r.u32() }
+                        selectedObjectsReceived += localIds
+                        sendObjectPropertiesFor(localIds)
+                    }
+                    Msg.ObjectDeselect -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val n = r.u8()
+                        deselectedObjectsReceived += List(n) { r.u32() }
+                    }
                     Msg.RequestPayPrice -> {
                         val r = WireReader(p.body)
                         val objectId = r.uuid()
@@ -290,12 +364,21 @@ class MockGrid(
                         r.uuid(); r.uuid() // AgentID, SessionID
                         val reqFlags = r.u32()
                         val objectId = r.uuid()
-                        val (ownerId, name, desc) = objectMetadata[objectId] ?: Triple(FRIEND, "Mock Vendor", "Scripted vendor")
+                        val configured = objectMetadata[objectId]
+                        val (ownerId, name, desc) = when {
+                            configured != null -> configured
+                            objectId.mostSignificantBits == 0x1234L -> {
+                                val localId = objectId.leastSignificantBits
+                                Triple(FRIEND, mockObjectName(localId), "Mock scripted prop #$localId")
+                            }
+                            else -> Triple(FRIEND, "Mock Vendor", "Scripted vendor")
+                        }
+                        val groupId = if (configured == null && objectId.mostSignificantBits == 0x1234L) GROUP_ID else UUID(0, 0)
                         val w = WireWriter()
                             .u32(reqFlags)
                             .uuid(objectId)
                             .uuid(ownerId)
-                            .uuid(UUID(0, 0))
+                            .uuid(groupId)
                         repeat(5) { w.u32(0x7FFFFFFFL) }
                         w.s32(10).u8(0).s32(0).u32(0).uuid(ownerId).str1(name).str1(desc)
                         send(Msg.ObjectPropertiesFamily, w.toByteArray())
@@ -334,6 +417,63 @@ class MockGrid(
                         }
                     }
                     Msg.MoneyBalanceRequest -> send(Msg.MoneyBalanceReply, WireWriter().uuid(agent).uuid(UUID(0, 0)).bool(true).s32(currentBalance).s32(0).s32(0).str1("").s32(0).uuid(UUID(0, 0)).bool(false).uuid(UUID(0, 0)).bool(false).s32(0).str1("").toByteArray())
+                    Msg.AgentRequestSit -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val targetId = r.uuid()
+                        val off = r.vec3()
+                        pendingSitTargetId = targetId
+                        sitRequestsReceived += targetId to Vec3(off[0], off[1], off[2])
+                    }
+                    Msg.AgentSit -> {
+                        agentSitCount.incrementAndGet()
+                        val target = pendingSitTargetId
+                        val parentLocalId = if (target != null && target.mostSignificantBits == 0x1234L) target.leastSignificantBits else 1L
+                        seatedOnLocalId = parentLocalId
+                        send(
+                            Msg.ObjectUpdate,
+                            ObjectPackets.full(
+                                ObjectSpec(
+                                    localId = 40,
+                                    fullId = agent,
+                                    parent = parentLocalId,
+                                    pcode = PCode.AVATAR,
+                                    position = Vec3(0f, 0f, 0.55f),
+                                    rotation = Quat.IDENTITY,
+                                    scale = Vec3(0.45f, 0.6f, 1.9f),
+                                ),
+                            ),
+                        )
+                    }
+                    Msg.AgentUpdate -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        r.bytes(12); r.bytes(12) // BodyRotation, HeadRotation
+                        r.u8() // State
+                        r.vec3(); r.vec3(); r.vec3(); r.vec3() // CameraCenter + 3 axes
+                        r.f32() // Far
+                        val flags = r.u32()
+                        if (flags != 0L) controlFlagsReceived += flags
+                        if ((flags and AgentControl.STAND_UP) != 0L && seatedOnLocalId != 0L) {
+                            seatedOnLocalId = 0L
+                            pendingSitTargetId = null
+                            standUpCount.incrementAndGet()
+                            send(
+                                Msg.ObjectUpdate,
+                                ObjectPackets.full(
+                                    ObjectSpec(
+                                        localId = 40,
+                                        fullId = agent,
+                                        parent = 0L,
+                                        pcode = PCode.AVATAR,
+                                        position = Vec3(122f, 122f, height(122f, 122f) + 1f),
+                                        rotation = Quat.aroundZ(0.6f),
+                                        scale = Vec3(0.45f, 0.6f, 1.9f),
+                                    ),
+                                ),
+                            )
+                        }
+                    }
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
             } catch (_: java.net.SocketTimeoutException) {
@@ -408,6 +548,38 @@ class MockGrid(
         send(Msg.SoundTrigger, WireWriter().uuid(SOUND_TONE).uuid(agent).uuid(UUID(9, 9)).uuid(UUID(0, 0)).u64(0).vec3(128f, 128f, gz + 1f).f32(1f).toByteArray())
         send(Msg.ChatFromSimulator, WireWriter().str1("Mock Bot").uuid(UUID(1, 1)).uuid(UUID(1, 1)).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("Welcome to $regionName (ground $gz m)").toByteArray())
         scenarioDone = true
+    }
+
+    private fun mockObjectName(localId: Long): String = when (localId) {
+        1L -> "Mock Bench"
+        2L -> "Checker Pillar"
+        6L -> "Pyramid Shrine"
+        30L -> "Mock Signpost"
+        else -> "Mock Object #$localId"
+    }
+
+    private fun sendObjectPropertiesFor(localIds: List<Long>) {
+        if (localIds.isEmpty()) return
+        val w = WireWriter().u8(localIds.size.coerceAtMost(255))
+        for (localId in localIds.take(255)) {
+            val objId = UUID(0x1234, localId)
+            w.uuid(objId)
+                .uuid(FRIEND) // CreatorID
+                .uuid(FRIEND) // OwnerID
+                .uuid(GROUP_ID) // GroupID
+                .u64(1_700_000_000_000_000L) // CreationDate
+                .u32(0x7FFFFFFFL).u32(0x7FFFFFFFL).u32(0L).u32(0L).u32(0x0008E000L)
+                .s32(10).u8(0).s32(0)
+                .u8(0).u8(0).u8(0)
+                .u32(0L).u16(0)
+                .uuid(UUID(0, 0)).uuid(UUID(0, 0)).uuid(UUID(0, 0)).uuid(FRIEND)
+                .str1(mockObjectName(localId))
+                .str1("Mock scripted prop #$localId")
+                .str1("Touch")
+                .str1(if (localId == 1L) "Sit Here" else "Sit")
+                .bin1(ByteArray(0))
+        }
+        send(Msg.ObjectProperties, w.toByteArray())
     }
 
     private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) { } }

@@ -246,6 +246,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getLong("bug_last_exit_ts", 0L)
         set(v) = sp.edit().putLong("bug_last_exit_ts", v).apply()
 
+    /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
+    var quickTouchEnabled: Boolean
+        get() = sp.getBoolean("quick_touch_enabled", false)
+        set(v) = sp.edit().putBoolean("quick_touch_enabled", v).apply()
+
     /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
     var lastMuteCrc: Long
         get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL

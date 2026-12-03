@@ -117,7 +117,7 @@ sealed class Incoming {
         val defaultPayPrice: Int,
         val buttons: List<Int>,
     ) : Incoming()
-    /** ObjectPropertiesFamily (Medium 9): object name, description, owner, and group metadata. */
+    /** ObjectPropertiesFamily (Medium 10): object name, description, owner, group, permissions, and sale metadata. */
     data class ObjectPropertiesFamily(
         val requestFlags: Long,
         val objectId: UUID,
@@ -125,6 +125,14 @@ sealed class Incoming {
         val groupId: UUID,
         val name: String,
         val description: String,
+        val baseMask: Long = 0L,
+        val ownerMask: Long = 0L,
+        val groupMask: Long = 0L,
+        val everyoneMask: Long = 0L,
+        val nextOwnerMask: Long = 0L,
+        val saleType: Int = 0,
+        val salePrice: Int = 0,
+        val lastOwnerId: UUID = UUID(0, 0),
     ) : Incoming()
     data class TeleportStart(val flags: Long) : Incoming()
     data class TeleportProgress(val flags: Long, val message: String) : Incoming()
@@ -553,6 +561,34 @@ object Messages {
         return Outgoing(Msg.ObjectDelete, w.toByteArray(), true)
     }
 
+    /** Select objects by local id so the simulator sends full [Msg.ObjectProperties] (Low 110, Zerocoded). */
+    fun objectSelect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectSelect, w.toByteArray(), true)
+    }
+
+    /** Deselect objects after querying their properties (Low 111, Zerocoded). */
+    fun objectDeselect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDeselect, w.toByteArray(), true)
+    }
+
+    /** Lightweight object hover/inspect properties request (`RequestObjectPropertiesFamily`, Medium 5). */
+    fun requestObjectPropertiesFamily(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        requestFlags: Long = 0L,
+    ): Outgoing = Outgoing(
+        Msg.RequestObjectPropertiesFamily,
+        agentData(agentId, sessionId).u32(requestFlags).uuid(objectId).toByteArray(),
+        true,
+    )
+
     /** Request to sit on an in-world object (AgentRequestSit, High 6). */
     fun agentRequestSit(
         agentId: UUID,
@@ -578,18 +614,6 @@ object Messages {
     /** Query an object's scripted L$ pay buttons and default price (RequestPayPrice, Low 161). */
     fun requestPayPrice(objectId: UUID): Outgoing =
         Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
-
-    /** Query an object's name, owner, and group metadata (RequestObjectPropertiesFamily, Medium 5). */
-    fun requestObjectPropertiesFamily(
-        agentId: UUID,
-        sessionId: UUID,
-        objectId: UUID,
-        requestFlags: Long = 0L,
-    ): Outgoing = Outgoing(
-        Msg.RequestObjectPropertiesFamily,
-        agentData(agentId, sessionId).u32(requestFlags).uuid(objectId).toByteArray(),
-        true,
-    )
 
     /** Pay L$ to an object or resident (MoneyTransferRequest, Low 311). */
     fun moneyTransferRequest(
@@ -1170,20 +1194,6 @@ object Messages {
     )
 
     // ---- Object Inspect, Rename, Buy ----
-
-    fun objectSelect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-        require(localIds.size in 1..255)
-        val w = agentData(agentId, sessionId).u8(localIds.size)
-        localIds.forEach { w.u32(it) }
-        return Outgoing(Msg.ObjectSelect, w.toByteArray(), true)
-    }
-
-    fun objectDeselect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-        require(localIds.size in 1..255)
-        val w = agentData(agentId, sessionId).u8(localIds.size)
-        localIds.forEach { w.u32(it) }
-        return Outgoing(Msg.ObjectDeselect, w.toByteArray(), true)
-    }
 
     fun objectBuy(
         agentId: UUID,
@@ -1807,15 +1817,34 @@ object Messages {
                 val objectId = r.uuid()
                 val ownerId = r.uuid()
                 val groupId = r.uuid()
-                repeat(5) { r.u32() } // BaseMask, OwnerMask, GroupMask, EveryoneMask, NextOwnerMask
+                val baseMask = r.u32()
+                val ownerMask = r.u32()
+                val groupMask = r.u32()
+                val everyoneMask = r.u32()
+                val nextOwnerMask = r.u32()
                 r.s32() // OwnershipCost
-                r.u8()  // SaleType
-                r.s32() // SalePrice
+                val saleType = r.u8()
+                val salePrice = r.s32()
                 r.u32() // Category
-                r.uuid() // LastOwnerID
+                val lastOwnerId = r.uuid()
                 val name = r.str1()
                 val desc = r.str1()
-                Incoming.ObjectPropertiesFamily(reqFlags, objectId, ownerId, groupId, name, desc)
+                Incoming.ObjectPropertiesFamily(
+                    requestFlags = reqFlags,
+                    objectId = objectId,
+                    ownerId = ownerId,
+                    groupId = groupId,
+                    name = name,
+                    description = desc,
+                    baseMask = baseMask,
+                    ownerMask = ownerMask,
+                    groupMask = groupMask,
+                    everyoneMask = everyoneMask,
+                    nextOwnerMask = nextOwnerMask,
+                    saleType = saleType,
+                    salePrice = salePrice,
+                    lastOwnerId = lastOwnerId,
+                )
             }
             Msg.TeleportStart -> Incoming.TeleportStart(r.u32())
             Msg.TeleportProgress -> { r.uuid(); Incoming.TeleportProgress(r.u32(), r.str1()) }
@@ -2021,12 +2050,12 @@ object Messages {
             Msg.AbortXfer -> Incoming.AbortXfer(r.u64(), r.s32())
             Msg.ObjectProperties -> {
                 val n = r.u8()
-                val out = ArrayList<ObjectInspectInfo>(n)
+                val items = ArrayList<ObjectInspectInfo>(n)
                 repeat(n) {
                     val objectId = r.uuid()
-                    val creatorId = r.uuid()
-                    val ownerId = r.uuid()
-                    val groupId = r.uuid()
+                    val creatorId = r.uuid().takeIf { it != NULL_UUID }
+                    val ownerId = r.uuid().takeIf { it != NULL_UUID }
+                    val groupId = r.uuid().takeIf { it != NULL_UUID }
                     r.u64() // CreationDate
                     val baseMask = r.u32()
                     val ownerMask = r.u32()
@@ -2040,32 +2069,34 @@ object Messages {
                     r.u32() // Category
                     r.s16() // InventorySerial
                     r.uuid(); r.uuid(); r.uuid() // ItemID, FolderID, FromTaskID
-                    val lastOwnerId = r.uuid()
+                    val lastOwnerId = r.uuid().takeIf { it != NULL_UUID }
                     val name = r.str1()
                     val description = r.str1()
                     val touchName = r.str1()
                     val sitName = r.str1()
                     r.bin1() // TextureID
-                    out += ObjectInspectInfo(
-                        objectId = objectId,
-                        creatorId = creatorId,
-                        ownerId = ownerId,
-                        groupId = groupId,
-                        lastOwnerId = lastOwnerId,
-                        baseMask = baseMask,
-                        ownerMask = ownerMask,
-                        groupMask = groupMask,
-                        everyoneMask = everyoneMask,
-                        nextOwnerMask = nextOwnerMask,
-                        saleType = saleType,
-                        salePrice = salePrice,
-                        name = name,
-                        description = description,
-                        touchName = touchName,
-                        sitName = sitName,
-                    )
+                    if (objectId != NULL_UUID) {
+                        items += ObjectInspectInfo(
+                            objectId = objectId,
+                            creatorId = creatorId,
+                            ownerId = ownerId,
+                            groupId = groupId,
+                            lastOwnerId = lastOwnerId,
+                            baseMask = baseMask,
+                            ownerMask = ownerMask,
+                            groupMask = groupMask,
+                            everyoneMask = everyoneMask,
+                            nextOwnerMask = nextOwnerMask,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            name = name,
+                            description = description,
+                            touchName = touchName,
+                            sitName = sitName,
+                        )
+                    }
                 }
-                Incoming.ObjectProperties(out)
+                Incoming.ObjectProperties(items)
             }
             Msg.GroupProfileReply -> {
                 r.uuid() // AgentID

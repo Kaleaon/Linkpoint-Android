@@ -861,24 +861,29 @@ object MuteListCodec {
     }
 }
 
-/** Detailed properties returned by `ObjectSelect` -> `ObjectProperties` (Low 9). */
+/**
+ * Simulator-reported metadata, permissions, and sale details for an in-world object
+ * (`ObjectProperties` Medium 9 / `ObjectPropertiesFamily` Medium 10).
+ * Nothing here is invented; fields absent in `ObjectPropertiesFamily` stay empty or null
+ * until full `ObjectProperties` arrives.
+ */
 data class ObjectInspectInfo(
     val objectId: UUID,
-    val creatorId: UUID,
-    val ownerId: UUID,
-    val groupId: UUID,
-    val lastOwnerId: UUID,
-    val baseMask: Long,
-    val ownerMask: Long,
-    val groupMask: Long,
-    val everyoneMask: Long,
-    val nextOwnerMask: Long,
-    val saleType: Int,
-    val salePrice: Int,
-    val name: String,
-    val description: String,
-    val touchName: String,
-    val sitName: String,
+    val creatorId: UUID? = null,
+    val ownerId: UUID? = null,
+    val groupId: UUID? = null,
+    val lastOwnerId: UUID? = null,
+    val baseMask: Long = 0L,
+    val ownerMask: Long = 0L,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val nextOwnerMask: Long = 0L,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val name: String = "",
+    val description: String = "",
+    val touchName: String = "",
+    val sitName: String = "",
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() = when (saleType) {
@@ -888,6 +893,8 @@ data class ObjectInspectInfo(
         else -> "Not for sale"
     }
 }
+
+typealias ObjectPropertiesInfo = ObjectInspectInfo
 
 /** Detailed group metadata returned by `GroupProfileReply` (Low 352). */
 data class GroupProfile(
