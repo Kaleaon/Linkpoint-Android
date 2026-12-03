@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +32,9 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 data class TeleportMilestone(
     val key: String,
@@ -186,7 +189,9 @@ fun TeleportModalSheetContent(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .linkpointPoliteStatus()
                         )
                         Text(
                             text = "$percent%",
@@ -206,6 +211,9 @@ fun TeleportModalSheetContent(
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .semantics(
+                                properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent)
+                            )
                     ) {
                         Box(
                             modifier = Modifier
@@ -218,40 +226,44 @@ fun TeleportModalSheetContent(
                     Spacer(Modifier.height(16.dp))
 
                     // Four-stage Milestone Grid
+                    val milestoneThresholds = TELEPORT_MILESTONES.map { it.minPercent }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        for (stage in TELEPORT_MILESTONES) {
+                        TELEPORT_MILESTONES.forEachIndexed { index, stage ->
                             val reached = percent >= stage.minPercent
-                            val borderColor = if (reached) {
-                                if (isFailed) errColor else MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            }
-                            val itemBackground = if (reached) {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            } else {
-                                Color.Transparent
-                            }
-                            val iconTint = if (reached) {
-                                if (isFailed) errColor else MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            }
-                            val textTint = if (reached) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            }
+                            val milestoneState = AccessibleControlsDefaults.resolveTeleportMilestoneState(
+                                milestoneIndex = index,
+                                milestoneThresholds = milestoneThresholds,
+                                percent = percent,
+                                isFailed = isFailed,
+                            )
+                            val milestoneColors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                                reached = reached,
+                                isFailed = isFailed,
+                                surface = cs.surface,
+                                surfaceVariant = cs.surfaceVariant,
+                                onSurface = cs.onSurface,
+                                onSurfaceVariant = cs.onSurfaceVariant,
+                                primary = cs.primary,
+                                error = errColor,
+                                outlineVariant = cs.outlineVariant,
+                            )
 
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .semantics { contentDescription = "Milestone ${stage.label}" },
+                                    .semantics(
+                                        mergeDescendants = true,
+                                        properties = AccessibleControlsDefaults.buildMilestoneSemantics(
+                                            label = stage.label,
+                                            state = milestoneState,
+                                        ),
+                                    ),
                                 shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, borderColor),
-                                color = itemBackground
+                                border = BorderStroke(1.dp, milestoneColors.borderColor),
+                                color = milestoneColors.itemBackground
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -263,7 +275,7 @@ fun TeleportModalSheetContent(
                                     Icon(
                                         imageVector = stage.icon,
                                         contentDescription = null,
-                                        tint = iconTint,
+                                        tint = milestoneColors.iconTint,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.height(4.dp))
@@ -272,10 +284,11 @@ fun TeleportModalSheetContent(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 10.sp,
-                                            color = textTint
+                                            color = milestoneColors.textTint
                                         ),
                                         textAlign = TextAlign.Center,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.clearAndSetSemantics {}
                                     )
                                 }
                             }
@@ -287,7 +300,12 @@ fun TeleportModalSheetContent(
                     if (isFailed && !errorMessage.isNullOrBlank()) {
                         Spacer(Modifier.height(14.dp))
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointAssertiveAlert(
+                                    announcement = errorMessage,
+                                    mergeDescendants = true,
+                                ),
                             shape = MaterialTheme.shapes.small,
                             color = cs.errorContainer,
                             border = BorderStroke(1.dp, errColor)

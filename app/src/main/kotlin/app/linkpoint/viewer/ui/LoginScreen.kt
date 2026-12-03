@@ -46,7 +46,10 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -427,7 +430,11 @@ fun LoginScreen(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
             )
             if (ui is LoginUi.NeedsMfa) {
-                Text((ui as LoginUi.NeedsMfa).message, color = cs.tertiary)
+                Text(
+                    text = (ui as LoginUi.NeedsMfa).message,
+                    color = cs.tertiary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
                 OutlinedTextField(
                     value = mfa,
                     onValueChange = { mfa = it },
@@ -521,36 +528,31 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ThemedCheckboxRow(
+                    title = "Remember my name on this device",
+                    checked = rememberMe,
+                    onCheckedChange = { checked ->
+                        rememberMe = checked
+                        if (!checked) savePassword = false
+                    },
+                    enabled = !working,
+                    modifier = Modifier.testTag("login_remember_name_checkbox"),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
-                        checked = rememberMe,
-                        onCheckedChange = { checked ->
-                            rememberMe = checked
-                            if (!checked) savePassword = false
-                        },
-                        modifier = Modifier.testTag("login_remember_name_checkbox"),
-                    )
-                    Text("Remember my name on this device", style = MaterialTheme.typography.bodyMedium)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
+                    ThemedCheckboxRow(
+                        title = "Save password (encrypted)",
                         checked = savePassword,
                         onCheckedChange = { checked ->
                             savePassword = checked
                             if (checked) rememberMe = true
                         },
-                        modifier = Modifier.testTag("login_save_password_checkbox"),
-                    )
-                    Text(
-                        "Save password (encrypted)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                        enabled = !working,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("login_save_password_checkbox"),
                     )
                     if (hasSavedPasswordForAccount) {
                         TextButton(
@@ -560,7 +562,10 @@ fun LoginScreen(host: ViewerHost) {
                                 password = ""
                                 passwordEditedManually = false
                             },
-                            modifier = Modifier.testTag("login_clear_saved_password_button"),
+                            enabled = !working,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_clear_saved_password_button"),
                         ) {
                             Text("Clear saved")
                         }
@@ -568,7 +573,11 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             when (val u = ui) {
-                is LoginUi.Failed -> Text(u.message, color = cs.error)
+                is LoginUi.Failed -> Text(
+                    text = u.message,
+                    color = cs.error,
+                    modifier = Modifier.linkpointAssertiveAlert(),
+                )
                 else -> Unit
             }
             Button(
@@ -881,6 +890,7 @@ private fun AddCustomGridDialog(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.linkpointPoliteStatus("Checking grid info…", mergeDescendants = true),
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                         Text("Checking grid info…", style = MaterialTheme.typography.labelMedium)
@@ -891,7 +901,9 @@ private fun AddCustomGridDialog(
                         msg,
                         color = cs.error,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("custom_grid_error"),
+                        modifier = Modifier
+                            .testTag("custom_grid_error")
+                            .linkpointAssertiveAlert(),
                     )
                 }
             }

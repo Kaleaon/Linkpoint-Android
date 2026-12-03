@@ -1,0 +1,366 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.WaterGlint
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaterPrimRender
+import com.google.android.filament.Box
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.IndexBuffer
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.RenderableManager
+import com.google.android.filament.Scene
+import com.google.android.filament.VertexBuffer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+
+/**
+ * Killer Frost water prims, app renderer (studio-plan/water-prims-format.md
+ * §4; Phase 5 track, steps (c)+(d)): the [WaterPrimRender.Plan.Water]
+ * half of the render decision, drawn.
+ *
+ * Each marked prim gets one water entity: its surface footprint (world XY
+ * at z = 0 — water.mat's vertex stage lifts every vertex to uWaterHeight,
+ * exactly like the region water quad) with its own water material instance,
+ * driven by the plan's resolved parameters — face-0 colour as the fog
+ * colour, clarity-derived fog density, description-over-EEP fresnel /
+ * wave directions / normal scale / blur, and the description's normal map
+ * when it has landed (analytic four-wave fallback until then, same as the
+ * region water). The prim's own faces are hidden by [WorldRenderer]
+ * (the INVISIBLE_APPEARANCE path in refreshTextures); the prim entity
+ * itself stays in the scene graph, so picking still hits it — touch, edit
+ * and right-click keep working.
+ *
+ * Not done here, by design: displacer cuts of the region water / other
+ * prim water, the reflections cubemap bind (uUseEnvironmentMap stays 0,
+ * analytic atmosphereColor), and the underwater variant when the eye drops
+ * below a prim's level (the "camera inside" parity from the :core
+ * decision). All three are follow-ups, recorded in PLAN-STATE.md.
+ *
+ * Unverified until a device/CI run proves it: no Filament entity for a
+ * water prim has ever rendered on screen.
+ */
+class WaterPrimRenderer(
+    private val engine: Engine,
+    private val scene: Scene,
+    private val materials: Materials,
+    private val gpuTextures: GpuTextures,
+) {
+    /** One drawn water prim: the plan, its footprint, and the prim's world rotation. */
+    data class Entry(
+        val plan: WaterPrimRender.Plan.Water,
+        val geometry: WaterPrimRender.SurfaceGeometry,
+        /**
+         * The prim's world rotation: the description's wave directions are
+         * prim-local (spec §3, "rotates with prim yaw") and must be rotated
+         * into world frame before they reach the shader's world-XY scroll.
+         */
+        val rotation: Quat,
+        /** The finite-box side walls (empty unless the plan is a finite box). */
+        val walls: WaterPrimRender.WallGeometry,
+    )
+
+    private class PrimWater(
+        val objectId: UUID,
+        val entity: Int,
+        var vb: VertexBuffer?,
+        var ib: IndexBuffer?,
+        val mi: MaterialInstance,
+        var positions: FloatArray,
+        var appliedNormalMap: UUID?,
+        var normalMapEnabled: Boolean,
+        var wall: WallWater?,
+    )
+
+    /**
+     * One drawn finite-box wall set: a `prim_blend` entity over the wall
+     * geometry. The walls reuse the plain-prim material, not water.mat —
+     * water.mat's vertex stage flattens z to uWaterHeight, so it cannot
+     * draw vertical faces — with the prim's face-0 colour and alpha as
+     * uColor: the walls look like the prim's own side faces, which is what
+     * other viewers show for the same prim (spec §2: the plain prim stays
+     * a fair stand-in). The water-fog term on those faces runs on the
+     * prim's own fog colour/density/level, not the region's — the eye sees
+     * the walls through this prim's water.
+     */
+    private class WallWater(
+        val entity: Int,
+        var gpuFace: GpuFace,
+        val mi: MaterialInstance,
+        var positions: FloatArray,
+    )
+
+    private val prims = HashMap<UUID, PrimWater>()
+
+    /**
+     * Reconcile the drawn water prims with the current plans and push the
+     * per-sync uniforms. Runs on the object-sync cadence (scene version
+     * change or 500 ms), like the region water's ~1/s cadence — the time
+     * and camera uniforms ride every sync, so the waves keep moving.
+     * Uniform sets are unconditional per sync (the region water does the
+     * same); only the normal-map bind is applied-id gated.
+     */
+    fun sync(
+        entries: List<Entry>,
+        sample: EnvSample,
+        camera: FloatArray,
+        timeSeconds: Float,
+        pixelAngle: Float,
+        light: Lighting,
+    ) {
+        val keep = HashSet<UUID>()
+        for (entry in entries) {
+            val id = entry.plan.objectId ?: continue
+            if (entry.geometry.indexCount == 0 || entry.geometry.indexCount > 65535) continue
+            keep += id
+            var pw = prims[id]
+            if (pw == null) {
+                pw = create(id, entry)
+                prims[id] = pw
+            } else if (!entry.geometry.positions.contentEquals(pw.positions)) {
+                rebuildGeometry(pw, entry.geometry)
+            }
+            updateUniforms(pw, entry, sample, camera, timeSeconds, pixelAngle)
+            syncWall(pw, entry, camera, light)
+        }
+        val stale = prims.keys.filter { it !in keep }
+        for (id in stale) destroyPrim(prims.remove(id)!!)
+    }
+
+    /**
+     * Reconcile the finite-box walls for one prim: create the wall entity
+     * on the first sync that carries walls, rebuild it when the wall
+     * geometry moves, and destroy it when the plan stops being a finite
+     * box (or the geometry empties). A wall entity is never created for a
+     * plan without walls.
+     */
+    private fun syncWall(pw: PrimWater, entry: Entry, camera: FloatArray, light: Lighting) {
+        val walls = entry.walls
+        if (walls.indexCount == 0 || walls.indexCount > 65535) {
+            pw.wall?.let { destroyWall(it); pw.wall = null }
+            return
+        }
+        var wall = pw.wall
+        if (wall == null) {
+            wall = createWall(entry, camera, light)
+            pw.wall = wall
+        } else if (!walls.positions.contentEquals(wall.positions)) {
+            wall.gpuFace.destroy(engine)
+            wall.gpuFace = uploadWalls(walls)
+            val inst = engine.renderableManager.getInstance(wall.entity)
+            if (inst != 0) {
+                engine.renderableManager.setGeometryAt(
+                    inst, 0, RenderableManager.PrimitiveType.TRIANGLES,
+                    wall.gpuFace.vb, wall.gpuFace.ib, 0, walls.indexCount,
+                )
+            }
+            wall.positions = walls.positions
+        }
+        updateWallUniforms(wall, entry, camera, light)
+    }
+
+    private fun createWall(entry: Entry, camera: FloatArray, light: Lighting): WallWater {
+        val p = entry.plan.params
+        val mi = materials.primBlend.createInstance()
+        val c = p.colour
+        mi.setParameter("uColor", c.r, c.g, c.b, p.wallAlpha)
+        mi.setParameter("uGlow", 0f)
+        mi.setParameter("uFullbright", 0f)
+        mi.setParameter("uUseTexture", 0f)
+        mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
+        mi.setParameter("uRotation", 0f)
+        mi.setParameter("uTexture", materials.white, materials.sampler)
+        materials.applyLight(mi, light)
+        val gpuFace = uploadWalls(entry.walls)
+        val entity = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(gpuFace.bounds)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, entry.walls.indexCount).material(0, mi)
+            .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
+        scene.addEntity(entity)
+        val wall = WallWater(entity, gpuFace, mi, entry.walls.positions)
+        updateWallUniforms(wall, entry, camera, light)
+        return wall
+    }
+
+    /** Pack the wall triangle soup into the prim vertex layout (position + tangent frame + UV), world space, identity transform. */
+    private fun uploadWalls(walls: WaterPrimRender.WallGeometry): GpuFace {
+        val face = MeshFace(0, walls.positions, walls.normals, walls.uvs, IntArray(walls.indexCount) { it })
+        return Geometry.upload(engine, face)
+    }
+
+    /** Per-sync wall uniforms: the live lighting plus the prim's own water-fog parameters (face-0 colour, clarity density, water level). */
+    private fun updateWallUniforms(wall: WallWater, entry: Entry, camera: FloatArray, light: Lighting) {
+        val p = entry.plan.params
+        materials.applyLight(wall.mi, light)
+        materials.applyPrimWaterFog(
+            wall.mi,
+            floatArrayOf(p.colour.r, p.colour.g, p.colour.b),
+            p.fogDensity,
+            1f / maxOf(light.lightDir[2], 0.3f),
+            entry.plan.waterLevel,
+            camera,
+        )
+    }
+
+    private fun destroyWall(wall: WallWater) {
+        scene.remove(wall.entity)
+        engine.destroyEntity(wall.entity)
+        EntityManager.get().destroy(wall.entity)
+        wall.gpuFace.destroy(engine)
+        engine.destroyMaterialInstance(wall.mi)
+    }
+
+    private fun create(id: UUID, entry: Entry): PrimWater {
+        val mi = materials.water.createInstance()
+        // Wave tables from the web renderer (WATER_WAVES in sky.ts) — the
+        // same constants EnvironmentRenderer sets on the region water
+        // instance; the analytic fallback path needs them.
+        mi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
+        mi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
+        mi.setParameter("uAmplitude", 0.5f, 0.5f, 0.3f, 0.4f)
+        mi.setParameter("uDirection01", 1f, 0.3f, 0.4f, 0.75f)
+        mi.setParameter("uDirection23", -0.5f, 0.7f, 0.63f, -0.3f)
+        mi.setParameter("uNormalScale", 0.06f)
+        // Normal-map path: bound white until the fetch lands; uUseNormalMap
+        // flips to 1 in updateUniforms() once the resolved map has uploaded.
+        mi.setParameter("uNormalMap", materials.white, materials.sampler)
+        mi.setParameter("uNormalMap2", materials.white, materials.sampler)
+        mi.setParameter("uUseNormalMap", 0f)
+        mi.setParameter("uWaterBlend", 0f)
+        // Reflection env: analytic atmosphereColor until the cubemap bind
+        // lands (follow-up); the white placeholder is never sampled.
+        mi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
+        mi.setParameter("uUseEnvironmentMap", 0f)
+        val (vb, ib) = buildBuffers(entry.geometry)
+        val entity = EntityManager.get().create()
+        val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
+        RenderableManager.Builder(1).boundingBox(bounds)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, mi)
+            .culling(false).castShadows(false).receiveShadows(false).build(engine, entity)
+        scene.addEntity(entity)
+        return PrimWater(id, entity, vb, ib, mi, entry.geometry.positions, null, false, null)
+    }
+
+    private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
+        val inst = engine.renderableManager.getInstance(pw.entity)
+        if (inst != 0) {
+            pw.vb?.let { engine.destroyVertexBuffer(it) }
+            pw.ib?.let { engine.destroyIndexBuffer(it) }
+            val (vb, ib) = buildBuffers(geometry)
+            pw.vb = vb; pw.ib = ib
+            engine.renderableManager.setGeometryAt(inst, 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, geometry.indexCount)
+            // No setBoundingBox on RenderableManager: the entity is built
+            // with culling(false), so the stale box is never consulted.
+        }
+        pw.positions = geometry.positions
+    }
+
+    private fun buildBuffers(geometry: WaterPrimRender.SurfaceGeometry): Pair<VertexBuffer, IndexBuffer> {
+        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(geometry.indexCount)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
+        val vd = ByteBuffer.allocateDirect(geometry.positions.size * 4).order(ByteOrder.nativeOrder())
+            .also { b -> geometry.positions.forEach { b.putFloat(it) }; b.flip() }
+        vb.setBufferAt(engine, 0, vd)
+        val ib = IndexBuffer.Builder().indexCount(geometry.indexCount).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        val id = ByteBuffer.allocateDirect(geometry.indexCount * 2).order(ByteOrder.nativeOrder())
+            .also { b -> for (i in 0 until geometry.indexCount) b.putShort(i.toShort()); b.flip() }
+        ib.setBuffer(engine, id)
+        return vb to ib
+    }
+
+    private fun footprintBounds(positions: FloatArray, waterLevel: Float): Box {
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        for (i in positions.indices step 3) {
+            if (positions[i] < minX) minX = positions[i]
+            if (positions[i] > maxX) maxX = positions[i]
+            if (positions[i + 1] < minY) minY = positions[i + 1]
+            if (positions[i + 1] > maxY) maxY = positions[i + 1]
+        }
+        return Box((minX + maxX) / 2, (minY + maxY) / 2, waterLevel, (maxX - minX) / 2, (maxY - minY) / 2, 1f)
+    }
+
+    private fun updateUniforms(
+        pw: PrimWater,
+        entry: Entry,
+        sample: EnvSample,
+        camera: FloatArray,
+        timeSeconds: Float,
+        pixelAngle: Float,
+    ) {
+        val mi = pw.mi
+        val p = entry.plan.params
+        val sky = sample.sky; val st = sample.state
+        setAtmosphereUniforms(mi, sample)
+        // Face-0 colour is the water's fog tint (spec §2); the fog density
+        // is the clarity-derived one — the same uFogColor/uFogDensity pair
+        // the region water takes from its EEP water.
+        val c = p.colour
+        mi.setParameter("uFogColor", c.r, c.g, c.b)
+        mi.setParameter("uFogDensity", p.fogDensity)
+        mi.setParameter("uFresnelScale", p.fresnelScale)
+        mi.setParameter("uFresnelOffset", p.fresnelOffset)
+        mi.setParameter("uLightDir", st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
+        mi.setParameter("uLightColor", st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
+        // Water ambient (design §6, E-6, session 259): the RAISED sunAmbient —
+        // the trunk's flat analogue of the viewer's raised amblit for water.
+        val am = if (st.sunUp) st.sunAmbient else st.moonAmbient
+        mi.setParameter("uSurfaceAmbient", am[0].toFloat(), am[1].toFloat(), am[2].toFloat())
+        mi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
+        mi.setParameter("uTime", timeSeconds)
+        mi.setParameter("uPixelAngle", pixelAngle)
+        mi.setParameter("uWaterHeight", entry.plan.waterLevel)
+        // Prim-local wave directions (spec §3) rotated into world frame by
+        // the prim's yaw — the shader scrolls on world XY.
+        val w1 = entry.rotation.rotate(Vec3(p.largeWaveDirection[0], p.largeWaveDirection[1], 0f))
+        val w2 = entry.rotation.rotate(Vec3(p.smallWaveDirection[0], p.smallWaveDirection[1], 0f))
+        mi.setParameter("uWaveDir1", w1.x, w1.y)
+        mi.setParameter("uWaveDir2", w2.x, w2.y)
+        val ns = p.waveletNormalScale
+        mi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
+        mi.setParameter("uWaterBlend", 0f)
+        // Normal-map path (design §6, water normal maps): the description's
+        // single normal map in both slots — no cross-fade, so the blend
+        // stays 0. A map that has not landed yet keeps the analytic waves.
+        val tex = gpuTextures.get(p.normalMapId)
+        if (tex != null) {
+            if (pw.appliedNormalMap != p.normalMapId) {
+                mi.setParameter("uNormalMap", tex.texture, materials.sampler)
+                mi.setParameter("uNormalMap2", tex.texture, materials.sampler)
+                pw.appliedNormalMap = p.normalMapId
+            }
+            if (!pw.normalMapEnabled) { mi.setParameter("uUseNormalMap", 1f); pw.normalMapEnabled = true }
+        } else if (pw.normalMapEnabled) {
+            mi.setParameter("uUseNormalMap", 0f)
+            pw.normalMapEnabled = false; pw.appliedNormalMap = null
+        }
+        // PBR glint (design §6, water bullet; session 249, E-4): the
+        // effective roughness (2x the blurMultiplier setting), the probe mip
+        // level and the WATER_SPECULAR colour — see WaterGlint.kt.
+        val rough = WaterGlint.glintRoughness(p.blurMultiplier.toDouble())
+        mi.setParameter("uRoughness", rough.toFloat())
+        mi.setParameter("uReflectionLod", WaterGlint.probeLod(rough, DynamicCubemap.levelsFor()).toFloat())
+        val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
+        mi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
+    }
+
+    private fun destroyPrim(pw: PrimWater) {
+        pw.wall?.let { destroyWall(it); pw.wall = null }
+        scene.remove(pw.entity)
+        engine.destroyEntity(pw.entity)
+        EntityManager.get().destroy(pw.entity)
+        pw.vb?.let { engine.destroyVertexBuffer(it) }
+        pw.ib?.let { engine.destroyIndexBuffer(it) }
+        engine.destroyMaterialInstance(pw.mi)
+    }
+
+    fun destroy() {
+        for (pw in prims.values) destroyPrim(pw)
+        prims.clear()
+    }
+}

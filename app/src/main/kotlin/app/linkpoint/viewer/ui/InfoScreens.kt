@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +75,8 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.text.DateFormat
 import java.time.ZoneId
 import java.util.Date
@@ -186,6 +190,12 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    DisposableEffect(host.worldInput) {
+        onDispose {
+            host.worldInput.textInputFocused = false
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
@@ -246,6 +256,7 @@ fun InventoryScreen(host: ViewerHost) {
         OutlinedTextField(
             value = filterQuery,
             onValueChange = { filterQuery = it },
+            label = { Text("Search loaded folders & items") },
             placeholder = { Text("Search loaded folders & items…") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
@@ -259,6 +270,7 @@ fun InventoryScreen(host: ViewerHost) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
+                .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
         error?.let { errText ->
@@ -374,7 +386,10 @@ fun InventoryScreen(host: ViewerHost) {
                         onValueChange = { newFolderName = it },
                         label = { Text("Folder name") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("inventory_new_folder_name_input"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_new_folder_name_input"),
                     )
                 }
             },
@@ -408,7 +423,10 @@ fun InventoryScreen(host: ViewerHost) {
                     onValueChange = { renameText = it },
                     label = { Text("New name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("inventory_rename_input"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_rename_input"),
                 )
             },
             confirmButton = {
@@ -458,15 +476,19 @@ fun InventoryScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = moveSearchQuery,
                         onValueChange = { moveSearchQuery = it },
+                        label = { Text("Filter destination folders") },
                         placeholder = { Text("Filter destination folders…") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput),
                     )
                     if (destinations.isEmpty()) {
                         Text(
                             text = "No matching destination folders.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
                         )
                     } else {
                         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
@@ -491,11 +513,11 @@ fun InventoryScreen(host: ViewerHost) {
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
-                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
                                     modifier = if (isCurrentParent) {
                                         Modifier.fillMaxWidth()
                                     } else {
-                                        Modifier.fillMaxWidth().clickable {
+                                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
                                             movingTarget = null
                                             runMutation("move") {
                                                 when (target) {
@@ -741,7 +763,7 @@ private fun FolderRow(
         } else {
             null
         },
-        leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
+        leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
         trailingContent = {
             IconButton(onClick = onOpenActions) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Folder actions")
@@ -749,6 +771,7 @@ private fun FolderRow(
         },
         modifier = Modifier
             .combinedClickable(
+                role = Role.Button,
                 onClick = onOpen,
                 onLongClick = onOpenActions,
             ),
@@ -799,6 +822,7 @@ private fun ItemRow(
         },
         modifier = Modifier
             .combinedClickable(
+                role = Role.Button,
                 onClick = onPrimaryTap,
                 onLongClick = onOpenActions,
             ),
@@ -879,14 +903,14 @@ private fun InventoryActionBottomSheet(
                         ListItem(
                             headlineContent = { Text("Teleport to Landmark…") },
                             leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                            modifier = Modifier.clickable { onPrimaryLandmarkTeleport(item) },
+                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(item) },
                         )
                     }
                     InventoryActionLogic.ASSET_NOTECARD -> {
                         ListItem(
                             headlineContent = { Text("Read Notecard") },
                             leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
-                            modifier = Modifier.clickable { onPrimaryReadNotecard(item) },
+                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(item) },
                         )
                     }
                     InventoryActionLogic.ASSET_OBJECT,
@@ -896,7 +920,7 @@ private fun InventoryActionBottomSheet(
                             headlineContent = {
                                 Text(if (item.assetType == InventoryActionLogic.ASSET_OBJECT) "Wear / Attach" else "Wear")
                             },
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
                                 host.session.attachInventoryItem(item)
                             },
@@ -905,14 +929,14 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_GESTURE -> {
                         ListItem(
                             headlineContent = { Text("Play Gesture") },
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
                                 host.session.playGestureItem(item)
                             },
                         )
                         ListItem(
                             headlineContent = { Text("Activate Gesture") },
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
                                 host.session.activateGesture(item)
                             },
@@ -929,7 +953,7 @@ private fun InventoryActionBottomSheet(
                 ListItem(
                     headlineContent = { Text("New Folder") },
                     leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                    modifier = Modifier.clickable { onCreateSubfolder(parentForNew) },
+                    modifier = Modifier.clickable(role = Role.Button) { onCreateSubfolder(parentForNew) },
                 )
             }
 
@@ -937,7 +961,7 @@ private fun InventoryActionBottomSheet(
                 ListItem(
                     headlineContent = { Text("Rename") },
                     leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    modifier = Modifier.clickable { onRename(target) },
+                    modifier = Modifier.clickable(role = Role.Button) { onRename(target) },
                 )
             }
 
@@ -945,7 +969,7 @@ private fun InventoryActionBottomSheet(
                 ListItem(
                     headlineContent = { Text("Move to Folder…") },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
-                    modifier = Modifier.clickable { onMove(target) },
+                    modifier = Modifier.clickable(role = Role.Button) { onMove(target) },
                 )
             }
 
@@ -953,7 +977,7 @@ private fun InventoryActionBottomSheet(
                 ListItem(
                     headlineContent = { Text("Move to Trash") },
                     leadingContent = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                    modifier = Modifier.clickable { onMoveToTrash(target) },
+                    modifier = Modifier.clickable(role = Role.Button) { onMoveToTrash(target) },
                 )
             }
 
@@ -969,7 +993,7 @@ private fun InventoryActionBottomSheet(
                             tint = MaterialTheme.colorScheme.error,
                         )
                     },
-                    modifier = Modifier.clickable { onDeletePermanentlyRequest(target) },
+                    modifier = Modifier.clickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
                 )
             }
 
@@ -985,7 +1009,7 @@ private fun InventoryActionBottomSheet(
                             tint = MaterialTheme.colorScheme.error,
                         )
                     },
-                    modifier = Modifier.clickable { onEmptyTrashRequest() },
+                    modifier = Modifier.clickable(role = Role.Button) { onEmptyTrashRequest() },
                 )
             }
 
@@ -1272,7 +1296,10 @@ fun GroupsScreen(host: ViewerHost) {
                     )
                     if (groups.size > 1 && liveNotices.isNotEmpty()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             FilterChip(
@@ -1507,7 +1534,14 @@ fun ParcelScreen(host: ViewerHost) {
     val p = parcel
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Region: ${region?.name ?: "—"}", style = MaterialTheme.typography.titleSmall)
-        if (p == null) { Text("Waiting for parcel data from the region.", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+        if (p == null) {
+            Text(
+                "Waiting for parcel data from the region.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+            return@Column
+        }
         Text(p.name.ifBlank { "Unnamed parcel" }, style = MaterialTheme.typography.titleLarge)
         if (p.description.isNotBlank()) Text(p.description)
         Text("Area: ${p.areaSqm} m²")
@@ -1588,7 +1622,10 @@ fun ObjectsScreen(host: ViewerHost) {
                 text = msg,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).testTag("objects_status_banner"),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .linkpointPoliteStatus()
+                    .testTag("objects_status_banner"),
             )
         }
         LazyColumn(Modifier.fillMaxSize().testTag("nearby_objects_list")) {
@@ -1616,7 +1653,7 @@ fun ObjectsScreen(host: ViewerHost) {
 
                 ListItem(
                     modifier = Modifier
-                        .clickable { detailsHit = hitForRow() }
+                        .clickable(role = Role.Button) { detailsHit = hitForRow() }
                         .testTag("objects_row_${o.localId}"),
                     headlineContent = {
                         Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)

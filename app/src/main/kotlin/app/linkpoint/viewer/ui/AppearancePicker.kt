@@ -4,13 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -27,11 +27,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
 
 /**
  * Reusable Layout Pack + Colour Pack switcher rendered inside a [ModalBottomSheet],
@@ -143,7 +144,12 @@ fun LazyListScope.appearanceSettingsItems(
     }
 
     item(key = "grid_layout_packs") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             for (pair in LayoutPacks.ALL.chunked(2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -181,7 +187,8 @@ fun LazyListScope.appearanceSettingsItems(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (fam in PaletteFamily.entries) {
@@ -202,12 +209,21 @@ fun LazyListScope.appearanceSettingsItems(
         Palettes.ALL.filter { it.family() == selectedFamily }
     }
 
-    items(filtered, key = { "palette_${it.key}" }) { p ->
-        PaletteRow(
-            palette = p,
-            selected = currentPaletteKey == p.key,
-            onClick = { onSelectPalette(p.key) },
-        )
+    item(key = "list_colour_packs") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (p in filtered) {
+                PaletteRow(
+                    palette = p,
+                    selected = currentPaletteKey == p.key,
+                    onClick = { onSelectPalette(p.key) },
+                )
+            }
+        }
     }
 }
 
@@ -226,7 +242,11 @@ private fun LayoutPackTile(
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.RadioButton,
+            )
             .testTag("layout_pack_${pack.key}"),
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
@@ -255,7 +275,7 @@ private fun LayoutPackTile(
                     ) {
                         Icon(
                             Icons.Filled.Check,
-                            contentDescription = "Selected layout",
+                            contentDescription = null,
                             modifier = Modifier
                                 .padding(3.dp)
                                 .size(14.dp),
@@ -365,64 +385,41 @@ private fun PaletteRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
-            .testTag("palette_${palette.key}"),
+            .defaultMinSize(minHeight = 56.dp),
         shape = MaterialTheme.shapes.small,
         color = bgColor,
         contentColor = cs.onSurface,
         border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
     ) {
-        Row(
+        ThemedRadioRow(
+            title = palette.name,
+            summary = palette.note,
+            selected = selected,
+            onClick = onClick,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            RadioButton(
-                selected = selected,
-                onClick = onClick,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(MaterialTheme.shapes.extraSmall)
-                            .background(Color(palette.c.getValue(k)))
-                            .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
-                    )
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("palette_${palette.key}"),
+            leadingPreview = {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(Color(palette.c.getValue(k)))
+                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                        )
+                    }
                 }
-            }
-            Column(Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = palette.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(
-                        imageVector = if (palette.light) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                        contentDescription = if (palette.light) "Light palette" else "Dark palette",
-                        modifier = Modifier.size(13.dp),
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = palette.note,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            },
+            titleAccessory = {
+                Icon(
+                    imageVector = if (palette.light) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    contentDescription = if (palette.light) "Light palette" else "Dark palette",
+                    modifier = Modifier.size(13.dp),
+                    tint = cs.onSurfaceVariant,
                 )
-            }
-        }
+            },
+        )
     }
 }

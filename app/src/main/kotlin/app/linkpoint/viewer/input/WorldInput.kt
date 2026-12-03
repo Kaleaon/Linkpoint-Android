@@ -429,7 +429,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         _connectedGamepads.value = names.distinct()
     }
 
-    /** Called by MainActivity.dispatchKeyEvent. Returns true when consumed. */
+    /** Called by MainActivity's Window.Callback.dispatchKeyEvent. Returns true when consumed. */
     fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         val isGamepadKey = isGamepadSource(event.source) || isGamepadButtonCode(keyCode)

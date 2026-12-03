@@ -42,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -59,9 +58,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
@@ -69,13 +68,16 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -190,13 +192,22 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 },
             ) {
                 if (loading) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
+                    ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                         Text("Syncing outfit folders…", style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 status?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
                 }
             }
         }
@@ -236,7 +247,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = null, tint = cs.primary)
+                    Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary)
                     Text(
                         text = folder.name,
                         style = MaterialTheme.typography.bodyMedium,
@@ -425,7 +436,18 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 modifier = Modifier.weight(1f).padding(start = 6.dp),
             )
             if (loading) {
-                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.linkpointPoliteStatus("Loading…", mergeDescendants = true),
+                ) {
+                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    Text(
+                        text = "Loading…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                }
             }
         }
         status?.let {
@@ -433,7 +455,9 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 text = it,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.primary,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .linkpointPoliteStatus(),
             )
         }
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -446,8 +470,8 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
             items(folders, key = { it.id }) { folder ->
                 ListItem(
                     headlineContent = { Text(folder.name) },
-                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null, tint = cs.primary) },
-                    modifier = Modifier.clickable { path = path + folder.id },
+                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary) },
+                    modifier = Modifier.clickable(role = Role.Button) { path = path + folder.id },
                 )
             }
             items(items, key = { it.id }) { item ->
@@ -517,7 +541,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                     items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
                         ListItem(
                             headlineContent = { Text(ptName) },
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clickable(role = Role.Button) {
                                 val ok = host.session.attachInventoryItem(pendingAttach, ptId)
                                 status = if (ok) "Attached ${pendingAttach.name} to $ptName" else "Blocked by RLVa"
                                 attachPickerItem = null
@@ -594,7 +618,12 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     }
                 }
                 syncStatus?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
                 }
             }
         }
@@ -604,25 +633,14 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
             }
             items(sliders, key = { it.id }) { spec ->
                 val value = VisualParams.readSlider(params, spec)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(spec.label, style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            "${(value * 100f).roundToInt()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                        )
-                    }
-                    Slider(
-                        value = value,
-                        onValueChange = { applyParams(VisualParams.writeSlider(params, spec, it)) },
-                        valueRange = 0f..1f,
-                        modifier = Modifier.testTag("shape_slider_${spec.id}"),
-                    )
-                }
+                ThemedLabeledSlider(
+                    label = spec.label,
+                    value = value,
+                    onValueChange = { applyParams(VisualParams.writeSlider(params, spec, it)) },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
+                )
             }
         }
     }
@@ -677,7 +695,7 @@ private fun TextureUploadTab(host: ViewerHost) {
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .worldTextInputFocus(host.worldInput)
                     .testTag("upload_texture_name"),
             )
             Button(
@@ -694,8 +712,22 @@ private fun TextureUploadTab(host: ViewerHost) {
                 Spacer(Modifier.size(8.dp))
                 Text(if (uploading) "Uploading…" else "Choose Image & Upload")
             }
-            statusMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.primary) }
-            errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error) }
+            statusMsg?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.primary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+            errorMsg?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
         }
     }
 }

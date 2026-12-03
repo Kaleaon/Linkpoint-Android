@@ -19,8 +19,8 @@ import kotlin.math.sqrt
  * still hit it); only its faces are hidden.
  *
  * The mesh handed in is the prim's local-frame geometry ([PrimVolume.build]
- * for parametric prims). Mesh/sculpt prims are [Plan.NotWater] for now: the
- * spec says any shape works, but supplying a mesh as a [PrimMesh] needs the
+ * for parametric prims). Sculpt prims are [Plan.NotWater] for now: the spec
+ * says any shape works, but supplying a sculpt as a [PrimMesh] needs the
  * LlMesh→PrimMesh conversion, which is a follow-up — the surface/level math
  * here is shape-agnostic once the mesh arrives.
  *
@@ -74,6 +74,8 @@ object WaterPrimRender {
      */
     data class ResolvedWaterParams(
         val colour: Rgb,
+        /** Face 0 alpha (spec §2): the wall colour's alpha — the plain prim's own side faces, as other viewers see them. */
+        val wallAlpha: Float,
         val clarity: Float,
         val fogDensity: Float,
         val fogModifier: Float,
@@ -117,9 +119,11 @@ object WaterPrimRender {
         worldRotation: Quat = obj.rotation,
     ): Plan {
         if (settings.isDisplacer) return Plan.Displacer(settings.displacerCut, settings.wakeStrength)
-        // Mesh/sculpt prims: the surface math is shape-agnostic, but this
-        // module only receives parametric-prim meshes today.
-        if (obj.sculpt?.kind == SculptKind.MESH) return Plan.NotWater
+        // Any sculpt (map or mesh): the drawn shape is the sculpt, not the
+        // parametric volume, so the parametric surface math does not apply.
+        // Supplying a sculpt as a PrimMesh (LlMesh→PrimMesh) is the
+        // follow-up that lifts this; until then sculpt prims are NotWater.
+        if (obj.sculpt != null) return Plan.NotWater
         val surface = surfaceFaceIndices(mesh, obj.scale)
         if (surface.isEmpty()) return Plan.NotWater
         val level = waterLevel(mesh, surface, obj.scale, worldPosition, worldRotation)
@@ -183,6 +187,130 @@ object WaterPrimRender {
         return top
     }
 
+    /** World-space XY footprint of the water surface, as a de-indexed triangle soup at z = 0. */
+    data class SurfaceGeometry(val positions: FloatArray, val indexCount: Int)
+
+    /**
+     * The surface faces' triangles in world space, projected to the XY plane
+     * at z = 0: water.mat's vertex stage lifts every vertex to
+     * [Plan.Water.waterLevel], so the mesh carries world XY only and the
+     * entity transform stays identity (the region water quad works the same
+     * way). A tilted top face projects to its footprint — the water surface
+     * is flat at the plan's level by the spec's rule, whatever the prim's
+     * tilt; overlapping projected triangles blend like the region water's
+     * single quad. Empty indices fall back to the face's vertex order.
+     */
+    fun surfaceFootprint(
+        plan: Plan.Water,
+        mesh: PrimMesh,
+        worldPosition: Vec3,
+        worldRotation: Quat,
+        scale: Vec3,
+    ): SurfaceGeometry {
+        val wanted = plan.surfaceFaceIndices.toSet()
+        val positions = ArrayList<Float>()
+        for (face in mesh.faces) {
+            if (face.faceIndex !in wanted) continue
+            val idx = if (face.indices.isNotEmpty()) face.indices else IntArray(face.vertexCount) { it }
+            for (vi in idx) {
+                val local = Vec3(face.positions[vi * 3], face.positions[vi * 3 + 1], face.positions[vi * 3 + 2])
+                val world = worldPosition + worldRotation.rotate(scaled(local, scale))
+                positions += world.x; positions += world.y; positions += 0f
+            }
+        }
+        val out = positions.toFloatArray()
+        return SurfaceGeometry(out, out.size / 3)
+    }
+
+    /** The four side walls of a finite water box, as a de-indexed triangle soup in world space. */
+    data class WallGeometry(
+        val positions: FloatArray,
+        val normals: FloatArray,
+        val uvs: FloatArray,
+        val indexCount: Int,
+    )
+
+    /**
+     * The side walls of a finite water box (spec §4: "visible side walls"):
+     * the four vertical faces of the box, from its bottom to the water
+     * level, in world space. Only [Plan.Water.isFiniteBox] plans have walls
+     * — any other shape returns an empty geometry (indexCount 0).
+     *
+     * The walls are built from the mesh's local bounds, NOT the plan's
+     * world AABB: a yaw-rotated box's AABB is wider than the box itself, so
+     * AABB walls would float outside the prim. Each wall is two triangles
+     * (6 vertices, 24 total); the top edge sits at the plan's water level
+     * and the bottom edge at the box's world-space bottom; uvs run 0..1
+     * across each wall and 0 at the bottom to 1 at the top.
+     *
+     * Normals point outward from the box centre, so the lighting stays
+     * right under a mirrored (negative-scale) box too. Walls whose width
+     * or height is ~0 are skipped — they are invisible anyway — and a box
+     * whose bottom is at or above its water level (a mirrored box) has no
+     * walls at all.
+     */
+    fun wallGeometry(
+        plan: Plan.Water,
+        mesh: PrimMesh,
+        worldPosition: Vec3,
+        worldRotation: Quat,
+        scale: Vec3,
+    ): WallGeometry {
+        if (!plan.isFiniteBox) return WallGeometry(FloatArray(0), FloatArray(0), FloatArray(0), 0)
+        val b = mesh.bounds() ?: return WallGeometry(FloatArray(0), FloatArray(0), FloatArray(0), 0)
+        val topZ = plan.waterLevel
+        val bottomZ = worldPosition.z + b[2] * scale.z
+        if (bottomZ >= topZ) return WallGeometry(FloatArray(0), FloatArray(0), FloatArray(0), 0)
+        // Footprint corners in world space (yaw-only rotation leaves z
+        // alone, so the corners are computed at local z = 0 and take their
+        // z from bottomZ/topZ): (minX,minY), (maxX,minY), (maxX,maxY),
+        // (minX,maxY).
+        val footprint = Array(4) { i ->
+            val lx = if (i == 0 || i == 3) b[0] else b[3]
+            val ly = if (i == 0 || i == 1) b[1] else b[4]
+            val w = worldPosition + worldRotation.rotate(Vec3(lx * scale.x, ly * scale.y, 0f))
+            Vec3(w.x, w.y, 0f)
+        }
+        val cx = footprint.sumOf { it.x.toDouble() }.toFloat() / 4f
+        val cy = footprint.sumOf { it.y.toDouble() }.toFloat() / 4f
+        // Walls as (from, to) footprint pairs for the bottom edge, ordered
+        // so the quad is CCW seen from outside: y=min (fp0→fp1), y=max
+        // (fp2→fp3), x=max (fp1→fp2), x=min (fp3→fp0). Each wall's four
+        // vertices are (from,bottom), (to,bottom), (to,top), (from,top).
+        val walls = arrayOf(0 to 1, 2 to 3, 1 to 2, 3 to 0)
+        val positions = ArrayList<Float>()
+        val normals = ArrayList<Float>()
+        val uvs = ArrayList<Float>()
+        for ((from, to) in walls) {
+            val c0 = footprint[from]; val c1 = footprint[to]
+            // Skip a degenerate wall (zero width): it has no visible area
+            // and its outward normal would be undefined.
+            val wdx = c1.x - c0.x; val wdy = c1.y - c0.y
+            if (wdx * wdx + wdy * wdy < 1e-12f) continue
+            val midX = (c0.x + c1.x) / 2f
+            val midY = (c0.y + c1.y) / 2f
+            var nx = midX - cx; var ny = midY - cy
+            val len = sqrt(nx * nx + ny * ny)
+            if (len < 1e-6f) continue
+            nx /= len; ny /= len
+            // (bottom-left, bottom-right, top-right, top-left) as
+            // (bl, br, tr, tl); triangles (bl, br, tr) + (bl, tr, tl).
+            val verts = arrayOf(
+                Triple(c0.x, c0.y, bottomZ), Triple(c1.x, c1.y, bottomZ),
+                Triple(c1.x, c1.y, topZ), Triple(c0.x, c0.y, topZ),
+            )
+            val vertUvs = arrayOf(0f to 0f, 1f to 0f, 1f to 1f, 0f to 1f)
+            for (vi in intArrayOf(0, 1, 2, 0, 2, 3)) {
+                val v = verts[vi]
+                positions += v.first; positions += v.second; positions += v.third
+                normals += nx; normals += ny; normals += 0f
+                uvs += vertUvs[vi].first; uvs += vertUvs[vi].second
+            }
+        }
+        val pos = positions.toFloatArray()
+        return WallGeometry(pos, normals.toFloatArray(), uvs.toFloatArray(), pos.size / 3)
+    }
+
     /** World-space AABB of the mesh: the 8 corners of the local bounds, scaled, rotated, translated. */
     fun worldBounds(mesh: PrimMesh, scale: Vec3, worldPosition: Vec3, worldRotation: Quat): FloatArray? {
         val b = mesh.bounds() ?: return null
@@ -206,6 +334,7 @@ object WaterPrimRender {
         val clarity = WaterPrim.clarityFromEntry(entry)
         return ResolvedWaterParams(
             colour = WaterPrim.faceZeroRgb(entry),
+            wallAlpha = WaterPrim.faceZeroAlpha(entry),
             clarity = clarity,
             fogDensity = WaterPrim.fogDensityFromClarity(clarity),
             fogModifier = settings.underwaterFogModifier ?: eep.fogMod.toFloat(),

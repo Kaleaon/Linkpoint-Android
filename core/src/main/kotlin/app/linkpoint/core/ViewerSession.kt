@@ -2821,7 +2821,7 @@ class ViewerSession(
 
     /**
      * Query an object's `PayPriceReply` (Low 162) via `RequestPayPrice` (Low 161), and also
-     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 9) + owner `UUIDNameRequest` so
+     * request its `ObjectPropertiesFamily` (Medium 5 -> Medium 10) + owner `UUIDNameRequest` so
      * both object name and owner name are known before user confirmation (`llfloaterpay.cpp`).
      */
     suspend fun requestObjectPayPrice(
