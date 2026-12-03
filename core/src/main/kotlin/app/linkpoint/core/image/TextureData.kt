@@ -1,12 +1,23 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
-import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.capabilityAssetUrl
+import app.linkpoint.core.net.completedFailureOrNull
+import app.linkpoint.core.net.completedValueOrNull
+import app.linkpoint.core.net.isCompletedSuccess
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** A texture ready for the GPU: RGBA8 mip levels, level 0 first, each level's first row being the *bottom* of the image (v = 0). */
 class TextureData(
@@ -16,6 +27,8 @@ class TextureData(
     val levels: List<ByteArray>,
     /** True when the image carries an alpha channel and every single pixel has alpha == 0 (e.g. full-body avatar alpha mask). */
     val isFullyTransparent: Boolean = false,
+    /** True when this decoded texture is a lower-resolution predictive preview mipmap awaiting full-res upgrade. */
+    val isPreviewMip: Boolean = false,
 ) {
     fun levelWidth(l: Int) = max(1, width shr l)
     fun levelHeight(l: Int) = max(1, height shr l)
@@ -23,7 +36,7 @@ class TextureData(
 
 object TextureOps {
     /** Expand a decoded image to RGBA, flip it so row 0 is the bottom, and build the full mip chain. */
-    fun fromImage(img: J2kImage): TextureData {
+    fun fromImage(img: J2kImage, isPreviewMip: Boolean = false): TextureData {
         val w = img.width; val h = img.height; val c = img.components
         val rgba = ByteArray(w * h * 4)
         var hasAlpha = false
@@ -47,7 +60,7 @@ object TextureOps {
             }
         }
         val fullyTransparent = (c == 2 || c == 4) && w > 0 && h > 0 && !hasOpaque
-        return TextureData(w, h, hasAlpha, mipChain(rgba, w, h), fullyTransparent)
+        return TextureData(w, h, hasAlpha, mipChain(rgba, w, h), fullyTransparent, isPreviewMip)
     }
 
     /** Box-filtered mip chain down to 1x1. */
@@ -74,51 +87,240 @@ object TextureOps {
 }
 
 /**
- * Downloads textures from the region's GetTexture capability and decodes them (JPEG 2000). Large
- * textures are decoded at reduced resolution ([maxDimension]); results and failures are remembered.
+ * Downloads textures from the region's GetTexture capability and decodes them (JPEG 2000).
+ *
+ * Supports two-tier progressive decoding:
+ *  1. **Predictive low-res mipmaps ([requestMip] / [peekMip]):** Quickly decodes only the
+ *     coarse JPEG 2000 wavelet levels (e.g., 32–128 px) for objects in the player's immediate
+ *     outer frustum before they enter the viewport, keeping CPU decode and RAM tiny.
+ *  2. **Full-resolution viewport textures ([request] / [peek]):** Decodes up to [maxDimension]
+ *     reusing the already-downloaded/disk-cached J2K codestream with zero duplicate HTTP fetches.
  */
 class TextureFetcher(
-    http: Http,
-    scope: CoroutineScope,
-    capability: () -> String?,
-    private val maxDimension: Int = 512,
+    private val http: Http,
+    private val scope: CoroutineScope,
+    private val capability: () -> String?,
+    val maxDimension: Int = 512,
     maxConcurrent: Int = 2,
-    diskCache: DiskByteCache? = null,
+    private val diskCache: DiskByteCache? = null,
+    maxPreloadConcurrent: Int = 2,
 ) {
-    private val cache = CapabilityAssetCache(
-        http = http,
-        scope = scope,
-        capability = capability,
-        queryParam = "texture_id",
-        label = "Texture",
-        maxConcurrent = maxConcurrent,
-        headers = mapOf("Accept" to "image/x-j2c"),
-        timeoutMs = 60_000,
-        dispatcher = Dispatchers.Default,
-        diskCache = diskCache,
-        cacheKeyPrefix = "tex",
-    ) { rawBytes ->
-        val first = J2kDecoder.decode(rawBytes, discardLevels = J2kHeader.discardLevelsFor(rawBytes, maxDimension))
-        TextureOps.fromImage(first)
+    private val fullGate = Semaphore(maxConcurrent.coerceAtLeast(1))
+    private val preloadGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
+    private val httpGate = Semaphore((maxConcurrent + maxPreloadConcurrent).coerceAtLeast(2))
+
+    private val fullCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
+    private val mipCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
+    private val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
+
+    /** Small bounded in-memory raw J2K ring for preview->full promotion when [diskCache] is null. */
+    private val rawMemLock = Any()
+    private val rawMemLru = object : LinkedHashMap<UUID, ByteArray>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, ByteArray>?): Boolean =
+            size > MAX_IN_MEMORY_RAW_PROMOTION
     }
 
-    fun peek(id: UUID): TextureData? = cache.peek(id)
+    private val _preloadedMipCount = AtomicLong(0L)
+    private val _upgradedToFullCount = AtomicLong(0L)
 
-    fun failure(id: UUID): Throwable? = cache.failure(id)
+    /** Total number of predictive low-res preview mipmaps decoded since session start. */
+    val preloadedMipCount: Long get() = _preloadedMipCount.get()
+
+    /** Total number of textures promoted from a predictive preview mipmap to full resolution. */
+    val upgradedToFullCount: Long get() = _upgradedToFullCount.get()
+
+    /** Full-resolution decoded texture, or null while downloading/decoding or failed. */
+    fun peek(id: UUID): TextureData? = fullCache[id]?.completedValueOrNull()
+
+    /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
+    fun peekMip(id: UUID): TextureData? = mipCache[id]?.completedValueOrNull()
+
+    /** Returns full-resolution [TextureData] if ready, otherwise the predictive preview mipmap if ready. */
+    fun peekBest(id: UUID): TextureData? = peek(id) ?: peekMip(id)
+
+    /** True when either a full-resolution fetch or a predictive preview mip fetch is active or decoded. */
+    fun hasAny(id: UUID): Boolean = fullCache.containsKey(id) || mipCache.containsKey(id)
+
+    fun failure(id: UUID): Throwable? =
+        fullCache[id]?.completedFailureOrNull() ?: mipCache[id]?.completedFailureOrNull()
 
     /**
-     * Drop the decoded pixels of a finished texture once they have been uploaded elsewhere (the GPU), so they do not
-     * pile up on the heap. Failures are kept so a bad texture is not requested again; a released texture is fetched
-     * again only if it is requested again (reloaded locally from disk cache when present).
+     * Drop the decoded pixels of a finished full-resolution texture once uploaded to the GPU, so
+     * they do not pile up on the heap. Failures are kept so bad textures are not re-requested.
      */
-    fun release(id: UUID) = cache.release(id)
+    fun release(id: UUID) {
+        val d = fullCache[id]
+        if (d != null && d.isCompletedSuccess()) {
+            fullCache.remove(id, d)
+        }
+        releaseMip(id)
+        synchronized(rawMemLock) { rawMemLru.remove(id) }
+    }
 
-    val pending: Int get() = cache.pending
+    /** Drop decoded pixels of a completed predictive preview mipmap (e.g., after GPU upload). */
+    fun releaseMip(id: UUID) {
+        val m = mipCache[id]
+        if (m != null && m.isCompletedSuccess()) {
+            mipCache.remove(id, m)
+        }
+    }
 
-    /** Start the download if it has not started. Returns false while no capability is known yet and nothing is cached. */
-    fun request(id: UUID): Boolean = cache.request(id) != null
+    /** Number of full-resolution texture jobs currently in flight. */
+    val pending: Int get() = fullCache.values.count { !it.isCompleted }
 
-    fun clear() = cache.clear()
+    /** Number of predictive low-res mipmap preload jobs currently in flight. */
+    val preloadPending: Int get() = mipCache.values.count { !it.isCompleted }
+
+    /**
+     * Start a full-resolution texture download/decode if not already started.
+     * Reuses cached/in-flight raw J2K bytes if a predictive mip preload already downloaded them.
+     * Returns false while no capability is known yet and nothing is cached.
+     */
+    fun request(id: UUID): Boolean {
+        fullCache[id]?.let {
+            it.start()
+            return true
+        }
+        val cacheKey = cacheKeyFor(id)
+        val cap = capability()
+        if (cap == null && !hasLocalRaw(id, cacheKey)) return false
+
+        val hadPreview = mipCache.containsKey(id)
+        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            fullGate.withPermit {
+                runCatching {
+                    val rawBytes = fetchRawBytes(id, cacheKey, cap)
+                    val discard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
+                    val img = J2kDecoder.decode(rawBytes, discardLevels = discard)
+                    val data = TextureOps.fromImage(img, isPreviewMip = false)
+                    if (hadPreview || mipCache.remove(id) != null) {
+                        _upgradedToFullCount.incrementAndGet()
+                    }
+                    synchronized(rawMemLock) { rawMemLru.remove(id) }
+                    data
+                }
+            }
+        }
+        val prior = fullCache.putIfAbsent(id, job)
+        if (prior != null) {
+            job.cancel()
+            prior.start()
+            return true
+        }
+        job.start()
+        return true
+    }
+
+    /**
+     * Predictively preload a lower-resolution JPEG 2000 mipmap (bounded by [targetMaxDimension])
+     * for an object approaching the player's viewport.
+     *
+     * Never duplicates an active full-resolution fetch or an already-queued preview mip, and runs
+     * on its own preload concurrency gate so active viewport textures are never starved.
+     *
+     * Returns `true` if a new predictive mip preload was queued, or `false` if already present,
+     * failed, or no capability is available.
+     */
+    fun requestMip(id: UUID, targetMaxDimension: Int = DEFAULT_PRELOAD_MIP_DIM): Boolean {
+        if (fullCache.containsKey(id) || mipCache.containsKey(id)) return false
+        val cacheKey = cacheKeyFor(id)
+        val cap = capability()
+        if (cap == null && !hasLocalRaw(id, cacheKey)) return false
+
+        val clampedTarget = targetMaxDimension.coerceIn(MIN_PRELOAD_MIP_DIM, maxDimension)
+        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            preloadGate.withPermit {
+                runCatching {
+                    val rawBytes = fetchRawBytes(id, cacheKey, cap)
+                    val mipDiscard = J2kHeader.discardLevelsFor(rawBytes, clampedTarget)
+                    val fullDiscard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
+                    val isPreview = mipDiscard > fullDiscard
+                    val img = J2kDecoder.decode(rawBytes, discardLevels = mipDiscard)
+                    val data = TextureOps.fromImage(img, isPreviewMip = isPreview)
+                    if (isPreview) {
+                        _preloadedMipCount.incrementAndGet()
+                        if (diskCache == null) {
+                            synchronized(rawMemLock) { rawMemLru[id] = rawBytes }
+                        }
+                    } else {
+                        // Source texture is already <= targetMaxDimension: promote directly to fullCache
+                        // so entering the viewport never triggers a redundant second decode.
+                        fullCache.putIfAbsent(id, kotlinx.coroutines.CompletableDeferred(Result.success(data)))
+                        _preloadedMipCount.incrementAndGet()
+                    }
+                    data
+                }
+            }
+        }
+        val prior = mipCache.putIfAbsent(id, job)
+        if (prior != null) {
+            job.cancel()
+            return false
+        }
+        job.start()
+        return true
+    }
+
+    fun clear() {
+        fullCache.clear()
+        mipCache.clear()
+        inFlightRaw.clear()
+        synchronized(rawMemLock) { rawMemLru.clear() }
+    }
+
+    private fun cacheKeyFor(id: UUID): String = "tex_$id"
+
+    private fun hasLocalRaw(id: UUID, cacheKey: String): Boolean {
+        if (diskCache?.contains(cacheKey) == true) return true
+        if (inFlightRaw.containsKey(id)) return true
+        return synchronized(rawMemLock) { rawMemLru.containsKey(id) }
+    }
+
+    private suspend fun fetchRawBytes(id: UUID, cacheKey: String, capturedCap: String?): ByteArray {
+        synchronized(rawMemLock) { rawMemLru[id] }?.let { return it }
+        diskCache?.get(cacheKey)?.let { return it }
+
+        val existing = inFlightRaw[id]
+        if (existing != null) {
+            existing.start()
+            return existing.await().getOrThrow()
+        }
+
+        val downloadJob = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            httpGate.withPermit {
+                runCatching {
+                    diskCache?.get(cacheKey) ?: run {
+                        val activeCap = capturedCap ?: capability()
+                            ?: throw IOException("No capability for Texture $id")
+                        val url = capabilityAssetUrl(activeCap, "texture_id", id)
+                        val r = http.get(url, HEADERS, TIMEOUT_MS)
+                        if (!r.ok) throw IOException("Texture $id: HTTP ${r.status}")
+                        diskCache?.put(cacheKey, r.body)
+                        r.body
+                    }
+                }
+            }
+        }
+        val winner = inFlightRaw.putIfAbsent(id, downloadJob) ?: downloadJob
+        if (winner !== downloadJob) {
+            downloadJob.cancel()
+        }
+        winner.start()
+        return try {
+            winner.await().getOrThrow()
+        } finally {
+            inFlightRaw.remove(id, winner)
+        }
+    }
+
+    companion object {
+        const val MIN_PRELOAD_MIP_DIM: Int = 32
+        const val DEFAULT_PRELOAD_MIP_DIM: Int = 64
+        const val AVATAR_PRELOAD_MIP_DIM: Int = 128
+        private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
+        private const val TIMEOUT_MS: Int = 60_000
+        private val HEADERS = mapOf("Accept" to "image/x-j2c")
+    }
 }
 
 /** Reads just the image size from a codestream or JP2 file. */

@@ -12,7 +12,13 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 /** The uploaded texture plus its decoded width (the spot-projector pass needs the width for `PROJECTOR_LOD` = log2(width) — design §6, E-3 material pass, session 246; the fetcher releases decoded pixels after upload, so the width is remembered here). */
-class GpuTexture(val texture: Texture, val hasAlpha: Boolean, val width: Int, val isFullyTransparent: Boolean = false)
+class GpuTexture(
+    val texture: Texture,
+    val hasAlpha: Boolean,
+    val width: Int,
+    val isFullyTransparent: Boolean = false,
+    val isPreviewMip: Boolean = false,
+)
 
 /**
  * Turns fetched, decoded textures into Filament textures (with their mip chains) on first use.
@@ -41,6 +47,9 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     private var frame = 0L
     private var bytesUsed = 0L
     private var uploadsThisFrame = 0
+    /** True when at least one already-decoded texture was deferred by [MAX_UPLOADS_PER_FRAME] this frame. */
+    var uploadsDeferredThisFrame: Boolean = false
+        private set
     /** Configurable GPU texture VRAM cap in bytes (updated live from Settings -> VRAM Budget). */
     @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
 
@@ -60,20 +69,95 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = mediaBytesUsed
 
-    /** Called once per frame so a burst of arrivals does not stall one frame. */
-    fun beginFrame() { uploadsThisFrame = 0; usedThisFrame.clear(); frame++ }
+    /** Number of predictive low-res preview mipmaps currently resident in VRAM awaiting full-res promotion. */
+    val previewMipCount: Int get() = textures.values.count { it.isPreviewMip }
+    /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */
+    var upgradedOnGpuCount: Int = 0
+        private set
 
-    /** The uploaded texture, or null while it is still downloading or decoding, or if it failed. */
+    /** Called once per frame so a burst of arrivals does not stall one frame. */
+    fun beginFrame() { uploadsThisFrame = 0; uploadsDeferredThisFrame = false; usedThisFrame.clear(); frame++ }
+
+    /** Inspect an already-uploaded GPU texture without triggering a fetch or upload. */
+    fun peekResident(id: UUID): GpuTexture? = mediaTextures[id] ?: textures[id]
+
+    /** True when this texture is already resident on the GPU at full resolution (not a preview mip). */
+    fun isResidentFull(id: UUID): Boolean =
+        mediaTextures.containsKey(id) || textures[id]?.isPreviewMip == false
+
+    /**
+     * Proactively upload an already-decoded predictive preview mipmap onto the GPU when spare
+     * per-frame upload budget remains, so the texture is immediately ready the frame it enters view.
+     */
+    fun warmPreviewMip(id: UUID): Boolean {
+        if (mediaTextures.containsKey(id) || textures.containsKey(id)) return false
+        if (uploadsThisFrame >= MAX_PRELOAD_UPLOADS_PER_FRAME) return false
+        val mip = fetcher.peekMip(id) ?: return false
+        uploadsThisFrame++
+        val b = TextureEviction.gpuBytes(mip)
+        evictFor(b)
+        textures[id] = upload(mip)
+        lastUsed[id] = frame
+        bytes[id] = b
+        bytesUsed += b
+        if (mip.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
+        return true
+    }
+
+    /**
+     * The uploaded texture, or null while downloading/decoding or failed.
+     *
+     * When a predictive low-res preview mipmap is available (either pre-uploaded or decoded in
+     * [TextureFetcher]), returns it immediately while triggering/completing full-resolution
+     * promotion in place so avatars and world objects never flash gray before sharpening.
+     */
     fun get(id: UUID): GpuTexture? {
         mediaTextures[id]?.let { mediaLastUsed[id] = System.currentTimeMillis(); return it }
-        textures[id]?.let { lastUsed[id] = frame; usedThisFrame += id; return it }
+        val existing = textures[id]
+        if (existing != null) {
+            lastUsed[id] = frame
+            usedThisFrame += id
+            if (!existing.isPreviewMip) return existing
+            // Preview mip is resident: ensure full-resolution decode is running and promote in place once ready.
+            fetcher.request(id)
+            val fullData = fetcher.peek(id)
+            if (fullData != null) {
+                if (uploadsThisFrame >= MAX_UPLOADS_PER_FRAME) {
+                    uploadsDeferredThisFrame = true
+                    return existing
+                }
+                uploadsThisFrame++
+                val newBytes = TextureEviction.gpuBytes(fullData)
+                val oldBytes = bytes[id] ?: 0L
+                evictFor((newBytes - oldBytes).coerceAtLeast(0L))
+                val upgraded = upload(fullData)
+                engine.destroyTexture(existing.texture)
+                textures[id] = upgraded
+                bytes[id] = newBytes
+                bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
+                fetcher.release(id)
+                upgradedOnGpuCount++
+                return upgraded
+            }
+            return existing
+        }
         if (!fetcher.request(id)) return null
-        val data = fetcher.peek(id) ?: return null
-        if (uploadsThisFrame >= MAX_UPLOADS_PER_FRAME) return null
+        val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
+        if (uploadsThisFrame >= MAX_UPLOADS_PER_FRAME) {
+            uploadsDeferredThisFrame = true
+            return null
+        }
         uploadsThisFrame++
         val b = TextureEviction.gpuBytes(data)
         evictFor(b)
-        return upload(data).also { textures[id] = it; lastUsed[id] = frame; usedThisFrame += id; bytes[id] = b; bytesUsed += b; fetcher.release(id) }
+        return upload(data).also {
+            textures[id] = it
+            lastUsed[id] = frame
+            usedThisFrame += id
+            bytes[id] = b
+            bytesUsed += b
+            if (data.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
+        }
     }
 
     fun failed(id: UUID): Boolean = fetcher.failure(id) != null
@@ -180,7 +264,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         buf.flip()
         t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
         if (levels > 1) t.generateMipmaps(engine)
-        return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent)
+        return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent, isPreviewMip = d.isPreviewMip)
     }
 
     fun destroy() {
@@ -190,5 +274,8 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         mediaTextures.clear(); mediaSizes.clear(); mediaBytes.clear(); mediaLastUsed.clear(); mediaBytesUsed = 0L
     }
 
-    private companion object { const val MAX_UPLOADS_PER_FRAME = 2 }
+    private companion object {
+        const val MAX_UPLOADS_PER_FRAME = 6
+        const val MAX_PRELOAD_UPLOADS_PER_FRAME = 4
+    }
 }

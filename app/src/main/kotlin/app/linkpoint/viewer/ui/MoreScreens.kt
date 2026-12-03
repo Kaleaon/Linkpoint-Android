@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -32,26 +33,27 @@ import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.logo.LinkpointLogo
-import app.linkpoint.viewer.update.UpdateSettingsRow
-import app.linkpoint.viewer.xr.OpenXrSessionManager
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
-import kotlin.math.roundToInt
 
 private enum class MoreScreen(val label: String) {
     GRID_SEARCH("Grid search"),
     OUTFITS("Outfits, wear & shape"),
     INVENTORY("Inventory"),
-    ASSET_UPLOAD("Upload mesh, sound & anim"),
+    ASSET_UPLOAD("Upload local assets"),
     GESTURES("Gestures"),
     AREA_SEARCH("Area search"),
     CONTROLS("Controls & keybindings"),
@@ -240,213 +242,150 @@ internal fun SettingsScreen(
     onOpenControls: () -> Unit = {},
     onOpenBugReports: () -> Unit = {},
 ) {
-    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val activeLayout = LocalLinkpointLayout.current
     val currentPalette by host.palette.collectAsState()
     val currentLayout by host.layout.collectAsState()
+    val activePalette = Palettes.byKey(currentPalette)
+    val activeGroup = activePalette.family()
+
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     val shadowDetail by host.shadowDetail.collectAsState()
     val shadowScale by host.shadowResolutionScale.collectAsState()
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
+    val lodFactor by host.lodFactor.collectAsState()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
+    val batterySaver by host.batterySaverEnabled.collectAsState()
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     val maxArc by host.maxAvatarComplexity.collectAsState()
-    val stereoPreview by host.stereoPreviewEnabled.collectAsState()
-    val xrIpdMm by host.xrIpdMm.collectAsState()
-    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
-    val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
+    val reportCount by host.bugReporter.reports.collectAsState()
+    val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
     var family by rememberSaveable { mutableStateOf(PaletteFamily.ALL) }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val graphicsLabel = remember(
+        drawDistanceMeters,
+        maxDrawnObjects,
+        lodFactor,
+        dynamicResolution,
+        shadowDetail,
+        shadowScale,
+        glowOn,
+        skyIbl,
+        gpuSkinning,
+        vramBudgetMb,
+        maxArc,
+        batterySaver,
+    ) {
+        val snap = GraphicsQualitySnapshot(
+            drawDistanceMeters = drawDistanceMeters,
+            maxDrawnObjects = maxDrawnObjects,
+            lodFactor = lodFactor,
+            dynamicResolutionEnabled = dynamicResolution,
+            shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowScale,
+            glowOn = glowOn,
+            dynamicSkyIbl = skyIbl,
+            gpuSkinningEnabled = gpuSkinning,
+            vramBudgetMb = vramBudgetMb,
+            maxAvatarComplexity = maxArc,
+        )
+        val base = WorldRenderOptimization.matchingPreset(snap)?.label
+            ?: "Custom (~${GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snap)).label})"
+        if (batterySaver) "$base · 30 FPS Eco" else base
+    }
+
+    val listGap = SettingsThemeStyle.listSpacing(activeLayout)
+    val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .testTag("settings_screen_root"),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .widthIn(max = 760.dp),
+            contentPadding = PaddingValues(activeLayout.spacingUnit + 4.dp),
+            verticalArrangement = Arrangement.spacedBy(listGap),
         ) {
             item(key = "settings_brand_header") {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LinkpointLogo(Modifier.size(84.dp))
-                    Text("Linkpoint", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Viewer: ${ViewerIdentity.IDENTITY}", style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        "${LayoutPacks.byKey(currentLayout).name} · ${Palettes.byKey(currentPalette).name}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Version ${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    UpdateSettingsRow(host)
-                }
-            }
-            appearanceSettingsItems(
-                currentLayoutKey = currentLayout,
-                currentPaletteKey = currentPalette,
-                selectedFamily = family,
-                onSelectFamily = { family = it },
-                onSelectLayout = host::setLayout,
-                onSelectPalette = host::setPalette,
-            )
-            item(key = "divider_controls") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            item(key = "header_controls") {
-                Text("Controls & Input", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            item(key = "setting_open_controls") {
-                OutlinedButton(
-                    onClick = onOpenControls,
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_controls"),
-                ) {
-                    Text("Edit Keyboard (SL Defaults) & Game Controller Bindings")
-                }
-            }
-            item(key = "divider_graphics") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            item(key = "header_graphics") {
-                Text("Graphics & Performance", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            item(key = "setting_sky_ibl") {
-                ThemedSwitchRow(
-                    title = "Dynamic sky lighting",
-                    summary = if (skyIbl) "Sky, reflections and light follow the region's day cycle"
-                    else "Off — flat sky, legacy lighting",
-                    checked = skyIbl,
-                    onCheckedChange = { on -> host.setDynamicSkyIbl(on) },
+                SettingsHeroBanner(
+                    host = host,
+                    palette = activePalette,
+                    layout = activeLayout,
+                    activeGraphicsLabel = graphicsLabel,
                 )
             }
-            item(key = "setting_shadow_detail") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Shadow detail", style = MaterialTheme.typography.labelLarge)
-                    Column(
+            item(key = "settings_appearance_panel") {
+                AppearanceSettingsPanel(
+                    currentLayoutKey = currentLayout,
+                    currentPaletteKey = currentPalette,
+                    selectedFamily = family,
+                    onSelectFamily = { family = it },
+                    onSelectLayout = host::setLayout,
+                    onSelectPalette = host::setPalette,
+                )
+            }
+            item(key = "settings_graphics_panel") {
+                GraphicsSettingsPanel(
+                    host = host,
+                    presetGroup = activeGroup,
+                )
+            }
+            item(key = "settings_controls_panel") {
+                ThemedToolPanel(
+                    title = "Controls & Input",
+                    subtitle = if (hapticsEnabled) "Tactile haptics active · SL keyboard & gamepad bindings"
+                    else "Tactile haptics off · SL keyboard & gamepad bindings",
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONTROLS, activeGroup, cs, lp),
+                ) {
+                    ThemedSwitchRow(
+                        title = "Tactile Haptic Feedback",
+                        summary = if (hapticsEnabled) {
+                            "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
+                        } else {
+                            "Disabled — no vibration feedback for 3D viewport or settings controls"
+                        },
+                        checked = hapticsEnabled,
+                        onCheckedChange = { enabled ->
+                            host.setHapticFeedbackEnabled(enabled)
+                            if (enabled) {
+                                // Immediate confirmation pulse when re-enabling haptics
+                                LinkpointHaptics.performToggle(settingsView, checked = true, enabled = true)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_haptics_toggle"),
+                    )
+                    OutlinedButton(
+                        onClick = onOpenControls,
+                        shape = buttonShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_open_controls"),
                     ) {
-                        for ((v, label, note) in listOf(
-                            Triple(0, "None", "No shadows"),
-                            Triple(1, "Sun/Moon", "4-cascade PCF directional Sun/Moon shadow maps"),
-                            Triple(2, "Sun/Moon + Projectors", "Sun/Moon CSM + contact shadows + spot projectors"),
-                        )) {
-                            ThemedRadioRow(
-                                title = label,
-                                summary = note,
-                                selected = shadowDetail == v,
-                                onClick = { host.setShadowDetail(v) },
-                            )
-                        }
-                    }
-                    if (shadowDetail >= 1) {
-                        Spacer(Modifier.height(4.dp))
-                        ThemedLabeledSlider(
-                            label = "Shadow Map Resolution Scale",
-                            value = shadowScale,
-                            onValueChange = { host.setShadowResolutionScale(it) },
-                            valueRange = 0.5f..1.5f,
-                            unit = SliderValueUnit.MULTIPLIER,
-                            sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
-                        )
+                        Text("Edit Keyboard (SL Defaults) & Game Controller Bindings")
                     }
                 }
             }
-            item(key = "setting_gpu_skinning") {
-                ThemedSwitchRow(
-                    title = "GPU Hardware Bone Skinning",
-                    summary = if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
-                    else "Off — CPU vertex skinning fallback for all rigged meshes",
-                    checked = gpuSkinning,
-                    onCheckedChange = { host.setGpuSkinningEnabled(it) },
-                    modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
-                )
-            }
-            item(key = "setting_glow") {
-                ThemedSwitchRow(
-                    title = "Glow / bloom",
-                    summary = if (glowOn) "Glowing faces bloom — bright faces soften into the scene"
-                    else "Off — no bloom post-processing",
-                    checked = glowOn,
-                    onCheckedChange = { on -> host.setGlowOn(on) },
-                )
-            }
-            item(key = "setting_vram_budget") {
-                ThemedLabeledSlider(
-                    label = "GPU Texture VRAM Budget",
-                    summary = "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
-                    value = vramBudgetMb.toFloat(),
-                    onValueChange = { host.setVramBudgetMb(it.toInt()) },
-                    valueRange = 64f..1024f,
-                    unit = SliderValueUnit.MEGABYTES,
-                    sliderModifier = Modifier.testTag("settings_vram_slider"),
-                )
-            }
-            item(key = "setting_max_arc") {
-                ThemedLabeledSlider(
-                    label = "Max Avatar Complexity (ARC)",
-                    summary = "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate",
-                    value = maxArc.toFloat(),
-                    onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
-                    valueRange = 20_000f..350_000f,
-                    unit = SliderValueUnit.INTEGER,
-                    valueFormatter = { "${it.roundToInt()} ARC" },
-                    sliderModifier = Modifier.testTag("settings_arc_slider"),
-                )
-            }
-            item(key = "setting_stereo_xr") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ThemedSwitchRow(
-                        title = "OpenXR / Stereo Dual-Eye Mode",
-                        summary = "Runtime: ${xrStatus.runtimeName}" +
-                            if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
-                        checked = stereoPreview,
-                        onCheckedChange = { host.setStereoPreviewEnabled(it) },
-                        modifier = Modifier.testTag("settings_stereo_toggle"),
-                    )
-                    if (stereoPreview) {
-                        ThemedLabeledSlider(
-                            label = "Interpupillary Distance (IPD)",
-                            value = xrIpdMm,
-                            onValueChange = { host.setXrIpdMm(it) },
-                            valueRange = 55f..74f,
-                            unit = SliderValueUnit.MILLIMETERS,
-                            sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
-                        )
-                        ThemedSwitchRow(
-                            title = "Hardware IMU Head Tracking",
-                            summary = if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
-                            else "No rotation-vector sensor detected on this device",
-                            checked = xrHeadTracking,
-                            onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
-                            enabled = xrStatus.hasRotationSensor,
-                            modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
-                        )
-                    }
-                }
-            }
-            item(key = "divider_advanced") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            item(key = "header_advanced") {
-                Text("Advanced & RLVa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            item(key = "setting_rlva") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "settings_advanced_panel") {
+                ThemedToolPanel(
+                    title = "Advanced & RLVa",
+                    subtitle = if (rlvaEnabled) "RLVa active (${rlvaRestrictions.size} restrictions)" else "RLVa disabled",
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                ) {
                     ThemedSwitchRow(
                         title = "Enable RLVa (RestrainedLove API)",
                         summary = if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
@@ -458,7 +397,11 @@ internal fun SettingsScreen(
                     if (rlvaEnabled) {
                         OutlinedButton(
                             onClick = { showRlvaAudit = !showRlvaAudit },
-                            modifier = Modifier.testTag("settings_rlva_audit_button"),
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_rlva_audit_button"),
                         ) {
                             Text(if (showRlvaAudit) "Hide Active Restrictions" else "Inspect Active Restrictions (${rlvaRestrictions.size})")
                         }
@@ -469,16 +412,12 @@ internal fun SettingsScreen(
                 }
             }
             storageAndCacheSettingsItems(host)
-            item(key = "divider_bug_reporting") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            item(key = "header_bug_reporting") {
-                Text("Diagnostics & Automatic Bug Reporting", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            item(key = "setting_bug_reporting") {
-                val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
-                val reportCount by host.bugReporter.reports.collectAsState()
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "settings_diagnostics_panel") {
+                ThemedToolPanel(
+                    title = "Diagnostics & Automatic Bug Reporting",
+                    subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
+                ) {
                     ThemedSwitchRow(
                         title = "Automatic Crash & Error Capture",
                         summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
@@ -489,15 +428,13 @@ internal fun SettingsScreen(
                     )
                     OutlinedButton(
                         onClick = onOpenBugReports,
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_bug_reports"),
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_open_bug_reports"),
                     ) {
                         Text("Open Bug Reports & Mobile .filamat Shader Diagnostics (${reportCount.size})")
-                    }
-                    OutlinedButton(
-                        onClick = { host.openStitchLoop(ctx) },
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("settings_open_stitch_loop"),
-                    ) {
-                        Text("Open Google Stitch Loop (v${BuildConfig.VERSION_NAME})")
                     }
                 }
             }
@@ -642,7 +579,10 @@ private fun AddBlockDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add to block list") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier.selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

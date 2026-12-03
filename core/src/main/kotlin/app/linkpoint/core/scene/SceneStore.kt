@@ -60,8 +60,13 @@ class SceneStore {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
         avatarStates.compute(avatarId) { _, prev ->
             val nextRev = (prev?.revision ?: 0L) + 1L
+            val mergedTe = AvatarAppearanceResolver.mergeTextureEntries(
+                previous = prev?.textures,
+                incoming = parsedTe,
+                authoritative = true,
+            )
             (prev ?: AvatarAppearanceState(avatarId)).copy(
-                textures = parsedTe ?: prev?.textures,
+                textures = mergedTe,
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
                 appearanceVersion = appearanceVersion,
                 cofVersion = cofVersion,
@@ -160,8 +165,12 @@ class SceneStore {
                         val id = c.obj.fullId
                         val te = c.obj.textures
                         avatarStates.compute(id) { _, prev ->
-                            if (prev?.textures != null) prev
-                            else (prev ?: AvatarAppearanceState(id)).copy(textures = te, revision = (prev?.revision ?: 0L) + 1L)
+                            val merged = AvatarAppearanceResolver.mergeTextureEntries(
+                                previous = prev?.textures,
+                                incoming = te,
+                                authoritative = false,
+                            )
+                            (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
                         }
                     }
                     // A cap response that arrived before the object did: apply it
@@ -171,16 +180,31 @@ class SceneStore {
                     }
                 }
                 is ObjectChange.Motion -> objects.computeIfPresent(c.localId) { _, o ->
-                    val updated = o.copy(position = c.position, rotation = c.rotation, textures = c.textures ?: o.textures)
+                    val mergedObjTe = if (o.isAvatar && c.textures != null) {
+                        AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
+                    } else {
+                        c.textures ?: o.textures
+                    }
+                    val updated = o.copy(position = c.position, rotation = c.rotation, textures = mergedObjTe)
                     if (updated.isAvatar && updated.fullId != null && c.textures != null) {
                         val id = updated.fullId
                         avatarStates.compute(id) { _, prev ->
-                            (prev ?: AvatarAppearanceState(id)).copy(textures = c.textures, revision = (prev?.revision ?: 0L) + 1L)
+                            val merged = AvatarAppearanceResolver.mergeTextureEntries(
+                                previous = prev?.textures,
+                                incoming = c.textures,
+                                authoritative = false,
+                            )
+                            (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
                         }
                     }
                     updated
                 } ?: need.add(c.localId) // motion for an object we never heard of: ask for it
-                is ObjectChange.Killed -> objects.remove(c.localId)
+                is ObjectChange.Killed -> {
+                    val removed = objects.remove(c.localId)
+                    if (removed != null && removed.isAvatar && removed.fullId != null) {
+                        avatarStates.remove(removed.fullId)
+                    }
+                }
                 is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
             }
         }

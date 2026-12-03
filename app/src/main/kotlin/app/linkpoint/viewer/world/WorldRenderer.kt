@@ -2,13 +2,17 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.view.Choreographer
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import com.google.android.filament.*
 import java.nio.ByteBuffer
 import java.util.UUID
@@ -54,6 +58,18 @@ data class WorldStats(
     val waterPrims: Int = 0,
     /** True when directional Sun/Moon cascaded shadow maps are active. */
     val sunShadowsActive: Boolean = false,
+    /** True when Battery Saver mode (reduced resolution + 30 FPS cap) is active. */
+    val batterySaverActive: Boolean = false,
+    /** Effective upper bound on 3D render scale percentage (e.g., 72% in Battery Saver, 100% normal). */
+    val maxRenderScalePercent: Int = 100,
+    /** Active V-Sync pacing status (e.g., `Adapt 60Hz`, `Strict 120Hz`, `Eco 30Hz`). */
+    val vsyncStatus: String = "",
+    /** Effective presentation frame rate target in FPS. */
+    val targetFps: Int = 60,
+    /** Predictive low-res mipmaps decoded ahead of viewport entry. */
+    val predictivePreloadedMips: Int = 0,
+    /** Predictive preview mipmaps seamlessly upgraded to full resolution on GPU. */
+    val predictiveUpgradedMips: Int = 0,
 )
 
 /**
@@ -69,6 +85,7 @@ class WorldRenderer(
     private val sculpts: SculptFetcher,
     private val materialFetcher: MaterialFetcher,
     animFetcher: AnimFetcher? = null,
+    private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
 ) :
     SurfaceHolder.Callback, Choreographer.FrameCallback {
 
@@ -104,6 +121,7 @@ class WorldRenderer(
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
+        var appliedCastShadows: Boolean = true,
     ) {
         var tx = FloatArray(16)
         var appliedPoseRevision: Long = -1L
@@ -129,6 +147,10 @@ class WorldRenderer(
         val appliedNormal = arrayOfNulls<UUID>(faces.size)
         val appliedMr = arrayOfNulls<UUID>(faces.size)
         val appliedEmissive = arrayOfNulls<UUID>(faces.size)
+        /** True when face `i` currently binds a predictive low-res preview mipmap awaiting full-res promotion. */
+        val appliedPreview = BooleanArray(faces.size)
+        /** True when any secondary PBR texture on face `i` is currently a predictive preview mipmap. */
+        val appliedPbrPreview = BooleanArray(faces.size)
     }
 
     private data class DrawCandidate(
@@ -136,11 +158,21 @@ class WorldRenderer(
         val worldPos: Vec3,
         val worldRot: Quat,
         val distSq: Float,
+        val priorityTier: Int = 2,
         val ownerAvatar: SimObject? = null,
         val attachRoot: SimObject? = null,
     )
 
     private val drawn = HashMap<Long, Drawn>()
+    private val scratchTx = FloatArray(16)
+    private val animatedDrawnIds = HashSet<Long>()
+    private val flexDrawnIds = HashSet<Long>()
+    private val texAnimDrawnIds = HashSet<Long>()
+    private val cpuSkinRequiredIds = HashSet<Long>()
+    private var hasPendingStreams = false
+    private var poseTrackedIds: List<Long> = emptyList()
+    private var lightObjectIds: List<Long> = emptyList()
+    private val poseScratch = ArrayList<SimObject>()
     /**
      * Punctual light entities (design §6, E-3 renderer remainder): localId →
      * Filament entity, with the last applied spec per localId so a sync only
@@ -303,6 +335,79 @@ class WorldRenderer(
      */
     @Volatile var glowOn: Boolean = GLOW_DEFAULT
 
+    @Volatile private var dynamicResDirty: Boolean = true
+    @Volatile private var forceSync: Boolean = false
+
+    /** Live configurable draw distance in meters (Settings → Graphics). */
+    @Volatile var drawDistanceMeters: Float = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS
+        set(value) {
+            val clamped = WorldRenderOptimization.clampDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                dynamicResDirty = true
+                forceSync = true
+            }
+        }
+
+    /** Live configurable max drawn object budget (Settings → Graphics). */
+    @Volatile var maxDrawnObjects: Int = WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS
+        set(value) {
+            val clamped = WorldRenderOptimization.clampMaxObjects(value)
+            if (field != clamped) {
+                field = clamped
+                dynamicResDirty = true
+                forceSync = true
+            }
+        }
+
+    /** Hardware-timed Filament dynamic resolution scaling (reduces GPU fill-rate under load). */
+    @Volatile var dynamicResolutionEnabled: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                dynamicResDirty = true
+            }
+        }
+
+    /** Battery Saver mode: caps 3D render resolution (50%–72%) and frame rate to 30 FPS. */
+    @Volatile var batterySaverEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                displayPowerMonitor.updateAppBatterySaver(value)
+                dynamicResDirty = true
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
+    /** V-Sync & frame pacing policy (`Adaptive`, `Strict`, `Low Latency`). */
+    @Volatile var vsyncMode: VSyncMode = VSyncMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                vsyncController.resetLoadState()
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
+    /** Tactile haptic feedback flag synchronized from Settings → Controls & Input. */
+    @Volatile var hapticsEnabled: Boolean = true
+
+    /** Predictive frustum mipmap preloading toggle synchronized from Settings → Graphics. */
+    @Volatile var predictiveTexturePreloadingEnabled: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                predictivePreloader.enabled = value
+                if (!value) predictiveWarmQueue.clear()
+            }
+        }
+
+    /** Ring of recently preloaded texture IDs eligible for spare-budget GPU preview-mip warming. */
+    private val predictiveWarmQueue = ArrayDeque<UUID>()
+
     // ---- HUD state (Lumiya parity; rendered by [hudRenderer]) -------------------------------
     /**
      * The worn HUD currently displayed, or null. Written by [selectHud] (UI thread
@@ -334,7 +439,11 @@ class WorldRenderer(
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
     fun adjustHudScale(delta: Float) {
-        hudScaleFactor = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        val next = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        if (next != hudScaleFactor) {
+            hudScaleFactor = next
+            LinkpointHaptics.perform(attachedSurface, HapticEffect.SLIDER_STEP, hapticsEnabled)
+        }
         attachedSurface?.invalidateVirtualNodes()
     }
 
@@ -350,6 +459,7 @@ class WorldRenderer(
         hudScaleFactor = 1f
         hudOffsetX = 0f
         hudOffsetY = 0f
+        LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
         attachedSurface?.invalidateVirtualNodes()
     }
 
@@ -379,9 +489,22 @@ class WorldRenderer(
         lastWornHudIds = ids
     }
 
+    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val vsyncController = AdaptiveVSyncController()
+    @Volatile private var vsyncDirty: Boolean = true
+    @Volatile private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
+        mode = VSyncMode.DEFAULT,
+        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+        power = DevicePowerState(),
+    )
+    private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
+    private var appliedSurfaceFrameRate: Float = -1f
+    private var appliedSurfaceFixedCompat: Boolean = false
+
     private var lastVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
+    @Volatile private var lastRenderedFrameNanos = 0L
     private var frames = 0
     private var fpsClock = 0L
     @Volatile var stats = WorldStats(); private set
@@ -406,6 +529,107 @@ class WorldRenderer(
             .castShadows(false)
             .build(engine, sunEntity)
         scene.addEntity(sunEntity)
+        syncDynamicResolution()
+        syncVSyncAndDisplayInfo()
+    }
+
+    private fun syncDynamicResolution() {
+        if (!dynamicResDirty) return
+        dynamicResDirty = false
+        val profile = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = dynamicResolutionEnabled,
+            drawDistanceMeters = drawDistanceMeters,
+            maxDrawnObjects = maxDrawnObjects,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val opts = View.DynamicResolutionOptions()
+        opts.enabled = profile.enabled
+        opts.minScale = profile.minScale
+        opts.maxScale = profile.maxScale
+        opts.quality = if (profile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        view.dynamicResolutionOptions = opts
+        stats = stats.copy(
+            batterySaverActive = batterySaverEnabled,
+            maxRenderScalePercent = (profile.maxScale * 100f).roundToInt(),
+        )
+    }
+
+    private fun syncVSyncAndDisplayInfo() {
+        val telemetry = displayPowerMonitor.telemetry.value
+        val telemetryChanged = telemetry != appliedDisplayTelemetry
+        if (!telemetryChanged && !vsyncDirty) return
+
+        if (telemetryChanged) {
+            renderer.displayInfo = Renderer.DisplayInfo(
+                telemetry.refreshRateHz,
+                telemetry.presentationDeadlineNanos,
+                telemetry.appVsyncOffsetNanos,
+            )
+            appliedDisplayTelemetry = telemetry
+        }
+
+        val decision = vsyncController.resolve(
+            mode = vsyncMode,
+            displayRefreshHz = telemetry.refreshRateHz,
+            power = telemetry.powerState,
+        )
+        val decisionChanged = decision != currentVSyncDecision || vsyncDirty
+        vsyncDirty = false
+        if (decisionChanged) {
+            currentVSyncDecision = decision
+            renderer.frameRateOptions = Renderer.FrameRateOptions(
+                decision.headRoomRatio,
+                decision.scaleRate,
+                decision.historySize,
+                decision.vsyncInterval,
+            )
+            applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
+            stats = stats.copy(
+                vsyncStatus = decision.statusBadge,
+                targetFps = decision.targetFps.roundToInt(),
+            )
+        }
+    }
+
+    private fun applySurfaceFrameRate(surface: Surface?, decision: VSyncDecision) {
+        if (surface == null || !surface.isValid) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (appliedSurfaceFrameRate == decision.surfaceFrameRateHint &&
+            appliedSurfaceFixedCompat == decision.fixedSourceCompatibility
+        ) {
+            return
+        }
+        val compatibility = if (decision.fixedSourceCompatibility) {
+            Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+        } else {
+            Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                surface.setFrameRate(
+                    decision.surfaceFrameRateHint,
+                    compatibility,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+                )
+            } else {
+                surface.setFrameRate(decision.surfaceFrameRateHint, compatibility)
+            }
+            appliedSurfaceFrameRate = decision.surfaceFrameRateHint
+            appliedSurfaceFixedCompat = decision.fixedSourceCompatibility
+        }
+    }
+
+    private fun applyTransformIfChanged(
+        d: Drawn,
+        px: Float, py: Float, pz: Float,
+        qx: Float, qy: Float, qz: Float, qw: Float,
+        sx: Float, sy: Float, sz: Float,
+    ) {
+        Geometry.transform(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out = scratchTx)
+        if (!scratchTx.contentEquals(d.tx)) {
+            System.arraycopy(scratchTx, 0, d.tx, 0, 16)
+            tm.setTransform(tm.getInstance(d.entity), d.tx)
+        }
     }
 
     // ---- surface and frame loop ---------------------------------------------------------------
@@ -414,6 +638,8 @@ class WorldRenderer(
 
     fun attach(sv: WorldSurfaceView) {
         attachedSurface = sv
+        displayPowerMonitor.updateDisplay(sv.display)
+        vsyncDirty = true
         sv.holder.addCallback(this)
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
@@ -426,7 +652,11 @@ class WorldRenderer(
         val h = hostView.height
         if (w <= 0 || h <= 0) return false
         if (displayedHudId != null) {
-            return hudRenderer.onTap(tapX, tapY, w, h)
+            val handled = hudRenderer.onTap(tapX, tapY, w, h)
+            if (handled) {
+                LinkpointHaptics.perform(hostView, HapticEffect.HUD_TAP, hapticsEnabled)
+            }
+            return handled
         }
         val pose = lastCameraPose
         val fov = fovDegrees
@@ -458,12 +688,33 @@ class WorldRenderer(
         return true
     }
 
-    fun start() { if (!started) { started = true; Choreographer.getInstance().postFrameCallback(this) } }
-    fun stop() { started = false; Choreographer.getInstance().removeFrameCallback(this) }
+    fun start() {
+        if (!started) {
+            started = true
+            lastRenderedFrameNanos = 0L
+            vsyncController.resetLoadState()
+            vsyncDirty = true
+            displayPowerMonitor.start(attachedSurface?.display)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    fun stop() {
+        started = false
+        lastRenderedFrameNanos = 0L
+        displayPowerMonitor.stop()
+        Choreographer.getInstance().removeFrameCallback(this)
+    }
 
     @Volatile private var destroyed = false
 
-    override fun surfaceCreated(holder: SurfaceHolder) { if (!destroyed) swapChain = engine.createSwapChain(holder.surface) }
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        if (!destroyed) {
+            swapChain = engine.createSwapChain(holder.surface)
+            appliedSurfaceFrameRate = -1f
+            vsyncDirty = true
+        }
+    }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
@@ -473,10 +724,13 @@ class WorldRenderer(
         aspect = width.toDouble() / height.coerceAtLeast(1)
         camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
         hudRenderer.setViewport(width, height)
+        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        vsyncDirty = true
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
+        appliedSurfaceFrameRate = -1f
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
     }
@@ -485,6 +739,18 @@ class WorldRenderer(
         if (!started) return
         Choreographer.getInstance().postFrameCallback(this)
         val sc = swapChain ?: return
+        syncVSyncAndDisplayInfo()
+        val decision = currentVSyncDecision
+        if (!AdaptiveVSyncController.shouldRenderFrame(
+                frameTimeNanos = frameTimeNanos,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
+                decision = decision,
+                capturingCubemap = cubemapPoseOverride != null,
+            )
+        ) {
+            return
+        }
+        lastRenderedFrameNanos = frameTimeNanos
         val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
         lastFrame = frameTimeNanos
         update(dt, frameTimeNanos)
@@ -536,6 +802,11 @@ class WorldRenderer(
                 hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
             }
             renderer.endFrame()
+            if (vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled && cubemapPoseOverride == null) {
+                if (vsyncController.recordFrameHealth(renderer.hasGpuFallenBehind())) {
+                    vsyncDirty = true
+                }
+            }
         }
         frames++
         if (frameTimeNanos - fpsClock > 1_000_000_000L) {
@@ -633,8 +904,9 @@ class WorldRenderer(
             pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(120f)),
             aspect = aspect.toFloat().coerceAtLeast(0.2f),
             near = CAMERA_NEAR,
-            far = MAX_DISTANCE + 32f,
+            far = drawDistanceMeters + 32f,
         )
+        syncDynamicResolution()
 
         gpuTextures.beginFrame()
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
@@ -645,8 +917,9 @@ class WorldRenderer(
             }
         }
         val v = session.scene.version
-        if (v != lastVersion || now - lastSync > 500_000_000L) {
-            lastVersion = v; lastSync = now
+        val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(hasPendingStreams)
+        if (v != lastVersion || forceSync || now - lastSync > syncIntervalNs) {
+            lastVersion = v; lastSync = now; forceSync = false
             syncObjects(now)
         }
         updateAvatarsEveryFrame(dt, now)
@@ -684,59 +957,134 @@ class WorldRenderer(
         ownLocalId = if (me == null) null else all.firstOrNull { it.isAvatar && it.fullId == me }?.localId
         updateWornHuds(all)
         syncWaterPrims(all)
+
+        val poseObjects = ArrayList<SimObject>()
+        val nextPoseIds = ArrayList<Long>()
+        val nextLightIds = ArrayList<Long>()
+        val nextParticleIds = ArrayList<Long>()
+        for (o in all) {
+            if (o.light != null) nextLightIds += o.localId
+            if (o.particles != null) nextParticleIds += o.localId
+            if (o.isAvatar) {
+                poseObjects += o
+                nextPoseIds += o.localId
+            } else {
+                val attachRoot = session.scene.attachmentRoot(o)
+                if (attachRoot != null) {
+                    if (!AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+                        poseObjects += o
+                        nextPoseIds += o.localId
+                    }
+                } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
+                    poseObjects += o
+                    nextPoseIds += o.localId
+                }
+            }
+        }
+        poseTrackedIds = nextPoseIds
+        lightObjectIds = nextLightIds
+        particleObjects = nextParticleIds
+
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
-        // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and BoM are ready.
-        avatarRenderer.updatePoses(all, session.scene, 0f, now, ownAvatarId = me, cameraPos = camVec)
-        particleObjects = all.filter { it.particles != null }.map { it.localId }
+        // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
+        avatarRenderer.updatePoses(
+            poseObjects,
+            session.scene,
+            0f,
+            now,
+            ownAvatarId = me,
+            cameraPos = camVec,
+            readyAttachmentIds = drawn.keys,
+        )
         val keep = HashSet<Long>()
         var avatars = 0; var attachments = 0; var pending = 0; var failed = 0; var skippedSculpts = 0; var culled = 0
         val culler = frustumCuller
+        val drawDist = drawDistanceMeters
+        val maxDistSq = drawDist * drawDist
+        val maxObjects = maxDrawnObjects
+        val selfLocalId = ownLocalId
+        val culledAvatarIds = HashSet<Long>()
         val candidates = ArrayList<DrawCandidate>()
+
+        // Pass 1: evaluate avatars first so culledAvatarIds is ready before body attachments.
         for (o in all) {
-            if (o.isAvatar) {
-                avatars++
-                val wt = session.scene.worldTransform(o) ?: continue
-                val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
-                val d2 = dx * dx + dy * dy + dz * dz
-                if (d2 > MAX_DISTANCE * MAX_DISTANCE) continue
-                candidates += DrawCandidate(o, wt.first, wt.second, d2)
+            if (!o.isAvatar) continue
+            avatars++
+            val wt = session.scene.worldTransform(o) ?: continue
+            val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
+            val d2 = dx * dx + dy * dy + dz * dz
+            if (d2 > maxDistSq) {
+                culledAvatarIds += o.localId
                 continue
             }
+            if (o.localId != selfLocalId && culler != null && d2 > 64f && !culler.intersectsSphere(wt.first, AVATAR_CULL_RADIUS)) {
+                culledAvatarIds += o.localId
+                culled++
+                continue
+            }
+            val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                isAvatar = true,
+                isSelfAvatar = o.localId == selfLocalId,
+                isBodyAttachment = false,
+                isSelfAttachment = false,
+                distSq = d2,
+            )
+            candidates += DrawCandidate(o, wt.first, wt.second, d2, priorityTier = tier)
+        }
+
+        // Pass 2: attachments and world prims/meshes.
+        for (o in all) {
+            if (o.isAvatar) continue
             val attachRoot = session.scene.attachmentRoot(o)
             if (attachRoot != null) {
                 if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
                 val ownerAvatar = session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: continue
-                // Skip rendering attachments when the owning avatar is simplified to a JellyDoll impostor.
+                // Skip attachments for JellyDolled or off-screen frustum-culled avatars.
                 if (avatarRenderer.isJellyDolled(ownerAvatar.localId)) continue
+                if (ownerAvatar.localId in culledAvatarIds) {
+                    culled++
+                    continue
+                }
                 val avatarWt = session.scene.worldTransform(ownerAvatar) ?: continue
                 attachments++
                 val dx = avatarWt.first.x - camPos[0]; val dy = avatarWt.first.y - camPos[1]; val dz = avatarWt.first.z - camPos[2]
                 val d2 = dx * dx + dy * dy + dz * dz
-                if (d2 > MAX_DISTANCE * MAX_DISTANCE) continue
-                candidates += DrawCandidate(o, avatarWt.first, avatarWt.second, d2, ownerAvatar = ownerAvatar, attachRoot = attachRoot)
+                if (d2 > maxDistSq) continue
+                val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isBodyAttachment = true,
+                    isSelfAttachment = ownerAvatar.localId == selfLocalId,
+                    distSq = d2,
+                )
+                candidates += DrawCandidate(o, avatarWt.first, avatarWt.second, d2, priorityTier = tier, ownerAvatar = ownerAvatar, attachRoot = attachRoot)
                 continue
             }
             val wt = session.scene.worldTransform(o) ?: continue
             val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
             val d2 = dx * dx + dy * dy + dz * dz
-            if (d2 > MAX_DISTANCE * MAX_DISTANCE) continue
+            if (d2 > maxDistSq) continue
             // Perspective frustum culling beyond an 8m near-camera guard radius.
             if (culler != null && d2 > 64f && !culler.intersectsSphere(wt.first, meshRadius(o).coerceAtLeast(1f))) {
                 culled++
                 continue
             }
-            candidates += DrawCandidate(o, wt.first, wt.second, d2)
+            candidates += DrawCandidate(o, wt.first, wt.second, d2, priorityTier = 2)
         }
-        candidates.sortBy { it.distSq }
+        candidates.sortWith(compareBy<DrawCandidate> { it.priorityTier }.thenBy { it.distSq })
+        animatedDrawnIds.clear()
+        flexDrawnIds.clear()
+        texAnimDrawnIds.clear()
         var created = 0
         var drawnCount = 0
         for (c in candidates) {
-            if (drawnCount >= MAX_OBJECTS) break
+            if (drawnCount >= maxObjects) break
             val o = c.obj
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
             val meshLod = if (o.sculpt?.kind == SculptKind.MESH) MeshLod.selectLodName(dist, effectiveRadius, lodFactor) else null
             val ownerKey = c.ownerAvatar?.localId ?: 0L
+            val castShadows = WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
             val sig = signature(o, meshLod, ownerKey)
             var d = drawn[o.localId]
             if (d != null && d.signature != sig) { destroyDrawn(d); drawn.remove(o.localId); d = null }
@@ -744,7 +1092,7 @@ class WorldRenderer(
                 if (created >= MAX_CREATE_PER_SYNC) { keep += o.localId; continue }
                 if (o.isAvatar) {
                     val faces = avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
-                    d = buildDrawn(o, sig, faces, ownsFaces = true, ownerAvatarLocalId = o.localId) ?: continue
+                    d = buildDrawn(o, sig, faces, ownsFaces = true, ownerAvatarLocalId = o.localId, castShadows = castShadows) ?: continue
                     d.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
                 } else if (c.ownerAvatar != null && o.sculpt?.kind == SculptKind.MESH) {
                     val assetId = o.sculpt!!.assetId
@@ -757,7 +1105,7 @@ class WorldRenderer(
                     }
                     val isRigged = decoded.skin != null && decoded.faces.any { it.isRigged }
                     if (isRigged) {
-                        val useGpu = canUseGpuSkinning(o, decoded)
+                        val useGpu = canUseGpuSkinning(o, decoded, c.ownerAvatar)
                         val faces = if (useGpu) {
                             avatarRenderer.buildGpuSkinnedFaces(decoded)
                         } else {
@@ -772,6 +1120,7 @@ class WorldRenderer(
                             riggedDecoded = decoded,
                             isGpuSkinned = useGpu,
                             boneCount = boneCount,
+                            castShadows = castShadows,
                         ) ?: continue
                         if (useGpu) {
                             avatarRenderer.uploadInitialBones(c.ownerAvatar.localId, o.localId, isAnimesh = false, c.ownerAvatar.scale.z, d, rm)
@@ -779,7 +1128,7 @@ class WorldRenderer(
                         d.appliedPoseRevision = avatarRenderer.stateFor(c.ownerAvatar.localId)?.poseRevision ?: -1L
                     } else {
                         val faces = meshCache.getOrPut(assetId to lod) { decoded.faces.map { Geometry.upload(engine, it) } }
-                        d = buildDrawn(o, sig, faces, ownerAvatarLocalId = c.ownerAvatar.localId) ?: continue
+                        d = buildDrawn(o, sig, faces, ownerAvatarLocalId = c.ownerAvatar.localId, castShadows = castShadows) ?: continue
                     }
                 } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
                     val assetId = o.sculpt!!.assetId
@@ -791,7 +1140,7 @@ class WorldRenderer(
                         continue
                     }
                     if (decoded.skin != null && decoded.faces.any { it.isRigged }) {
-                        val useGpu = canUseGpuSkinning(o, decoded)
+                        val useGpu = canUseGpuSkinning(o, decoded, ownerAvatar = null)
                         val faces = if (useGpu) {
                             avatarRenderer.buildGpuSkinnedFaces(decoded)
                         } else {
@@ -805,6 +1154,7 @@ class WorldRenderer(
                             riggedDecoded = decoded,
                             isGpuSkinned = useGpu,
                             boneCount = boneCount,
+                            castShadows = castShadows,
                         ) ?: continue
                         if (useGpu) {
                             avatarRenderer.uploadInitialBones(null, o.localId, isAnimesh = true, o.scale.z, d, rm)
@@ -812,12 +1162,12 @@ class WorldRenderer(
                         d.appliedPoseRevision = avatarRenderer.animeshPoseRevision(o.localId)
                     } else {
                         val faces = meshCache.getOrPut(assetId to lod) { decoded.faces.map { Geometry.upload(engine, it) } }
-                        d = buildDrawn(o, sig, faces) ?: continue
+                        d = buildDrawn(o, sig, faces, castShadows = castShadows) ?: continue
                     }
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     val baseFaces = PrimVolume.build(o.params).faces
                     val uploaded = baseFaces.map { Geometry.upload(engine, it) }
-                    d = buildDrawn(o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces) ?: continue
+                    d = buildDrawn(o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces, castShadows = castShadows) ?: continue
                 } else {
                     val faces = facesFor(o, dist)
                     if (faces == null) {
@@ -827,34 +1177,65 @@ class WorldRenderer(
                         }
                         continue
                     }
-                    d = buildDrawn(o, sig, faces, ownerAvatarLocalId = c.ownerAvatar?.localId) ?: continue
+                    d = buildDrawn(o, sig, faces, ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows) ?: continue
                 }
                 drawn[o.localId] = d
                 created++
+            } else if (d.appliedCastShadows != castShadows) {
+                val inst = rm.getInstance(d.entity)
+                if (inst != 0) rm.setCastShadows(inst, castShadows)
+                d.appliedCastShadows = castShadows
             }
             keep += o.localId
             drawnCount++
+            if (d.ownerAvatarLocalId != null || (d.isAnimesh && d.riggedDecoded != null)) {
+                animatedDrawnIds += o.localId
+            }
+            if (o.flexible != null && d.baseFlexMesh != null) {
+                flexDrawnIds += o.localId
+            }
+            if (o.textureAnim?.isEnabled == true) {
+                texAnimDrawnIds += o.localId
+            }
             refreshTextures(d, o)
-            val m = when {
+            when {
                 o.isAvatar -> {
-                    Geometry.transform(c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, 1f, 1f, 1f)
+                    applyTransformIfChanged(d, c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, 1f, 1f, 1f)
                 }
                 c.ownerAvatar != null && c.attachRoot != null -> {
                     val tr = avatarRenderer.attachmentWorldTransform(
                         c.ownerAvatar, c.worldPos, c.worldRot, c.attachRoot, o, session.scene, d.isRiggedAttachment,
                     ) ?: continue
-                    Geometry.transform(tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
                 }
                 else -> {
-                    Geometry.transform(c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, o.scale.x, o.scale.y, o.scale.z)
+                    applyTransformIfChanged(d, c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, o.scale.x, o.scale.y, o.scale.z)
                 }
             }
-            if (!m.contentEquals(d.tx)) { tm.setTransform(tm.getInstance(d.entity), m); d.tx = m }
         }
         val it = drawn.entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
             if (e.key !in keep) { destroyDrawn(e.value); it.remove() }
+        }
+        cpuSkinRequiredIds.retainAll(keep)
+        // Re-evaluate progressive BoM classic-slot hiding immediately after new attachment meshes appear,
+        // so the replaced classic head/body hides on the exact frame the BoM mesh becomes visible.
+        val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(poseObjects, session.scene, drawn.keys)
+        for (avId in hiddenChangedAvatars) {
+            val avDrawn = drawn[avId] ?: continue
+            val avObj = session.scene.get(avId) ?: continue
+            if (avObj.isAvatar) refreshTextures(avDrawn, avObj)
+        }
+        // Run predictive frustum low-res mipmap preloading for objects & avatars approaching the viewport.
+        runPredictiveTexturePreload()
+
+        val hasPreviewMips = drawn.values.any { d ->
+            d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }
+        }
+        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || hasPreviewMips
+        if (created >= MAX_CREATE_PER_SYNC || gpuTextures.uploadsDeferredThisFrame) {
+            forceSync = true
         }
         if (now - lastA11yTargetsSyncNs >= A11Y_SYNC_INTERVAL_NS) {
             lastA11yTargetsSyncNs = now
@@ -873,7 +1254,55 @@ class WorldRenderer(
             jellyDolls = avatarRenderer.jellyDollCount(),
             gpuSkinned = drawn.values.count { it.isGpuSkinned },
             waterPrims = waterHiddenLocalIds.size,
+            predictivePreloadedMips = textureFetcherRef.preloadedMipCount.toInt(),
+            predictiveUpgradedMips = gpuTextures.upgradedOnGpuCount,
         )
+    }
+
+    /**
+     * Predictively preload low-resolution mipmaps for avatars and world objects in the camera's
+     * immediate outer frustum / motion trajectory before they fully enter the viewport, and warm
+     * already-decoded preview mipmaps onto the GPU when spare upload budget remains.
+     */
+    private fun runPredictiveTexturePreload() {
+        val queued = predictivePreloader.tick(
+            pose = lastCameraPose,
+            aspect = aspect.toFloat().coerceAtLeast(0.2f),
+            viewportFovDegrees = fovDegrees,
+            drawDistanceMeters = drawDistanceMeters,
+            scene = session.scene,
+            selfId = session.selfId,
+            nowMs = System.currentTimeMillis(),
+            peekMaterial = materialFetcher::peek,
+            isTextureAlreadyReadyOrQueued = { id ->
+                gpuTextures.isResidentFull(id) || textureFetcherRef.hasAny(id)
+            },
+            requestMip = { id, targetDim -> textureFetcherRef.requestMip(id, targetDim) },
+            decodedMipsCount = { textureFetcherRef.preloadedMipCount },
+            upgradedMipsCount = { textureFetcherRef.upgradedToFullCount },
+            batterySaver = batterySaverEnabled,
+        )
+        for (req in queued) {
+            if (predictiveWarmQueue.size >= MAX_PREDICTIVE_WARM_QUEUE) {
+                predictiveWarmQueue.removeFirst()
+            }
+            predictiveWarmQueue.addLast(req.textureId)
+        }
+        if (!predictiveTexturePreloadingEnabled || predictiveWarmQueue.isEmpty()) return
+        var warmed = 0
+        var inspected = 0
+        val maxInspect = predictiveWarmQueue.size
+        while (warmed < 2 && inspected < maxInspect && predictiveWarmQueue.isNotEmpty()) {
+            inspected++
+            val id = predictiveWarmQueue.removeFirst()
+            if (gpuTextures.isResidentFull(id)) continue
+            if (gpuTextures.warmPreviewMip(id)) {
+                warmed++
+            } else if (textureFetcherRef.hasAny(id) && gpuTextures.peekResident(id) == null) {
+                // Still decoding in background: re-enqueue to warm on a subsequent sync.
+                predictiveWarmQueue.addLast(id)
+            }
+        }
     }
 
     /**
@@ -1149,19 +1578,46 @@ class WorldRenderer(
         return if (len > 1e-6f) Vec3(v.x / len, v.y / len, v.z / len) else Vec3(1f, 0f, 0f)
     }
 
-    /** True when [decoded] can run on the mobile-compiled `prim_lit_skinned` GPU vertex shader. */
-    private fun canUseGpuSkinning(o: SimObject, decoded: LlMesh.Decoded): Boolean {
-        if (!gpuSkinningEnabled || materials.primLitSkinned == null) return false
-        val boneCount = decoded.skin?.jointNames?.size ?: return false
-        if (boneCount !in 1..255) return false
-        // Blended or fullbright faces keep the flexible CPU-skinned material path.
+    /** True when [decoded] can run on the mobile-compiled opaque `prim_lit_skinned` GPU vertex shader. */
+    private fun canUseGpuSkinning(o: SimObject, decoded: LlMesh.Decoded, ownerAvatar: SimObject?): Boolean {
+        val boneCount = decoded.skin?.jointNames?.size ?: 0
+        val allFacesRigged = decoded.faces.isNotEmpty() && decoded.faces.all { it.isRigged }
+        val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
+        var anyFaceRequiresCpu = false
         for (face in decoded.faces) {
             val app = o.textures?.face(face.faceIndex) ?: WHITE_APPEARANCE
-            if (app.fullbright || app.color[3] < 0.99f || app.textureId == AvatarTextureSlots.IMG_INVISIBLE) {
-                return false
+            val rawTexId = if (app.hasTexture) app.textureId else null
+            val resolved = if (ownerAvatar != null) {
+                AvatarAppearanceResolver.resolveTexture(rawTexId, ownerAppearance, ownerAvatar.textures)
+            } else {
+                ResolvedAvatarTexture(
+                    textureId = rawTexId?.takeUnless { it == AvatarTextureSlots.IMG_INVISIBLE },
+                    isBom = false,
+                    isInvisible = rawTexId == AvatarTextureSlots.IMG_INVISIBLE,
+                )
+            }
+            val resident = resolved.textureId?.let { gpuTextures.peekResident(it) }
+            if (WorldRenderOptimization.faceRequiresCpuSkinning(
+                    fullbright = app.fullbright,
+                    alpha = app.color[3],
+                    isInvisible = resolved.isInvisible,
+                    isBom = resolved.isBom,
+                    textureHasAlpha = resident?.hasAlpha == true,
+                    textureFullyTransparent = resident?.isFullyTransparent == true,
+                )
+            ) {
+                anyFaceRequiresCpu = true
+                break
             }
         }
-        return true
+        return WorldRenderOptimization.canUseOpaqueGpuSkinning(
+            gpuSkinningEnabled = gpuSkinningEnabled,
+            materialReady = materials.primLitSkinned != null,
+            cpuSkinRequired = o.localId in cpuSkinRequiredIds,
+            boneCount = boneCount,
+            allFacesRigged = allFacesRigged,
+            anyFaceRequiresCpu = anyFaceRequiresCpu,
+        )
     }
 
     /**
@@ -1169,10 +1625,23 @@ class WorldRenderer(
      * attachments in place, and keep all rigid attachment bones synchronized every frame.
      */
     private fun updateAvatarsEveryFrame(dt: Float, now: Long) {
-        val all = session.scene.snapshot()
-        avatarRenderer.updatePoses(all, session.scene, dt, now, ownAvatarId = session.selfId, cameraPos = Vec3(camPos[0], camPos[1], camPos[2]))
+        if (poseTrackedIds.isEmpty() && animatedDrawnIds.isEmpty()) return
+        poseScratch.clear()
+        for (id in poseTrackedIds) {
+            session.scene.get(id)?.let { poseScratch += it }
+        }
+        avatarRenderer.updatePoses(
+            poseScratch,
+            session.scene,
+            dt,
+            now,
+            ownAvatarId = session.selfId,
+            cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+            readyAttachmentIds = drawn.keys,
+        )
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
-        for ((localId, d) in drawn) {
+        for (localId in animatedDrawnIds) {
+            val d = drawn[localId] ?: continue
             if (d.isAnimesh && d.riggedDecoded != null) {
                 val o = session.scene.get(localId) ?: continue
                 val wt = session.scene.worldTransform(o) ?: continue
@@ -1190,8 +1659,7 @@ class WorldRenderer(
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                 }
-                val m = Geometry.transform(wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
-                if (!m.contentEquals(d.tx)) { tm.setTransform(tm.getInstance(d.entity), m); d.tx = m }
+                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
@@ -1205,24 +1673,29 @@ class WorldRenderer(
                 val tr = avatarRenderer.attachmentWorldTransform(
                     owner, avatarWt.first, avatarWt.second, attachRoot, o, session.scene, d.isRiggedAttachment,
                 ) ?: continue
-                val m = Geometry.transform(tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
-                if (!m.contentEquals(d.tx)) { tm.setTransform(tm.getInstance(d.entity), m); d.tx = m }
+                applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
             }
         }
     }
 
     /** Tick live `llSetTextureAnim` UV offsets and `PARAMS_FLEXIBLE` spine bends on drawn prims. */
     private fun stepDynamicEffects() {
-        for ((localId, d) in drawn) {
+        if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
+        for (localId in flexDrawnIds) {
+            val d = drawn[localId] ?: continue
             val o = session.scene.get(localId) ?: continue
-            val flex = o.flexible
-            val baseFlex = d.baseFlexMesh
-            if (flex != null && baseFlex != null && baseFlex.size == d.faces.size) {
+            val flex = o.flexible ?: continue
+            val baseFlex = d.baseFlexMesh ?: continue
+            if (baseFlex.size == d.faces.size) {
                 for (i in baseFlex.indices) {
                     val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
                     Geometry.updateVertices(engine, d.faces[i], deformed)
                 }
             }
+        }
+        for (localId in texAnimDrawnIds) {
+            val d = drawn[localId] ?: continue
+            val o = session.scene.get(localId) ?: continue
             val anim = o.textureAnim
             if (anim != null && anim.isEnabled) {
                 val inst = rm.getInstance(d.entity)
@@ -1293,12 +1766,13 @@ class WorldRenderer(
             beaconMaterial?.setParameter("timeSeconds", elapsedSeconds)
         }
         val pulse = 0.22f + 0.06f * sin(elapsedSeconds * 3.5f)
-        val m = Geometry.transform(
+        Geometry.transform(
             b.position.x, b.position.y, b.position.z + 24f,
             0f, 0f, 0f, 1f,
             pulse, pulse, 48f,
+            out = scratchTx,
         )
-        tm.setTransform(tm.getInstance(beaconEntity), m)
+        tm.setTransform(tm.getInstance(beaconEntity), scratchTx)
     }
 
     /**
@@ -1340,7 +1814,8 @@ class WorldRenderer(
         // worldTransform composes position/rotation only — the projector uses
         // the object's own scale, the viewer's setupSpotLight reading.
         val projectorInputs = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
-        for (o in session.scene.snapshot()) {
+        for (id in lightObjectIds) {
+            val o = session.scene.get(id) ?: continue
             val light = o.light ?: continue
             val wt = session.scene.worldTransform(o) ?: continue
             candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
@@ -1494,8 +1969,11 @@ class WorldRenderer(
         // Per-face base material ids (design §6, step 3b): a Full update replaces the
         // object with new ids, so the cached Drawn must rebuild to re-resolve them.
         h = h * 31 + o.materialIds.hashCode()
-        // Re-evaluate rigged meshes if GPU skinning is toggled in Settings.
-        if (o.sculpt?.kind == SculptKind.MESH) h = h * 31 + if (gpuSkinningEnabled) 1 else 0
+        // Re-evaluate rigged meshes if GPU skinning is toggled or a face fell back to CPU skinning.
+        if (o.sculpt?.kind == SculptKind.MESH) {
+            h = h * 31 + if (gpuSkinningEnabled) 1 else 0
+            h = h * 31 + if (o.localId in cpuSkinRequiredIds) 1 else 0
+        }
         return h
     }
 
@@ -1535,8 +2013,15 @@ class WorldRenderer(
      */
     internal fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
 
-    /** `RenderVolumeLODFactor` (viewer default 1.0); Prefs wiring is a follow-up, not this chunk. */
-    var lodFactor: Float = MeshLod.DEFAULT_LOD_FACTOR
+    /** `RenderVolumeLODFactor` (viewer default 1.0, wired from Settings → Graphics). */
+    @Volatile var lodFactor: Float = WorldRenderOptimization.DEFAULT_LOD_FACTOR
+        set(value) {
+            val clamped = WorldRenderOptimization.clampLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
 
     private fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = if (o.isAvatar) null else o.textures?.face(f.faceIndex)
 
@@ -1565,7 +2050,17 @@ class WorldRenderer(
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
         if (!hud && f.isGpuSkinned) {
             val resolved = pbr ?: resolvePbr(o, f)
-            materials.faceLitSkinned(app, tex?.texture, resolved)?.let { return it }
+            // Non-PBR rigged bodies/clothing must default to matte skin/fabric PBR (metallic=0),
+            // never ResolvedPbr.sDefault (metallic=1.0), which makes mesh avatars look chrome.
+            val skinnedPbr = resolved ?: AVATAR_SKIN_PBR
+            materials.faceLitSkinned(
+                app = app,
+                texture = tex?.texture,
+                pbr = skinnedPbr,
+                normalTexture = normalTex?.texture,
+                mrTexture = mrTex?.texture,
+                emissiveTexture = emissiveTex?.texture,
+            )?.let { return it }
         }
         if (!hud && app.textureId == AvatarTextureSlots.IMG_INVISIBLE) {
             return materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
@@ -1656,6 +2151,7 @@ class WorldRenderer(
         baseFlexMesh: List<MeshFace>? = null,
         isGpuSkinned: Boolean = false,
         boneCount: Int = 0,
+        castShadows: Boolean = !hud,
     ): Drawn? {
         if (faces.isEmpty()) return null
         val entity = EntityManager.get().create()
@@ -1676,10 +2172,17 @@ class WorldRenderer(
             minX = minOf(minX, ctr[0] - h[0]); minY = minOf(minY, ctr[1] - h[1]); minZ = minOf(minZ, ctr[2] - h[2])
             maxX = maxOf(maxX, ctr[0] + h[0]); maxY = maxOf(maxY, ctr[1] + h[1]); maxZ = maxOf(maxZ, ctr[2] + h[2])
         }
+        if (isGpuSkinned && (isRiggedAttachment || isAnimesh)) {
+            // GPU-skinned vertices are stored in bind-pose space before bindShape + skeletal pose
+            // transforms (pelvis height, seated offsets, gestures). Expand local bounds to cover
+            // the posed avatar envelope so Filament never frustum-culls rigged parts mid-motion.
+            minX = minOf(minX, -2.2f); minY = minOf(minY, -2.2f); minZ = minOf(minZ, -2.5f)
+            maxX = maxOf(maxX, 2.2f); maxY = maxOf(maxY, 2.2f); maxZ = maxOf(maxZ, 2.5f)
+        }
         b.boundingBox(Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2))
-        // Spot shadows (design §6, E-3): prims and avatars cast into shadow maps and receive them;
-        // HUD prims neither cast nor receive because the HUD scene carries no lights.
-        b.culling(true).castShadows(!hud).receiveShadows(!hud)
+        // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
+        val effectiveCastShadows = !hud && castShadows
+        b.culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
         b.build(engine, entity)
         target.addEntity(entity)
         return Drawn(
@@ -1696,6 +2199,7 @@ class WorldRenderer(
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
+            appliedCastShadows = effectiveCastShadows,
         )
     }
 
@@ -1758,9 +2262,16 @@ class WorldRenderer(
 
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == isHidden && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
-                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp) continue
+                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
+                !d.appliedPreview[i] && !d.appliedPbrPreview[i]) continue
 
             if (isHidden) {
+                if (d.isGpuSkinned) {
+                    // Never bind a non-skinned masked material onto a GPU-skinned entity:
+                    // fall back cleanly to CPU skinning on the next sync so hidden faces vanish.
+                    if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
+                    return
+                }
                 rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f))
                 d.applied[i] = null
                 d.appliedHidden[i] = true
@@ -1768,15 +2279,42 @@ class WorldRenderer(
                 d.appliedNormal[i] = null
                 d.appliedMr[i] = null
                 d.appliedEmissive[i] = null
+                d.appliedPreview[i] = false
+                d.appliedPbrPreview[i] = false
                 d.pbrFp[i] = fp
                 continue
             }
 
             val tex = effectiveId?.let { gpuTextures.get(it) }
             if (effectiveId != null && tex == null) continue // still downloading; retry next sync
+            if (d.isGpuSkinned && tex != null &&
+                WorldRenderOptimization.faceRequiresCpuSkinning(
+                    fullbright = app?.fullbright == true,
+                    alpha = app?.color?.getOrElse(3) { 1f } ?: 1f,
+                    isInvisible = false,
+                    isBom = isBom,
+                    textureHasAlpha = tex.hasAlpha,
+                    textureFullyTransparent = tex.isFullyTransparent,
+                )
+            ) {
+                // Opaque GPU-skinned shader cannot alpha-cut/blend hair, eyelashes, or BoM cutouts:
+                // promote this attachment to CPU skinning cleanly on the very next frame.
+                if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
+                return
+            }
             val normalTex = normalId?.let { gpuTextures.get(it) }
             val mrTex = mrId?.let { gpuTextures.get(it) }
             val emissiveTex = emissiveId?.let { gpuTextures.get(it) }
+            val baseIsPreview = tex?.isPreviewMip == true
+            val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
+                (mrTex?.isPreviewMip == true) ||
+                (emissiveTex?.isPreviewMip == true)
+            if (d.applied[i] == effectiveId && d.appliedHidden[i] == false && d.appliedIsBom[i] == isBom &&
+                d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
+                d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview) {
+                continue
+            }
             rm.setMaterialInstanceAt(inst, i, instanceFor(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom = isBom))
             d.applied[i] = effectiveId
             d.appliedHidden[i] = false
@@ -1784,6 +2322,8 @@ class WorldRenderer(
             if (normalId == null || normalTex != null) d.appliedNormal[i] = normalId
             if (mrId == null || mrTex != null) d.appliedMr[i] = mrId
             if (emissiveId == null || emissiveTex != null) d.appliedEmissive[i] = emissiveId
+            d.appliedPreview[i] = baseIsPreview
+            d.appliedPbrPreview[i] = pbrIsPreview
             d.pbrFp[i] = fp
         }
     }
@@ -1804,6 +2344,7 @@ class WorldRenderer(
                     rm.setMaterialInstanceAt(inst, i, mi)
                     d.applied[i] = null
                     d.appliedHidden[i] = false
+                    d.appliedPreview[i] = false
                     d.pbrFp[i] = -2
                 }
                 d.appliedJellyDoll = true
@@ -1832,13 +2373,16 @@ class WorldRenderer(
                     rm.setMaterialInstanceAt(inst, i, materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR))
                     d.applied[i] = null
                     d.appliedHidden[i] = false
+                    d.appliedPreview[i] = false
                     d.pbrFp[i] = 0
                 }
                 continue
             }
 
             val appliedId = if (hidden) null else effectiveId
-            if (d.applied[i] == appliedId && d.appliedHidden[i] == hidden && d.pbrFp[i] == 1) continue
+            val baseIsPreview = !hidden && (tex?.isPreviewMip == true)
+            if (d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
+                d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1) continue
 
             val mi = if (hidden) {
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f)
@@ -1848,6 +2392,7 @@ class WorldRenderer(
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = appliedId
             d.appliedHidden[i] = hidden
+            d.appliedPreview[i] = baseIsPreview
             d.pbrFp[i] = 1
         }
     }
@@ -2110,6 +2655,9 @@ class WorldRenderer(
                     worldSv?.onViewportTouchDown?.invoke()
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (e.pointerCount == 2) {
+                        LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, hapticsEnabled)
+                    }
                     if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -2176,6 +2724,14 @@ class WorldRenderer(
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
+        animatedDrawnIds.clear()
+        flexDrawnIds.clear()
+        texAnimDrawnIds.clear()
+        cpuSkinRequiredIds.clear()
+        hasPendingStreams = false
+        poseScratch.clear()
+        poseTrackedIds = emptyList()
+        lightObjectIds = emptyList()
         if (beaconEntity != 0) {
             if (beaconAddedToScene) scene.remove(beaconEntity)
             engine.destroyEntity(beaconEntity)
@@ -2196,6 +2752,7 @@ class WorldRenderer(
         primCache.clear(); meshCache.clear(); sculptCache.clear()
         for ((batch, mi) in particleBatches.values) { batch.destroy(); engine.destroyMaterialInstance(mi) }
         particleBatches.clear()
+        predictiveWarmQueue.clear()
         gpuTextures.destroy()
         terrain.destroy()
         environmentRenderer.destroy()
@@ -2214,12 +2771,12 @@ class WorldRenderer(
     }
 
     private companion object {
-        const val MAX_DISTANCE = 192f
         const val AVATAR_SKIN_DISTANCE = 48f
+        const val AVATAR_CULL_RADIUS = 2.0f
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
         const val PARTICLE_DISTANCE = 96f
-        const val MAX_OBJECTS = 1500
         const val MAX_CREATE_PER_SYNC = 40
+        const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val MAX_PARTICLE_BATCHES = 12
         const val MAX_VIRTUAL_SCENE_NODES = 20
         const val MAX_A11Y_SCENE_DISTANCE = 64f

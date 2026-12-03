@@ -32,7 +32,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+
+private val PRESET_GROUP_ORDER = listOf(
+    PaletteFamily.TERMINAL_NEON,
+    PaletteFamily.CONSOLE_AMBER,
+    PaletteFamily.METAL_JEWEL,
+    PaletteFamily.DAYLIGHT,
+)
 
 /**
  * Reusable Layout Pack + Colour Pack switcher rendered inside a [ModalBottomSheet],
@@ -49,6 +59,8 @@ fun AppearanceBottomSheet(
     val layoutKey by host.layout.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val activePalette = Palettes.byKey(paletteKey)
+    val activeLayout = LayoutPacks.byKey(layoutKey)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -78,11 +90,11 @@ fun AppearanceBottomSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (LocalLinkpointLayout.current.uppercaseHeaders) "THEME & LAYOUT" else "Theme & Layout",
+                        text = SettingsThemeStyle.formatTitle("Theme, Layout & Preset Groups", activeLayout),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = "${LayoutPacks.byKey(layoutKey).name} · ${Palettes.byKey(paletteKey).name}",
+                        text = "${activeLayout.name} · ${activePalette.name} · ${activePalette.family().label}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -91,7 +103,9 @@ fun AppearanceBottomSheet(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("appearance_sheet_close"),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("appearance_sheet_close"),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = "Close appearance sheet")
                 }
@@ -116,8 +130,50 @@ fun AppearanceBottomSheet(
 }
 
 /**
- * Shared LazyColumn sections for Layout Packs and Colour Packs (filterable by family).
- * Used by both [AppearanceBottomSheet] and [SettingsScreen].
+ * Full-panel Appearance & Theme Preset Group card for [SettingsScreen], styled by the
+ * active [LayoutPack] chrome and [PaletteFamily] preset group accent.
+ */
+@Composable
+fun AppearanceSettingsPanel(
+    currentLayoutKey: String,
+    currentPaletteKey: String,
+    selectedFamily: PaletteFamily,
+    onSelectFamily: (PaletteFamily) -> Unit,
+    onSelectLayout: (String) -> Unit,
+    onSelectPalette: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val activePalette = Palettes.byKey(currentPaletteKey)
+    val activeLayout = LayoutPacks.byKey(currentLayoutKey)
+    val activeGroup = activePalette.family()
+    val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
+
+    ThemedToolPanel(
+        title = "Theme, Layout & Preset Groups",
+        subtitle = "${activeLayout.name} · ${activePalette.name} (${activeGroup.label})",
+        accentColor = panelAccent,
+    ) {
+        AppearanceLayoutPackSection(
+            currentLayoutKey = currentLayoutKey,
+            onSelectLayout = onSelectLayout,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            color = cs.outlineVariant.copy(alpha = 0.65f),
+        )
+        AppearanceColourPackSection(
+            currentPaletteKey = currentPaletteKey,
+            selectedFamily = selectedFamily,
+            onSelectFamily = onSelectFamily,
+            onSelectPalette = onSelectPalette,
+        )
+    }
+}
+
+/**
+ * Shared LazyColumn sections for Layout Packs and Colour Packs (grouped by preset group).
+ * Used by [AppearanceBottomSheet].
  */
 fun LazyListScope.appearanceSettingsItems(
     currentLayoutKey: String,
@@ -127,23 +183,42 @@ fun LazyListScope.appearanceSettingsItems(
     onSelectLayout: (String) -> Unit,
     onSelectPalette: (String) -> Unit,
 ) {
-    item(key = "header_layout_pack") {
-        val layout = LocalLinkpointLayout.current
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = if (layout.uppercaseHeaders) "LAYOUT PACK" else "Layout pack",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = "Structural geometry and navigation chrome — pairs independently with any colour pack.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    item(key = "section_layout_packs") {
+        AppearanceLayoutPackSection(
+            currentLayoutKey = currentLayoutKey,
+            onSelectLayout = onSelectLayout,
+        )
     }
 
-    item(key = "grid_layout_packs") {
+    item(key = "divider_layout_palette") {
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
+
+    item(key = "section_colour_packs") {
+        AppearanceColourPackSection(
+            currentPaletteKey = currentPaletteKey,
+            selectedFamily = selectedFamily,
+            onSelectFamily = onSelectFamily,
+            onSelectPalette = onSelectPalette,
+        )
+    }
+}
+
+@Composable
+private fun AppearanceLayoutPackSection(
+    currentLayoutKey: String,
+    onSelectLayout: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemedSectionTitle("Layout Pack")
+        Text(
+            text = "Structural geometry, framing, typography and navigation chrome — pairs independently with any colour preset group.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -168,60 +243,68 @@ fun LazyListScope.appearanceSettingsItems(
             }
         }
     }
+}
 
-    item(key = "divider_layout_palette") {
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
-    }
+@Composable
+private fun AppearanceColourPackSection(
+    currentPaletteKey: String,
+    selectedFamily: PaletteFamily,
+    onSelectFamily: (PaletteFamily) -> Unit,
+    onSelectPalette: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
 
-    item(key = "header_colour_pack") {
-        val layout = LocalLinkpointLayout.current
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = if (layout.uppercaseHeaders) "COLOUR PACK" else "Colour pack",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (fam in PaletteFamily.entries) {
-                    FilterChip(
-                        selected = selectedFamily == fam,
-                        onClick = { onSelectFamily(fam) },
-                        label = { Text(fam.label) },
-                        modifier = Modifier.testTag("palette_family_${fam.name.lowercase()}"),
-                    )
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ThemedSectionTitle("Colour Preset Groups")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (fam in PaletteFamily.entries) {
+                ThemedHudChip(
+                    label = fam.label,
+                    selected = selectedFamily == fam,
+                    accent = SettingsThemeStyle.presetGroupAccent(fam, cs, lp),
+                    role = Role.RadioButton,
+                    onClick = { onSelectFamily(fam) },
+                    modifier = Modifier.testTag("palette_family_${fam.name.lowercase()}"),
+                )
             }
         }
-    }
 
-    val filtered = if (selectedFamily == PaletteFamily.ALL) {
-        Palettes.ALL
-    } else {
-        Palettes.ALL.filter { it.family() == selectedFamily }
-    }
+        val groupsToRender = if (selectedFamily == PaletteFamily.ALL) {
+            PRESET_GROUP_ORDER
+        } else {
+            listOf(selectedFamily)
+        }
 
-    item(key = "list_colour_packs") {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (p in filtered) {
-                PaletteRow(
-                    palette = p,
-                    selected = currentPaletteKey == p.key,
-                    onClick = { onSelectPalette(p.key) },
+            for (group in groupsToRender) {
+                val palettesInGroup = Palettes.ALL.filter { it.family() == group }
+                if (palettesInGroup.isEmpty()) continue
+                val groupAccent = SettingsThemeStyle.presetGroupAccent(group, cs, lp)
+                PresetGroupHeaderStrip(
+                    family = group,
+                    count = palettesInGroup.size,
+                    modifier = Modifier.testTag("preset_group_header_${group.name.lowercase()}"),
                 )
+                for (p in palettesInGroup) {
+                    PaletteRow(
+                        palette = p,
+                        groupAccent = groupAccent,
+                        selected = currentPaletteKey == p.key,
+                        onClick = { onSelectPalette(p.key) },
+                    )
+                }
             }
         }
     }
@@ -234,9 +317,20 @@ private fun LayoutPackTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val borderColor = if (selected) cs.primary else cs.outlineVariant
-    val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.35f) else cs.surfaceContainerLow
+    val containerColor = when {
+        selected && activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.primaryContainer.copy(alpha = 0.45f)
+        selected -> cs.primaryContainer.copy(alpha = 0.35f)
+        activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
+        else -> cs.surfaceContainerLow
+    }
+    val borderWidth = when {
+        selected -> 2.dp
+        activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
+        else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
+    }
 
     Surface(
         modifier = modifier
@@ -251,7 +345,7 @@ private fun LayoutPackTile(
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
         contentColor = cs.onSurface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        border = BorderStroke(borderWidth, borderColor),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -269,7 +363,7 @@ private fun LayoutPackTile(
                 )
                 if (selected) {
                     Surface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = SettingsThemeStyle.badgeShape(activeLayout),
                         color = cs.primary,
                         contentColor = cs.onPrimary,
                     ) {
@@ -284,7 +378,7 @@ private fun LayoutPackTile(
                 }
             }
             Text(
-                text = pack.name,
+                text = SettingsThemeStyle.formatTitle(pack.name, activeLayout),
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -346,7 +440,6 @@ private fun LayoutWireframePreview(
                 drawRect(color = accent, topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
             }
             NavChrome.LCARS_SPLIT_FRAME -> {
-                // LCARS elbow + left spine blocks
                 drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(11f, h * 0.48f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = cs.tertiary, topLeft = Offset(2f, h * 0.56f), size = Size(11f, h * 0.40f), cornerRadius = CornerRadius(4f, 4f))
@@ -375,11 +468,13 @@ private fun LayoutWireframePreview(
 @Composable
 private fun PaletteRow(
     palette: PaletteDef,
+    groupAccent: Color,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
+    val borderColor = if (selected) groupAccent else cs.outlineVariant
     val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.30f) else cs.surfaceContainerLow
 
     Surface(
@@ -392,7 +487,7 @@ private fun PaletteRow(
         border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
     ) {
         ThemedRadioRow(
-            title = palette.name,
+            title = SettingsThemeStyle.formatTitle(palette.name, activeLayout),
             summary = palette.note,
             selected = selected,
             onClick = onClick,
@@ -417,7 +512,7 @@ private fun PaletteRow(
                     imageVector = if (palette.light) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                     contentDescription = if (palette.light) "Light palette" else "Dark palette",
                     modifier = Modifier.size(13.dp),
-                    tint = cs.onSurfaceVariant,
+                    tint = if (selected) groupAccent else cs.onSurfaceVariant,
                 )
             },
         )

@@ -18,6 +18,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -422,6 +424,8 @@ fun ThemedSwitchRow(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -431,7 +435,10 @@ fun ThemedSwitchRow(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
-                onValueChange = onCheckedChange,
+                onValueChange = { next ->
+                    LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                    onCheckedChange(next)
+                },
             )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -474,6 +481,8 @@ fun ThemedCheckboxRow(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -483,7 +492,10 @@ fun ThemedCheckboxRow(
                 value = checked,
                 enabled = enabled,
                 role = Role.Checkbox,
-                onValueChange = onCheckedChange,
+                onValueChange = { next ->
+                    LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                    onCheckedChange(next)
+                },
             )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -528,6 +540,7 @@ fun ThemedRadioRow(
     titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -537,7 +550,12 @@ fun ThemedRadioRow(
                 selected = selected,
                 enabled = enabled,
                 role = Role.RadioButton,
-                onClick = onClick,
+                onClick = {
+                    if (!selected) {
+                        performHaptic(HapticEffect.SELECTION_TICK)
+                    }
+                    onClick()
+                },
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -598,6 +616,13 @@ fun ThemedLabeledSlider(
     showHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val hapticTracker = remember(valueRange, steps) {
+        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = steps)
+    }
+    SideEffect {
+        hapticTracker.sync(value, valueRange, steps)
+    }
     val formattedValue = valueFormatter?.invoke(value)
         ?: AccessibleControlsDefaults.formatSliderValue(value, unit)
 
@@ -634,7 +659,12 @@ fun ThemedLabeledSlider(
         }
         Slider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { next ->
+                if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                }
+                onValueChange(next)
+            },
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,

@@ -58,6 +58,7 @@ internal class AvatarRenderer(
         nowNanos: Long,
         ownAvatarId: UUID? = null,
         cameraPos: Vec3? = null,
+        readyAttachmentIds: Set<Long>? = null,
     ) {
         val seen = HashSet<Long>()
         val seenAnimesh = HashSet<Long>()
@@ -102,7 +103,7 @@ internal class AvatarRenderer(
             val pos = wt.first
             val appState = scene.avatarAppearance(o.fullId)
             val attachments = bodyAttachments[o.localId].orEmpty()
-            val hidden = AvatarAppearanceResolver.hiddenClassicSlots(attachments)
+            val hidden = AvatarAppearanceResolver.hiddenClassicSlots(attachments, readyAttachmentIds = readyAttachmentIds)
 
             // Evaluate ARC complexity and JellyDoll state (never JellyDoll our own avatar).
             val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
@@ -141,7 +142,7 @@ internal class AvatarRenderer(
                     poseRevision = 1L,
                     lastSkinNanos = nowNanos,
                     animPlayer = player,
-                    cachedParamsHash = vpBytes?.contentHashCode() ?: 0,
+                    cachedParamsHash = vpBytes.contentHashCode(),
                     shapeMorph = morph,
                     complexity = report,
                     jellyDolled = report.isJellyDoll,
@@ -231,6 +232,38 @@ internal class AvatarRenderer(
         // JellyDoll impostor always shows the full solid silhouette body regardless of alpha layers.
         if (st.jellyDolled) return false
         return st.hiddenClassicSlots.contains(bakedSlot)
+    }
+
+    /**
+     * Recompute BoM hidden classic body slots against the currently drawn attachments and
+     * return the localIds of avatars whose hidden-slot mask changed.
+     */
+    fun refreshHiddenClassicSlots(
+        all: List<SimObject>,
+        scene: SceneStore,
+        readyAttachmentIds: Set<Long>,
+    ): Set<Long> {
+        val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
+        for (o in all) {
+            if (o.isAvatar) continue
+            val attachRoot = scene.attachmentRoot(o) ?: continue
+            if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
+            val avatar = scene.get(attachRoot.parentId) ?: continue
+            if (!avatar.isAvatar) continue
+            bodyAttachments.getOrPut(avatar.localId) { ArrayList() }.add(o)
+        }
+        val changed = HashSet<Long>()
+        for ((avatarLocalId, st) in states) {
+            val next = AvatarAppearanceResolver.hiddenClassicSlots(
+                bodyAttachments[avatarLocalId].orEmpty(),
+                readyAttachmentIds = readyAttachmentIds,
+            )
+            if (next != st.hiddenClassicSlots) {
+                st.hiddenClassicSlots = next
+                changed += avatarLocalId
+            }
+        }
+        return changed
     }
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */

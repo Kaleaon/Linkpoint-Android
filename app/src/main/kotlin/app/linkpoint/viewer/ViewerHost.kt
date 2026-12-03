@@ -5,20 +5,18 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.AvatarPrefetchHooks
+import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
+import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
-import app.linkpoint.core.diagnostics.StitchKthemeCodec
-import app.linkpoint.core.diagnostics.StitchKthemePayload
-import app.linkpoint.core.diagnostics.StitchLoopService
-import app.linkpoint.core.diagnostics.StitchLoopTelemetryBundle
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -37,6 +35,8 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -58,6 +58,11 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.SavedGraphicsPreset
+import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import java.io.File
@@ -66,6 +71,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,6 +111,10 @@ class ViewerHost(
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
         initialTotalLimitBytes = prefs.cacheTotalLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+        initialPolicy = DiskSpacePolicy(
+            minFreeDiskBytes = prefs.cacheMinFreeDiskMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+            autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
+        ),
         externalBytesProvider = { bucket ->
             if (!::streamingCache.isInitialized) 0L
             else when (bucket) {
@@ -148,6 +158,15 @@ class ViewerHost(
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
     val cacheOverview = MutableStateFlow(caches.overview())
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
+    val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
+    val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
+    /** Background write-behind, disk-space auto-purge, glTF caching & avatar prefetch engine. */
+    val backgroundCache = BackgroundAssetCacheEngine(
+        cacheManager = caches,
+        scope = scope,
+        onOverviewChanged = { overview -> cacheOverview.value = overview },
+    )
+    val backgroundCacheTelemetry = backgroundCache.telemetry
     val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
     val session = ViewerSession(
         http, scope,
@@ -159,8 +178,8 @@ class ViewerHost(
     val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.textures)
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
-    /** PBR material assets (design §6, step 3b): fetched by UUID over ViewerAsset, like meshes. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
+    /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
+    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
@@ -204,6 +223,28 @@ class ViewerHost(
     val gpuSkinningEnabled = MutableStateFlow(prefs.gpuSkinningEnabled)
     /** Sun/Moon shadow map resolution multiplier (0.5x..1.5x). */
     val shadowResolutionScale = MutableStateFlow(prefs.shadowResolutionScale)
+    /** 3D viewport draw distance in meters (64..256m). */
+    val drawDistanceMeters = MutableStateFlow(prefs.drawDistanceMeters)
+    /** Maximum rendered objects in the 3D viewport (300..2000). */
+    val maxDrawnObjects = MutableStateFlow(prefs.maxDrawnObjects)
+    /** Mesh Level-of-Detail bias factor (0.5x..2.0x). */
+    val lodFactor = MutableStateFlow(prefs.lodFactor)
+    /** Filament GPU-timed dynamic resolution scaling toggle. */
+    val dynamicResolutionEnabled = MutableStateFlow(prefs.dynamicResolutionEnabled)
+    /** Battery Saver mode: reduces 3D render resolution and caps framerate to 30 FPS. */
+    val batterySaverEnabled = MutableStateFlow(prefs.batterySaverEnabled)
+    /** V-Sync & frame pacing mode (Adaptive, Strict, Low Latency). */
+    val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
+    /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
+    val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
+    /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
+    val predictivePreloader = PredictiveTexturePreloader().apply {
+        enabled = prefs.predictiveTexturePreloading
+    }
+    /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
+    val predictivePreloadTelemetry: StateFlow<PredictivePreloadTelemetry> get() = predictivePreloader.telemetry
+    /** User-saved named Second Life–style graphics presets. */
+    val savedGraphicsPresets = MutableStateFlow(prefs.loadSavedGraphicsPresets())
     /** OpenXR interpupillary distance in millimeters (55..74 mm). */
     val xrIpdMm = MutableStateFlow(prefs.xrIpdMm)
     /** Hardware IMU head tracking toggle for OpenXR / stereo mode. */
@@ -216,6 +257,8 @@ class ViewerHost(
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
+    /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
+    val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
@@ -232,6 +275,19 @@ class ViewerHost(
     init {
         session.voice.engine = voiceEngine
         session.setRlvaEnabled(prefs.rlvaEnabled)
+        backgroundCache.start()
+        backgroundCache.startAvatarPrefetcher(
+            sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
+            selfIdProvider = { session.selfId },
+            hooks = AvatarPrefetchHooks(
+                requestMesh = { meshes.request(it) },
+                requestMaterial = { materials.request(it) },
+                peekMaterial = { materials.peek(it) },
+                requestTexture = { textures.request(it) },
+                requestSculpt = { sculpts.request(it) },
+                requestAnim = { animations.request(it) },
+            ),
+        )
         worldInput.refreshConnectedGamepads()
         bugReporter.contextProvider = {
             AutoBugReporter.SessionContextSnapshot(
@@ -479,6 +535,41 @@ class ViewerHost(
         }
     }
 
+    fun setCacheAutoPurgeEnabled(enabled: Boolean) {
+        prefs.cacheAutoPurgeEnabled = enabled
+        cacheAutoPurgeEnabled.value = enabled
+        scope.launch(Dispatchers.IO) {
+            caches.setDiskSpacePolicy(
+                caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
+            )
+            if (enabled) {
+                backgroundCache.runMaintenanceNow(forceSweep = false)
+            } else {
+                cacheOverview.value = caches.overview()
+            }
+        }
+    }
+
+    fun setCacheMinFreeDiskMb(minFreeMb: Int) {
+        prefs.cacheMinFreeDiskMb = minFreeMb
+        val applied = prefs.cacheMinFreeDiskMb
+        cacheMinFreeDiskMb.value = applied
+        scope.launch(Dispatchers.IO) {
+            caches.setDiskSpacePolicy(
+                caches.diskSpacePolicy().copy(
+                    minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                ),
+            )
+            backgroundCache.runMaintenanceNow(forceSweep = false)
+        }
+    }
+
+    fun runBackgroundCacheMaintenanceNow() {
+        scope.launch(Dispatchers.IO) {
+            backgroundCache.runMaintenanceNow(forceSweep = true)
+        }
+    }
+
     fun logout() {
         scope.launch {
             activeBeacon.value = null
@@ -606,6 +697,97 @@ class ViewerHost(
         shadowResolutionScale.value = prefs.shadowResolutionScale
     }
 
+    fun setDrawDistanceMeters(meters: Float) {
+        prefs.drawDistanceMeters = meters
+        drawDistanceMeters.value = prefs.drawDistanceMeters
+    }
+
+    fun setMaxDrawnObjects(count: Int) {
+        prefs.maxDrawnObjects = count
+        maxDrawnObjects.value = prefs.maxDrawnObjects
+    }
+
+    fun setLodFactor(factor: Float) {
+        prefs.lodFactor = factor
+        lodFactor.value = prefs.lodFactor
+    }
+
+    fun setDynamicResolutionEnabled(on: Boolean) {
+        prefs.dynamicResolutionEnabled = on
+        dynamicResolutionEnabled.value = on
+    }
+
+    fun setBatterySaverEnabled(on: Boolean) {
+        prefs.batterySaverEnabled = on
+        batterySaverEnabled.value = on
+    }
+
+    fun setVSyncMode(mode: VSyncMode) {
+        prefs.vsyncModeKey = mode.key
+        vsyncMode.value = mode
+    }
+
+    fun setPredictiveTexturePreloading(enabled: Boolean) {
+        prefs.predictiveTexturePreloading = enabled
+        predictiveTexturePreloading.value = enabled
+        predictivePreloader.enabled = enabled
+    }
+
+    fun currentGraphicsSnapshot(): GraphicsQualitySnapshot =
+        GraphicsQualitySnapshot(
+            drawDistanceMeters = drawDistanceMeters.value,
+            maxDrawnObjects = maxDrawnObjects.value,
+            lodFactor = lodFactor.value,
+            dynamicResolutionEnabled = dynamicResolutionEnabled.value,
+            shadowDetail = shadowDetail.value,
+            shadowResolutionScale = shadowResolutionScale.value,
+            glowOn = glowOn.value,
+            dynamicSkyIbl = dynamicSkyIbl.value,
+            gpuSkinningEnabled = gpuSkinningEnabled.value,
+            vramBudgetMb = vramBudgetMb.value,
+            maxAvatarComplexity = maxAvatarComplexity.value,
+        )
+
+    fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
+        val s = snapshot.clamped()
+        setDrawDistanceMeters(s.drawDistanceMeters)
+        setMaxDrawnObjects(s.maxDrawnObjects)
+        setLodFactor(s.lodFactor)
+        setDynamicResolutionEnabled(s.dynamicResolutionEnabled)
+        setShadowDetail(s.shadowDetail)
+        setShadowResolutionScale(s.shadowResolutionScale)
+        setGlowOn(s.glowOn)
+        setDynamicSkyIbl(s.dynamicSkyIbl)
+        setGpuSkinningEnabled(s.gpuSkinningEnabled)
+        setVramBudgetMb(s.vramBudgetMb)
+        setMaxAvatarComplexity(s.maxAvatarComplexity)
+    }
+
+    fun applyGraphicsPreset(preset: GraphicsPreset) {
+        applyGraphicsSnapshot(preset.toSnapshot())
+    }
+
+    fun resetGraphicsToRecommended() {
+        applyGraphicsPreset(GraphicsPreset.RECOMMENDED)
+    }
+
+    fun saveGraphicsPreset(rawName: String): Boolean {
+        val name = SavedGraphicsPresetCodec.sanitizeName(rawName)
+        if (name.isEmpty()) return false
+        val entry = SavedGraphicsPreset(name = name, snapshot = currentGraphicsSnapshot())
+        val updated = (savedGraphicsPresets.value.filterNot { it.name.equals(name, ignoreCase = true) } + entry)
+            .takeLast(SavedGraphicsPresetCodec.MAX_SAVED_PRESETS)
+        prefs.saveSavedGraphicsPresets(updated)
+        savedGraphicsPresets.value = updated
+        return true
+    }
+
+    fun deleteSavedGraphicsPreset(name: String) {
+        val updated = savedGraphicsPresets.value.filterNot { it.name.equals(name, ignoreCase = true) }
+        prefs.saveSavedGraphicsPresets(updated)
+        savedGraphicsPresets.value = updated
+    }
+
     fun setXrIpdMm(mm: Float) {
         prefs.xrIpdMm = mm
         xrIpdMm.value = prefs.xrIpdMm
@@ -641,6 +823,11 @@ class ViewerHost(
     fun setQuickTouchEnabled(enabled: Boolean) {
         prefs.quickTouchEnabled = enabled
         quickTouchEnabled.value = enabled
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        prefs.hapticFeedbackEnabled = enabled
+        hapticFeedbackEnabled.value = enabled
     }
 
     fun addCameraBookmark(bookmark: CameraBookmark) {
@@ -691,75 +878,5 @@ class ViewerHost(
                 "(revNormals=${summary.reversedNormalsCount}, invUV=${summary.invertedUvsCount}, negScale=${summary.negativeScalingCount})",
         )
         return summary
-    }
-
-    /**
-     * Builds the Stitch-compatible Ktheme token payload for the currently active Palette × Layout Pack.
-     */
-    fun buildActiveKthemePayload(): StitchKthemePayload {
-        val activePal = Palettes.byKey(palette.value)
-        val activeLay = LayoutPacks.byKey(layout.value)
-        return StitchKthemeCodec.buildPayload(
-            key = activePal.key,
-            name = activePal.name,
-            light = activePal.light,
-            note = activePal.note,
-            pairedLayoutKey = activeLay.key,
-            colorMap = activePal.c,
-        )
-    }
-
-    fun exportActiveKthemeJson(): String =
-        StitchKthemeCodec.exportKthemeJson(buildActiveKthemePayload())
-
-    /**
-     * Builds a complete, sanitized [StitchLoopTelemetryBundle] for `https://stitch.google.com/loop/`
-     * covering live crashes, 3D mesh/shader integrity, WCAG contrast matrix, and Ktheme tokens.
-     */
-    fun buildStitchLoopBundle(
-        lastMeshScan: SceneMeshScanSummary? = null,
-    ): StitchLoopTelemetryBundle {
-        val meshSummary = lastMeshScan ?: scanLoaded3DMeshes(includePrimsAndAvatar = true)
-        val ov = cacheOverview.value
-        return StitchLoopService.buildBundle(
-            appVersion = BuildConfig.VERSION_NAME,
-            versionCode = BuildConfig.VERSION_CODE,
-            filamentVersion = MobileMaterialCompiler.FILAMENT_VERSION,
-            activeLayoutPack = layout.value,
-            activePalette = palette.value,
-            totalLayoutPacks = LayoutPacks.ALL.size,
-            totalPalettes = Palettes.ALL.size,
-            connectionState = session.state.value.name,
-            regionName = session.region.value?.name ?: "—",
-            capabilitiesCount = session.capabilities.value.size,
-            cacheUsedBytes = ov.totalBytesUsed,
-            cacheLimitBytes = ov.totalLimitBytes,
-            bugReports = bugReporter.reports.value,
-            materialRecords = MobileMaterialCompiler.records.value,
-            meshScan = meshSummary,
-            activeKtheme = buildActiveKthemePayload(),
-        )
-    }
-
-    /**
-     * Copies the sanitized Stitch Loop telemetry brief & JSON bundle to the clipboard and launches
-     * `https://stitch.google.com/loop/` in the browser.
-     */
-    fun openStitchLoop(
-        ctx: android.content.Context,
-        bundle: StitchLoopTelemetryBundle = buildStitchLoopBundle(),
-    ) {
-        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-        cm?.setPrimaryClip(
-            android.content.ClipData.newPlainText(
-                "Linkpoint Stitch Loop Bundle",
-                StitchLoopService.toMarkdown(bundle) + "\n\n```json\n" + StitchLoopService.toJson(bundle) + "\n```",
-            ),
-        )
-        val launchUrl = StitchLoopService.buildStitchLoopLaunchUrl(bundle)
-        bugReporter.recordBreadcrumb("stitch_loop", "Launched Stitch Loop (${bundle.appVersion} / ${bundle.versionCode})")
-        val intent = Intent(Intent.ACTION_VIEW, launchUrl.toUri())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { ctx.startActivity(intent) }
     }
 }

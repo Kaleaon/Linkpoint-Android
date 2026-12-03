@@ -214,6 +214,85 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
         set(v) = sp.edit().putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)).apply()
 
+    /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
+    var drawDistanceMeters: Float
+        get() = sp.getFloat(
+            "draw_distance_meters",
+            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
+        ).coerceIn(
+            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+        )
+        set(v) = sp.edit {
+            putFloat(
+                "draw_distance_meters",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampDrawDistance(v),
+            )
+        }
+
+    /** Maximum rendered objects in the 3D scene (300..2000, default 1200). */
+    var maxDrawnObjects: Int
+        get() = sp.getInt(
+            "max_drawn_objects",
+            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS,
+        ).coerceIn(
+            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
+        )
+        set(v) = sp.edit {
+            putInt(
+                "max_drawn_objects",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxObjects(v),
+            )
+        }
+
+    /** Mesh Level-of-Detail bias factor (`RenderVolumeLODFactor`, 0.5x..2.0x, default 1.0x). */
+    var lodFactor: Float
+        get() = sp.getFloat(
+            "mesh_lod_factor",
+            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_LOD_FACTOR,
+        ).coerceIn(
+            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
+            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
+        )
+        set(v) = sp.edit {
+            putFloat(
+                "mesh_lod_factor",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampLodFactor(v),
+            )
+        }
+
+    /** Filament GPU-timed dynamic resolution scaling (on by default for smoother mobile framerates). */
+    var dynamicResolutionEnabled: Boolean
+        get() = sp.getBoolean("dynamic_resolution_enabled", true)
+        set(v) = sp.edit { putBoolean("dynamic_resolution_enabled", v) }
+
+    /** Battery Saver mode: reduces 3D render resolution (50%–72% scale) and caps framerate to 30 FPS. */
+    var batterySaverEnabled: Boolean
+        get() = sp.getBoolean("battery_saver_enabled", false)
+        set(v) = sp.edit { putBoolean("battery_saver_enabled", v) }
+
+    /** V-Sync & frame pacing policy (`adaptive`, `strict`, `low_latency`; default `adaptive`). */
+    var vsyncModeKey: String
+        get() = sp.getString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
+        set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
+
+    /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
+    var predictiveTexturePreloading: Boolean
+        get() = sp.getBoolean("predictive_texture_preloading", true)
+        set(v) = sp.edit { putBoolean("predictive_texture_preloading", v) }
+
+    /** User-saved named Second Life–style graphics presets (JSON). */
+    fun loadSavedGraphicsPresets(): List<app.linkpoint.viewer.world.SavedGraphicsPreset> =
+        app.linkpoint.viewer.world.SavedGraphicsPresetCodec.decode(sp.getString("saved_graphics_presets_v1", null))
+
+    fun saveSavedGraphicsPresets(presets: List<app.linkpoint.viewer.world.SavedGraphicsPreset>) {
+        sp.edit {
+            putString("saved_graphics_presets_v1", app.linkpoint.viewer.world.SavedGraphicsPresetCodec.encode(presets))
+        }
+    }
+
     /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
     var xrIpdMm: Float
         get() = sp.getFloat("xr_ipd_mm", 64f).coerceIn(55f, 74f)
@@ -264,6 +343,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("quick_touch_enabled", false)
         set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
 
+    /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
+    var hapticFeedbackEnabled: Boolean
+        get() = sp.getBoolean("haptic_feedback_enabled", true)
+        set(v) = sp.edit { putBoolean("haptic_feedback_enabled", v) }
+
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
      * Written via [setUnacknowledgedCrashIdSync] (`commit = true`) inside `UncaughtExceptionHandler` so
@@ -286,7 +370,7 @@ class Prefs(private val sp: SharedPreferences) {
     /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
     var lastMuteCrc: Long
         get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL
-        set(v) = sp.edit().putLong("last_mute_crc", v and 0xFFFFFFFFL).apply()
+        set(v) = sp.edit { putLong("last_mute_crc", v and 0xFFFFFFFFL) }
 
     /** Cached `MuteCRC` for [agentId], or `0L` if none has been saved yet. */
     fun cachedMuteCrc(agentId: UUID): Long =
@@ -305,11 +389,11 @@ class Prefs(private val sp: SharedPreferences) {
     /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId]. */
     fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long) {
         val u32 = crc and 0xFFFFFFFFL
-        sp.edit()
-            .putString("mute_raw_$agentId", rawText)
-            .putLong("mute_crc_$agentId", u32)
-            .putLong("last_mute_crc", u32)
-            .apply()
+        sp.edit {
+            putString("mute_raw_$agentId", rawText)
+            putLong("mute_crc_$agentId", u32)
+            putLong("last_mute_crc", u32)
+        }
     }
 
     /** [app.linkpoint.core.model.MuteCacheStore] backed by SharedPreferences. */
@@ -340,5 +424,27 @@ class Prefs(private val sp: SharedPreferences) {
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
         sp.edit { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
     }
+
+    /** Automatic background purging of older cached assets when disk thresholds are reached. */
+    var cacheAutoPurgeEnabled: Boolean
+        get() = sp.getBoolean("cache_auto_purge_enabled", true)
+        set(v) = sp.edit { putBoolean("cache_auto_purge_enabled", v) }
+
+    /** Minimum free disk space headroom (in MiB) preserved before auto-purging older cached assets. */
+    var cacheMinFreeDiskMb: Int
+        get() = sp.getInt("cache_min_free_disk_mb", app.linkpoint.core.cache.DiskSpacePolicy.DEFAULT_MIN_FREE_DISK_MB)
+            .coerceIn(
+                app.linkpoint.core.cache.DiskSpacePolicy.MIN_FREE_DISK_MB,
+                app.linkpoint.core.cache.DiskSpacePolicy.MAX_FREE_DISK_MB,
+            )
+        set(v) = sp.edit {
+            putInt(
+                "cache_min_free_disk_mb",
+                v.coerceIn(
+                    app.linkpoint.core.cache.DiskSpacePolicy.MIN_FREE_DISK_MB,
+                    app.linkpoint.core.cache.DiskSpacePolicy.MAX_FREE_DISK_MB,
+                ),
+            )
+        }
 }
 

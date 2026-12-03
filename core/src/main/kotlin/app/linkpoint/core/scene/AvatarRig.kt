@@ -394,6 +394,9 @@ object AvatarRig {
             }
         }
 
+        val animControlsPelvisPos = blendedPose?.positions?.containsKey("mPelvis") == true
+        val effectivePelvisOffsetZ = if (animControlsPelvisPos) 0f else pelvisOffsetZ
+
         val worldPos = Array(JOINTS.size) { Vec3.ZERO }
         val worldRot = Array(JOINTS.size) { Quat.IDENTITY }
         val worldMat = Array(JOINTS.size) { FloatArray(16) }
@@ -411,7 +414,7 @@ object AvatarRig {
             val pos: Vec3
             val rot: Quat
             if (pIdx == null) {
-                pos = Vec3(scaledOffset.x, scaledOffset.y, pelvisBaseZ + pelvisOffsetZ + scaledOffset.z)
+                pos = Vec3(scaledOffset.x, scaledOffset.y, pelvisBaseZ + effectivePelvisOffsetZ + scaledOffset.z)
                 rot = lRot
             } else {
                 val pPos = worldPos[pIdx]
@@ -429,7 +432,7 @@ object AvatarRig {
             }
         }
 
-        return AvatarPose(hScale, pelvisBaseZ + pelvisOffsetZ, worldPos, worldRot, worldMat)
+        return AvatarPose(hScale, pelvisBaseZ + effectivePelvisOffsetZ, worldPos, worldRot, worldMat)
     }
 
     /** Intrinsic Z * Y * X Euler angles (radians) -> unit quaternion. */
@@ -517,6 +520,12 @@ object MeshSkinner {
      * Precompute one column-major 4x4 skinning matrix per joint in [skin]:
      * `M[j] = JointWorld[j] * InverseBind[j] * BindShape`.
      *
+     * For Second Life fitted-mesh collision volumes (`PELVIS`, `CHEST`, `LEFT_PEC`, etc.),
+     * `inverseBind[j]` embeds the inverse of the collision volume's `avatar_skeleton.xml` rest
+     * scale (`1 / j.scale`, ~3.1x..33x). When detected via row norms of `inverseBind[j]`, the
+     * joint's rest scale `j.scale` is applied to `JointWorld[j]` so fitted mesh bodies and
+     * clothing cancel out to 1:1 size and deform smoothly with shape sliders.
+     *
      * Unknown/custom joints fall back to `PelvisWorld * BindShape` (equivalent to parenting
      * the custom joint rigidly to the pelvis in bind pose) so vertices never collapse to origin.
      */
@@ -525,11 +534,21 @@ object MeshSkinner {
         val pelvisBind = mul4(pelvis, skin.bindShape)
         val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
         val tmp = FloatArray(16)
+        val scaledJoint = FloatArray(16)
         return Array(skin.jointNames.size) { j ->
-            val jointWorld = pose.jointMatrix(skin.jointNames[j])
+            val name = skin.jointNames[j]
+            val jointIdx = AvatarRig.JOINT_INDEX[name]
+            val jointWorld = if (jointIdx != null) pose.jointMatrix(name) else null
             val mat = if (jointWorld != null) {
-                mul4(skin.inverseBind[j], skin.bindShape, tmp)
-                mul4(jointWorld, tmp)
+                val ibm = skin.inverseBind[j]
+                val effectiveJoint = applyCollisionVolumeBaseScaleIfNeeded(
+                    jointWorld = jointWorld,
+                    jointDef = AvatarRig.JOINTS[jointIdx!!],
+                    inverseBind = ibm,
+                    out = scaledJoint,
+                )
+                mul4(ibm, skin.bindShape, tmp)
+                mul4(effectiveJoint, tmp)
             } else {
                 pelvisBind.copyOf()
             }
@@ -538,6 +557,33 @@ object MeshSkinner {
             }
             mat
         }
+    }
+
+    /**
+     * Detect whether a collision volume's `inverseBind` matrix carries the baked inverse of its
+     * `avatar_skeleton.xml` rest scale (`S_base^-1 * R^T * T^-1`, where row norms are >= 3.125)
+     * and, if so, post-multiply [jointWorld] by `diag(jointDef.scale)`. Non-collision bones and
+     * unit-scale inverse-bind matrices pass through untouched.
+     */
+    private fun applyCollisionVolumeBaseScaleIfNeeded(
+        jointWorld: FloatArray,
+        jointDef: AvatarRig.JointDef,
+        inverseBind: FloatArray,
+        out: FloatArray,
+    ): FloatArray {
+        val sx = jointDef.scale.x
+        val sy = jointDef.scale.y
+        val sz = jointDef.scale.z
+        if (sx == 1f && sy == 1f && sz == 1f) return jointWorld
+        val r0 = sqrt(inverseBind[0] * inverseBind[0] + inverseBind[4] * inverseBind[4] + inverseBind[8] * inverseBind[8])
+        val r1 = sqrt(inverseBind[1] * inverseBind[1] + inverseBind[5] * inverseBind[5] + inverseBind[9] * inverseBind[9])
+        val r2 = sqrt(inverseBind[2] * inverseBind[2] + inverseBind[6] * inverseBind[6] + inverseBind[10] * inverseBind[10])
+        if (maxOf(r0, maxOf(r1, r2)) <= 1.5f) return jointWorld
+        out[0] = jointWorld[0] * sx; out[1] = jointWorld[1] * sx; out[2] = jointWorld[2] * sx; out[3] = jointWorld[3] * sx
+        out[4] = jointWorld[4] * sy; out[5] = jointWorld[5] * sy; out[6] = jointWorld[6] * sy; out[7] = jointWorld[7] * sy
+        out[8] = jointWorld[8] * sz; out[9] = jointWorld[9] * sz; out[10] = jointWorld[10] * sz; out[11] = jointWorld[11] * sz
+        out[12] = jointWorld[12]; out[13] = jointWorld[13]; out[14] = jointWorld[14]; out[15] = jointWorld[15]
+        return out
     }
 
     /**
@@ -563,6 +609,10 @@ object MeshSkinner {
         val joints = face.skinJoints
         val weights = face.skinWeights
         val fallback = mul4(pose.pelvisMatrix(), skin.bindShape)
+        val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
+        if (pelvisOff != 0f) {
+            fallback[14] += pelvisOff * pose.heightScale
+        }
 
         for (v in 0 until n) {
             val p3 = v * 3

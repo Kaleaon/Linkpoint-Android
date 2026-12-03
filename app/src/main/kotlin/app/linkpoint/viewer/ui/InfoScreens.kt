@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -112,9 +113,19 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
+    var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
-    BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
+    BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
     if (root == null) { Empty("The grid sent no inventory."); return }
+    if (showAssetUpload) {
+        val currentFolderId = path.lastOrNull() ?: root
+        AssetUploadScreen(
+            host = host,
+            initialFolderId = currentFolderId,
+            onClose = { showAssetUpload = false },
+        )
+        return
+    }
 
     // Keep current navigation path valid if a parent folder was moved or deleted.
     LaunchedEffect(inv.folders, path) {
@@ -242,6 +253,12 @@ fun InventoryScreen(host: ViewerHost) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                 }
             } else if (!isTrash) {
+                IconButton(
+                    onClick = { showAssetUpload = true },
+                    modifier = Modifier.testTag("inventory_upload_asset"),
+                ) {
+                    Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
+                }
                 IconButton(
                     onClick = {
                         newFolderName = ""

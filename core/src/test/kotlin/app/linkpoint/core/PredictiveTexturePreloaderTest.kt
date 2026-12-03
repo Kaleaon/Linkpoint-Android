@@ -1,0 +1,360 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.Vec3
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class PredictiveTexturePreloaderTest {
+    private lateinit var tempRoot: File
+
+    @Before
+    fun setUp() {
+        tempRoot = Files.createTempDirectory("linkpoint-predictive-tex-test").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        tempRoot.deleteRecursively()
+    }
+
+    private fun solidTexEntry(texId: UUID): TextureEntry = TextureEntry(
+        default = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        ),
+        faces = emptyMap(),
+    )
+
+    @Test
+    fun textureFetcherPreloadsLowResMipAndUpgradesWithoutSecondHttpDownload() = runBlocking {
+        val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                httpCalls.incrementAndGet()
+                return HttpResponse(200, checker128)
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+        }
+
+        val diskCache = DiskByteCache(File(tempRoot, "tex_cache"), initialMaxBytes = 4L * 1024L * 1024L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                maxDimension = 512,
+                diskCache = diskCache,
+            )
+            val texId = UUID.randomUUID()
+
+            // 1. Predictive low-res mip preload (32 px max) before object enters viewport.
+            assertTrue(fetcher.requestMip(texId, targetMaxDimension = 32))
+            assertFalse("Duplicate predictive preload must be ignored", fetcher.requestMip(texId, targetMaxDimension = 32))
+
+            withTimeout(5_000) {
+                while (fetcher.peekMip(texId) == null) delay(10)
+            }
+            val mip = fetcher.peekMip(texId)!!
+            assertTrue("Preview mip should be flagged as isPreviewMip", mip.isPreviewMip)
+            assertTrue("128x128 preview mip should fit within 32px, was ${mip.width}x${mip.height}", maxOf(mip.width, mip.height) <= 32)
+            assertNull("Full-resolution texture should not be decoded yet", fetcher.peek(texId))
+            assertEquals(mip, fetcher.peekBest(texId))
+            assertEquals(1, httpCalls.get())
+            assertEquals(1L, fetcher.preloadedMipCount)
+
+            // 2. Object enters viewport: promote to full resolution reusing cached J2K bytes with zero extra HTTP calls.
+            assertTrue(fetcher.request(texId))
+            withTimeout(5_000) {
+                while (fetcher.peek(texId) == null) delay(10)
+            }
+            val full = fetcher.peek(texId)!!
+            assertFalse("Full texture must not be flagged as preview mip", full.isPreviewMip)
+            assertEquals(128, full.width)
+            assertEquals(128, full.height)
+            assertEquals("Promoting preview mip to full-res must not issue a second HTTP download", 1, httpCalls.get())
+            assertEquals(1L, fetcher.upgradedToFullCount)
+            assertEquals(full, fetcher.peekBest(texId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun textureFetcherSmallImagePromotesDirectlyWithoutRedundantDecode() = runBlocking {
+        val rev5 = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes() // 61x37
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                httpCalls.incrementAndGet()
+                return HttpResponse(200, rev5)
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
+            val texId = UUID.randomUUID()
+            assertTrue(fetcher.requestMip(texId, targetMaxDimension = 64))
+            withTimeout(5_000) {
+                while (fetcher.peek(texId) == null) delay(10)
+            }
+            val direct = fetcher.peek(texId)!!
+            assertFalse("61x37 image already fits 64px target, so it promotes directly to full", direct.isPreviewMip)
+            assertEquals(61, direct.width)
+            assertEquals(37, direct.height)
+            assertEquals(1, httpCalls.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun outerFrustumPreloadsPeripheralAndNearHaloObjectsWhileSkippingCenterAndFarBehind() {
+        val preloader = PredictiveTexturePreloader()
+        val store = SceneStore()
+        val pose = CameraPose(
+            eye = Vec3(0f, 0f, 20f),
+            center = Vec3(1f, 0f, 20f), // looking along +X
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val centerTex = UUID.randomUUID()
+        val peripheralTex = UUID.randomUUID()
+        val nearHaloTex = UUID.randomUUID()
+        val farBehindTex = UUID.randomUUID()
+        val distantPeripheralTex = UUID.randomUUID()
+
+        // 1. Dead-center inside viewport (already handled by active viewport full-res sync).
+        store.putForTest(SimObject(localId = 1L, position = Vec3(20f, 0f, 20f), textures = solidTexEntry(centerTex)))
+        // 2. Just outside right edge of 60° FOV (~36° off-axis, inside expanded 92° outer frustum).
+        store.putForTest(SimObject(localId = 2L, position = Vec3(20f, -15f, 20f), textures = solidTexEntry(peripheralTex)))
+        // 3. Close behind camera (10m <= 18m near proximity halo for instant 180° spin).
+        store.putForTest(SimObject(localId = 3L, position = Vec3(-10f, 0f, 20f), textures = solidTexEntry(nearHaloTex)))
+        // 4. Far behind camera (55m behind — outside both outer frustum and near halo).
+        store.putForTest(SimObject(localId = 4L, position = Vec3(-55f, 0f, 20f), textures = solidTexEntry(farBehindTex)))
+        // 5. Mid-distant peripheral object (~45m away, outside 24m near band -> 32px preview mip).
+        store.putForTest(SimObject(localId = 5L, position = Vec3(38f, -27f, 20f), textures = solidTexEntry(distantPeripheralTex)))
+
+        val (outerCount, plan) = preloader.planPreloads(
+            pose = pose,
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+        )
+
+        val byId = plan.associateBy { it.textureId }
+        assertTrue("Expected at least 3 outer predictive objects", outerCount >= 3)
+        assertFalse("Center viewport prim should not consume outer preload budget", centerTex in byId)
+        assertTrue("Peripheral prim just outside viewport edge must be preloaded", peripheralTex in byId)
+        assertTrue("Near halo prim behind player must be preloaded", nearHaloTex in byId)
+        assertFalse("Far-behind prim must not be preloaded", farBehindTex in byId)
+        assertTrue("Mid-distant peripheral prim should be preloaded", distantPeripheralTex in byId)
+        assertEquals(TextureFetcher.DEFAULT_PRELOAD_MIP_DIM, byId[nearHaloTex]!!.targetMaxDimension)
+        assertEquals(TextureFetcher.MIN_PRELOAD_MIP_DIM, byId[distantPeripheralTex]!!.targetMaxDimension)
+    }
+
+    @Test
+    fun avatarAssetsInOuterFrustumPrioritizeAheadOfWorldObjectsAndSkipHuds() {
+        val preloader = PredictiveTexturePreloader()
+        val store = SceneStore()
+        val pose = CameraPose(
+            eye = Vec3(0f, 0f, 20f),
+            center = Vec3(1f, 0f, 20f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val otherAvatarId = UUID.randomUUID()
+        val bakedHeadTex = UUID.randomUUID()
+        val gltfMatId = UUID.randomUUID()
+        val gltfBaseTex = UUID.randomUUID()
+        val hudTex = UUID.randomUUID()
+        val worldPrimTex = UUID.randomUUID()
+
+        // Nearby avatar positioned just outside right edge of viewport (~22m away).
+        store.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = otherAvatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(18f, -13f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to FaceAppearance(bakedHeadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            ),
+        )
+        // Body attachment carrying a glTF 2.0 PBR material.
+        store.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 1, // CHEST (body)
+                materialIds = listOf(gltfMatId),
+            ),
+        )
+        // HUD attachment on that avatar — must be skipped.
+        store.putForTest(
+            SimObject(
+                localId = 12L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 35, // HUD_CENTER
+                textures = solidTexEntry(hudTex),
+            ),
+        )
+        // World prim closer in near halo (8m away).
+        store.putForTest(
+            SimObject(
+                localId = 20L,
+                position = Vec3(-8f, 0f, 20f),
+                textures = solidTexEntry(worldPrimTex),
+            ),
+        )
+
+        val parsedMat = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to gltfBaseTex))
+        val (_, plan) = preloader.planPreloads(
+            pose = pose,
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+            peekMaterial = { if (it == gltfMatId) parsedMat else null },
+        )
+
+        val ids = plan.map { it.textureId }
+        assertTrue(bakedHeadTex in ids)
+        assertTrue(gltfBaseTex in ids)
+        assertTrue(worldPrimTex in ids)
+        assertFalse("HUD textures must never be preloaded", hudTex in ids)
+        assertTrue(
+            "Avatar baked skin must prioritize ahead of world prims",
+            ids.indexOf(bakedHeadTex) < ids.indexOf(worldPrimTex),
+        )
+        assertTrue(
+            "Avatar glTF PBR texture must prioritize ahead of world prims",
+            ids.indexOf(gltfBaseTex) < ids.indexOf(worldPrimTex),
+        )
+        val avatarReq = plan.first { it.textureId == bakedHeadTex }
+        assertEquals(TextureFetcher.AVATAR_PRELOAD_MIP_DIM, avatarReq.targetMaxDimension)
+        assertTrue(avatarReq.isAvatarAsset)
+    }
+
+    @Test
+    fun cameraPanLookAheadPrioritizesObjectsInTurnDirectionAndRespectsToggleAndBatterySaver() {
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 100L)
+        val store = SceneStore()
+        val leftTex = UUID.randomUUID()
+        val rightTex = UUID.randomUUID()
+
+        // Symmetric objects ~47° off-axis (outside 30° half-FOV even after an 11° right pan, inside outer frustum).
+        store.putForTest(SimObject(localId = 1L, position = Vec3(20f, 22f, 20f), textures = solidTexEntry(leftTex)))
+        store.putForTest(SimObject(localId = 2L, position = Vec3(20f, -22f, 20f), textures = solidTexEntry(rightTex)))
+
+        // Pass 1: camera facing +X.
+        preloader.tick(
+            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+            nowMs = 1_000L,
+            requestMip = { _, _ -> false },
+        )
+
+        // Pass 2: camera panning right (toward -Y). Right-side object must rank ahead of left-side object!
+        val requestedOrder = mutableListOf<Pair<UUID, Int>>()
+        val queued = preloader.tick(
+            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(0.98f, -0.20f, 20f), Vec3(0f, 0f, 1f), 60f),
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+            nowMs = 1_200L,
+            requestMip = { id, dim ->
+                requestedOrder += id to dim
+                true
+            },
+        )
+        assertTrue(queued.isNotEmpty())
+        assertEquals("Object in camera pan direction must be preloaded first", rightTex, requestedOrder.first().first)
+        assertTrue(preloader.telemetry.value.totalMipsQueued >= 1L)
+
+        // Battery Saver caps world predictive mips to 32px and halves per-pass cap.
+        val (_, bsPlan) = preloader.planPreloads(
+            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+            batterySaver = true,
+            maxRequests = PredictiveTexturePreloader.BATTERY_SAVER_MAX_REQUESTS_PER_PASS,
+        )
+        assertTrue(bsPlan.all { it.targetMaxDimension <= TextureFetcher.MIN_PRELOAD_MIP_DIM })
+
+        // Disabling preloader stops scheduling and updates telemetry.
+        preloader.enabled = false
+        val disabledQueued = preloader.tick(
+            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+            nowMs = 2_000L,
+            requestMip = { _, _ -> true },
+        )
+        assertTrue(disabledQueued.isEmpty())
+        assertFalse(preloader.telemetry.value.enabled)
+    }
+}

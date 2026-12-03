@@ -667,15 +667,23 @@ fun ThemedHudChip(
         NavChrome.TOP_PIVOT -> null
     }
     val displayLabel = if (pack.uppercaseHeaders) label.uppercase() else label
+    val performHaptic = rememberHapticPerformer()
+    val hapticClick = {
+        performHaptic(
+            if (selected != null || role == Role.Tab) HapticEffect.SELECTION_TICK
+            else HapticEffect.CHIP_TAP,
+        )
+        onClick()
+    }
     val interactionModifier = if (selected != null || role == Role.Tab) {
         Modifier.selectable(
             selected = isActive,
-            onClick = onClick,
+            onClick = hapticClick,
             role = role,
         )
     } else {
         Modifier.clickable(
-            onClick = onClick,
+            onClick = hapticClick,
             role = role,
         )
     }

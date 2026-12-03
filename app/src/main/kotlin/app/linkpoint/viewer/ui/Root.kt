@@ -10,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -22,12 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -41,7 +45,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
@@ -59,21 +65,24 @@ enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.
 fun LinkpointApp(host: ViewerHost) {
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
-    LinkpointTheme(
-        palette = Palettes.byKey(paletteKey),
-        layout = LayoutPacks.byKey(layoutKey),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            val state by host.session.state.collectAsState()
-            when (state) {
-                ConnectionState.DISCONNECTED -> LoginScreen(host)
-                ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
-                else -> Main(host, state)
+    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
+        LinkpointTheme(
+            palette = Palettes.byKey(paletteKey),
+            layout = LayoutPacks.byKey(layoutKey),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                val state by host.session.state.collectAsState()
+                when (state) {
+                    ConnectionState.DISCONNECTED -> LoginScreen(host)
+                    ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
+                    else -> Main(host, state)
+                }
+                if (state != ConnectionState.DISCONNECTED) {
+                    CrashDetectedDialog(host)
+                }
+                UpdateGate(host)
             }
-            if (state != ConnectionState.DISCONNECTED) {
-                CrashDetectedDialog(host)
-            }
-            UpdateGate(host)
         }
     }
 }
@@ -245,7 +254,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             snackbarHost = { SnackbarHost(snack) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
                 activeContent(tab, true) { zenMode = false }
             }
         }
@@ -512,6 +521,29 @@ private fun HeaderActionIcons(
     }
 }
 
+/**
+ * True whenever the on-screen soft keyboard (IME) is open or animating into view.
+ * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
+ * composers and text fields sit flush above the keyboard without wasting vertical space.
+ */
+@Composable
+private fun rememberImeVisible(): Boolean {
+    val density = LocalDensity.current
+    return WindowInsets.ime.getBottom(density) > 0
+}
+
+/**
+ * Applies a [Scaffold]'s inner padding, consumes those insets so system bars are never
+ * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
+ * visibly above the on-screen soft keyboard in edge-to-edge mode.
+ */
+private fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier =
+    this
+        .padding(scaffoldPadding)
+        .consumeWindowInsets(scaffoldPadding)
+        .imePadding()
+        .fillMaxSize()
+
 /** 1. Polished / Glass: rounded floating pill dock on mobile, sleek side NavigationRail on wide screens. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -582,7 +614,8 @@ private fun PolishedGlassShell(
             },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                if (!isWide) {
+                val imeVisible = rememberImeVisible()
+                if (!isWide && !imeVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -646,7 +679,7 @@ private fun PolishedGlassShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
         }
     }
 }
@@ -774,7 +807,8 @@ private fun TerminalWireframeShell(
             },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                if (!isWide) {
+                val imeVisible = rememberImeVisible()
+                if (!isWide && !imeVisible) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -840,7 +874,7 @@ private fun TerminalWireframeShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
         }
     }
 }
@@ -877,10 +911,11 @@ private fun LcarsSplitFrameShell(
         Column(
             modifier = Modifier
                 .padding(pad)
+                .consumeWindowInsets(pad)
                 .fillMaxSize()
                 .background(Color.Black)
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .testTag("shell_lcars_frame"),
         ) {
             ErrorRecoveryBanner(host)
@@ -1148,12 +1183,7 @@ private fun MetroPivotShell(
             }
         },
     ) { pad ->
-        Box(
-            Modifier
-                .padding(pad)
-                .navigationBarsPadding()
-                .fillMaxSize(),
-        ) {
+        Box(Modifier.keyboardSafeScaffoldBody(pad)) {
             content()
         }
     }
@@ -1293,7 +1323,7 @@ private fun RuleAndRailShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
         }
     }
 }
@@ -1404,7 +1434,8 @@ private fun PressEditorialShell(
                 }
             },
             bottomBar = {
-                if (!isWide) {
+                val imeVisible = rememberImeVisible()
+                if (!isWide && !imeVisible) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1464,7 +1495,7 @@ private fun PressEditorialShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
         }
     }
 }
@@ -1607,7 +1638,8 @@ private fun OrbitalHudShell(
                 }
             },
             bottomBar = {
-                if (!isWide) {
+                val imeVisible = rememberImeVisible()
+                if (!isWide && !imeVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1672,7 +1704,7 @@ private fun OrbitalHudShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
         }
     }
 }
@@ -1784,7 +1816,8 @@ private fun CompactDockShell(
                 }
             },
             bottomBar = {
-                if (!isWide) {
+                val imeVisible = rememberImeVisible()
+                if (!isWide && !imeVisible) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1839,7 +1872,7 @@ private fun CompactDockShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) { content() }
+            Box(Modifier.keyboardSafeScaffoldBody(pad)) { content() }
         }
     }
 }
@@ -1894,12 +1927,27 @@ fun ScriptDialogCard(host: ViewerHost) {
                     value = typed,
                     onValueChange = { typed = it },
                     label = { Text("Response") },
-                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (typed.isNotEmpty() && session.answerDialogText(dialog, typed)) {
+                                typed = ""
+                            }
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("script_dialog_textbox_input"),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
                         enabled = typed.isNotEmpty(),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("script_dialog_textbox_submit"),
                     ) {
                         Text("Submit")
                     }

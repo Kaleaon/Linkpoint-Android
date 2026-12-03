@@ -1,0 +1,213 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.scene.ColladaToGltfConverter
+import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshUploadEncoder
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+class ColladaToGltfConverterTest {
+
+    private val sampleZUpCollada = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+          <asset>
+            <contributor>
+              <authoring_tool>Blender 4.2</authoring_tool>
+            </contributor>
+            <unit name="centimeter" meter="0.01"/>
+            <up_axis>Z_UP</up_axis>
+          </asset>
+          <library_effects>
+            <effect id="Mat-effect">
+              <profile_COMMON>
+                <technique sid="common">
+                  <phong>
+                    <diffuse>
+                      <color>0.2 0.6 0.8 1.0</color>
+                    </diffuse>
+                    <shininess>
+                      <float>64.0</float>
+                    </shininess>
+                  </phong>
+                </technique>
+              </profile_COMMON>
+            </effect>
+          </library_effects>
+          <library_materials>
+            <material id="Mat-material" name="TealPaint">
+              <instance_effect url="#Mat-effect"/>
+            </material>
+          </library_materials>
+          <library_geometries>
+            <geometry id="Tri-mesh" name="TriMesh">
+              <mesh>
+                <source id="Tri-pos">
+                  <float_array id="Tri-pos-array" count="9">0 0 100 100 0 100 0 200 100</float_array>
+                  <technique_common>
+                    <accessor source="#Tri-pos-array" count="3" stride="3">
+                      <param name="X" type="float"/>
+                      <param name="Y" type="float"/>
+                      <param name="Z" type="float"/>
+                    </accessor>
+                  </technique_common>
+                </source>
+                <source id="Tri-nrm">
+                  <float_array id="Tri-nrm-array" count="3">0 0 1</float_array>
+                  <technique_common>
+                    <accessor source="#Tri-nrm-array" count="1" stride="3">
+                      <param name="X" type="float"/>
+                      <param name="Y" type="float"/>
+                      <param name="Z" type="float"/>
+                    </accessor>
+                  </technique_common>
+                </source>
+                <source id="Tri-uv">
+                  <float_array id="Tri-uv-array" count="6">0 0 1 0 0 1</float_array>
+                  <technique_common>
+                    <accessor source="#Tri-uv-array" count="3" stride="2">
+                      <param name="S" type="float"/>
+                      <param name="T" type="float"/>
+                    </accessor>
+                  </technique_common>
+                </source>
+                <vertices id="Tri-verts">
+                  <input semantic="POSITION" source="#Tri-pos"/>
+                </vertices>
+                <triangles material="Mat-material" count="1">
+                  <input semantic="VERTEX" source="#Tri-verts" offset="0"/>
+                  <input semantic="NORMAL" source="#Tri-nrm" offset="1"/>
+                  <input semantic="TEXCOORD" source="#Tri-uv" offset="2"/>
+                  <p>0 0 0 1 0 1 2 0 2</p>
+                </triangles>
+              </mesh>
+            </geometry>
+          </library_geometries>
+        </COLLADA>
+    """.trimIndent().toByteArray(Charsets.UTF_8)
+
+    @Test
+    fun convertsColladaToValidGlbWithAxisAndUnitNormalizationAndMaterial() {
+        val res = ColladaToGltfConverter.convert(
+            daeBytes = sampleZUpCollada,
+            fileName = "crate_mesh.dae",
+            options = ColladaToGltfOptions(convertToYUp = true, applyUnitScale = true),
+        )
+
+        assertEquals("crate_mesh", res.modelName)
+        assertEquals("Z_UP", res.sourceUpAxis)
+        assertEquals(0.01f, res.unitMeterScale)
+        assertEquals("Blender 4.2", res.authoringTool)
+        assertTrue(res.convertedToYUp)
+        assertTrue(res.appliedUnitScale)
+        assertEquals(1, res.submeshCount)
+        assertEquals(3, res.totalVertices)
+        assertEquals(1, res.totalTriangles)
+        assertEquals(1, res.materials.size)
+        assertEquals("TealPaint", res.materials[0].name)
+
+        // Verify valid GLB header and 4-byte alignment
+        assertTrue(res.glbBytes.size >= 28)
+        assertEquals(0, res.glbBytes.size % 4)
+        val bb = ByteBuffer.wrap(res.glbBytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x46546C67, bb.int) // "glTF"
+        assertEquals(2, bb.int) // glTF 2.0
+        assertEquals(res.glbBytes.size, bb.int)
+
+        // Verify JSON manifest contents
+        val root = Json.parseToJsonElement(res.gltfJson).jsonObject
+        assertEquals("2.0", root["asset"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        val materialsJson = root["materials"]!!.jsonArray
+        assertEquals(1, materialsJson.size)
+        val baseColor = materialsJson[0].jsonObject["pbrMetallicRoughness"]!!
+            .jsonObject["baseColorFactor"]!!.jsonArray
+        assertTrue(abs(baseColor[0].jsonPrimitive.float - 0.2f) < 1e-4f)
+        assertTrue(abs(baseColor[1].jsonPrimitive.float - 0.6f) < 1e-4f)
+        assertTrue(abs(baseColor[2].jsonPrimitive.float - 0.8f) < 1e-4f)
+
+        // Verify Z-up -> Y-up + 0.01 scale transform:
+        // Original vertex 2: (0, 200, 100) * 0.01 = (0, 2, 1) -> Z_UP to Y_UP (x, z, -y) = (0, 1, -2)
+        val roundTripped = MeshUploadEncoder.parseGlb(res.glbBytes, "crate_mesh.glb")
+        assertEquals(1, roundTripped.submeshes.size)
+        val pos = roundTripped.submeshes[0].positions
+        assertTrue(abs(pos[6] - 0f) < 1e-4f)
+        assertTrue(abs(pos[7] - 1f) < 1e-4f)
+        assertTrue(abs(pos[8] - (-2f)) < 1e-4f)
+
+        // Verify LLMesh encoding and LlMesh decoding round-trip
+        val llBytes = MeshUploadEncoder.encodeToLlMesh(roundTripped)
+        val decoded = LlMesh.decode(llBytes)
+        assertEquals(1, decoded.faces.size)
+        assertEquals(3, decoded.faces[0].vertexCount)
+        assertTrue(res.diagnostics.isHealthy)
+    }
+
+    @Test
+    fun respectsDisabledAxisAndScaleOptions() {
+        val res = ColladaToGltfConverter.convert(
+            daeBytes = sampleZUpCollada,
+            fileName = "raw.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
+        )
+        assertFalse(res.convertedToYUp)
+        assertFalse(res.appliedUnitScale)
+        val pos = res.parsedModel.submeshes[0].positions
+        // Original vertex 2 stays (0, 200, 100)
+        assertTrue(abs(pos[6] - 0f) < 1e-3f)
+        assertTrue(abs(pos[7] - 200f) < 1e-3f)
+        assertTrue(abs(pos[8] - 100f) < 1e-3f)
+    }
+
+    @Test
+    fun meshUploadEncoderParsesEmbeddedGltfJson() {
+        val posBuf = ByteBuffer.allocate(3 * 3 * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putFloat(0f); putFloat(0f); putFloat(0f)
+            putFloat(1f); putFloat(0f); putFloat(0f)
+            putFloat(0f); putFloat(1f); putFloat(0f)
+        }.array()
+        val b64 = Base64.getEncoder().encodeToString(posBuf)
+        val gltfJson = """
+            {
+              "asset": { "version": "2.0" },
+              "buffers": [{ "uri": "data:application/octet-stream;base64,$b64", "byteLength": ${posBuf.size} }],
+              "bufferViews": [{ "buffer": 0, "byteOffset": 0, "byteLength": ${posBuf.size} }],
+              "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" }],
+              "meshes": [{ "name": "EmbeddedTri", "primitives": [{ "attributes": { "POSITION": 0 } }] }]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val parsed = MeshUploadEncoder.parseModel(gltfJson, "embedded.gltf")
+        assertEquals("embedded", parsed.name)
+        assertEquals(1, parsed.submeshes.size)
+        assertEquals(3, parsed.totalVertices)
+        assertEquals(1, parsed.totalTriangles)
+        val ll = MeshUploadEncoder.encodeToLlMesh(parsed)
+        val decoded = LlMesh.decode(ll)
+        assertEquals(1, decoded.faces.size)
+        assertEquals(3, decoded.faces[0].indices.size)
+    }
+
+    @Test
+    fun rejectsEmptyOrInvalidColladaXml() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ColladaToGltfConverter.convert(ByteArray(0), "empty.dae")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ColladaToGltfConverter.convert("<COLLADA><library_geometries/></COLLADA>".toByteArray(), "nogeom.dae")
+        }
+    }
+}

@@ -17,36 +17,50 @@ enum class CacheBucket(
     val label: String,
     val description: String,
     val weight: Float,
+    /** Lower numbers are purged first when disk space is tight so avatar glTF/meshes/textures survive longer. */
+    val purgePriority: Int,
 ) {
     SOUNDS(
         dirName = "sounds",
         label = "Local Sounds",
         description = "Ogg Vorbis 3D object, gesture, trigger & ambient loop sounds",
-        weight = 0.10f,
+        weight = 0.08f,
+        purgePriority = 1,
     ),
     STREAMING(
         dirName = "streaming",
         label = "Streaming Media",
         description = "Media3 parcel audio/video streams, HLS segments & media buffers",
-        weight = 0.25f,
+        weight = 0.20f,
+        purgePriority = 2,
     ),
     TEXTURES(
         dirName = "textures",
         label = "Textures",
         description = "Compressed J2C/JP2 scene, avatar, sky & UI textures",
-        weight = 0.35f,
+        weight = 0.30f,
+        purgePriority = 4,
     ),
     MESHES_ASSETS(
         dirName = "meshes_assets",
         label = "Meshes, Anims & Assets",
-        description = "Meshes, sculpt maps, PBR materials, animations, notecards & gestures",
+        description = "Rigged meshes, sculpt maps, animations, notecards & gestures",
         weight = 0.20f,
+        purgePriority = 3,
+    ),
+    GLTF_ASSETS(
+        dirName = "gltf_assets",
+        label = "glTF & PBR Assets",
+        description = "glTF 2.0 PBR materials, converted .glb/.gltf models & avatar PBR data",
+        weight = 0.15f,
+        purgePriority = 5,
     ),
     DOWNLOADS(
         dirName = "downloads",
         label = "Additional Downloads",
         description = "Map tiles, playlists, web images & general HTTP asset downloads",
-        weight = 0.10f,
+        weight = 0.07f,
+        purgePriority = 0,
     ),
 }
 
@@ -60,6 +74,53 @@ data class BucketStats(
     val enabled: Boolean,
 )
 
+data class PurgeResult(
+    val filesRemoved: Int = 0,
+    val bytesFreed: Long = 0L,
+) {
+    operator fun plus(other: PurgeResult): PurgeResult =
+        PurgeResult(filesRemoved + other.filesRemoved, bytesFreed + other.bytesFreed)
+}
+
+/**
+ * Threshold policy controlling automatic background eviction of older cached assets.
+ */
+data class DiskSpacePolicy(
+    /** Minimum free disk headroom to preserve; dropping below triggers automatic oldest-first purging. */
+    val minFreeDiskBytes: Long = DEFAULT_MIN_FREE_DISK_MB.toLong() * AssetCacheManager.BYTES_PER_MIB,
+    /** Cache utilization ratio (0..1) that triggers proactive trimming down to [lowWaterRatio]. */
+    val highWaterRatio: Float = 0.90f,
+    /** Target utilization ratio (0..1) after a high-water purge sweep. */
+    val lowWaterRatio: Float = 0.75f,
+    /** Maximum untouched age before an asset becomes eligible for periodic stale eviction (0 disables). */
+    val maxAssetAgeMs: Long = DEFAULT_MAX_ASSET_AGE_MS,
+    /** Master switch for automatic threshold-based purging. */
+    val autoPurgeEnabled: Boolean = true,
+) {
+    companion object {
+        const val MIN_FREE_DISK_MB: Int = 128
+        const val DEFAULT_MIN_FREE_DISK_MB: Int = 512
+        const val MAX_FREE_DISK_MB: Int = 4096
+        const val DEFAULT_MAX_ASSET_AGE_MS: Long = 14L * 24L * 60L * 60L * 1000L // 14 days
+    }
+}
+
+enum class PurgeReason {
+    NONE,
+    LOW_DISK_SPACE,
+    CACHE_HIGH_WATER,
+    STALE_AGE,
+    MANUAL_MAINTENANCE,
+}
+
+data class AutoPurgeSummary(
+    val filesRemoved: Int = 0,
+    val bytesFreed: Long = 0L,
+    val reason: PurgeReason = PurgeReason.NONE,
+    val timestampMs: Long = 0L,
+    val diskPressureActive: Boolean = false,
+)
+
 data class CacheOverview(
     val totalBytesUsed: Long,
     val totalLimitBytes: Long,
@@ -67,6 +128,13 @@ data class CacheOverview(
     val externalLocation: Boolean,
     val rootPath: String,
     val buckets: List<BucketStats>,
+    val minFreeDiskBytes: Long = DiskSpacePolicy.DEFAULT_MIN_FREE_DISK_MB.toLong() * AssetCacheManager.BYTES_PER_MIB,
+    val autoPurgeEnabled: Boolean = true,
+    val diskPressureActive: Boolean = false,
+    val totalAutoPurgedFiles: Int = 0,
+    val totalAutoPurgedBytes: Long = 0L,
+    val lastAutoPurgeMs: Long = 0L,
+    val lastPurgeReason: PurgeReason = PurgeReason.NONE,
 )
 
 /**
@@ -92,6 +160,15 @@ class DiskByteCache(
     private var hits: Long = 0L
     private var misses: Long = 0L
     @Volatile var enabled: Boolean = initialEnabled
+
+    /** Optional hook invoked after a new entry is persisted so background monitors can schedule threshold checks. */
+    @Volatile var onBytesWritten: ((bytesWritten: Long) -> Unit)? = null
+
+    /** Optional read-through hook for in-flight background writes not yet flushed to disk. */
+    @Volatile internal var pendingReader: ((key: String) -> ByteArray?)? = null
+
+    /** Optional async write-behind hook; returns true when the write was accepted for background persistence. */
+    @Volatile internal var backgroundWriter: ((key: String, data: ByteArray, timestampMs: Long) -> Boolean)? = null
 
     init {
         synchronized(lock) {
@@ -152,6 +229,10 @@ class DiskByteCache(
 
     fun get(key: String): ByteArray? {
         if (!enabled) return null
+        pendingReader?.invoke(key)?.let { pending ->
+            synchronized(lock) { hits++ }
+            return pending
+        }
         val fileName = hashedFileName(key)
         synchronized(lock) {
             val entry = entries[fileName]
@@ -186,6 +267,7 @@ class DiskByteCache(
 
     fun contains(key: String): Boolean {
         if (!enabled) return false
+        if (pendingReader?.invoke(key) != null) return true
         val fileName = hashedFileName(key)
         synchronized(lock) {
             val e = entries[fileName] ?: return false
@@ -199,10 +281,21 @@ class DiskByteCache(
         }
     }
 
-    fun put(key: String, data: ByteArray) {
+    fun put(key: String, data: ByteArray, timestampMs: Long = System.currentTimeMillis()) {
+        if (!enabled || data.isEmpty()) return
+        val writer = backgroundWriter
+        if (writer != null && writer(key, data, timestampMs)) {
+            return
+        }
+        putImmediate(key, data, timestampMs)
+    }
+
+    /** Synchronous disk write used directly or by [BackgroundAssetCacheEngine]'s IO worker. */
+    fun putImmediate(key: String, data: ByteArray, timestampMs: Long = System.currentTimeMillis()) {
         if (!enabled || data.isEmpty()) return
         val size = data.size.toLong()
         val fileName = hashedFileName(key)
+        var written = false
         synchronized(lock) {
             if (maxBytes <= 0L || size > maxBytes) return
             if (!dir.exists() && !dir.mkdirs()) return
@@ -230,20 +323,51 @@ class DiskByteCache(
                     tmp.copyTo(target, overwrite = true)
                     tmp.delete()
                 }
-                val now = System.currentTimeMillis()
-                runCatching { target.setLastModified(now) }
-                entries[fileName] = Entry(fileName, size, now)
+                runCatching { target.setLastModified(timestampMs) }
+                entries[fileName] = Entry(fileName, size, timestampMs)
                 bytesUsed += size
                 trimToSizeLocked(maxBytes)
+                written = true
             } catch (_: Exception) {
                 runCatching { tmp.delete() }
             }
         }
+        if (written) {
+            onBytesWritten?.invoke(size)
+        }
     }
 
-    fun trimToSize(targetBytes: Long) {
-        synchronized(lock) {
-            trimToSizeLocked(targetBytes.coerceAtLeast(0L))
+    fun trimToSize(targetBytes: Long): PurgeResult = synchronized(lock) {
+        trimToSizeLocked(targetBytes.coerceAtLeast(0L))
+    }
+
+    /** Evict the least-recently-used entries until at least [bytesToFree] bytes have been reclaimed. */
+    fun evictOldest(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val target = (bytesUsed - bytesToFree).coerceAtLeast(0L)
+            trimToSizeLocked(target)
+        }
+    }
+
+    /** Purge entries whose last-access timestamp is strictly older than [cutoffEpochMs]. */
+    fun purgeOlderThan(cutoffEpochMs: Long): PurgeResult {
+        if (cutoffEpochMs <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            var removed = 0
+            var freed = 0L
+            val it = entries.entries.iterator()
+            while (it.hasNext()) {
+                val (_, entry) = it.next()
+                if (entry.lastAccessMs < cutoffEpochMs) {
+                    runCatching { File(dir, entry.fileName).delete() }
+                    bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
+                    removed++
+                    freed += entry.sizeBytes
+                    it.remove()
+                }
+            }
+            PurgeResult(removed, freed)
         }
     }
 
@@ -284,16 +408,21 @@ class DiskByteCache(
         }
     }
 
-    private fun trimToSizeLocked(limit: Long) {
-        if (bytesUsed <= limit) return
+    private fun trimToSizeLocked(limit: Long): PurgeResult {
+        if (bytesUsed <= limit) return PurgeResult()
+        var removed = 0
+        var freed = 0L
         val it = entries.entries.iterator()
         while (bytesUsed > limit && it.hasNext()) {
             val (_, entry) = it.next()
             val file = File(dir, entry.fileName)
             runCatching { file.delete() }
             bytesUsed = (bytesUsed - entry.sizeBytes).coerceAtLeast(0L)
+            removed++
+            freed += entry.sizeBytes
             it.remove()
         }
+        return PurgeResult(removed, freed)
     }
 
     companion object {
@@ -326,13 +455,15 @@ class DiskByteCache(
  * Coordinates all persistent disk cache buckets (up to 100 GiB total) across:
  *  - [sounds]: local Ogg Vorbis 3D/gesture/ambient sound files
  *  - [textures]: compressed J2C/JP2 texture downloads
- *  - [meshesAssets]: meshes, sculpt maps, PBR materials, `.anim` keyframes, notecards, & gestures
+ *  - [meshesAssets]: rigged meshes, sculpt maps, `.anim` keyframes, notecards, & gestures
+ *  - [gltfAssets]: glTF 2.0 PBR materials, converted `.glb`/`.gltf` models & avatar PBR data
  *  - [downloads]: general cacheable HTTP downloads (`CachingHttp`) + external download/image caches
  *  - streaming media: tracked & cleared via [externalBytesProvider]/[externalClearer] (Media3 cache)
  */
 class AssetCacheManager(
     initialRootDir: File,
     initialTotalLimitBytes: Long = DEFAULT_TOTAL_CACHE_MB.toLong() * BYTES_PER_MIB,
+    initialPolicy: DiskSpacePolicy = DiskSpacePolicy(),
     private val externalBytesProvider: (CacheBucket) -> Long = { 0L },
     private val externalEntryCountProvider: (CacheBucket) -> Int = { 0 },
     private val externalClearer: (CacheBucket) -> Unit = {},
@@ -346,20 +477,47 @@ class AssetCacheManager(
     private var rootDir: File = initialRootDir.apply { mkdirs() }
     private var externalLocation: Boolean = false
     private var totalLimitBytes: Long = initialTotalLimitBytes.coerceIn(0L, MAX_TOTAL_CACHE_BYTES)
+    private var policy: DiskSpacePolicy = initialPolicy
     private val bucketEnabled = CacheBucket.entries.associateWith { true }.toMutableMap()
+    private var totalAutoPurgedFiles: Int = 0
+    private var totalAutoPurgedBytes: Long = 0L
+    private var lastAutoPurgeMs: Long = 0L
+    private var lastPurgeReason: PurgeReason = PurgeReason.NONE
 
     val sounds = DiskByteCache(File(rootDir, CacheBucket.SOUNDS.dirName), 1L)
     val textures = DiskByteCache(File(rootDir, CacheBucket.TEXTURES.dirName), 1L)
     val meshesAssets = DiskByteCache(File(rootDir, CacheBucket.MESHES_ASSETS.dirName), 1L)
+    val gltfAssets = DiskByteCache(File(rootDir, CacheBucket.GLTF_ASSETS.dirName), 1L)
     val downloads = DiskByteCache(File(rootDir, CacheBucket.DOWNLOADS.dirName), 1L)
 
     init {
         recomputeLimits()
     }
 
+    fun allDiskCaches(): List<Pair<CacheBucket, DiskByteCache>> = listOf(
+        CacheBucket.DOWNLOADS to downloads,
+        CacheBucket.SOUNDS to sounds,
+        CacheBucket.MESHES_ASSETS to meshesAssets,
+        CacheBucket.TEXTURES to textures,
+        CacheBucket.GLTF_ASSETS to gltfAssets,
+    )
+
     fun rootDirectory(): File = synchronized(lock) { rootDir }
 
     fun totalLimitBytes(): Long = synchronized(lock) { totalLimitBytes }
+
+    fun diskSpacePolicy(): DiskSpacePolicy = synchronized(lock) { policy }
+
+    fun setDiskSpacePolicy(newPolicy: DiskSpacePolicy) {
+        synchronized(lock) {
+            policy = newPolicy.copy(
+                minFreeDiskBytes = newPolicy.minFreeDiskBytes.coerceAtLeast(0L),
+                highWaterRatio = newPolicy.highWaterRatio.coerceIn(0.50f, 0.99f),
+                lowWaterRatio = newPolicy.lowWaterRatio.coerceIn(0.25f, newPolicy.highWaterRatio.coerceIn(0.50f, 0.99f)),
+                maxAssetAgeMs = newPolicy.maxAssetAgeMs.coerceAtLeast(0L),
+            )
+        }
+    }
 
     fun setTotalLimitMb(limitMb: Int) {
         setTotalLimitBytes(limitMb.coerceIn(0, MAX_TOTAL_CACHE_MB).toLong() * BYTES_PER_MIB)
@@ -392,6 +550,7 @@ class AssetCacheManager(
             sounds.switchDirectory(File(newRootDir, CacheBucket.SOUNDS.dirName), clearPreviousDir = clearOldLocation)
             textures.switchDirectory(File(newRootDir, CacheBucket.TEXTURES.dirName), clearPreviousDir = clearOldLocation)
             meshesAssets.switchDirectory(File(newRootDir, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = clearOldLocation)
+            gltfAssets.switchDirectory(File(newRootDir, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
             downloads.switchDirectory(File(newRootDir, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
             if (clearOldLocation) {
                 runCatching { oldRoot.deleteRecursively() }
@@ -415,6 +574,7 @@ class AssetCacheManager(
             sounds.clear()
             textures.clear()
             meshesAssets.clear()
+            gltfAssets.clear()
             downloads.clear()
             for (b in CacheBucket.entries) {
                 externalClearer(b)
@@ -439,7 +599,8 @@ class AssetCacheManager(
             )
         }
         val totalUsed = buckets.sumOf { it.bytesUsed }
-        val freeDisk = runCatching { freeSpaceProvider(rootDir).coerceAtLeast(0L) }.getOrDefault(0L)
+        val freeDisk = queryFreeDiskBytesLocked()
+        val diskPressure = policy.minFreeDiskBytes > 0L && freeDisk < policy.minFreeDiskBytes
         CacheOverview(
             totalBytesUsed = totalUsed,
             totalLimitBytes = totalLimitBytes,
@@ -447,6 +608,96 @@ class AssetCacheManager(
             externalLocation = externalLocation,
             rootPath = rootDir.absolutePath,
             buckets = buckets,
+            minFreeDiskBytes = policy.minFreeDiskBytes,
+            autoPurgeEnabled = policy.autoPurgeEnabled,
+            diskPressureActive = diskPressure,
+            totalAutoPurgedFiles = totalAutoPurgedFiles,
+            totalAutoPurgedBytes = totalAutoPurgedBytes,
+            lastAutoPurgeMs = lastAutoPurgeMs,
+            lastPurgeReason = lastPurgeReason,
+        )
+    }
+
+    /**
+     * Evaluate disk space headroom, global cache high-water threshold, and max asset age,
+     * automatically purging the oldest assets in avatar-preserving priority order when any
+     * threshold is crossed.
+     *
+     * Eviction order preserves avatar-critical caches (`GLTF_ASSETS` and `TEXTURES`) longest,
+     * reclaiming `DOWNLOADS`, `SOUNDS`, and older `MESHES_ASSETS` first.
+     */
+    fun autoPurgeIfNeeded(
+        nowMs: Long = System.currentTimeMillis(),
+        forceSweep: Boolean = false,
+    ): AutoPurgeSummary = synchronized(lock) {
+        val currentPolicy = policy
+        val freeDisk = queryFreeDiskBytesLocked()
+        val diskPressure = currentPolicy.minFreeDiskBytes > 0L && freeDisk < currentPolicy.minFreeDiskBytes
+        if (!currentPolicy.autoPurgeEnabled && !forceSweep) {
+            return AutoPurgeSummary(diskPressureActive = diskPressure)
+        }
+
+        var reclaimed = PurgeResult()
+        var reason = PurgeReason.NONE
+
+        // 1. Stale age sweep: evict untouched assets older than maxAssetAgeMs across all buckets.
+        if (currentPolicy.maxAssetAgeMs > 0L) {
+            val cutoff = nowMs - currentPolicy.maxAssetAgeMs
+            if (cutoff > 0L) {
+                for ((_, cache) in allDiskCaches()) {
+                    reclaimed += cache.purgeOlderThan(cutoff)
+                }
+                if (reclaimed.filesRemoved > 0) {
+                    reason = PurgeReason.STALE_AGE
+                }
+            }
+        }
+
+        // 2. Low free disk space threshold: reclaim enough bytes to restore minFreeDiskBytes + 15% buffer.
+        val afterAgeFreeDisk = queryFreeDiskBytesLocked()
+        val liveFreeDisk = maxOf(afterAgeFreeDisk, freeDisk + reclaimed.bytesFreed)
+        if (currentPolicy.minFreeDiskBytes > 0L && liveFreeDisk < currentPolicy.minFreeDiskBytes) {
+            val safetyHeadroom = (currentPolicy.minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
+            val bytesNeeded = (currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk).coerceAtLeast(0L)
+            val freedForDisk = purgeOldestAcrossBucketsLocked(bytesNeeded)
+            reclaimed += freedForDisk
+            if (freedForDisk.filesRemoved > 0) {
+                reason = PurgeReason.LOW_DISK_SPACE
+            }
+        }
+
+        // 3. Cache budget high-water mark: when total usage reaches highWaterRatio (or forceSweep),
+        //    trim oldest assets down to lowWaterRatio so subsequent avatar bursts never stall.
+        val totalUsedNow = totalBytesUsedLocked()
+        val highWaterBytes = (totalLimitBytes.toDouble() * currentPolicy.highWaterRatio.toDouble()).roundToLong()
+        val lowWaterBytes = (totalLimitBytes.toDouble() * currentPolicy.lowWaterRatio.toDouble()).roundToLong()
+        if (totalLimitBytes > 0L && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes))) {
+            val overflow = (totalUsedNow - lowWaterBytes).coerceAtLeast(0L)
+            val freedForBudget = purgeOldestAcrossBucketsLocked(overflow)
+            reclaimed += freedForBudget
+            if (freedForBudget.filesRemoved > 0 && reason != PurgeReason.LOW_DISK_SPACE) {
+                reason = if (forceSweep && totalUsedNow <= highWaterBytes) {
+                    PurgeReason.MANUAL_MAINTENANCE
+                } else {
+                    PurgeReason.CACHE_HIGH_WATER
+                }
+            }
+        }
+
+        if (reclaimed.filesRemoved > 0) {
+            totalAutoPurgedFiles += reclaimed.filesRemoved
+            totalAutoPurgedBytes += reclaimed.bytesFreed
+            lastAutoPurgeMs = nowMs
+            lastPurgeReason = reason
+        }
+
+        val finalFree = maxOf(queryFreeDiskBytesLocked(), freeDisk + reclaimed.bytesFreed)
+        AutoPurgeSummary(
+            filesRemoved = reclaimed.filesRemoved,
+            bytesFreed = reclaimed.bytesFreed,
+            reason = reason,
+            timestampMs = if (reclaimed.filesRemoved > 0) nowMs else 0L,
+            diskPressureActive = currentPolicy.minFreeDiskBytes > 0L && finalFree < currentPolicy.minFreeDiskBytes,
         )
     }
 
@@ -454,26 +705,38 @@ class AssetCacheManager(
     fun enforceGlobalBudget() {
         synchronized(lock) {
             recomputeLimitsLocked()
-            val externalUsed = CacheBucket.entries.sumOf { b ->
-                val diskUsed = diskCacheFor(b)?.bytesUsed() ?: 0L
-                val ext = externalBytesProvider(b).coerceAtLeast(0L)
-                diskUsed + ext
-            }
-            var overflow = (externalUsed - totalLimitBytes).coerceAtLeast(0L)
+            val overflow = (totalBytesUsedLocked() - totalLimitBytes).coerceAtLeast(0L)
             if (overflow <= 0L) return
-            // Trim our controllable DiskByteCache buckets from largest used down until global usage fits.
-            val shrinkOrder = listOf(textures, meshesAssets, sounds, downloads)
-                .sortedByDescending { it.bytesUsed() }
-            for (cache in shrinkOrder) {
-                if (overflow <= 0L) break
-                val used = cache.bytesUsed()
-                if (used <= 0L) continue
-                val take = minOf(used, overflow)
-                cache.trimToSize((used - take).coerceAtLeast(0L))
-                overflow -= take
-            }
+            purgeOldestAcrossBucketsLocked(overflow)
         }
     }
+
+    private fun purgeOldestAcrossBucketsLocked(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        // Reclaim lower-priority buckets (downloads, sounds) first, protecting hot avatar glTF & textures longest.
+        val ordered = allDiskCaches().sortedBy { it.first.purgePriority }
+        for ((_, cache) in ordered) {
+            if (remaining <= 0L) break
+            val used = cache.bytesUsed()
+            if (used <= 0L) continue
+            val take = minOf(used, remaining)
+            val res = cache.evictOldest(take)
+            total += res
+            remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
+        }
+        return total
+    }
+
+    private fun totalBytesUsedLocked(): Long = CacheBucket.entries.sumOf { b ->
+        val diskUsed = diskCacheFor(b)?.bytesUsed() ?: 0L
+        val ext = externalBytesProvider(b).coerceAtLeast(0L)
+        diskUsed + ext
+    }
+
+    private fun queryFreeDiskBytesLocked(): Long =
+        runCatching { freeSpaceProvider(rootDir).coerceAtLeast(0L) }.getOrDefault(0L)
 
     private fun recomputeLimits() = synchronized(lock) { recomputeLimitsLocked() }
 
@@ -481,6 +744,7 @@ class AssetCacheManager(
         sounds.setMaxBytes(bucketLimitBytesLocked(CacheBucket.SOUNDS))
         textures.setMaxBytes(bucketLimitBytesLocked(CacheBucket.TEXTURES))
         meshesAssets.setMaxBytes(bucketLimitBytesLocked(CacheBucket.MESHES_ASSETS))
+        gltfAssets.setMaxBytes(bucketLimitBytesLocked(CacheBucket.GLTF_ASSETS))
         downloads.setMaxBytes(bucketLimitBytesLocked(CacheBucket.DOWNLOADS))
     }
 
@@ -499,6 +763,7 @@ class AssetCacheManager(
         CacheBucket.SOUNDS -> sounds
         CacheBucket.TEXTURES -> textures
         CacheBucket.MESHES_ASSETS -> meshesAssets
+        CacheBucket.GLTF_ASSETS -> gltfAssets
         CacheBucket.DOWNLOADS -> downloads
         CacheBucket.STREAMING -> null
     }

@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -18,11 +20,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
@@ -116,15 +120,6 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 else host.session.muteEntity(id, name, isObject = isObject)
             },
         )
-        Composer(
-            text = text,
-            onText = { text = it },
-            hint = "Say something nearby",
-            onFocusChange = { host.worldInput.textInputFocused = it },
-        ) {
-            host.session.sendChat(text, if (shout) 2 else 1)
-            text = ""
-        }
         ThemedSwitchRow(
             title = "Shout",
             checked = shout,
@@ -133,6 +128,15 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 .padding(horizontal = 12.dp)
                 .testTag("chat_shout_switch"),
         )
+        Composer(
+            text = text,
+            onText = { text = it },
+            hint = if (shout) "Shout to nearby region" else "Say something nearby",
+            onFocusChange = { host.worldInput.textInputFocused = it },
+        ) {
+            host.session.sendChat(text, if (shout) 2 else 1)
+            text = ""
+        }
     }
 }
 
@@ -437,7 +441,10 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
 @Composable
 private fun GroupTranscript(lines: List<GroupChatEntry>, modifier: Modifier) {
     val state = rememberLazyListState()
-    LaunchedEffect(lines.size) { if (lines.isNotEmpty()) state.animateScrollToItem(lines.lastIndex) }
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(lines.size, imeOpen) {
+        if (lines.isNotEmpty()) state.animateScrollToItem(lines.lastIndex)
+    }
     if (lines.isEmpty()) {
         Box(modifier) { Empty("Group session joined. Messages sent while you are connected appear here.") }
         return
@@ -482,7 +489,10 @@ private fun Transcript(
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
-    LaunchedEffect(lines.size) { if (lines.isNotEmpty()) state.animateScrollToItem(lines.lastIndex) }
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(lines.size, imeOpen) {
+        if (lines.isNotEmpty()) state.animateScrollToItem(lines.lastIndex)
+    }
     if (lines.isEmpty()) { Box(modifier) { Empty("Nothing yet.") }; return }
     LazyColumn(modifier.fillMaxWidth(), state = state, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(lines, key = { it.id }) { e ->
@@ -554,20 +564,52 @@ private fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onText,
-            label = { Text(hint) },
-            modifier = Modifier
-                .weight(1f)
-                .onFocusChanged {
-                    isFocused = it.isFocused
-                    onFocusChange(it.isFocused)
-                },
-            maxLines = 4,
-        )
-        IconButton(onClick = onSend, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("chat_composer_bar"),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = onText,
+                    label = { Text(hint) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (text.isNotBlank()) onSend()
+                        },
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged {
+                            isFocused = it.isFocused
+                            onFocusChange(it.isFocused)
+                        }
+                        .testTag("chat_composer_input"),
+                    maxLines = 4,
+                )
+                IconButton(
+                    onClick = onSend,
+                    enabled = text.isNotBlank(),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("chat_composer_send"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, "Send")
+                }
+            }
+        }
     }
 }
 

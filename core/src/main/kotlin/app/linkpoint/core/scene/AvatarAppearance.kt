@@ -186,11 +186,19 @@ object AvatarAppearanceResolver {
      * Official Bakes on Mesh auto-hide rule: if any worn non-HUD attachment on an avatar
      * references a `IMG_USE_BAKED_*` sentinel on any face, the corresponding classic system
      * body mesh slot is hidden so the mesh body/head renders cleanly without poke-through.
+     *
+     * When [readyAttachmentIds] is supplied, only attachments whose geometry has finished
+     * loading (`obj.localId in readyAttachmentIds`) hide classic body slots — preventing
+     * headless or invisible avatars while mesh bodies/heads are still streaming in.
      */
-    fun hiddenClassicSlots(attachments: List<SimObject>): Set<Int> {
+    fun hiddenClassicSlots(
+        attachments: List<SimObject>,
+        readyAttachmentIds: Set<Long>? = null,
+    ): Set<Int> {
         if (attachments.isEmpty()) return emptySet()
         val hidden = HashSet<Int>()
         for (obj in attachments) {
+            if (readyAttachmentIds != null && obj.localId !in readyAttachmentIds) continue
             val te = obj.textures ?: continue
             AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
             for (faceIdx in te.explicitFaces) {
@@ -198,6 +206,46 @@ object AvatarAppearanceResolver {
             }
         }
         return hidden
+    }
+
+    /**
+     * Merge an [incoming] avatar `TextureEntry` onto [previous] without wiping already-known
+     * baked textures when a terse motion update or mid-rebake packet carries unset placeholders.
+     *
+     * When [authoritative] is true (`AvatarAppearance` Low 158), concrete incoming textures
+     * (including `IMG_INVISIBLE`) replace previous entries, while unset placeholders
+     * (`NULL_ID` / `IMG_DEFAULT_AVATAR`) preserve any previously known baked texture.
+     * When [authoritative] is false (`ObjectUpdate` / `ImprovedTerseObjectUpdate`), existing
+     * concrete slots from [previous] are preserved unless [incoming] explicitly supplies a
+     * concrete replacement.
+     */
+    fun mergeTextureEntries(
+        previous: TextureEntry?,
+        incoming: TextureEntry?,
+        authoritative: Boolean,
+    ): TextureEntry? {
+        if (incoming == null) return previous
+        if (previous == null) return incoming
+        val mergedDefault = when {
+            !AvatarTextureSlots.isUnsetTexture(incoming.default.textureId) &&
+                (authoritative || AvatarTextureSlots.isUnsetTexture(previous.default.textureId)) -> incoming.default
+            else -> previous.default
+        }
+        val mergedFaces = HashMap<Int, FaceAppearance>()
+        for (slot in previous.explicitFaces) {
+            mergedFaces[slot] = previous.face(slot)
+        }
+        for (slot in incoming.explicitFaces) {
+            val nextFace = incoming.face(slot)
+            val prevFace = mergedFaces[slot]
+            val incomingUnset = AvatarTextureSlots.isUnsetTexture(nextFace.textureId)
+            val prevConcrete = prevFace != null && !AvatarTextureSlots.isUnsetTexture(prevFace.textureId)
+            when {
+                !incomingUnset && (authoritative || !prevConcrete) -> mergedFaces[slot] = nextFace
+                !prevConcrete -> mergedFaces[slot] = nextFace
+            }
+        }
+        return TextureEntry(mergedDefault, mergedFaces)
     }
 }
 

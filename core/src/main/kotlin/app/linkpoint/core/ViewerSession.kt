@@ -1349,6 +1349,7 @@ class ViewerSession(
                 _region.update { RegionInfo(it?.name, it?.access, m.regionHandle, m.position, it?.waterHeight, it?.terrain) }
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 completeTeleportSession(_region.value?.name)
             }
             is Incoming.SimulatorViewerTime -> _viewerTime.value = ViewerTime(
@@ -3453,6 +3454,10 @@ class ViewerSession(
         }
     }
 
+    /** True when the current region advertises the `NewFileAgentInventory` asset upload capability. */
+    fun hasUploadCapability(): Boolean =
+        _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+
     /**
      * Two-step SL inventory asset upload via the region's `NewFileAgentInventory` capability:
      * (1) POST LLSD metadata to obtain an `uploader` URL; (2) POST raw asset bytes.
@@ -3465,11 +3470,14 @@ class ViewerSession(
         payload: ByteArray,
         description: String = "Uploaded from Linkpoint",
         expectedCost: Int = 10,
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
     ): UUID {
         requireConnected()
         val cap = _capabilities.value["NewFileAgentInventory"]
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
-        val targetFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
+        val targetFolder = targetFolderId
+            ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
             ?: UUID(0, 0)
         val reqBody = Llsd.toXml(
@@ -3481,7 +3489,7 @@ class ViewerSession(
                 "description" to description.take(127),
                 "everyone_mask" to 0,
                 "group_mask" to 0,
-                "next_owner_mask" to 581632,
+                "next_owner_mask" to nextOwnerMask,
                 "expected_upload_cost" to expectedCost,
             ),
         )
@@ -3504,30 +3512,163 @@ class ViewerSession(
     /**
      * Upload a texture asset via the region's `NewFileAgentInventory` capability.
      */
-    suspend fun uploadTexture(name: String, imageBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
-        val newAsset = uploadNewFileAgentInventory("texture", "texture", 0, name, imageBytes, description)
+    suspend fun uploadTexture(
+        name: String,
+        imageBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "texture",
+            inventoryType = "texture",
+            typeDefaultFolder = 0,
+            name = name,
+            payload = imageBytes,
+            description = description,
+            expectedCost = 10,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
         system("Uploaded texture \"$name\"")
         return newAsset
     }
 
     /** Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`. */
-    suspend fun uploadMeshModel(name: String, llMeshBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
-        val newAsset = uploadNewFileAgentInventory("mesh", "mesh", 49, name, llMeshBytes, description)
+    suspend fun uploadMeshModel(
+        name: String,
+        llMeshBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "mesh",
+            inventoryType = "mesh",
+            typeDefaultFolder = 49,
+            name = name,
+            payload = llMeshBytes,
+            description = description,
+            expectedCost = 10,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
         system("Uploaded 3D mesh \"$name\"")
         return newAsset
     }
 
     /** Upload a WAV/OGG sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
-    suspend fun uploadSoundAsset(name: String, wavBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
-        val newAsset = uploadNewFileAgentInventory("sound", "sound", 1, name, wavBytes, description)
+    suspend fun uploadSoundAsset(
+        name: String,
+        wavBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "sound",
+            inventoryType = "sound",
+            typeDefaultFolder = 1,
+            name = name,
+            payload = wavBytes,
+            description = description,
+            expectedCost = 10,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
         system("Uploaded sound \"$name\"")
         return newAsset
     }
 
     /** Upload a BVH/anim animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
-    suspend fun uploadAnimationAsset(name: String, animBytes: ByteArray, description: String = "Uploaded from Linkpoint"): UUID {
-        val newAsset = uploadNewFileAgentInventory("animation", "animation", 20, name, animBytes, description)
+    suspend fun uploadAnimationAsset(
+        name: String,
+        animBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "animation",
+            inventoryType = "animation",
+            typeDefaultFolder = 20,
+            name = name,
+            payload = animBytes,
+            description = description,
+            expectedCost = 10,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
         system("Uploaded animation \"$name\"")
+        return newAsset
+    }
+
+    /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
+    suspend fun uploadMaterialAsset(
+        name: String,
+        gltfMaterialBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "material",
+            inventoryType = "material",
+            typeDefaultFolder = 57,
+            name = name,
+            payload = gltfMaterialBytes,
+            description = description,
+            expectedCost = 0,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
+        system("Uploaded PBR material \"$name\"")
+        return newAsset
+    }
+
+    /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
+    suspend fun uploadNotecardAsset(
+        name: String,
+        notecardBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "notecard",
+            inventoryType = "notecard",
+            typeDefaultFolder = 7,
+            name = name,
+            payload = notecardBytes,
+            description = description,
+            expectedCost = 0,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
+        system("Uploaded notecard \"$name\"")
+        return newAsset
+    }
+
+    /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
+    suspend fun uploadScriptAsset(
+        name: String,
+        scriptBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): UUID {
+        val newAsset = uploadNewFileAgentInventory(
+            assetType = "lsltext",
+            inventoryType = "script",
+            typeDefaultFolder = 10,
+            name = name,
+            payload = scriptBytes,
+            description = description,
+            expectedCost = 0,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
+        system("Uploaded LSL script \"$name\"")
         return newAsset
     }
 

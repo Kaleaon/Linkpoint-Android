@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -130,17 +132,27 @@ fun LslScriptEditorDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp)
-                .widthIn(max = 920.dp),
-            shape = MaterialTheme.shapes.large,
-            color = cs.surface,
-            tonalElevation = 6.dp,
+                .systemBarsPadding()
+                .imePadding()
+                .padding(12.dp),
+            contentAlignment = Alignment.Center,
         ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 920.dp),
+                shape = MaterialTheme.shapes.large,
+                color = cs.surface,
+                tonalElevation = 6.dp,
+            ) {
             Column(Modifier.fillMaxSize()) {
                 // Header bar
                 Row(
@@ -338,6 +350,7 @@ fun LslScriptEditorDialog(
                     }
                 }
             }
+        }
         }
     }
 }

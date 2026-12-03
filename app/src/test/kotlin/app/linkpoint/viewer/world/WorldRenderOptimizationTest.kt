@@ -1,0 +1,271 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorldRenderOptimizationTest {
+
+    @Test
+    fun `bounds clamping enforces Second Life mobile rendering limits`() {
+        assertEquals(WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS, WorldRenderOptimization.clampDrawDistance(8f), 0.001f)
+        assertEquals(WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS, WorldRenderOptimization.clampDrawDistance(1024f), 0.001f)
+        assertEquals(256f, WorldRenderOptimization.clampDrawDistance(256f), 0.001f)
+
+        assertEquals(WorldRenderOptimization.MIN_DRAWN_OBJECTS, WorldRenderOptimization.clampMaxObjects(50))
+        assertEquals(WorldRenderOptimization.MAX_DRAWN_OBJECTS, WorldRenderOptimization.clampMaxObjects(9999))
+        assertEquals(1200, WorldRenderOptimization.clampMaxObjects(1200))
+
+        assertEquals(WorldRenderOptimization.MIN_LOD_FACTOR, WorldRenderOptimization.clampLodFactor(0.1f), 0.001f)
+        assertEquals(WorldRenderOptimization.MAX_LOD_FACTOR, WorldRenderOptimization.clampLodFactor(8.0f), 0.001f)
+        assertEquals(2.5f, WorldRenderOptimization.clampLodFactor(2.5f), 0.001f)
+    }
+
+    @Test
+    fun `all 7 SL quality presets monotonically increase fidelity and round-trip through matchingPreset`() {
+        assertEquals(7, GraphicsPreset.entries.size)
+        assertEquals(GraphicsPreset.LOW, GraphicsPreset.byLevel(0))
+        assertEquals(GraphicsPreset.ULTRA, GraphicsPreset.byLevel(6))
+        assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey("balanced"))
+
+        for (i in 1 until GraphicsPreset.entries.size) {
+            val prev = GraphicsPreset.entries[i - 1]
+            val curr = GraphicsPreset.entries[i]
+            assertEquals(i, curr.level)
+            assertTrue("${curr.label} draw distance should exceed ${prev.label}", curr.drawDistanceMeters > prev.drawDistanceMeters)
+            assertTrue("${curr.label} max objects should exceed ${prev.label}", curr.maxDrawnObjects > prev.maxDrawnObjects)
+            assertTrue("${curr.label} LOD factor should exceed ${prev.label}", curr.lodFactor > prev.lodFactor)
+            assertTrue("${curr.label} shadow detail should not regress", curr.shadowDetail >= prev.shadowDetail)
+        }
+
+        for (preset in GraphicsPreset.entries) {
+            val snap = preset.toSnapshot()
+            assertEquals(preset, WorldRenderOptimization.matchingPreset(snap))
+            assertEquals(preset.level, WorldRenderOptimization.nearestPresetLevel(snap))
+        }
+
+        val custom = GraphicsPreset.MID.toSnapshot().copy(drawDistanceMeters = 192f)
+        assertNull(WorldRenderOptimization.matchingPreset(custom))
+        val nearest = WorldRenderOptimization.nearestPresetLevel(custom)
+        assertTrue(nearest in GraphicsPreset.MID.level..GraphicsPreset.HIGH.level)
+    }
+
+    @Test
+    fun `SavedGraphicsPresetCodec round-trips named presets and clamps values`() {
+        val rawPresets = listOf(
+            SavedGraphicsPreset(
+                name = "  Clubbing   Mode  ",
+                snapshot = GraphicsPreset.LOW_MID.toSnapshot().copy(drawDistanceMeters = 72f, maxAvatarComplexity = 45_000),
+            ),
+            SavedGraphicsPreset(
+                name = "Photography",
+                snapshot = GraphicsPreset.ULTRA.toSnapshot().copy(drawDistanceMeters = 999f, lodFactor = 9.0f),
+            ),
+        )
+        val encoded = SavedGraphicsPresetCodec.encode(rawPresets)
+        val decoded = SavedGraphicsPresetCodec.decode(encoded)
+
+        assertEquals(2, decoded.size)
+        assertEquals("Clubbing Mode", decoded[0].name)
+        assertEquals(72f, decoded[0].snapshot.drawDistanceMeters, 0.001f)
+        assertEquals(45_000, decoded[0].snapshot.maxAvatarComplexity)
+
+        assertEquals("Photography", decoded[1].name)
+        assertEquals(WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS, decoded[1].snapshot.drawDistanceMeters, 0.001f)
+        assertEquals(WorldRenderOptimization.MAX_LOD_FACTOR, decoded[1].snapshot.lodFactor, 0.001f)
+        assertTrue(SavedGraphicsPresetCodec.decode("not-json").isEmpty())
+    }
+
+    @Test
+    fun `shouldCastShadows skips HUD, distant, tiny far props, and transparent prims`() {
+        val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        val glassFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0.15f), 1f, 1f, 0f)
+        val opaquePrim = SimObject(localId = 1L, pcode = PCode.PRIM, textures = TextureEntry(opaqueFace, emptyMap()))
+        val glassPrim = SimObject(localId = 2L, pcode = PCode.PRIM, textures = TextureEntry(glassFace, emptyMap()))
+        val mixedPrim = SimObject(localId = 3L, pcode = PCode.PRIM, textures = TextureEntry(glassFace, mapOf(0 to opaqueFace)))
+        val avatar = SimObject(localId = 4L, pcode = PCode.AVATAR)
+
+        assertFalse(WorldRenderOptimization.shouldCastShadows(opaquePrim, hud = true, distanceMeters = 1f, boundingRadiusMeters = 1f, drawDistanceMeters = 160f))
+        assertTrue(WorldRenderOptimization.shouldCastShadows(opaquePrim, hud = false, distanceMeters = 15f, boundingRadiusMeters = 1.2f, drawDistanceMeters = 160f))
+        assertFalse(WorldRenderOptimization.shouldCastShadows(opaquePrim, hud = false, distanceMeters = 110f, boundingRadiusMeters = 3.0f, drawDistanceMeters = 160f))
+        assertFalse(WorldRenderOptimization.shouldCastShadows(opaquePrim, hud = false, distanceMeters = 35f, boundingRadiusMeters = 0.15f, drawDistanceMeters = 160f))
+        assertTrue(WorldRenderOptimization.shouldCastShadows(opaquePrim, hud = false, distanceMeters = 10f, boundingRadiusMeters = 0.15f, drawDistanceMeters = 160f))
+        assertFalse(WorldRenderOptimization.shouldCastShadows(glassPrim, hud = false, distanceMeters = 8f, boundingRadiusMeters = 2.0f, drawDistanceMeters = 160f))
+        assertTrue(WorldRenderOptimization.shouldCastShadows(mixedPrim, hud = false, distanceMeters = 8f, boundingRadiusMeters = 2.0f, drawDistanceMeters = 160f))
+        assertTrue(WorldRenderOptimization.shouldCastShadows(avatar, hud = false, distanceMeters = 40f, boundingRadiusMeters = 1.0f, drawDistanceMeters = 160f))
+        assertFalse(WorldRenderOptimization.shouldCastShadows(avatar, hud = false, distanceMeters = 120f, boundingRadiusMeters = 1.0f, drawDistanceMeters = 160f))
+    }
+
+    @Test
+    fun `dynamicResolutionMinScale adapts to graphics budget tiers`() {
+        assertEquals(0.60f, WorldRenderOptimization.dynamicResolutionMinScale(64f, 500), 0.001f)
+        assertEquals(0.70f, WorldRenderOptimization.dynamicResolutionMinScale(160f, 1300), 0.001f)
+        assertEquals(0.80f, WorldRenderOptimization.dynamicResolutionMinScale(320f, 2000), 0.001f)
+    }
+
+    @Test
+    fun `battery saver forces reduced 3D render resolution scale and lightweight upscaling`() {
+        val eco = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 512f,
+            maxDrawnObjects = 2500,
+            batterySaverEnabled = true,
+        )
+        assertTrue(eco.enabled)
+        assertEquals(WorldRenderOptimization.BATTERY_SAVER_MIN_RES_SCALE, eco.minScale, 0.001f)
+        assertEquals(WorldRenderOptimization.BATTERY_SAVER_MAX_RES_SCALE, eco.maxScale, 0.001f)
+        assertFalse(eco.highQualityUpscaling)
+
+        val normal = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+        )
+        assertFalse(normal.enabled)
+        assertEquals(0.80f, normal.minScale, 0.001f)
+        assertEquals(1.0f, normal.maxScale, 0.001f)
+        assertTrue(normal.highQualityUpscaling)
+    }
+
+    @Test
+    fun `battery saver caps Choreographer frame pacing to 30 FPS on 60Hz 90Hz and 120Hz displays`() {
+        for (refreshHz in listOf(60, 90, 120)) {
+            val vsyncNs = 1_000_000_000L / refreshHz
+            var lastRendered = 0L
+            var renderedCount = 0
+            for (tick in 1..refreshHz) {
+                val t = tick * vsyncNs
+                if (WorldRenderOptimization.shouldRenderFrame(t, lastRendered, batterySaverEnabled = true)) {
+                    renderedCount++
+                    lastRendered = t
+                }
+            }
+            assertEquals("Expected 30 FPS cap on ${refreshHz}Hz display", 30, renderedCount)
+        }
+
+        // Disabled mode renders every frame without throttling.
+        assertTrue(WorldRenderOptimization.shouldRenderFrame(16_666_666L, 1_000_000L, batterySaverEnabled = false))
+        // 360° panorama cubemap capture bypasses 30 FPS cap.
+        assertTrue(
+            WorldRenderOptimization.shouldRenderFrame(
+                frameTimeNanos = 16_666_666L,
+                lastRenderedFrameNanos = 1_000_000L,
+                batterySaverEnabled = true,
+                capturingCubemap = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `avatarStreamingPriorityTier prioritizes own avatar then nearby avatars ahead of world prims`() {
+        val selfAvatar = WorldRenderOptimization.avatarStreamingPriorityTier(
+            isAvatar = true, isSelfAvatar = true, isBodyAttachment = false, isSelfAttachment = false, distSq = 25f,
+        )
+        val selfAttachment = WorldRenderOptimization.avatarStreamingPriorityTier(
+            isAvatar = false, isSelfAvatar = false, isBodyAttachment = true, isSelfAttachment = true, distSq = 25f,
+        )
+        val nearbyOtherAvatar = WorldRenderOptimization.avatarStreamingPriorityTier(
+            isAvatar = true, isSelfAvatar = false, isBodyAttachment = false, isSelfAttachment = false, distSq = 15f * 15f,
+        )
+        val nearbyOtherAttachment = WorldRenderOptimization.avatarStreamingPriorityTier(
+            isAvatar = false, isSelfAvatar = false, isBodyAttachment = true, isSelfAttachment = false, distSq = 20f * 20f,
+        )
+        val distantOtherAvatar = WorldRenderOptimization.avatarStreamingPriorityTier(
+            isAvatar = true, isSelfAvatar = false, isBodyAttachment = false, isSelfAttachment = false, distSq = 60f * 60f,
+        )
+        val nearbyWorldPrim = WorldRenderOptimization.avatarStreamingPriorityTier(
+            isAvatar = false, isSelfAvatar = false, isBodyAttachment = false, isSelfAttachment = false, distSq = 2f * 2f,
+        )
+
+        assertEquals(0, selfAvatar)
+        assertEquals(0, selfAttachment)
+        assertEquals(1, nearbyOtherAvatar)
+        assertEquals(1, nearbyOtherAttachment)
+        assertEquals(2, distantOtherAvatar)
+        assertEquals(2, nearbyWorldPrim)
+    }
+
+    @Test
+    fun `syncIntervalNanos speeds up while streaming assets and slows down when idle`() {
+        assertEquals(WorldRenderOptimization.STREAMING_SYNC_INTERVAL_NS, WorldRenderOptimization.syncIntervalNanos(hasPendingStreams = true))
+        assertEquals(WorldRenderOptimization.IDLE_SYNC_INTERVAL_NS, WorldRenderOptimization.syncIntervalNanos(hasPendingStreams = false))
+        assertTrue(WorldRenderOptimization.syncIntervalNanos(true) < WorldRenderOptimization.syncIntervalNanos(false))
+    }
+
+    @Test
+    fun `GPU skinning eligibility filters alpha hair, invisible BoM faces, and partially rigged meshes`() {
+        // Opaque non-alpha face stays on GPU skinning.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+        // BoM classic alpha-wearable (all-zero alpha with RGB skin) renders opaque on GPU skinning.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
+                textureHasAlpha = true, textureFullyTransparent = true,
+            ),
+        )
+        // Alpha-cutout hair / eyelashes / partial BoM cutout require CPU skinning.
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = true, textureFullyTransparent = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
+                textureHasAlpha = true, textureFullyTransparent = false,
+            ),
+        )
+        // Resolved IMG_INVISIBLE (direct or BoM), fullbright, and translucent alpha require CPU skinning.
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = true, isBom = true,
+                textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = true, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 0.5f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+
+        // Whole-mesh gate rejects partially rigged meshes or previously fallen-back entities.
+        assertTrue(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = false,
+                boneCount = 26, allFacesRigged = true, anyFaceRequiresCpu = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = false,
+                boneCount = 26, allFacesRigged = false, anyFaceRequiresCpu = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.canUseOpaqueGpuSkinning(
+                gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = true,
+                boneCount = 26, allFacesRigged = true, anyFaceRequiresCpu = false,
+            ),
+        )
+    }
+}

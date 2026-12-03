@@ -1,0 +1,625 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.AdaptiveVSyncController
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlin.math.roundToInt
+
+private enum class GraphicsSettingsTab(val label: String) {
+    GENERAL("General"),
+    MESH_AVATARS("Mesh & Avatars"),
+    LIGHTING("Lighting & Shadows"),
+    HARDWARE("Hardware & XR"),
+}
+
+/**
+ * Second Life–style Preferences → Graphics panel with:
+ * - 7-step **Quality and Speed** slider (`Low` → `Ultra`) + quick-jump tier chips
+ * - User-saved named **Graphics Presets** (Save / Load / Delete / Reset to Mid)
+ * - Categorized custom tuning (**General**, **Mesh & Avatars**, **Lighting & Shadows**, **Hardware & XR**)
+ * Styled automatically for the active Layout Pack and Palette Preset Group.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun GraphicsSettingsPanel(
+    host: ViewerHost,
+    presetGroup: PaletteFamily,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
+
+    val skyIbl by host.dynamicSkyIbl.collectAsState()
+    val shadowDetail by host.shadowDetail.collectAsState()
+    val shadowScale by host.shadowResolutionScale.collectAsState()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
+    val glowOn by host.glowOn.collectAsState()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
+    val lodFactor by host.lodFactor.collectAsState()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
+    val batterySaver by host.batterySaverEnabled.collectAsState()
+    val vsyncMode by host.vsyncMode.collectAsState()
+    val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
+    val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
+    val vramBudgetMb by host.vramBudgetMb.collectAsState()
+    val maxArc by host.maxAvatarComplexity.collectAsState()
+    val savedPresets by host.savedGraphicsPresets.collectAsState()
+    val stereoPreview by host.stereoPreviewEnabled.collectAsState()
+    val xrIpdMm by host.xrIpdMm.collectAsState()
+    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
+    val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
+    val displayPowerMonitor = remember(ctx) { DevicePowerDisplayMonitor(ctx) }
+    DisposableEffect(displayPowerMonitor) {
+        displayPowerMonitor.start()
+        onDispose { displayPowerMonitor.stop() }
+    }
+    LaunchedEffect(batterySaver) {
+        displayPowerMonitor.updateAppBatterySaver(batterySaver)
+    }
+    val displayTelemetry by displayPowerMonitor.telemetry.collectAsState()
+    val previewVSyncDecision = remember(vsyncMode, displayTelemetry) {
+        AdaptiveVSyncController().resolve(
+            mode = vsyncMode,
+            displayRefreshHz = displayTelemetry.refreshRateHz,
+            power = displayTelemetry.powerState,
+        )
+    }
+
+    var selectedTab by rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var newPresetName by remember { mutableStateOf("") }
+
+    val snapshot = remember(
+        drawDistanceMeters,
+        maxDrawnObjects,
+        lodFactor,
+        dynamicResolution,
+        shadowDetail,
+        shadowScale,
+        glowOn,
+        skyIbl,
+        gpuSkinning,
+        vramBudgetMb,
+        maxArc,
+    ) {
+        GraphicsQualitySnapshot(
+            drawDistanceMeters = drawDistanceMeters,
+            maxDrawnObjects = maxDrawnObjects,
+            lodFactor = lodFactor,
+            dynamicResolutionEnabled = dynamicResolution,
+            shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowScale,
+            glowOn = glowOn,
+            dynamicSkyIbl = skyIbl,
+            gpuSkinningEnabled = gpuSkinning,
+            vramBudgetMb = vramBudgetMb,
+            maxAvatarComplexity = maxArc,
+        )
+    }
+
+    val exactPreset = remember(snapshot) { WorldRenderOptimization.matchingPreset(snapshot) }
+    val sliderLevel = remember(snapshot) { WorldRenderOptimization.nearestPresetLevel(snapshot) }
+    val activeSavedPreset = remember(snapshot, savedPresets) {
+        savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
+    }
+    val statusLabel = when {
+        activeSavedPreset != null -> "Preset: ${activeSavedPreset.name}"
+        exactPreset != null -> exactPreset.label
+        else -> "Custom (~${GraphicsPreset.byLevel(sliderLevel).label})"
+    }
+
+    val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, presetGroup, cs, lp)
+    val performHaptic = app.linkpoint.viewer.ui.components.rememberHapticPerformer()
+
+    val batterySuffix = if (batterySaver) " · Battery Saver (30 FPS)" else ""
+
+    ThemedToolPanel(
+        title = "Graphics & Quality",
+        subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · ${maxDrawnObjects} objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
+        accentColor = panelAccent,
+        headerActions = {
+            IconButton(
+                onClick = {
+                    performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.CONFIRM)
+                    host.resetGraphicsToRecommended()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("settings_graphics_reset"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.RestartAlt,
+                    contentDescription = "Reset graphics quality to recommended Mid preset",
+                )
+            }
+        },
+    ) {
+        // ---- 0. Mobile Power Efficiency & Adaptive V-Sync ----
+        ThemedSwitchRow(
+            title = "Battery Saver",
+            summary = if (batterySaver) {
+                "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life"
+            } else {
+                "Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency"
+            },
+            checked = batterySaver,
+            onCheckedChange = { host.setBatterySaverEnabled(it) },
+            modifier = Modifier.testTag("settings_battery_saver_toggle"),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ThemedSectionTitle("V-Sync & Frame Pacing")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (mode in VSyncMode.entries) {
+                    ThemedHudChip(
+                        label = mode.shortLabel,
+                        selected = vsyncMode == mode,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setVSyncMode(mode) },
+                        modifier = Modifier.testTag("settings_vsync_${mode.key}"),
+                    )
+                }
+            }
+            val powerLabel = buildString {
+                append("${displayTelemetry.refreshRateHz.roundToInt()} Hz display")
+                append(" · ")
+                append(if (displayTelemetry.powerState.isCharging) "Charging" else "${displayTelemetry.powerState.batteryPercent}% battery")
+                if (displayTelemetry.powerState.osPowerSaveMode) append(" · OS Power Saver")
+                if (displayTelemetry.powerState.thermalThrottling) append(" · Thermal limit")
+            }
+            Text(
+                text = "${vsyncMode.summary}. Live target: ${previewVSyncDecision.statusBadge} ($powerLabel).",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_vsync_live_summary"),
+            )
+        }
+
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+
+        // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
+        ThemedSectionTitle("Quality and Speed (Low to Ultra)")
+
+        ThemedLabeledSlider(
+            label = "Performance vs. Quality",
+            summary = exactPreset?.summary
+                ?: "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile",
+            value = sliderLevel.toFloat(),
+            onValueChange = { raw ->
+                val target = GraphicsPreset.byLevel(raw.roundToInt())
+                host.applyGraphicsPreset(target)
+            },
+            valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
+            steps = GraphicsPreset.entries.size - 2,
+            unit = SliderValueUnit.INTEGER,
+            valueFormatter = { v ->
+                val p = GraphicsPreset.byLevel(v.roundToInt())
+                if (exactPreset == null) "Custom (${p.label})" else p.label
+            },
+            sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (preset in GraphicsPreset.entries) {
+                ThemedHudChip(
+                    label = preset.shortLabel,
+                    selected = exactPreset == preset,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.applyGraphicsPreset(preset) },
+                    modifier = Modifier.testTag("settings_graphics_preset_${preset.key}"),
+                )
+            }
+        }
+
+        // ---- 2. Saved Custom Graphics Presets (SL / Firestorm parity) ----
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ThemedSectionTitle(
+                title = "Saved Graphics Presets (${savedPresets.size}/${SavedGraphicsPresetCodec.MAX_SAVED_PRESETS})",
+                modifier = Modifier.weight(1f),
+            )
+            ThemedHudChip(
+                label = "Save",
+                icon = Icons.Filled.BookmarkAdd,
+                accent = cs.secondary,
+                onClick = {
+                    newPresetName = activeSavedPreset?.name ?: ""
+                    showSavePresetDialog = true
+                },
+                modifier = Modifier.testTag("settings_graphics_save_preset"),
+            )
+        }
+
+        if (savedPresets.isEmpty()) {
+            Text(
+                text = "Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap.",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (preset in savedPresets) {
+                    val isCurrent = activeSavedPreset?.name.equals(preset.name, ignoreCase = true)
+                    Surface(
+                        shape = SettingsThemeStyle.badgeShape(layout),
+                        color = if (isCurrent) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, if (isCurrent) panelAccent else cs.outlineVariant),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 4.dp),
+                        ) {
+                            ThemedHudChip(
+                                label = preset.name,
+                                selected = isCurrent,
+                                accent = panelAccent,
+                                onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
+                                modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
+                            )
+                            IconButton(
+                                onClick = { host.deleteSavedGraphicsPreset(preset.name) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("settings_delete_preset_${preset.name.lowercase().replace(' ', '_')}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Delete saved preset ${preset.name}",
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- 3. Categorized Custom Graphics Tuning Tabs ----
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        ThemedSectionTitle("Custom Graphics Settings")
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (tab in GraphicsSettingsTab.entries) {
+                ThemedHudChip(
+                    label = tab.label,
+                    selected = selectedTab == tab,
+                    accent = panelAccent,
+                    role = Role.Tab,
+                    onClick = { selectedTab = tab },
+                    modifier = Modifier.testTag("settings_graphics_tab_${tab.name.lowercase()}"),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(2.dp))
+
+        when (selectedTab) {
+            GraphicsSettingsTab.GENERAL -> {
+                ThemedLabeledSlider(
+                    label = "Draw Distance",
+                    summary = "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)",
+                    value = drawDistanceMeters,
+                    onValueChange = { host.setDrawDistanceMeters(it) },
+                    valueRange = WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS..WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+                    unit = SliderValueUnit.METERS,
+                    sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = "Max Rendered Objects",
+                    summary = "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls",
+                    value = maxDrawnObjects.toFloat(),
+                    onValueChange = { host.setMaxDrawnObjects(it.roundToInt()) },
+                    valueRange = WorldRenderOptimization.MIN_DRAWN_OBJECTS.toFloat()..WorldRenderOptimization.MAX_DRAWN_OBJECTS.toFloat(),
+                    unit = SliderValueUnit.INTEGER,
+                    sliderModifier = Modifier.testTag("settings_max_objects_slider"),
+                )
+                ThemedSwitchRow(
+                    title = "Dynamic resolution scaling",
+                    summary = when {
+                        batterySaver -> "Managed by Battery Saver — 3D render scale capped at 50%–72% and 30 FPS"
+                        dynamicResolution -> "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS"
+                        else -> "Off — always renders at native viewport resolution"
+                    },
+                    checked = dynamicResolution || batterySaver,
+                    enabled = !batterySaver,
+                    onCheckedChange = { host.setDynamicResolutionEnabled(it) },
+                    modifier = Modifier.testTag("settings_dynamic_res_toggle"),
+                )
+                ThemedSwitchRow(
+                    title = "Predictive Texture Preloading",
+                    summary = if (predictivePreloading) {
+                        val statsSuffix = if (predictiveTelemetry.totalMipsDecoded > 0L || predictiveTelemetry.totalMipsUpgraded > 0L) {
+                            " · ${predictiveTelemetry.totalMipsDecoded} preview mips preloaded, ${predictiveTelemetry.totalMipsUpgraded} upgraded"
+                        } else {
+                            ""
+                        }
+                        "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view$statsSuffix"
+                    } else {
+                        "Off — textures load only after objects enter the active viewport"
+                    },
+                    checked = predictivePreloading,
+                    onCheckedChange = { host.setPredictiveTexturePreloading(it) },
+                    modifier = Modifier.testTag("settings_predictive_preload_toggle"),
+                )
+            }
+
+            GraphicsSettingsTab.MESH_AVATARS -> {
+                ThemedLabeledSlider(
+                    label = "Object & Mesh Detail (LOD Factor)",
+                    summary = "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS",
+                    value = lodFactor,
+                    onValueChange = { host.setLodFactor(it) },
+                    valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
+                    unit = SliderValueUnit.MULTIPLIER,
+                    sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = "Max Avatar Complexity (ARC)",
+                    summary = "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate",
+                    value = maxArc.toFloat(),
+                    onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
+                    valueRange = 20_000f..350_000f,
+                    unit = SliderValueUnit.INTEGER,
+                    valueFormatter = { "${it.roundToInt()} ARC" },
+                    sliderModifier = Modifier.testTag("settings_arc_slider"),
+                )
+                ThemedSwitchRow(
+                    title = "Hardware Bone Skinning (GPU)",
+                    summary = if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
+                    else "Off — CPU vertex skinning fallback for all rigged meshes",
+                    checked = gpuSkinning,
+                    onCheckedChange = { host.setGpuSkinningEnabled(it) },
+                    modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
+                )
+            }
+
+            GraphicsSettingsTab.LIGHTING -> {
+                ThemedSwitchRow(
+                    title = "Atmospheric / Dynamic Sky Lighting",
+                    summary = if (skyIbl) "Sky, reflections and IBL lighting follow the region's EEP day cycle"
+                    else "Off — flat sky and legacy ambient lighting",
+                    checked = skyIbl,
+                    onCheckedChange = { host.setDynamicSkyIbl(it) },
+                    modifier = Modifier.testTag("settings_sky_ibl_toggle"),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = SettingsThemeStyle.formatTitle("Shadows", layout),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for ((v, label, note) in listOf(
+                            Triple(0, "None", "No shadow maps (fastest)"),
+                            Triple(1, "Sun / Moon", "4-cascade PCF directional Sun/Moon shadow maps"),
+                            Triple(2, "Sun / Moon + Projectors", "Directional CSM + contact shadows + spot projectors"),
+                        )) {
+                            ThemedRadioRow(
+                                title = label,
+                                summary = note,
+                                selected = shadowDetail == v,
+                                onClick = { host.setShadowDetail(v) },
+                                modifier = Modifier.testTag("settings_shadow_detail_$v"),
+                            )
+                        }
+                    }
+                    if (shadowDetail >= 1) {
+                        Spacer(Modifier.height(4.dp))
+                        ThemedLabeledSlider(
+                            label = "Shadow Map Resolution Scale",
+                            value = shadowScale,
+                            onValueChange = { host.setShadowResolutionScale(it) },
+                            valueRange = 0.5f..1.5f,
+                            unit = SliderValueUnit.MULTIPLIER,
+                            sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
+                        )
+                    }
+                }
+                ThemedSwitchRow(
+                    title = "Glow / Bloom",
+                    summary = if (glowOn) "Glowing faces bloom — bright emissives soften into the scene"
+                    else "Off — disables bloom post-processing pass",
+                    checked = glowOn,
+                    onCheckedChange = { host.setGlowOn(it) },
+                    modifier = Modifier.testTag("settings_glow_toggle"),
+                )
+            }
+
+            GraphicsSettingsTab.HARDWARE -> {
+                ThemedLabeledSlider(
+                    label = "GPU Texture Memory (VRAM Budget)",
+                    summary = "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+                    value = vramBudgetMb.toFloat(),
+                    onValueChange = { host.setVramBudgetMb(it.toInt()) },
+                    valueRange = 64f..1024f,
+                    unit = SliderValueUnit.MEGABYTES,
+                    sliderModifier = Modifier.testTag("settings_vram_slider"),
+                )
+                ThemedSwitchRow(
+                    title = "OpenXR / Stereo Dual-Eye Mode",
+                    summary = "Runtime: ${xrStatus.runtimeName}" +
+                        if (stereoPreview) " · Active (%.0f mm IPD)".format(xrIpdMm) else " · Off",
+                    checked = stereoPreview,
+                    onCheckedChange = { host.setStereoPreviewEnabled(it) },
+                    modifier = Modifier.testTag("settings_stereo_toggle"),
+                )
+                if (stereoPreview) {
+                    ThemedLabeledSlider(
+                        label = "Interpupillary Distance (IPD)",
+                        value = xrIpdMm,
+                        onValueChange = { host.setXrIpdMm(it) },
+                        valueRange = 55f..74f,
+                        unit = SliderValueUnit.MILLIMETERS,
+                        sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Hardware IMU Head Tracking",
+                        summary = if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
+                        else "No rotation-vector sensor detected on this device",
+                        checked = xrHeadTracking,
+                        onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
+                        enabled = xrStatus.hasRotationSensor,
+                        modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
+                    )
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = { host.resetGraphicsToRecommended() },
+            shape = SettingsThemeStyle.buttonShape(layout),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_graphics_reset_button"),
+        ) {
+            Text("Reset Graphics to Recommended (${GraphicsPreset.RECOMMENDED.label})")
+        }
+    }
+
+    if (showSavePresetDialog) {
+        val sanitized = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            title = { Text("Save Graphics Preset") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = newPresetName,
+                        onValueChange = { newPresetName = it.take(SavedGraphicsPresetCodec.MAX_PRESET_NAME_LENGTH) },
+                        label = { Text("Preset name (e.g. Clubbing, Photo)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_save_preset_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (host.saveGraphicsPreset(sanitized)) {
+                            showSavePresetDialog = false
+                        }
+                    },
+                    enabled = sanitized.isNotEmpty(),
+                    shape = SettingsThemeStyle.buttonShape(layout),
+                    modifier = Modifier.testTag("settings_save_preset_confirm"),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSavePresetDialog = false },
+                    modifier = Modifier.testTag("settings_save_preset_cancel"),
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}

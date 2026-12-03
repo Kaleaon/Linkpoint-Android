@@ -906,7 +906,10 @@ private fun AddCustomGridDialog(
         onDismissRequest = { if (!probing) onDismiss() },
         title = { Text("Add Custom Grid") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable.",
                     style = MaterialTheme.typography.bodySmall,

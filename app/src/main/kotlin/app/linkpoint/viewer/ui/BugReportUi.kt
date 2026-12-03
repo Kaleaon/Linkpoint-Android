@@ -65,8 +65,6 @@ import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
-import app.linkpoint.core.diagnostics.StitchLoopService
-import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -408,13 +406,6 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         color = cs.onSurfaceVariant,
                     )
                 }
-            }
-
-            item(key = "stitch_loop_integration") {
-                StitchLoopIntegrationPanel(
-                    host = host,
-                    onStatusNotice = { statusNotice = it },
-                )
             }
 
             item(key = "mobile_filamat_status") {
@@ -1161,182 +1152,6 @@ private fun MeshAssetReportRow(
                         color = if (f.hasReversedNormals || f.hasInvertedUvs) cs.error else cs.onSurfaceVariant,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun StitchLoopIntegrationPanel(
-    host: ViewerHost,
-    onStatusNotice: (String) -> Unit = {},
-) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val extra = LocalLinkpoint.current
-    val activeLayout by host.layout.collectAsState()
-    val activePalette by host.palette.collectAsState()
-    val reports by host.bugReporter.reports.collectAsState()
-    var bundle by remember(activeLayout, activePalette, reports.size) {
-        mutableStateOf(host.buildStitchLoopBundle())
-    }
-    var showPayloadPreview by remember { mutableStateOf(false) }
-
-    ThemedToolPanel(
-        title = "Google Stitch Loop Integration",
-        subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${StitchLoopService.STITCH_LOOP_URL}",
-        accentColor = if (bundle.allPillarsHealthy) cs.primary else extra.warn,
-        modifier = Modifier.fillMaxWidth().testTag("stitch_loop_panel"),
-    ) {
-        Text(
-            text = "Connects Linkpoint v${BuildConfig.VERSION_NAME} (${StitchLoopService.GITHUB_REPOSITORY}) with Google Stitch Loop for continuous 4-step optimization (Suggestions → Solutions → Build → Monitor) across crash telemetry, 3D mesh/shader integrity, WCAG contrast, and Ktheme tokens.",
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-
-        Surface(
-            color = cs.surfaceContainerLowest,
-            border = BorderStroke(1.dp, cs.outlineVariant),
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth().testTag("stitch_loop_pillars_box"),
-        ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = "Loop Health Score: ${bundle.overallScorePercent}% · Active Tokens: ${bundle.activeLayoutPack} × ${bundle.activePalette}",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = if (bundle.allPillarsHealthy) extra.ok else extra.warn,
-                )
-                for (ev in bundle.pillarEvaluations) {
-                    val badge = if (ev.healthy) "PASS" else "ATTN"
-                    Text(
-                        text = "• [$badge ${ev.scorePercent}%] ${ev.pillar.label}: ${ev.summary}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = if (ev.healthy) cs.onSurface else cs.error,
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = {
-                    val fresh = host.buildStitchLoopBundle()
-                    bundle = fresh
-                    host.openStitchLoop(ctx, fresh)
-                    onStatusNotice("Opened ${StitchLoopService.STITCH_LOOP_URL} and copied v${fresh.appVersion} Loop bundle to clipboard.")
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("stitch_loop_open_button"),
-            ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Open Stitch Loop")
-            }
-            OutlinedButton(
-                onClick = {
-                    bundle = host.buildStitchLoopBundle()
-                    onStatusNotice("Refreshed Stitch Loop telemetry bundle (${bundle.overallScorePercent}% health).")
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("stitch_loop_refresh_button"),
-            ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Refresh")
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = {
-                    val fresh = host.buildStitchLoopBundle()
-                    bundle = fresh
-                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    cm?.setPrimaryClip(
-                        android.content.ClipData.newPlainText(
-                            "Stitch Loop JSON",
-                            StitchLoopService.toJson(fresh),
-                        ),
-                    )
-                    onStatusNotice("Copied Stitch Loop JSON telemetry bundle (v${fresh.appVersion}) to clipboard.")
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("stitch_loop_copy_json_button"),
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Copy Loop JSON")
-            }
-            OutlinedButton(
-                onClick = {
-                    val kthemeJson = host.exportActiveKthemeJson()
-                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    cm?.setPrimaryClip(
-                        android.content.ClipData.newPlainText(
-                            "Linkpoint Ktheme JSON",
-                            kthemeJson,
-                        ),
-                    )
-                    onStatusNotice("Exported active Ktheme JSON (${bundle.activePalette} × ${bundle.activeLayoutPack}) to clipboard for Stitch.")
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("stitch_loop_export_ktheme_button"),
-            ) {
-                Icon(Icons.Filled.Share, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Export Ktheme")
-            }
-        }
-
-        TextButton(
-            onClick = { showPayloadPreview = !showPayloadPreview },
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("stitch_loop_toggle_preview"),
-        ) {
-            Text(if (showPayloadPreview) "Hide Stitch Loop Brief & JSON" else "Inspect Stitch Loop Brief & JSON")
-        }
-
-        if (showPayloadPreview) {
-            Surface(
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 200.dp),
-            ) {
-                Text(
-                    text = StitchLoopService.toMarkdown(bundle) + "\n\n" + StitchLoopService.toJson(bundle),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                    ),
-                    color = cs.onSurface,
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(8.dp),
-                )
             }
         }
     }

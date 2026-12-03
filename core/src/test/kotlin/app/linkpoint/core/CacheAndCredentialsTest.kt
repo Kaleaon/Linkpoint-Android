@@ -2,23 +2,38 @@ package app.linkpoint.core
 
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.AvatarPrefetchHooks
+import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.Vec3
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,6 +91,7 @@ class CacheAndCredentialsTest {
         assertTrue(manager.bucketLimitBytes(CacheBucket.STREAMING) > Int.MAX_VALUE.toLong())
         assertTrue(manager.bucketLimitBytes(CacheBucket.SOUNDS) > Int.MAX_VALUE.toLong())
         assertTrue(manager.bucketLimitBytes(CacheBucket.MESHES_ASSETS) > Int.MAX_VALUE.toLong())
+        assertTrue(manager.bucketLimitBytes(CacheBucket.GLTF_ASSETS) > Int.MAX_VALUE.toLong())
         assertTrue(manager.bucketLimitBytes(CacheBucket.DOWNLOADS) > Int.MAX_VALUE.toLong())
 
         val sumLimits = CacheBucket.entries.sumOf { manager.bucketLimitBytes(it) }
@@ -216,6 +232,234 @@ class CacheAndCredentialsTest {
         val customKey = AccountKey.passwordStorageKey("custom-mygrid", "Alice")
         assertTrue(customKey.startsWith(customPrefix))
         assertNotEquals(agni, customKey)
+    }
+
+    @Test
+    fun autoPurgeReclaimsOldestAssetsOnLowDiskSpacePreservingAvatarGltf() {
+        val simulatedFreeBytes = AtomicLong(10L * 1024L) // 10 KiB free (below 24 KiB threshold)
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "low-disk"),
+            initialTotalLimitBytes = 512L * 1024L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 24L * 1024L, // needs at least 14 KiB reclaimed
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { simulatedFreeBytes.get() },
+        )
+        val now = 1_000_000L
+        // Populate low-priority buckets (DOWNLOADS, SOUNDS) and high-priority avatar GLTF_ASSETS.
+        // Deficit is 24 KiB + 4 KiB safety headroom - 10 KiB free = 18 KiB, satisfied by DOWNLOADS + SOUNDS.
+        manager.downloads.put("dl_old", ByteArray(10 * 1024) { 1 }, timestampMs = now - 5_000L)
+        manager.sounds.put("snd_old", ByteArray(10 * 1024) { 2 }, timestampMs = now - 4_000L)
+        manager.gltfAssets.put("avatar_pbr_gltf", ByteArray(8 * 1024) { 3 }, timestampMs = now - 1_000L)
+
+        assertTrue("Expected low disk pressure before purge", manager.overview().diskPressureActive)
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, summary.reason)
+        assertFalse("Expected disk pressure relieved after reclaiming >= deficit", summary.diskPressureActive)
+        assertTrue("Expected at least 18 KiB freed, got ${summary.bytesFreed}", summary.bytesFreed >= 18L * 1024L)
+        assertNull("Old download should be evicted first", manager.downloads.get("dl_old"))
+        assertNull("Old sound should be evicted second", manager.sounds.get("snd_old"))
+        assertNotNull("Avatar glTF asset should survive low-disk purge when lower buckets satisfy deficit", manager.gltfAssets.get("avatar_pbr_gltf"))
+
+        val overview = manager.overview()
+        assertTrue(overview.totalAutoPurgedFiles >= 2)
+        assertTrue(overview.totalAutoPurgedBytes >= 20L * 1024L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, overview.lastPurgeReason)
+    }
+
+    @Test
+    fun autoPurgeEnforcesHighWaterAndStaleAgeThresholds() {
+        val now = 10_000_000L
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "thresholds"),
+            initialTotalLimitBytes = 100_000L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.80f,
+                lowWaterRatio = 0.50f,
+                maxAssetAgeMs = 60_000L, // 60 s stale cutoff
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 500L * 1024L * 1024L },
+        )
+        // Stale entry older than 60s should be removed first.
+        manager.meshesAssets.put("stale_mesh", ByteArray(4_000) { 4 }, timestampMs = now - 120_000L)
+        manager.meshesAssets.put("fresh_mesh", ByteArray(4_000) { 5 }, timestampMs = now - 5_000L)
+
+        val staleSummary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.STALE_AGE, staleSummary.reason)
+        assertNull(manager.meshesAssets.get("stale_mesh"))
+        assertNotNull(manager.meshesAssets.get("fresh_mesh"))
+
+        // Now fill across multiple buckets to cross 80% high-water mark (> 80 KB of 100 KB).
+        manager.setBucketEnabled(CacheBucket.STREAMING, false) // give all 100 KB to disk buckets
+        manager.textures.put("t1", ByteArray(15_000) { 1 }, timestampMs = now - 2_000L)
+        manager.textures.put("t2", ByteArray(15_000) { 2 }, timestampMs = now - 1_500L)
+        manager.meshesAssets.put("m1", ByteArray(15_000) { 3 }, timestampMs = now - 1_000L)
+        manager.gltfAssets.put("g1", ByteArray(15_000) { 4 }, timestampMs = now - 900L)
+        manager.sounds.put("s1", ByteArray(10_000) { 5 }, timestampMs = now - 800L)
+        manager.downloads.put("d1", ByteArray(8_000) { 6 }, timestampMs = now - 700L)
+        // Add one more to exceed 80 KB total used
+        manager.textures.put("t3", ByteArray(6_000) { 7 }, timestampMs = now - 600L)
+        assertTrue("Expected > 80 KB used before high-water purge", manager.overview().totalBytesUsed > 80_000L)
+
+        val highWaterSummary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
+        assertTrue("Expected cache trimmed down toward low-water target", manager.overview().totalBytesUsed <= 60_000L)
+        // Avatar glTF bucket should still be intact because DOWNLOADS/SOUNDS/MESHES were trimmed first.
+        assertNotNull(manager.gltfAssets.get("g1"))
+    }
+
+    @Test
+    fun backgroundEngineWritesBehindGltfAndPrefetchesAvatarAssets() = runBlocking {
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "bg-engine"),
+            initialTotalLimitBytes = 16L * 1024L * 1024L,
+            freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+        )
+        try {
+            engine.start()
+
+            // Async write-behind for glTF asset: immediately readable via pending buffer, then flushed to disk.
+            val glbPayload = "glTF\u0002\u0000\u0000\u0000mock-glb-payload".toByteArray()
+            val key = BackgroundAssetCacheEngine.contentHashKey(glbPayload, salt = "unit-test")
+            engine.cacheGltfAsset(key, glbPayload)
+            assertArrayEquals(glbPayload, engine.getCachedGltfAsset(key))
+
+            engine.flushPendingWrites()
+            assertTrue(engine.telemetry.value.completedWrites >= 1L)
+            assertTrue(engine.telemetry.value.gltfAssetsCached >= 1L)
+            assertEquals(1, manager.gltfAssets.entryCount())
+            assertArrayEquals(glbPayload, engine.getCachedGltfAsset(key))
+
+            // Verify avatar asset prefetcher prioritizes own avatar, warms glTF PBR + meshes + textures, and skips HUDs.
+            val store = SceneStore()
+            val selfId = UUID.randomUUID()
+            val nearbyId = UUID.randomUUID()
+            val selfMeshId = UUID.randomUUID()
+            val selfMatId = UUID.randomUUID()
+            val pbrBaseColorTex = UUID.randomUUID()
+            val nearbyMeshId = UUID.randomUUID()
+            val nearbySculptId = UUID.randomUUID()
+            val hudMeshId = UUID.randomUUID()
+            val selfHeadBaked = UUID.randomUUID()
+
+            store.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(10f, 10f, 20f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = FaceAppearance.BLANK_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = mapOf(
+                            AvatarTextureSlots.HEAD_BAKED to FaceAppearance(
+                                textureId = selfHeadBaked,
+                                color = floatArrayOf(1f, 1f, 1f, 1f),
+                                repeatU = 1f,
+                                repeatV = 1f,
+                                glow = 0f,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 2L,
+                    fullId = nearbyId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(15f, 10f, 20f),
+                ),
+            )
+            // Body attachment on self with rigged mesh + glTF PBR material
+            store.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1, // CHEST (body)
+                    sculpt = SculptInfo(selfMeshId, 5),
+                    materialIds = listOf(selfMatId),
+                ),
+            )
+            // HUD attachment on self — must NOT be prefetched as a body attachment
+            store.putForTest(
+                SimObject(
+                    localId = 11L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 35, // HUD_CENTER
+                    sculpt = SculptInfo(hudMeshId, 5),
+                ),
+            )
+            // Body attachments on nearby avatar: one mesh, one sculpt
+            store.putForTest(
+                SimObject(
+                    localId = 20L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 2L,
+                    attachmentPoint = 2, // HEAD
+                    sculpt = SculptInfo(nearbyMeshId, 5),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 21L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 2L,
+                    attachmentPoint = 4, // LEFT_HAND
+                    sculpt = SculptInfo(nearbySculptId, 1),
+                ),
+            )
+
+            val requestedMeshes = mutableListOf<UUID>()
+            val requestedMaterials = mutableListOf<UUID>()
+            val requestedTextures = mutableListOf<UUID>()
+            val requestedSculpts = mutableListOf<UUID>()
+            val parsedMat = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to pbrBaseColorTex))
+
+            val count = engine.prefetchAvatarAssets(
+                scene = store,
+                selfId = selfId,
+                hooks = AvatarPrefetchHooks(
+                    requestMesh = { requestedMeshes += it },
+                    requestMaterial = { requestedMaterials += it },
+                    peekMaterial = { if (it == selfMatId) parsedMat else null },
+                    requestTexture = { requestedTextures += it },
+                    requestSculpt = { requestedSculpts += it },
+                ),
+            )
+
+            assertTrue(count >= 6)
+            assertEquals("Own avatar mesh should be requested before nearby avatar mesh", listOf(selfMeshId, nearbyMeshId), requestedMeshes)
+            assertFalse("HUD mesh should not be prefetched", hudMeshId in requestedMeshes)
+            assertEquals(listOf(selfMatId), requestedMaterials)
+            assertTrue("Baked head texture should be prefetched", selfHeadBaked in requestedTextures)
+            assertTrue("glTF PBR base-color texture should be prefetched", pbrBaseColorTex in requestedTextures)
+            assertEquals(listOf(nearbySculptId), requestedSculpts)
+            assertTrue(engine.telemetry.value.avatarAssetsPrefetched >= count.toLong())
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
     }
 
     private fun minimalOggVorbisBytes(): ByteArray {

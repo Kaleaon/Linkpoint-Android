@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +68,12 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
@@ -80,6 +87,13 @@ private val CACHE_PRESETS_MB = listOf(
     25600 to "25 GB",
     51200 to "50 GB",
     102400 to "100 GB",
+)
+
+private val MIN_FREE_DISK_PRESETS_MB = listOf(
+    256 to "256 MB",
+    512 to "512 MB",
+    1024 to "1 GB",
+    2048 to "2 GB",
 )
 
 private const val SLIDER_CURVE = 2.2
@@ -142,6 +156,7 @@ private fun bucketAccentColor(bucket: CacheBucket, cs: ColorScheme): Color = whe
     CacheBucket.STREAMING -> cs.secondary
     CacheBucket.TEXTURES -> cs.tertiary
     CacheBucket.MESHES_ASSETS -> cs.primary.copy(alpha = 0.55f)
+    CacheBucket.GLTF_ASSETS -> cs.tertiary.copy(alpha = 0.72f)
     CacheBucket.DOWNLOADS -> cs.secondary.copy(alpha = 0.55f)
 }
 
@@ -190,20 +205,16 @@ private fun CacheStackedUsageChart(
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
-    item(key = "divider_storage_caches") {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-    item(key = "header_storage_caches") {
-        Text(
-            "Storage, Caches (Up to 100 GB) & Credentials",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsState()
         val limitMb by host.cacheTotalLimitMb.collectAsState()
+        val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
+        val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
+        val bgTelemetry by host.backgroundCacheTelemetry.collectAsState()
         val savedPwdCount by host.savedPasswordCount.collectAsState()
+        val paletteKey by host.palette.collectAsState()
+        val view = LocalView.current
+        val hapticsEnabled = LocalHapticsEnabled.current
         var sliderMb by remember(limitMb) { mutableStateOf(limitMb) }
         var inputInGb by remember { mutableStateOf(true) }
         var limitInput by remember(limitMb, inputInGb) {
@@ -212,6 +223,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         var confirmClearAll by remember { mutableStateOf(false) }
         var confirmClearPasswords by remember { mutableStateOf(false) }
         val cs = MaterialTheme.colorScheme
+        val lp = LocalLinkpoint.current
+        val storageAccent = SettingsThemeStyle.sectionAccent(
+            SettingsSectionRole.STORAGE,
+            Palettes.byKey(paletteKey).family(),
+            cs,
+            lp,
+        )
         val keyboard = LocalSoftwareKeyboardController.current
 
         LaunchedEffect(Unit) {
@@ -235,9 +253,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemedToolPanel(
-                title = "Disk Cache Usage & Budget (Up to 100 GB)",
+                title = "Storage, Caches (Up to 100 GB) & Credentials",
                 subtitle = "${AssetCacheManager.formatBytes(overview.totalBytesUsed)} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
-                accentColor = cs.primary,
+                accentColor = storageAccent,
                 headerActions = {
                     IconButton(
                         onClick = { host.refreshCacheOverview() },
@@ -430,8 +448,113 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             }
 
             ThemedToolPanel(
+                title = "Background Caching & Auto-Purge",
+                subtitle = if (autoPurgeEnabled) {
+                    "Disk-threshold auto-purge active · ${bgTelemetry.avatarAssetsPrefetched} avatar assets warmed"
+                } else {
+                    "Auto-purge paused · async glTF & asset caching active"
+                },
+                accentColor = storageAccent,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Automatic Disk-Space Purging",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "Automatically evicts older cached files when free storage drops below threshold or cache reaches 90%, keeping recent avatar glTF & textures longer.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = autoPurgeEnabled,
+                        onCheckedChange = { next ->
+                            LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                            host.setCacheAutoPurgeEnabled(next)
+                        },
+                        modifier = Modifier.testTag("settings_cache_autopurge_switch"),
+                    )
+                }
+                HorizontalDivider(color = cs.outlineVariant)
+                Text(
+                    "Minimum Free Disk Space Headroom: ${AssetCacheManager.formatMbBudget(minFreeMb)}",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for ((presetMb, label) in MIN_FREE_DISK_PRESETS_MB) {
+                        ThemedHudChip(
+                            label = label,
+                            active = minFreeMb == presetMb,
+                            onClick = { host.setCacheMinFreeDiskMb(presetMb) },
+                            modifier = Modifier.testTag("settings_cache_min_free_${presetMb}"),
+                        )
+                    }
+                }
+                Text(
+                    text = if (overview.diskPressureActive) {
+                        "Low disk headroom (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free) — purging older assets automatically."
+                    } else {
+                        "Disk headroom healthy (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free)."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
+                )
+                val bgSummary = buildString {
+                    append("Background writes: ${bgTelemetry.completedWrites}")
+                    if (bgTelemetry.bytesWrittenInBackground > 0L) {
+                        append(" (${AssetCacheManager.formatBytes(bgTelemetry.bytesWrittenInBackground)})")
+                    }
+                    if (bgTelemetry.gltfAssetsCached > 0L) {
+                        append(" · ${bgTelemetry.gltfAssetsCached} glTF cached")
+                    }
+                    if (bgTelemetry.pendingWrites > 0) {
+                        append(" · ${bgTelemetry.pendingWrites} queued")
+                    }
+                }
+                Text(
+                    text = bgSummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings_cache_bg_telemetry"),
+                )
+                if (overview.totalAutoPurgedFiles > 0) {
+                    Text(
+                        text = "Auto-purged ${overview.totalAutoPurgedFiles} older asset(s) (${AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes)}) this session.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                        modifier = Modifier.testTag("settings_cache_purge_history"),
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        LinkpointHaptics.perform(view, HapticEffect.CONFIRM, hapticsEnabled)
+                        host.runBackgroundCacheMaintenanceNow()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_cache_purge_now"),
+                ) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Purge Older Assets Now")
+                }
+            }
+
+            ThemedToolPanel(
                 title = "Cache Buckets",
-                subtitle = "Local sounds, streaming media, textures, meshes & downloads",
+                subtitle = "Local sounds, streaming media, textures, meshes, glTF & downloads",
                 accentColor = cs.secondary,
             ) {
                 for ((idx, bucketStat) in overview.buckets.withIndex()) {
@@ -543,7 +666,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             AlertDialog(
                 onDismissRequest = { confirmClearAll = false },
                 title = { Text("Clear all caches?") },
-                text = { Text("This deletes cached local sounds, streaming segments, textures, meshes, animations, and downloads (${AssetCacheManager.formatBytes(overview.totalBytesUsed)}).") },
+                text = { Text("This deletes cached local sounds, streaming segments, textures, meshes, glTF PBR assets, animations, and downloads (${AssetCacheManager.formatBytes(overview.totalBytesUsed)}).") },
                 confirmButton = {
                     Button(onClick = {
                         confirmClearAll = false

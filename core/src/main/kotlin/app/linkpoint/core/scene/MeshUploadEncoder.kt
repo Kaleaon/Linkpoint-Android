@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Base64
 import java.util.zip.Deflater
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.max
@@ -42,15 +43,17 @@ object MeshUploadEncoder {
         val totalVertices: Int get() = submeshes.sumOf { it.positions.size / 3 }
     }
 
-    /** Parse either a `.glb` (magic `glTF`) or `.dae` (Collada XML) byte payload into normalized submeshes. */
+    /** Parse a `.glb` (magic `glTF`), `.gltf` (glTF 2.0 JSON), or `.dae` (Collada XML) payload into normalized submeshes. */
     fun parseModel(bytes: ByteArray, fileName: String = "mesh.dae"): ParsedModel {
         val isGlb = bytes.size >= 12 &&
             bytes[0] == 0x67.toByte() && bytes[1] == 0x6C.toByte() &&
             bytes[2] == 0x54.toByte() && bytes[3] == 0x46.toByte()
-        return if (isGlb || fileName.lowercase().endsWith(".glb")) {
-            parseGlb(bytes, fileName)
-        } else {
-            parseCollada(bytes, fileName)
+        val lower = fileName.lowercase()
+        val startsWithJson = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()
+        return when {
+            isGlb || lower.endsWith(".glb") -> parseGlb(bytes, fileName)
+            lower.endsWith(".gltf") || startsWithJson -> parseGltfJson(bytes, fileName)
+            else -> parseCollada(bytes, fileName)
         }
     }
 
@@ -308,6 +311,30 @@ object MeshUploadEncoder {
         }
         val jsonStr = jsonText ?: throw IllegalArgumentException("GLB missing JSON chunk")
         val bin = binChunk ?: ByteArray(0)
+        return parseGltfDocument(jsonStr, listOf(bin), fileName)
+    }
+
+    /** Parse a standalone `.gltf` JSON file whose `buffers[].uri` uses embedded base64 `data:` URIs. */
+    fun parseGltfJson(bytes: ByteArray, fileName: String = "model.gltf"): ParsedModel {
+        val jsonStr = bytes.toString(Charsets.UTF_8)
+        val root = Json.parseToJsonElement(jsonStr).jsonObject
+        val buffersArr = root["buffers"]?.jsonArray.orEmpty()
+        val decodedBuffers = buffersArr.map { elem ->
+            val uri = elem.jsonObject["uri"]?.jsonPrimitive?.content.orEmpty()
+            val marker = ";base64,"
+            val idx = uri.indexOf(marker)
+            if (uri.startsWith("data:") && idx >= 0) {
+                Base64.getDecoder().decode(uri.substring(idx + marker.length).trim())
+            } else {
+                throw IllegalArgumentException(
+                    "External .bin buffers in .gltf files are not self-contained. Export as binary .glb or embedded .gltf.",
+                )
+            }
+        }
+        return parseGltfDocument(jsonStr, decodedBuffers, fileName)
+    }
+
+    private fun parseGltfDocument(jsonStr: String, buffers: List<ByteArray>, fileName: String): ParsedModel {
         val root = Json.parseToJsonElement(jsonStr).jsonObject
         val accessors = root["accessors"]?.jsonArray.orEmpty()
         val bufferViews = root["bufferViews"]?.jsonArray.orEmpty()
@@ -318,6 +345,8 @@ object MeshUploadEncoder {
             val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
             val bvIdx = acc["bufferView"]?.jsonPrimitive?.intOrNull ?: return null
             val bv = bufferViews.getOrNull(bvIdx)?.jsonObject ?: return null
+            val bufIdx = bv["buffer"]?.jsonPrimitive?.intOrNull ?: 0
+            val bin = buffers.getOrNull(bufIdx) ?: return null
             val viewOffset = bv["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val byteStride = bv["byteStride"]?.jsonPrimitive?.intOrNull ?: (components * 4)
@@ -338,6 +367,8 @@ object MeshUploadEncoder {
             val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
             val bvIdx = acc["bufferView"]?.jsonPrimitive?.intOrNull ?: return null
             val bv = bufferViews.getOrNull(bvIdx)?.jsonObject ?: return null
+            val bufIdx = bv["buffer"]?.jsonPrimitive?.intOrNull ?: 0
+            val bin = buffers.getOrNull(bufIdx) ?: return null
             val viewOffset = bv["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
             val count = acc["count"]?.jsonPrimitive?.int ?: return null

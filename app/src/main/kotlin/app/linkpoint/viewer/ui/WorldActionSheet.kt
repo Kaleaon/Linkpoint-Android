@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
@@ -188,6 +190,13 @@ fun WorldActionSheet(
         onClose = onDismiss,
         modifier = modifier.testTag("world_action_sheet"),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         if (!obj.text.isNullOrBlank()) {
             Text(
                 text = obj.text.orEmpty(),
@@ -585,6 +594,7 @@ fun WorldActionSheet(
                 color = cs.primary,
                 modifier = Modifier.linkpointPoliteStatus(),
             )
+        }
         }
     }
 

@@ -2,17 +2,21 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -301,18 +305,28 @@ fun LindenPaymentModal(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        ThemedToolPanel(
-            title = if (step == PaymentModalStep.CONFIRM) "Confirm L$ Payment" else "Pay L$",
-            subtitle = if (target.isResident) "Resident Transfer" else "In-World Object Payment",
-            accentColor = if (target.isResident) cs.secondary else cs.primary,
-            onClose = onDismiss,
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp)
-                .testTag("linden_payment_modal"),
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
+            ThemedToolPanel(
+                title = if (step == PaymentModalStep.CONFIRM) "Confirm L$ Payment" else "Pay L$",
+                subtitle = if (target.isResident) "Resident Transfer" else "In-World Object Payment",
+                accentColor = if (target.isResident) cs.secondary else cs.primary,
+                onClose = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .testTag("linden_payment_modal"),
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -674,6 +688,7 @@ fun LindenPaymentModal(
                     }
                 }
             }
+        }
         }
     }
 }

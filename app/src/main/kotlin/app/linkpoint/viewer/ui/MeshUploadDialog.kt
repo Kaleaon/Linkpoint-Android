@@ -1,70 +1,181 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class UploadAssetKind(val label: String, val hint: String) {
-    MESH("3D Mesh (.dae / .glb)", "Collada .dae or Binary glTF 2.0 .glb converted to SL LLMesh"),
-    SOUND("Sound (.wav)", "Uncompressed PCM .wav audio asset (10s or under per SL spec)"),
-    ANIMATION("Animation (.anim / .bvh)", "Second Life .anim binary or .bvh motion file"),
-}
-
 /**
- * Mesh (Collada `.dae` / glTF `.glb`), Sound (`.wav`), and Animation (`.anim` / `.bvh`) asset
- * uploader using Android's zero-permission Document Picker (`OpenDocument`).
+ * Full Local Asset Upload Studio supporting:
+ * - **3D Meshes**: Collada (`.dae`) → glTF 2.0 (`.glb`) conversion & validation → `LLMesh` upload,
+ *   plus direct `.glb` / embedded `.gltf` upload and local `.glb` export.
+ * - **Images / Textures**: Zero-permission Android Photo Picker (`PickVisualMedia`) + Document Picker.
+ * - **Animations**: Second Life `.anim` binary and `.bvh` motion files with pre-flight header inspection.
+ * - **Sounds**: `.wav` PCM and `.ogg` clips with sample-rate / duration validation.
+ * - **PBR Materials**: glTF 2.0 PBR material JSON (`AT_MATERIAL = 57`).
+ * - **Notecards & LSL Scripts**: `.txt` and `.lsl` UTF-8 assets.
  */
 @Composable
-fun AssetUploadScreen(host: ViewerHost) {
+fun AssetUploadScreen(
+    host: ViewerHost,
+    initialFolderId: UUID? = null,
+    onClose: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+
+    val connState by host.session.state.collectAsState()
+    val caps by host.session.capabilities.collectAsState()
+    val inventory by host.session.inventory.collectAsState()
+
+    val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
+
     var kind by remember { mutableStateOf(UploadAssetKind.MESH) }
     var fileName by remember { mutableStateOf("") }
     var assetName by remember { mutableStateOf("") }
     var assetDesc by remember { mutableStateOf("Uploaded from Linkpoint") }
     var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var parsedMesh by remember { mutableStateOf<MeshUploadEncoder.ParsedModel?>(null) }
-    var encodedLlMesh by remember { mutableStateOf<ByteArray?>(null) }
-    var parseError by remember { mutableStateOf<String?>(null) }
-    var uploading by remember { mutableStateOf(false) }
-    var uploadedId by remember { mutableStateOf<UUID?>(null) }
-    var uploadError by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // Collada (.dae) -> glTF 2.0 conversion options & stage
+    var colladaOptions by remember { mutableStateOf(ColladaToGltfOptions()) }
+    var meshStage by remember { mutableStateOf(MeshConversionStage.NO_FILE) }
+
+    // Format-specific inspection & bitmap thumbnail (for images)
+    var inspection by remember { mutableStateOf<AssetInspection?>(null) }
+    var imagePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var parseError by remember { mutableStateOf<String?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+
+    // Next-owner permission toggles & target folder option
+    var permModify by remember { mutableStateOf(true) }
+    var permCopy by remember { mutableStateOf(true) }
+    var permTransfer by remember { mutableStateOf(true) }
+    var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
+
+    // Upload execution state
+    var uploading by remember { mutableStateOf(false) }
+    var uploadError by remember { mutableStateOf<String?>(null) }
+    var receipts by remember { mutableStateOf<List<UploadedAssetReceipt>>(emptyList()) }
+
+    BackHandler(enabled = onClose != null) { onClose?.invoke() }
+
+    DisposableEffect(Unit) {
+        onDispose { host.worldInput.textInputFocused = false }
+    }
+
+    fun runColladaConversion(bytes: ByteArray, pickedName: String, options: ColladaToGltfOptions) {
+        meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
         parseError = null
-        uploadedId = null
+        statusNotice = null
+        scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                        daeBytes = bytes,
+                        fileName = pickedName,
+                        options = options,
+                        gltfCache = host.caches.gltfAssets,
+                    )
+                }
+            }
+            result.onSuccess { mesh ->
+                inspection = mesh
+                meshStage = MeshConversionStage.GLTF_READY
+                val conv = mesh.conversionResult
+                statusNotice = if (conv != null) {
+                    "Converted Collada (.dae) → glTF 2.0 (.glb, ${AssetUploadLogic.formatByteSize(conv.glbBytes.size)}) in ${conv.conversionMs} ms."
+                } else {
+                    "Converted Collada (.dae) to glTF 2.0."
+                }
+            }.onFailure { err ->
+                inspection = null
+                meshStage = MeshConversionStage.CONVERSION_FAILED
+                parseError = err.message ?: "Collada (.dae) → glTF 2.0 conversion failed."
+            }
+        }
+    }
+
+    fun ingestPickedUri(uri: Uri, preferredKind: UploadAssetKind?) {
+        parseError = null
         uploadError = null
+        statusNotice = null
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 var resolvedName = "asset"
@@ -81,212 +192,617 @@ fun AssetUploadScreen(host: ViewerHost) {
             if (bytes.isEmpty()) {
                 parseError = "Selected file is empty or unreadable."
                 rawBytes = null
-                parsedMesh = null
-                encodedLlMesh = null
+                inspection = null
+                imagePreviewBitmap = null
+                meshStage = MeshConversionStage.NO_FILE
                 return@launch
             }
+
             fileName = pickedName
             assetName = pickedName.substringBeforeLast('.').ifBlank { pickedName }.take(63)
             rawBytes = bytes
+            imagePreviewBitmap = null
 
-            val lower = pickedName.lowercase()
-            when {
-                lower.endsWith(".dae") || lower.endsWith(".glb") || kind == UploadAssetKind.MESH -> {
-                    kind = UploadAssetKind.MESH
-                    val result = withContext(Dispatchers.Default) {
-                        runCatching {
-                            val parsed = MeshUploadEncoder.parseModel(bytes, pickedName)
-                            val llMesh = MeshUploadEncoder.encodeToLlMesh(parsed)
-                            parsed to llMesh
+            val resolvedKind = if (preferredKind == UploadAssetKind.IMAGE) {
+                UploadAssetKind.IMAGE
+            } else {
+                AssetUploadLogic.detectKind(pickedName, bytes, kind)
+            }
+            kind = resolvedKind
+
+            when (resolvedKind) {
+                UploadAssetKind.MESH -> {
+                    if (AssetUploadLogic.isColladaSource(pickedName, bytes)) {
+                        runColladaConversion(bytes, pickedName, colladaOptions)
+                    } else {
+                        meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
+                        val result = withContext(Dispatchers.Default) {
+                            runCatching { AssetUploadLogic.prepareDirectGltfMesh(bytes, pickedName) }
+                        }
+                        result.onSuccess { mesh ->
+                            inspection = mesh
+                            meshStage = MeshConversionStage.DIRECT_GLTF_READY
+                            statusNotice = "Validated glTF 2.0 mesh (${mesh.parsedModel.totalTriangles} triangles)."
+                        }.onFailure { err ->
+                            inspection = null
+                            meshStage = MeshConversionStage.CONVERSION_FAILED
+                            parseError = err.message ?: "Failed to parse glTF 3D model."
                         }
                     }
-                    result.onSuccess { (model, ll) ->
-                        parsedMesh = model
-                        encodedLlMesh = ll
-                    }.onFailure { err ->
-                        parsedMesh = null
-                        encodedLlMesh = null
-                        parseError = err.message ?: "Failed to parse 3D model"
+                }
+
+                UploadAssetKind.IMAGE -> {
+                    meshStage = MeshConversionStage.NO_FILE
+                    val decoded = withContext(Dispatchers.Default) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        val w = bounds.outWidth.coerceAtLeast(0)
+                        val h = bounds.outHeight.coerceAtLeast(0)
+                        val preview = if (w > 0 && h > 0) {
+                            var sample = 1
+                            while (w / sample > 512 || h / sample > 512) sample *= 2
+                            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()
+                        } else {
+                            null
+                        }
+                        AssetUploadLogic.inspectImage(bytes, pickedName, w, h) to preview
+                    }
+                    inspection = decoded.first
+                    imagePreviewBitmap = decoded.second
+                }
+
+                UploadAssetKind.ANIMATION -> {
+                    meshStage = MeshConversionStage.NO_FILE
+                    inspection = withContext(Dispatchers.Default) {
+                        AssetUploadLogic.inspectAnimation(bytes, pickedName)
                     }
                 }
-                lower.endsWith(".wav") -> {
-                    kind = UploadAssetKind.SOUND
-                    parsedMesh = null
-                    encodedLlMesh = null
+
+                UploadAssetKind.SOUND -> {
+                    meshStage = MeshConversionStage.NO_FILE
+                    inspection = withContext(Dispatchers.Default) {
+                        AssetUploadLogic.inspectSound(bytes, pickedName)
+                    }
                 }
-                else -> {
-                    parsedMesh = null
-                    encodedLlMesh = null
+
+                UploadAssetKind.MATERIAL -> {
+                    meshStage = MeshConversionStage.NO_FILE
+                    val res = withContext(Dispatchers.Default) {
+                        runCatching { AssetUploadLogic.inspectMaterial(bytes) }
+                    }
+                    res.onSuccess { inspection = it }
+                        .onFailure { err ->
+                            inspection = null
+                            parseError = err.message ?: "Invalid glTF PBR material JSON."
+                        }
+                }
+
+                UploadAssetKind.TEXT -> {
+                    meshStage = MeshConversionStage.NO_FILE
+                    inspection = withContext(Dispatchers.Default) {
+                        AssetUploadLogic.inspectText(bytes, pickedName)
+                    }
                 }
             }
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { host.worldInput.textInputFocused = false }
+    // Zero-permission Android Document Picker (SAF)
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) ingestPickedUri(uri, preferredKind = null)
     }
 
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
-        ThemedToolPanel(
-            title = "Asset Upload Studio",
-            subtitle = "Upload 3D Meshes (.dae / .glb), Sounds (.wav), and Animations via NewFileAgentInventory",
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("asset_upload_screen"),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    // Zero-permission Android Photo Picker (strictly Google Play policy compliant for images)
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) ingestPickedUri(uri, preferredKind = UploadAssetKind.IMAGE)
+    }
+
+    // Zero-permission SAF export for saving converted glTF 2.0 (.glb) locally
+    val glbSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { uri ->
+        val glb = (inspection as? AssetInspection.Mesh)?.glbBytes
+        if (uri == null || glb == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(glb) }
+                        ?: error("Could not open output stream")
+                }
+            }
+            saved.onSuccess {
+                statusNotice = "Saved converted glTF 2.0 binary (${AssetUploadLogic.formatByteSize(glb.size)})."
+            }.onFailure { err ->
+                uploadError = "Could not save .glb: ${err.message ?: "write failed"}"
+            }
+        }
+    }
+
+    val targetFolderId: UUID? = if (useCurrentFolder) initialFolderId else null
+    val targetFolderName = remember(targetFolderId, inventory, kind) {
+        if (targetFolderId != null) {
+            inventory.folders[targetFolderId]?.name ?: "Current Folder"
+        } else {
+            inventory.folders.values.firstOrNull { it.typeDefault == kind.defaultFolderType }?.name
+                ?: kind.defaultFolderLabel
+        }
+    }
+
+    val payloadReady = AssetUploadLogic.isReadyForGridUpload(
+        kind = kind,
+        meshStage = meshStage,
+        inspection = inspection,
+        rawBytes = rawBytes,
+        parseError = parseError,
+    )
+
+    val triggerUpload: () -> Unit = {
+        val bytes = rawBytes
+        val currentInspection = inspection
+        if (payloadReady && !uploading && bytes != null) {
+            uploadError = null
+            uploading = true
+            scope.launch {
+                try {
+                    val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
+                    val cleanDesc = assetDesc.take(127)
+                    val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
+                    val assetId = when (kind) {
+                        UploadAssetKind.MESH -> {
+                            val mesh = currentInspection as? AssetInspection.Mesh
+                                ?: error("Mesh conversion incomplete")
+                            host.session.uploadMeshModel(
+                                name = cleanName,
+                                llMeshBytes = mesh.llMeshBytes,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                            )
+                        }
+                        UploadAssetKind.IMAGE -> host.session.uploadTexture(
+                            name = cleanName,
+                            imageBytes = bytes,
+                            description = cleanDesc,
+                            targetFolderId = targetFolderId,
+                            nextOwnerMask = permMask,
+                        )
+                        UploadAssetKind.ANIMATION -> host.session.uploadAnimationAsset(
+                            name = cleanName,
+                            animBytes = bytes,
+                            description = cleanDesc,
+                            targetFolderId = targetFolderId,
+                            nextOwnerMask = permMask,
+                        )
+                        UploadAssetKind.SOUND -> host.session.uploadSoundAsset(
+                            name = cleanName,
+                            wavBytes = bytes,
+                            description = cleanDesc,
+                            targetFolderId = targetFolderId,
+                            nextOwnerMask = permMask,
+                        )
+                        UploadAssetKind.MATERIAL -> host.session.uploadMaterialAsset(
+                            name = cleanName,
+                            gltfMaterialBytes = bytes,
+                            description = cleanDesc,
+                            targetFolderId = targetFolderId,
+                            nextOwnerMask = permMask,
+                        )
+                        UploadAssetKind.TEXT -> {
+                            val textInfo = currentInspection as? AssetInspection.Text
+                            if (textInfo?.isLslScript == true) {
+                                host.session.uploadScriptAsset(
+                                    name = cleanName,
+                                    scriptBytes = bytes,
+                                    description = cleanDesc,
+                                    targetFolderId = targetFolderId,
+                                    nextOwnerMask = permMask,
+                                )
+                            } else {
+                                host.session.uploadNotecardAsset(
+                                    name = cleanName,
+                                    notecardBytes = bytes,
+                                    description = cleanDesc,
+                                    targetFolderId = targetFolderId,
+                                    nextOwnerMask = permMask,
+                                )
+                            }
+                        }
+                    }
+                    val wasCollada = (currentInspection as? AssetInspection.Mesh)?.isColladaSource == true
+                    receipts = listOf(
+                        UploadedAssetReceipt(
+                            kind = kind,
+                            name = cleanName,
+                            assetId = assetId,
+                            convertedFromCollada = wasCollada,
+                        ),
+                    ) + receipts.take(9)
+                    statusNotice = "Uploaded \"$cleanName\" to $targetFolderName."
+                } catch (e: Exception) {
+                    uploadError = e.message ?: "Asset upload failed"
+                } finally {
+                    uploading = false
+                }
+            }
+        }
+    }
+
+    val sourceAndConversionPane: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ThemedSectionTitle("1. Select Asset Category")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ThemedSectionTitle("Asset Type")
+                for (assetKind in UploadAssetKind.entries) {
+                    ThemedHudChip(
+                        label = assetKind.shortLabel,
+                        icon = iconForKind(assetKind),
+                        active = kind == assetKind,
+                        onClick = {
+                            if (kind != assetKind) {
+                                kind = assetKind
+                                fileName = ""
+                                rawBytes = null
+                                inspection = null
+                                imagePreviewBitmap = null
+                                parseError = null
+                                uploadError = null
+                                statusNotice = null
+                                meshStage = MeshConversionStage.NO_FILE
+                            }
+                        },
+                        modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
+                    )
+                }
+            }
+
+            Text(
+                text = "${kind.title} · ${kind.extensionsLabel}",
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+            )
+            Text(
+                text = kind.hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            ThemedSectionTitle("2. Choose Local File")
+            if (kind == UploadAssetKind.IMAGE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("upload_pick_photo_btn"),
+                    ) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Photo Picker")
+                    }
+                    OutlinedButton(
+                        onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("upload_pick_file_btn"),
+                    ) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Files (.tga/.j2k)")
+                    }
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { documentPicker.launch(mimeFilterForKind(kind)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("upload_pick_file_btn"),
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (fileName.isBlank()) "Choose ${kind.shortLabel} File…" else "Selected: $fileName",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            parseError?.let { err ->
+                Text(
+                    text = err,
+                    color = cs.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.linkpointPoliteStatus().testTag("upload_parse_error"),
+                )
+            }
+
+            if (kind == UploadAssetKind.MESH) {
+                ColladaToGltfPipelineCard(
+                    fileName = fileName,
+                    rawByteSize = rawBytes?.size ?: 0,
+                    stage = meshStage,
+                    options = colladaOptions,
+                    meshInspection = inspection as? AssetInspection.Mesh,
+                    onOptionsChanged = { nextOpts ->
+                        colladaOptions = nextOpts
+                        if (rawBytes != null && AssetUploadLogic.isColladaSource(fileName, rawBytes!!)) {
+                            meshStage = MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION
+                            statusNotice = "Conversion options updated — tap Convert .dae → glTF 2.0 before uploading."
+                        }
+                    },
+                    onRunConversion = {
+                        val bytes = rawBytes
+                        if (bytes != null) {
+                            runColladaConversion(bytes, fileName.ifBlank { "mesh.dae" }, colladaOptions)
+                        }
+                    },
+                    onExportGlb = {
+                        val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
+                        glbSaver.launch(suggested)
+                    },
+                )
+            } else {
+                inspection?.let { info ->
+                    NonMeshAssetInspectionCard(
+                        inspection = info,
+                        imagePreviewBitmap = imagePreviewBitmap,
+                    )
+                }
+            }
+        }
+    }
+
+    val metadataAndUploadPane: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ThemedSectionTitle("3. Inventory Details & Permissions")
+
+            // Grid upload capability status pill
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
+                border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                        contentDescription = null,
+                        tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (hasUploadCap) {
+                            "Grid Ready · NewFileAgentInventory active · Target: $targetFolderName"
+                        } else if (connState == ConnectionState.CONNECTED) {
+                            "Connected region does not advertise NewFileAgentInventory."
+                        } else {
+                            "Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurface,
+                    )
+                }
+            }
+
+            if (initialFolderId != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
-                        label = "Mesh",
-                        icon = Icons.Filled.ViewInAr,
-                        active = kind == UploadAssetKind.MESH,
-                        onClick = { kind = UploadAssetKind.MESH; parseError = null },
-                        modifier = Modifier.testTag("upload_kind_mesh"),
+                        label = "Current Folder",
+                        active = useCurrentFolder,
+                        onClick = { useCurrentFolder = true },
+                        modifier = Modifier.testTag("upload_folder_current"),
                     )
                     ThemedHudChip(
-                        label = "Sound",
-                        icon = Icons.Filled.AudioFile,
-                        active = kind == UploadAssetKind.SOUND,
-                        onClick = { kind = UploadAssetKind.SOUND; parseError = null },
-                        modifier = Modifier.testTag("upload_kind_sound"),
-                    )
-                    ThemedHudChip(
-                        label = "Animation",
-                        icon = Icons.Filled.Animation,
-                        active = kind == UploadAssetKind.ANIMATION,
-                        onClick = { kind = UploadAssetKind.ANIMATION; parseError = null },
-                        modifier = Modifier.testTag("upload_kind_anim"),
+                        label = "Default (${kind.defaultFolderLabel})",
+                        active = !useCurrentFolder,
+                        onClick = { useCurrentFolder = false },
+                        modifier = Modifier.testTag("upload_folder_default"),
                     )
                 }
+            }
 
-                Text(kind.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = assetName,
+                onValueChange = { assetName = it.take(63) },
+                label = { Text("Inventory Item Name") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .testTag("upload_name_input"),
+            )
+            OutlinedTextField(
+                value = assetDesc,
+                onValueChange = { assetDesc = it.take(127) },
+                label = { Text("Description") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .testTag("upload_desc_input"),
+            )
 
-                OutlinedButton(
-                    onClick = { picker.launch(arrayOf("*/*")) },
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("upload_pick_file_btn"),
-                ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (fileName.isBlank()) "Choose File from Device…" else "Picked: $fileName")
-                }
-
-                OutlinedTextField(
-                    value = assetName,
-                    onValueChange = { assetName = it.take(63) },
-                    label = { Text("Inventory Item Name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                        .testTag("upload_name_input"),
+            Text(
+                text = "Next-Owner Permissions",
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedHudChip(
+                    label = "Modify",
+                    active = permModify,
+                    onClick = { permModify = !permModify },
+                    modifier = Modifier.testTag("upload_perm_modify"),
                 )
-                OutlinedTextField(
-                    value = assetDesc,
-                    onValueChange = { assetDesc = it.take(127) },
-                    label = { Text("Description") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                )
-
-                parseError?.let { err ->
-                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-
-                parsedMesh?.let { model ->
-                    val ll = encodedLlMesh
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            ThemedSectionTitle("Mesh Preview Stats")
-                            Text("Submeshes / Faces: ${model.submeshes.size}", style = MaterialTheme.typography.bodySmall)
-                            Text("Vertices: ${model.totalVertices} · Triangles: ${model.totalTriangles}", style = MaterialTheme.typography.bodySmall)
-                            if (ll != null) {
-                                Text("Encoded LLMesh Payload: %.1f KB".format(ll.size / 1024f), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-
-                if (rawBytes != null && kind != UploadAssetKind.MESH) {
-                    Text(
-                        "File size: ${rawBytes!!.size} bytes",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (uploading) {
-                    LinkpointLoadingState(
-                        modifier = Modifier.fillMaxWidth(),
-                        layout = LinkpointLoadingLayout.Block,
-                        label = "Uploading asset to simulator…",
-                    )
-                }
-
-                uploadError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-
-                uploadedId?.let { aid ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text("Uploaded to Inventory!", style = MaterialTheme.typography.titleSmall)
-                            Text("New Asset UUID: $aid", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-
-                val payloadReady = when (kind) {
-                    UploadAssetKind.MESH -> encodedLlMesh != null
-                    UploadAssetKind.SOUND, UploadAssetKind.ANIMATION -> rawBytes?.isNotEmpty() == true
-                }
-
-                Button(
+                ThemedHudChip(
+                    label = "Copy",
+                    active = permCopy,
                     onClick = {
-                        uploadError = null
-                        uploadedId = null
-                        uploading = true
-                        scope.launch {
-                            try {
-                                val cleanName = assetName.ifBlank { "Uploaded Asset" }
-                                val id = when (kind) {
-                                    UploadAssetKind.MESH -> host.session.uploadMeshModel(cleanName, encodedLlMesh!!, assetDesc)
-                                    UploadAssetKind.SOUND -> host.session.uploadSoundAsset(cleanName, rawBytes!!, assetDesc)
-                                    UploadAssetKind.ANIMATION -> host.session.uploadAnimationAsset(cleanName, rawBytes!!, assetDesc)
-                                }
-                                uploadedId = id
-                            } catch (e: Exception) {
-                                uploadError = e.message ?: "Asset upload failed"
-                            } finally {
-                                uploading = false
-                            }
-                        }
+                        permCopy = !permCopy
+                        if (!permCopy && !permTransfer) permTransfer = true
                     },
-                    enabled = payloadReady && !uploading,
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("upload_submit_btn"),
+                    modifier = Modifier.testTag("upload_perm_copy"),
+                )
+                ThemedHudChip(
+                    label = "Transfer",
+                    active = permTransfer,
+                    onClick = {
+                        permTransfer = !permTransfer
+                        if (!permCopy && !permTransfer) permCopy = true
+                    },
+                    modifier = Modifier.testTag("upload_perm_transfer"),
+                )
+            }
+
+            statusNotice?.let { notice ->
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.primary,
+                    modifier = Modifier.linkpointPoliteStatus().testTag("upload_status_notice"),
+                )
+            }
+
+            if (uploading) {
+                LinkpointLoadingState(
+                    modifier = Modifier.fillMaxWidth(),
+                    layout = LinkpointLoadingLayout.Block,
+                    label = "Uploading ${kind.shortLabel} to grid…",
+                )
+            }
+
+            uploadError?.let { err ->
+                Text(
+                    text = err,
+                    color = cs.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.linkpointPoliteStatus().testTag("upload_error_text"),
+                )
+            }
+
+            val costLabel = if (kind.expectedUploadCostLinden > 0) "L$${kind.expectedUploadCostLinden}" else "Free"
+            val buttonLabel = when {
+                kind == UploadAssetKind.MESH && meshStage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ->
+                    "Convert .dae to glTF Before Upload"
+                kind == UploadAssetKind.MESH && meshStage == MeshConversionStage.CONVERTING_COLLADA_TO_GLTF ->
+                    "Converting Collada → glTF 2.0…"
+                kind == UploadAssetKind.MESH && (inspection as? AssetInspection.Mesh)?.isColladaSource == true ->
+                    "Upload Converted Mesh to Grid ($costLabel)"
+                else -> "Upload ${kind.shortLabel} to Grid ($costLabel)"
+            }
+
+            Button(
+                onClick = triggerUpload,
+                enabled = payloadReady && !uploading && hasUploadCap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("upload_submit_btn"),
+            ) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(buttonLabel)
+            }
+
+            UploadReceiptsCard(
+                receipts = receipts,
+                onCopyUuid = { uuid ->
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Asset UUID", uuid.toString()))
+                    statusNotice = "Copied UUID $uuid to clipboard."
+                },
+            )
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val isWide = maxWidth >= 820.dp
+        ThemedToolPanel(
+            title = "Local Asset Upload Studio",
+            subtitle = "Meshes (.dae → glTF 2.0), Images, Animations, Sounds, Materials & Scripts",
+            onClose = onClose,
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                .testTag("asset_upload_screen"),
+        ) {
+            if (isWide) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Upload to Inventory (L$10)")
+                    Box(
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        sourceAndConversionPane()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        metadataAndUploadPane()
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    sourceAndConversionPane()
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    metadataAndUploadPane()
                 }
             }
         }
     }
+}
+
+private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
+    UploadAssetKind.MESH -> Icons.Filled.ViewInAr
+    UploadAssetKind.IMAGE -> Icons.Filled.Image
+    UploadAssetKind.ANIMATION -> Icons.Filled.Animation
+    UploadAssetKind.SOUND -> Icons.Filled.AudioFile
+    UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
+    UploadAssetKind.TEXT -> Icons.Filled.Description
+}
+
+private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {
+    UploadAssetKind.MESH -> arrayOf("*/*")
+    UploadAssetKind.IMAGE -> arrayOf("image/*", "*/*")
+    UploadAssetKind.ANIMATION -> arrayOf("*/*")
+    UploadAssetKind.SOUND -> arrayOf("audio/*", "*/*")
+    UploadAssetKind.MATERIAL -> arrayOf("application/json", "*/*")
+    UploadAssetKind.TEXT -> arrayOf("text/*", "*/*")
 }

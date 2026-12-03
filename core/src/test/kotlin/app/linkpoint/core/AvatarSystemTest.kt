@@ -301,4 +301,211 @@ class AvatarSystemTest {
         assertFalse(tdOpaque.hasAlpha)
         assertFalse(tdOpaque.isFullyTransparent)
     }
+
+    @Test
+    fun fittedMeshCollisionVolumeScaleCancelsInverseBindScale() {
+        val pose = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, hoverZ = 0f, motion = AvatarMotionPose.STAND, phaseSeconds = 0f)
+        val pelvisDef = AvatarRig.JOINTS.first { it.name == "PELVIS" }
+        val pecDef = AvatarRig.JOINTS.first { it.name == "LEFT_PEC" }
+        val pelvisWorld = pose.jointMatrix("PELVIS")!!
+        val pecWorld = pose.jointMatrix("LEFT_PEC")!!
+
+        // Build SL-standard fitted-mesh inverseBindMatrix = inverse(T * S) where S = diag(j.scale).
+        fun slFittedIbm(world: FloatArray, scale: Vec3): FloatArray {
+            val ix = 1f / scale.x
+            val iy = 1f / scale.y
+            val iz = 1f / scale.z
+            val tx = world[12]
+            val ty = world[13]
+            val tz = world[14]
+            return floatArrayOf(
+                ix, 0f, 0f, 0f,
+                0f, iy, 0f, 0f,
+                0f, 0f, iz, 0f,
+                -tx * ix, -ty * iy, -tz * iz, 1f,
+            )
+        }
+
+        // Unit-scale inverseBindMatrix = inverse(T) without collision volume scale baked in.
+        fun unitIbm(world: FloatArray): FloatArray = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            -world[12], -world[13], -world[14], 1f,
+        )
+
+        val identity4 = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+
+        val fittedSkin = LlMesh.MeshSkin(
+            bindShape = identity4,
+            jointNames = listOf("PELVIS", "LEFT_PEC"),
+            inverseBind = listOf(slFittedIbm(pelvisWorld, pelvisDef.scale), slFittedIbm(pecWorld, pecDef.scale)),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val fittedPalette = MeshSkinner.palette(fittedSkin, pose)
+        for (j in 0..1) {
+            val m = fittedPalette[j]
+            // Diagonal must be ~1.0 (not 8x–20x exploded!).
+            assertEquals("fitted joint $j X scale", 1f, m[0], 1e-3f)
+            assertEquals("fitted joint $j Y scale", 1f, m[5], 1e-3f)
+            assertEquals("fitted joint $j Z scale", 1f, m[10], 1e-3f)
+            assertEquals("fitted joint $j tx", 0f, m[12], 1e-3f)
+            assertEquals("fitted joint $j ty", 0f, m[13], 1e-3f)
+            assertEquals("fitted joint $j tz", 0f, m[14], 1e-3f)
+        }
+
+        val unitSkin = LlMesh.MeshSkin(
+            bindShape = identity4,
+            jointNames = listOf("PELVIS", "LEFT_PEC"),
+            inverseBind = listOf(unitIbm(pelvisWorld), unitIbm(pecWorld)),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val unitPalette = MeshSkinner.palette(unitSkin, pose)
+        for (j in 0..1) {
+            val m = unitPalette[j]
+            assertEquals("unit-IBM joint $j X scale", 1f, m[0], 1e-3f)
+            assertEquals("unit-IBM joint $j Y scale", 1f, m[5], 1e-3f)
+            assertEquals("unit-IBM joint $j Z scale", 1f, m[10], 1e-3f)
+        }
+    }
+
+    @Test
+    fun proceduralPelvisOffsetSuppressedWhenAnimDrivesPelvis() {
+        val stand = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val proceduralSit = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.SIT)
+        val animDrivenSit = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+            blendedPose = BlendedPose(
+                rotations = emptyMap(),
+                positions = mapOf("mPelvis" to Vec3(0f, 0f, -0.10f)),
+            ),
+        )
+        // Procedural sit drops pelvis ~0.30m; anim-driven sit uses only the .anim pelvis delta (-0.10m).
+        assertTrue(proceduralSit.jointPosition("mPelvis").z < stand.jointPosition("mPelvis").z - 0.25f)
+        assertEquals(
+            stand.jointPosition("mPelvis").z - 0.10f,
+            animDrivenSit.jointPosition("mPelvis").z,
+            1e-3f,
+        )
+    }
+
+    @Test
+    fun progressiveBomClassicSlotHidingWaitsForReadyAttachments() {
+        val meshHead = SimObject(
+            localId = 301L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(FaceAppearance.BLANK_ID), mapOf(0 to face(AvatarTextureSlots.BOM_HEAD))),
+            attachmentPoint = 2,
+        )
+        val meshBody = SimObject(
+            localId = 302L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(0 to face(AvatarTextureSlots.BOM_UPPER), 1 to face(AvatarTextureSlots.BOM_LOWER)),
+            ),
+            attachmentPoint = 2,
+        )
+
+        // Nothing loaded yet -> keep entire classic body visible (no headless/invisible gap).
+        assertTrue(AvatarAppearanceResolver.hiddenClassicSlots(listOf(meshHead, meshBody), readyAttachmentIds = emptySet()).isEmpty())
+
+        // Head finishes downloading -> only classic head hides while body waits.
+        val headReady = AvatarAppearanceResolver.hiddenClassicSlots(listOf(meshHead, meshBody), readyAttachmentIds = setOf(301L))
+        assertEquals(setOf(AvatarTextureSlots.HEAD_BAKED), headReady)
+
+        // Both ready -> head, upper, and lower classic slots hide.
+        val bothReady = AvatarAppearanceResolver.hiddenClassicSlots(listOf(meshHead, meshBody), readyAttachmentIds = setOf(301L, 302L))
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_BAKED, AvatarTextureSlots.UPPER_BAKED, AvatarTextureSlots.LOWER_BAKED),
+            bothReady,
+        )
+    }
+
+    @Test
+    fun sceneStorePreservesBakedAppearanceAcrossTerseUpdatesAndClearsOnKill() {
+        val store = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val headTex = UUID.randomUUID()
+        val upperTex = UUID.randomUUID()
+        val newUpperTex = UUID.randomUUID()
+
+        val initialTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(headTex),
+                AvatarTextureSlots.UPPER_BAKED to face(upperTex),
+            ),
+        )
+        // Non-authoritative terse update with placeholder slots must NOT wipe known baked textures.
+        val tersePartial = TextureEntry(
+            face(AvatarTextureSlots.IMG_DEFAULT_AVATAR),
+            mapOf(AvatarTextureSlots.UPPER_BAKED to face(FaceAppearance.NULL_ID)),
+        )
+        val mergedNonAuth = AvatarAppearanceResolver.mergeTextureEntries(
+            previous = initialTe,
+            incoming = tersePartial,
+            authoritative = false,
+        )!!
+        assertEquals(headTex, mergedNonAuth.face(AvatarTextureSlots.HEAD_BAKED).textureId)
+        assertEquals(upperTex, mergedNonAuth.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+
+        // Authoritative AvatarAppearance updates concrete slots (including IMG_INVISIBLE) while keeping known slots over placeholders.
+        val rebakeTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(AvatarTextureSlots.IMG_INVISIBLE),
+                AvatarTextureSlots.UPPER_BAKED to face(newUpperTex),
+                AvatarTextureSlots.LOWER_BAKED to face(AvatarTextureSlots.IMG_DEFAULT_AVATAR),
+            ),
+        )
+        val mergedAuth = AvatarAppearanceResolver.mergeTextureEntries(
+            previous = initialTe,
+            incoming = rebakeTe,
+            authoritative = true,
+        )!!
+        assertEquals(AvatarTextureSlots.IMG_INVISIBLE, mergedAuth.face(AvatarTextureSlots.HEAD_BAKED).textureId)
+        assertEquals(newUpperTex, mergedAuth.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+
+        // End-to-end SceneStore: applyAvatarAppearance merges across packets and KillObject cleans up stale state.
+        store.putForTest(
+            SimObject(
+                localId = 50L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                textures = initialTe,
+            ),
+        )
+        store.applyAvatarAppearance(
+            avatarId,
+            simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.HEAD_BAKED, headTex),
+            ByteArray(0), 1, 1, Vec3.ZERO,
+        )
+        store.applyAvatarAppearance(
+            avatarId,
+            simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, newUpperTex),
+            ByteArray(0), 2, 2, Vec3.ZERO,
+        )
+        val afterSecondPacket = store.avatarAppearance(avatarId)!!
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterSecondPacket, null))
+        assertEquals(newUpperTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterSecondPacket, null))
+
+        // KillObject removes both the avatar object and its cached avatarAppearance entry.
+        val killWriter = WireWriter().apply { u8(1); u32(50L) }
+        store.process(app.linkpoint.core.net.Received(Msg.KillObject, killWriter.toByteArray()))
+        assertNull(store.get(50L))
+        assertNull(store.avatarAppearance(avatarId))
+    }
 }
