@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+check_exec_file() {
+    local path="$1"
+    if [ ! -f "$path" ]; then
+        echo "pre-commit error: required file '$path' is missing." >&2
+        exit 1
+    fi
+    if [ ! -x "$path" ]; then
+        echo "pre-commit error: '$path' is not executable on disk." >&2
+        echo "Fix with: chmod +x $path && git update-index --chmod=+x $path" >&2
+        exit 1
+    fi
+    local stage_line
+    stage_line="$(git ls-files --stage -- "$path" || true)"
+    if [ -n "$stage_line" ]; then
+        local mode="${stage_line%% *}"
+        if [ "$mode" != "100755" ]; then
+            echo "pre-commit error: '$path' has git index mode $mode (expected 100755)." >&2
+            echo "Fix with: git update-index --chmod=+x $path" >&2
+            exit 1
+        fi
+    fi
+}
+
+check_exec_file "gradlew"
+check_exec_file ".githooks/pre-commit"
+
+has_local_sdk_dir=false
+if [ -f "local.properties" ] && grep -Eq '^[[:space:]]*sdk\.dir[[:space:]]*=' "local.properties"; then
+    has_local_sdk_dir=true
+fi
+
+if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${ANDROID_SDK_ROOT:-}" ]; then
+    for candidate in "/opt/android-sdk" "$HOME/Android/Sdk" "$HOME/Library/Android/sdk" "/usr/local/lib/android/sdk"; do
+        if [ -d "$candidate" ]; then
+            export ANDROID_HOME="$candidate"
+            break
+        fi
+    done
+fi
+
+if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${ANDROID_SDK_ROOT:-}" ]; then
+    echo "pre-commit error: Android SDK not found (set ANDROID_HOME or sdk.dir in local.properties)." >&2
+    echo "Install SDK 37 via: sdkmanager \"platforms;android-37.0\" \"build-tools;37.0.0\"" >&2
+    exit 1
+fi
+
+echo "[pre-commit] Running compile, AAR metadata, fixture integrity, and Android Lint guardrails..."
+./gradlew :core:testClasses :core:test --tests "app.linkpoint.core.J2kDecoderTest" :app:checkDebugAarMetadata :app:lintDebug --console=plain

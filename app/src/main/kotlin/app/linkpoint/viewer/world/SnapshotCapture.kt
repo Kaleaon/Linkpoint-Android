@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -62,7 +63,7 @@ object SnapshotCapture {
             return null
         }
         if (targetWidth > 0 && targetHeight > 0 && (targetWidth != srcW || targetHeight != srcH)) {
-            val scaled = Bitmap.createScaledBitmap(bmp, targetWidth, targetHeight, true)
+            val scaled = bmp.scale(targetWidth, targetHeight)
             if (scaled !== bmp) bmp.recycle()
             return scaled
         }
