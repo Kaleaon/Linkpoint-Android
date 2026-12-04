@@ -476,40 +476,76 @@ object AvatarRig {
         val animControlsPelvisPos = blendedPose?.positions?.containsKey("mPelvis") == true
         val effectivePelvisOffsetZ = if (animControlsPelvisPos) 0f else pelvisOffsetZ
 
-        val worldPos = Array(JOINTS.size) { Vec3.ZERO }
-        val worldRot = Array(JOINTS.size) { Quat.IDENTITY }
-        val worldMat = Array(JOINTS.size) { FloatArray(16) }
-
-        for ((i, j) in JOINTS.withIndex()) {
-            val lRot = localRot[j.name] ?: Quat.IDENTITY
+        // Per-joint local offsets in parent space (rest + shape morph + `.anim`
+        // position tracks), scaled by height. Computed once: the constraint
+        // solver below needs the same values its FK pass uses.
+        val localOffsets = Array(JOINTS.size) { i ->
+            val j = JOINTS[i]
             val basePos = jointPosOverrides[j.name] ?: j.pos
             val morphOff = shapeMorph?.offsetFor(j.name) ?: Vec3.ZERO
             val animOff = blendedPose?.positions?.get(j.name) ?: Vec3.ZERO
-            val scaledOffset = Vec3(
+            Vec3(
                 (basePos.x + morphOff.x + animOff.x) * hScale,
                 (basePos.y + morphOff.y + animOff.y) * hScale,
                 (basePos.z + morphOff.z + animOff.z) * hScale,
             )
-            val pIdx = j.parent?.let { JOINT_INDEX[it] }
-            val pos: Vec3
-            val rot: Quat
-            if (pIdx == null) {
-                pos = Vec3(scaledOffset.x, scaledOffset.y, pelvisBaseZ + effectivePelvisOffsetZ + scaledOffset.z)
-                rot = lRot
-            } else {
-                val pPos = worldPos[pIdx]
-                val pRot = worldRot[pIdx]
-                pos = pPos + pRot.rotate(scaledOffset)
-                rot = normalizeQuat(pRot * lRot)
+        }
+
+        fun runFk(
+            rotations: Map<String, Quat>,
+            extras: Map<String, Vec3>,
+        ): Triple<Array<Vec3>, Array<Quat>, Array<FloatArray>> {
+            val worldPos = Array(JOINTS.size) { Vec3.ZERO }
+            val worldRot = Array(JOINTS.size) { Quat.IDENTITY }
+            val worldMat = Array(JOINTS.size) { FloatArray(16) }
+            for ((i, j) in JOINTS.withIndex()) {
+                val lRot = rotations[j.name] ?: Quat.IDENTITY
+                val offset = localOffsets[i] + (extras[j.name] ?: Vec3.ZERO)
+                val pIdx = j.parent?.let { JOINT_INDEX[it] }
+                val pos: Vec3
+                val rot: Quat
+                if (pIdx == null) {
+                    pos = Vec3(offset.x, offset.y, pelvisBaseZ + effectivePelvisOffsetZ + offset.z)
+                    rot = lRot
+                } else {
+                    val pPos = worldPos[pIdx]
+                    val pRot = worldRot[pIdx]
+                    pos = pPos + pRot.rotate(offset)
+                    rot = normalizeQuat(pRot * lRot)
+                }
+                worldPos[i] = pos
+                worldRot[i] = rot
+                val ms = shapeMorph?.scaleFor(j.name)
+                if (ms != null) {
+                    composeTRS(pos, rot, hScale * ms.x, hScale * ms.y, hScale * ms.z, worldMat[i])
+                } else {
+                    composeTRS(pos, rot, hScale, worldMat[i])
+                }
             }
-            worldPos[i] = pos
-            worldRot[i] = rot
-            val ms = shapeMorph?.scaleFor(j.name)
-            if (ms != null) {
-                composeTRS(pos, rot, hScale * ms.x, hScale * ms.y, hScale * ms.z, worldMat[i])
-            } else {
-                composeTRS(pos, rot, hScale, worldMat[i])
+            return Triple(worldPos, worldRot, worldMat)
+        }
+
+        var (worldPos, worldRot, worldMat) = runFk(localRot, emptyMap())
+
+        // `.anim` joint constraints solve AFTER the keyframed pose is known
+        // (the viewer's `LLKeyframeMotion::onUpdate` applies them after the
+        // joint rotations), then the pose is re-run with the solved rotations.
+        if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+            val solved = AnimConstraints.apply(
+                joints = JOINTS,
+                localOffsets = localOffsets,
+                localRotations = localRot,
+                worldPositions = worldPos,
+                worldRotations = worldRot,
+                applications = blendedPose.constraints,
+            ) { rots, extras ->
+                val (p, r, _) = runFk(rots, extras)
+                p to r
             }
+            val (p2, r2, m2) = runFk(solved.rotations, solved.positions)
+            worldPos = p2
+            worldRot = r2
+            worldMat = m2
         }
 
         return AvatarPose(hScale, pelvisBaseZ + effectivePelvisOffsetZ, worldPos, worldRot, worldMat)

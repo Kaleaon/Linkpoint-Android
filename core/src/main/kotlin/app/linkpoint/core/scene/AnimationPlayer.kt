@@ -13,6 +13,12 @@ data class BlendedPose(
     val positions: Map<String, Vec3> = emptyMap(),
     /** True when at least one real `.anim` track contributed to this pose. */
     val hasActiveKeyframeTracks: Boolean = false,
+    /**
+     * Live `.anim` joint constraints with the animation-sample time each
+     * applies at, for [AnimConstraints] to solve after forward kinematics in
+     * [AvatarRig.computePose]. Empty when no live animation carries one.
+     */
+    val constraints: List<AnimConstraints.ConstraintApplication> = emptyList(),
 )
 
 /**
@@ -190,6 +196,9 @@ class AnimationPlayer {
             rotations = finalRots,
             positions = finalPos,
             hasActiveKeyframeTracks = finalRots.isNotEmpty() || finalPos.isNotEmpty(),
+            constraints = live.flatMap { s ->
+                s.anim.constraints.map { AnimConstraints.ConstraintApplication(it, s.sampleTime) }
+            },
         )
     }
 

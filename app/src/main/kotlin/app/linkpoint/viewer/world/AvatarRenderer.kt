@@ -302,7 +302,9 @@ internal class AvatarRenderer(
         }
         if (clips.isEmpty()) return null
         val pose = player.evaluate(nowSec, baseRotations = baseRotations) { clips[it] }
-        return if (pose.rotations.isEmpty() && pose.positions.isEmpty()) null else pose
+        // A constraints-only animation (no joint tracks) still contributes: its
+        // constraints solve in AvatarRig.computePose.
+        return if (pose.rotations.isEmpty() && pose.positions.isEmpty() && pose.constraints.isEmpty()) null else pose
     }
 
     fun stateFor(avatarLocalId: Long): AvatarState? = states[avatarLocalId]
