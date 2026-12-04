@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
@@ -105,7 +106,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, AREA_SEARCH, PHOTOTOOLS, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO }
+private enum class ActiveWorldTool { NONE, AREA_SEARCH, PHOTOTOOLS, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, GESTURES }
 
 @Composable
 fun WorldScreen(
@@ -771,6 +772,19 @@ fun WorldScreen(
                                 .testTag("world_phototools_chip"),
                         )
                         ThemedHudChip(
+                            label = "Gestures",
+                            icon = Icons.Filled.WavingHand,
+                            active = activeTool == ActiveWorldTool.GESTURES,
+                            accent = cs.secondary,
+                            onClick = {
+                                selectedPick = null
+                                activeTool = if (activeTool == ActiveWorldTool.GESTURES) ActiveWorldTool.NONE else ActiveWorldTool.GESTURES
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_gestures_chip"),
+                        )
+                        ThemedHudChip(
                             label = if (quickTouch) "Quick-Touch" else "Sheet Tap",
                             icon = Icons.Filled.Bolt,
                             active = quickTouch,
@@ -1225,6 +1239,15 @@ fun WorldScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.GESTURES -> WorldGesturesSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
