@@ -15,8 +15,20 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
+import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.diagnostics.SceneObjectCategory
+import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -29,6 +41,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -95,6 +108,7 @@ class ViewerHost(
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val networkMonitor = BasicNetworkMonitor()
+    private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
@@ -237,6 +251,14 @@ class ViewerHost(
     val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
+    /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
+    val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
+    /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
+    val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
+    /** Performance Monitor overlay toggle on WorldScreen. */
+    val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
+    /** Hide own avatar & worn body attachments automatically when camera is in Mouselook. */
+    val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
     /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
     val predictivePreloader = PredictiveTexturePreloader().apply {
         enabled = prefs.predictiveTexturePreloading
@@ -265,6 +287,8 @@ class ViewerHost(
     val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Active resident or in-world object L$ payment modal target, or null when closed. */
     val paymentTarget = MutableStateFlow<PaymentTarget?>(null)
+    /** Active resident profile modal target (self or another resident), or null when closed. */
+    val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
@@ -291,8 +315,12 @@ class ViewerHost(
             ),
         )
         worldInput.refreshConnectedGamepads()
+        connectivityObserver.start()
+        bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
             AutoBugReporter.SessionContextSnapshot(
+                gridName = Grid.byKey(prefs.gridKey, customGrids.value).label,
+                avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
                 regionName = session.region.value?.name ?: "—",
                 connectionState = session.state.value.name,
                 layoutPack = layout.value,
@@ -302,10 +330,25 @@ class ViewerHost(
                 },
             )
         }
-        // Automatically capture breadcrumbs and non-fatal errors from session & recovery pipelines.
+        // Automatically capture breadcrumbs, flush on login & connectivity recovery, and capture non-fatal errors.
+        scope.launch {
+            var wasOnline = networkMonitor.isOnline.value
+            networkMonitor.isOnline.collect { online ->
+                if (online && !wasOnline) {
+                    bugReporter.recordBreadcrumb("network", "Connectivity restored")
+                    bugReporter.onConnectivityRestored()
+                } else if (!online && wasOnline) {
+                    bugReporter.recordBreadcrumb("network", "Connectivity lost")
+                }
+                wasOnline = online
+            }
+        }
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
+                if (st == ConnectionState.CONNECTED) {
+                    bugReporter.onLoginCompleted()
+                }
                 if (st == ConnectionState.DISCONNECTED) {
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
@@ -576,6 +619,7 @@ class ViewerHost(
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
+            profileTarget.value = null
             pendingTeleportPrompt.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
@@ -588,6 +632,31 @@ class ViewerHost(
 
     fun dismissPaymentModal() {
         paymentTarget.value = null
+    }
+
+    /** Open the full tabbed resident profile dialog for [id]. */
+    fun openProfile(id: UUID, name: String) {
+        profileTarget.value = id to name.ifBlank { session.knownName(id) ?: "Resident" }
+    }
+
+    /** Open the signed-in resident's own editable profile dialog. */
+    fun openOwnProfile() {
+        val self = session.selfId ?: return
+        val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: "My Profile"
+        profileTarget.value = self to label
+    }
+
+    fun dismissProfile() {
+        profileTarget.value = null
+    }
+
+    /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
+    fun teleportToLocation(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 25f) {
+        val target = regionName.trim()
+        if (target.isEmpty()) return
+        scope.launch {
+            runCatching { session.teleport(target, x, y, z) }
+        }
     }
 
     /**
@@ -735,6 +804,11 @@ class ViewerHost(
         predictivePreloader.enabled = enabled
     }
 
+    fun setKeepWorldSceneInBackground(enabled: Boolean) {
+        prefs.keepWorldSceneInBackground = enabled
+        keepWorldSceneInBackground.value = enabled
+    }
+
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot =
         GraphicsQualitySnapshot(
             drawDistanceMeters = drawDistanceMeters.value,
@@ -832,6 +906,67 @@ class ViewerHost(
         hapticFeedbackEnabled.value = enabled
     }
 
+    fun setDeveloperModeEnabled(enabled: Boolean) {
+        prefs.developerModeEnabled = enabled
+        developerModeEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "3D diagnostic HUD ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setPerformanceMonitorEnabled(enabled: Boolean) {
+        prefs.performanceMonitorEnabled = enabled
+        performanceMonitorEnabled.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Performance monitor overlay ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setHideSelfInMouselook(enabled: Boolean) {
+        prefs.hideSelfInMouselook = enabled
+        hideSelfInMouselook.value = enabled
+    }
+
+    /**
+     * Batch-requests missing object properties and resident names for up to [maxRequests]
+     * unnamed in-sight objects and briefly waits up to [timeoutMs] for replies so the
+     * self-diagnostic export can label scene entities accurately.
+     */
+    suspend fun resolveNamesForObjects(
+        requests: List<Pair<Long, UUID?>>,
+        maxRequests: Int = 100,
+        timeoutMs: Long = 1200L,
+    ) {
+        if (requests.isEmpty()) return
+        val capped = requests.distinctBy { it.first }.take(maxRequests)
+        val trackedObjects = ArrayList<Pair<Long, UUID?>>(capped.size)
+        val trackedAgents = HashSet<UUID>()
+        for ((localId, fullId) in capped) {
+            val simObj = session.scene.get(localId)
+            if (simObj?.isAvatar == true) {
+                val avId = fullId ?: simObj.fullId
+                if (avId != null && trackedAgents.add(avId)) {
+                    session.requestAgentName(avId)
+                }
+            } else {
+                session.requestObjectProperties(localId, fullId)
+                trackedObjects += localId to (fullId ?: simObj?.fullId)
+                val ownerId = simObj?.ownerId
+                if (ownerId != null && (ownerId.mostSignificantBits != 0L || ownerId.leastSignificantBits != 0L)) {
+                    if (trackedAgents.add(ownerId)) {
+                        session.requestAgentName(ownerId)
+                    }
+                }
+            }
+        }
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (System.currentTimeMillis() < deadline) {
+            val allObjsResolved = trackedObjects.all { (id, uuid) ->
+                val props = session.objectPropertiesFor(id, uuid)
+                !props?.name.isNullOrBlank() || (uuid != null && !session.knownName(uuid).isNullOrBlank())
+            }
+            val allAgentsResolved = trackedAgents.all { !session.knownName(it).isNullOrBlank() }
+            if (allObjsResolved && allAgentsResolved) break
+            kotlinx.coroutines.delay(150L)
+        }
+    }
+
     fun addCameraBookmark(bookmark: CameraBookmark) {
         cameraBookmarks.update { list -> list.filterNot { it.name == bookmark.name } + bookmark }
     }
@@ -880,6 +1015,249 @@ class ViewerHost(
                 "(revNormals=${summary.reversedNormalsCount}, invUV=${summary.invertedUvsCount}, negScale=${summary.negativeScalingCount})",
         )
         return summary
+    }
+
+    data class CapturedWorldSceneBundle(
+        val sceneReportMarkdown: String = "",
+        val sceneObjectCount: Int = 0,
+        val sceneDrawnCount: Int = 0,
+        val snapshot: CapturedSnapshot? = null,
+    )
+
+    /** Live hook registered by [WorldScreen] while mounted to capture the active Filament scene + SurfaceView snapshot. */
+    @Volatile
+    var activeWorldCaptureHook: (suspend (includeScene: Boolean, includeSnapshot: Boolean, resolveMissingNames: Boolean) -> CapturedWorldSceneBundle?)? = null
+
+    /** Most recently captured live viewport snapshot from Phototools or 3D Diagnostics, reusable across tabs. */
+    val lastCapturedSnapshot = MutableStateFlow<CapturedSnapshot?>(null)
+
+    fun updateCachedViewportSnapshot(snapshot: CapturedSnapshot?) {
+        if (snapshot != null) {
+            lastCapturedSnapshot.value = snapshot
+        }
+    }
+
+    /**
+     * Captures the full 3D scene report (every object/avatar/attachment/shader/filter in the active
+     * region) and, if requested, the current 2D viewport snapshot for inclusion in a bug report.
+     * Falls back gracefully to [session.scene] when called from `More -> Diagnostics` while logged in.
+     */
+    suspend fun captureFullSceneForBugReport(
+        includeScene: Boolean = true,
+        includeSnapshot: Boolean = true,
+        resolveMissingNames: Boolean = true,
+        snapshotOverride: CapturedSnapshot? = null,
+    ): CapturedWorldSceneBundle {
+        val needLiveSnapshot = includeSnapshot && snapshotOverride == null
+        val liveBundle = runCatching {
+            activeWorldCaptureHook?.invoke(includeScene, needLiveSnapshot, resolveMissingNames)
+        }.getOrNull()
+        if (liveBundle?.snapshot != null) {
+            lastCapturedSnapshot.value = liveBundle.snapshot
+        }
+        if (liveBundle != null) {
+            return liveBundle.copy(
+                snapshot = when {
+                    !includeSnapshot -> null
+                    snapshotOverride != null -> snapshotOverride
+                    else -> liveBundle.snapshot ?: lastCapturedSnapshot.value
+                },
+            )
+        }
+
+        val fallbackSnap = if (includeSnapshot) snapshotOverride ?: lastCapturedSnapshot.value else null
+        if (!includeScene) {
+            return CapturedWorldSceneBundle(snapshot = fallbackSnap)
+        }
+
+        val allObjects = session.scene.snapshot()
+        if (allObjects.isEmpty()) {
+            return CapturedWorldSceneBundle(snapshot = fallbackSnap)
+        }
+
+        if (resolveMissingNames) {
+            val missing = allObjects.asSequence()
+                .filter { obj ->
+                    val name = session.objectPropertiesFor(obj.localId, obj.fullId)?.name
+                        ?: obj.fullId?.let { session.knownName(it) }
+                    name.isNullOrBlank() && !(obj.isAvatar && obj.fullId == null)
+                }
+                .map { it.localId to it.fullId }
+                .distinctBy { it.first }
+                .take(300)
+                .toList()
+            if (missing.isNotEmpty()) {
+                runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
+            }
+        }
+
+        val byId = allObjects.associateBy { it.localId }
+        val selfUuid = session.selfId
+        val selfAv = selfUuid?.let { id -> allObjects.firstOrNull { it.isAvatar && it.fullId == id } }
+        val selfAvPos = selfAv?.position ?: Vec3(128f, 128f, 25f)
+        val eye = selfAvPos + Vec3(0f, -3f, 1.5f)
+        val forward = Vec3(0f, 1f, 0f)
+        var avatarsCount = 0
+        var attachmentsCount = 0
+        val diagObjects = allObjects.map { o ->
+            val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
+            val ownerAv = attachRoot?.let { byId[it.parentId]?.takeIf { p -> p.isAvatar } }
+            val isHud = attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)
+            if (o.isAvatar) avatarsCount++
+            if (attachRoot != null && !isHud) attachmentsCount++
+            val wt = session.scene.worldTransform(o) ?: (o.position to o.rotation)
+            val center = wt.first
+            val rot = wt.second
+            val scale = if (o.isAvatar) Vec3(1f, 1f, 1f) else o.scale
+            val halfExtents = Vec3(
+                kotlin.math.max(0.05f, kotlin.math.abs(scale.x) * 0.5f),
+                kotlin.math.max(0.05f, kotlin.math.abs(scale.y) * 0.5f),
+                kotlin.math.max(0.05f, kotlin.math.abs(scale.z) * 0.5f),
+            )
+            val radius = halfExtents.length().coerceAtLeast(0.05f)
+            val coverage = SceneDiagnosticsAnalyzer.estimateScreenCoverage(
+                eye = eye,
+                forward = forward,
+                fovYDegrees = 60f,
+                center = center,
+                radius = radius,
+                halfExtents = halfExtents,
+                worldRot = rot,
+            )
+            val isSelfAv = o.isAvatar && o.localId == selfAv?.localId
+            val isSelfAtt = attachRoot != null && ownerAv?.localId == selfAv?.localId
+            val category = when {
+                o.isAvatar -> if (isSelfAv) SceneObjectCategory.SELF_AVATAR else SceneObjectCategory.OTHER_AVATAR
+                attachRoot != null -> if (isSelfAtt || isHud) SceneObjectCategory.SELF_ATTACHMENT else SceneObjectCategory.OTHER_ATTACHMENT
+                o.particles != null && o.sculpt == null -> SceneObjectCategory.PARTICLE_EMITTER
+                o.sculpt?.kind == SculptKind.SCULPT -> SceneObjectCategory.WORLD_SCULPT
+                o.sculpt?.kind == SculptKind.MESH -> SceneObjectCategory.WORLD_MESH
+                else -> SceneObjectCategory.WORLD_PRIM
+            }
+            val attachmentPointName = attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
+            val geomKind = when {
+                o.isAvatar -> "AvatarBody"
+                o.sculpt?.kind == SculptKind.MESH -> "LLMesh"
+                o.sculpt != null -> "Sculpt"
+                else -> "Prim"
+            }
+            val rawSimName = session.objectPropertiesFor(o.localId, o.fullId)?.name?.takeIf { it.isNotBlank() }
+                ?: o.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            val ownerName = ownerAv?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: o.ownerId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            val displayName = SceneDiagnosticsAnalyzer.buildAutoDisplayName(
+                localId = o.localId,
+                rawSimName = rawSimName,
+                hoverText = o.text,
+                category = category,
+                attachmentPointName = attachmentPointName,
+                ownerName = ownerName,
+                geometryKind = geomKind,
+                params = o.params,
+            )
+            val facesDiag = o.textures?.let { te ->
+                (listOf(0) + te.explicitFaces.sorted()).distinct().map { fi ->
+                    val app = te.face(fi)
+                    val rgba = app.color
+                    DrawnFaceDiagnostics(
+                        faceIndex = fi,
+                        shaderPath = "scene_cache",
+                        hidden = false,
+                        colorR = rgba.getOrElse(0) { 1f },
+                        colorG = rgba.getOrElse(1) { 1f },
+                        colorB = rgba.getOrElse(2) { 1f },
+                        alpha = rgba.getOrElse(3) { 1f },
+                        fullbright = app.fullbright,
+                        glow = app.glow,
+                        repeatU = app.repeatU,
+                        repeatV = app.repeatV,
+                        textureId = if (app.hasTexture) app.textureId.toString() else null,
+                        textureState = if (app.hasTexture) "cached" else "none",
+                        isBom = false,
+                        pbrAlphaMode = null,
+                        isInvisibleTexUuid = false,
+                    )
+                }
+            }.orEmpty()
+            val renderState = if (isHud) "HUD_ATTACHMENT" else "SCENE_CACHE"
+            val (labels, suspectScore) = SceneDiagnosticsAnalyzer.classifyLabels(
+                category = category,
+                renderState = renderState,
+                scale = scale,
+                boundingRadius = radius,
+                coverage = coverage,
+                rawSimName = rawSimName,
+                skinningMode = if (o.isAvatar) "Avatar" else "Static",
+                geometryKind = geomKind,
+                meshAnomalySummary = null,
+                faces = facesDiag,
+                pcode = o.pcode,
+            )
+            SceneObjectDiagnostics(
+                localId = o.localId,
+                fullId = o.fullId?.toString(),
+                displayName = displayName,
+                rawSimName = rawSimName,
+                hoverText = o.text,
+                category = category,
+                renderState = renderState,
+                ownerAvatarId = ownerAv?.localId,
+                ownerName = ownerName,
+                attachmentPointName = attachmentPointName,
+                worldPos = center,
+                worldRot = rot,
+                scale = scale,
+                boundingRadius = radius,
+                distanceMeters = coverage.distanceMeters,
+                screenFillPercent = coverage.screenFillPercent,
+                inFrustum = true,
+                cameraInsideBounds = coverage.cameraInsideBounds,
+                geometryKind = geomKind,
+                assetId = o.sculpt?.assetId?.toString(),
+                lod = null,
+                skinningMode = if (o.isAvatar) "Avatar" else "Static",
+                meshAnomalySummary = null,
+                labels = labels,
+                suspectScore = suspectScore,
+                faces = facesDiag,
+            )
+        }.sortedWith(
+            compareByDescending<SceneObjectDiagnostics> { it.suspectScore }
+                .thenBy { it.distanceMeters },
+        )
+
+        val region = session.region.value
+        val snapshotObj = SceneDiagnosticsSnapshot(
+            timestampMs = System.currentTimeMillis(),
+            regionName = region?.name ?: "Unknown Region",
+            cameraEye = eye,
+            cameraLookAt = selfAvPos,
+            cameraMode = "Scene Cache",
+            fovDegrees = 60f,
+            drawDistanceMeters = drawDistanceMeters.value,
+            waterHeight = region?.waterHeight ?: 20f,
+            filter = RenderDebugFilter(hideSelfInMouselook = hideSelfInMouselook.value),
+            drawnCount = 0,
+            inSightTotalCount = diagObjects.size,
+            regionObjectCount = allObjects.size,
+            avatarsCount = avatarsCount,
+            attachmentsCount = attachmentsCount,
+            particlesCount = diagObjects.count { it.category == SceneObjectCategory.PARTICLE_EMITTER },
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = true,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
+            objects = diagObjects,
+        )
+        return CapturedWorldSceneBundle(
+            sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
+            sceneObjectCount = allObjects.size,
+            sceneDrawnCount = 0,
+            snapshot = fallbackSnap,
+        )
     }
 
     /**

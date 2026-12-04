@@ -337,4 +337,64 @@ class SoundSceneTest {
         sounds.onChannelFinished(12345) // must not throw
         assertEquals(0, sounds.activeChannels)
     }
+
+    @Test fun slowBackendStopDoesNotBlockOnChannelFinishedAndNeverDeadlocks() {
+        val localWorld = SceneStore()
+        val localAssets = FakeAssets().apply { ready += a; ready += b }
+        val inSlowStop = java.util.concurrent.CountDownLatch(1)
+        val allowStopFinish = java.util.concurrent.CountDownLatch(1)
+        val backendLock = Any()
+
+        lateinit var sceneUnderTest: SoundScene
+        val slowBackend = object : SoundBackend {
+            val active = HashSet<Int>()
+            override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+                synchronized(backendLock) { active += channel }
+            }
+            override fun setVolume(channel: Int, left: Float, right: Float) = Unit
+            override fun stop(channel: Int) {
+                synchronized(backendLock) {
+                    active -= channel
+                    inSlowStop.countDown()
+                    // Hold backendLock while another thread calls onChannelFinished: if tick() held
+                    // SoundScene.lock during stop(), onChannelFinished would stall or AB-BA deadlock.
+                    allowStopFinish.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+        }
+        sceneUnderTest = SoundScene(slowBackend, localAssets, { now })
+
+        // Start two one-shot sounds so tick(outOfRange) will call slowBackend.stop(...)
+        localWorld.process(Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(1, position = Vec3(101f, 100f, 30f), sound = loop(a, radius = 10f)))))
+        sceneUnderTest.tick(here, localWorld)
+        assertEquals(1, sceneUnderTest.activeChannels)
+
+        // Worker thread triggers backend.stop() on a thread simulating DefaultDispatcher
+        val worker = Thread {
+            sceneUnderTest.tick(Listener(Vec3(250f, 250f, 30f)), localWorld)
+        }
+        worker.start()
+        assertTrue("tick() should reach backend.stop()", inSlowStop.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        // While worker is paused inside backend.stop() holding backendLock, main thread calls
+        // onChannelFinished(); SoundScene.lock must remain uncontended and return immediately!
+        val callbackDone = java.util.concurrent.CountDownLatch(1)
+        val callbackThread = Thread {
+            sceneUnderTest.onChannelFinished(999)
+            callbackDone.countDown()
+        }
+        callbackThread.start()
+        try {
+            assertTrue(
+                "onChannelFinished must not block while backend.stop() executes",
+                callbackDone.await(1, java.util.concurrent.TimeUnit.SECONDS),
+            )
+        } finally {
+            allowStopFinish.countDown()
+        }
+        worker.join(2000)
+        callbackThread.join(2000)
+        assertFalse("worker thread should have finished", worker.isAlive)
+        assertFalse("callback thread should have finished", callbackThread.isAlive)
+    }
 }

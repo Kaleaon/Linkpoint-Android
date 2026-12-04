@@ -313,15 +313,27 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("bug_auto_capture", true)
         set(v) = sp.edit().putBoolean("bug_auto_capture", v).apply()
 
-    /** Optional automatic HTTPS upload of sanitized bug reports to [bugUploadEndpoint]. */
+    /** Automatic background HTTPS upload of sanitized bug reports to [bugUploadEndpoint] (enabled by default). */
     var bugAutoUploadEnabled: Boolean
-        get() = sp.getBoolean("bug_auto_upload", false)
-        set(v) = sp.edit().putBoolean("bug_auto_upload", v).apply()
+        get() = sp.getBoolean("bug_auto_upload", true)
+        set(v) = sp.edit { putBoolean("bug_auto_upload", v) }
 
-    /** Optional HTTPS webhook/collector endpoint URL for automatic bug report uploads. */
+    /** Automatically export sanitized Markdown bug reports to the Downloads/Linkpoint folder (Android 10+). */
+    var bugAutoSaveDownloadsEnabled: Boolean
+        get() = sp.getBoolean("bug_auto_save_downloads", false)
+        set(v) = sp.edit { putBoolean("bug_auto_save_downloads", v) }
+
+    /**
+     * Bug collector endpoint URL. Defaults to [app.linkpoint.viewer.BuildConfig.BUG_REPORT_ENDPOINT]
+     * when unset, while permitting explicit user overrides or clearing to disable upload.
+     */
     var bugUploadEndpoint: String
-        get() = sp.getString("bug_upload_endpoint", "") ?: ""
-        set(v) = sp.edit().putString("bug_upload_endpoint", v).apply()
+        get() = if (!sp.contains("bug_upload_endpoint")) {
+            app.linkpoint.viewer.BuildConfig.BUG_REPORT_ENDPOINT
+        } else {
+            sp.getString("bug_upload_endpoint", "") ?: ""
+        }
+        set(v) = sp.edit { putString("bug_upload_endpoint", v) }
 
     /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
     var updateSkippedTag: String
@@ -347,6 +359,21 @@ class Prefs(private val sp: SharedPreferences) {
     var hapticFeedbackEnabled: Boolean
         get() = sp.getBoolean("haptic_feedback_enabled", true)
         set(v) = sp.edit { putBoolean("haptic_feedback_enabled", v) }
+
+    /** Developer Mode: reveals the floating 3D Scene Inspector & Self-Diagnostic Sweep on the World view. */
+    var developerModeEnabled: Boolean
+        get() = sp.getBoolean("developer_mode_enabled", false)
+        set(v) = sp.edit { putBoolean("developer_mode_enabled", v) }
+
+    /** Performance Monitor Overlay: shows expanded live FPS, frame time, draw, VRAM, and preloader metrics on WorldScreen. */
+    var performanceMonitorEnabled: Boolean
+        get() = sp.getBoolean("performance_monitor_enabled", false)
+        set(v) = sp.edit { putBoolean("performance_monitor_enabled", v) }
+
+    /** Hide own avatar and worn body attachments when camera is in Mouselook mode. */
+    var hideSelfInMouselook: Boolean
+        get() = sp.getBoolean("hide_self_in_mouselook", true)
+        set(v) = sp.edit { putBoolean("hide_self_in_mouselook", v) }
 
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
@@ -446,5 +473,10 @@ class Prefs(private val sp: SharedPreferences) {
                 ),
             )
         }
+
+    /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
+    var keepWorldSceneInBackground: Boolean
+        get() = sp.getBoolean("keep_world_scene_in_background", true)
+        set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 }
 

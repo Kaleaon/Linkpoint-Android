@@ -18,6 +18,7 @@ fragment {
         prepareMaterial(material);
         vec4 tex = texture(materialParams_uTexture, getUV0());
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
-        material.baseColor = base * getColor();
+        vec4 c = base * getColor();
+        material.baseColor = vec4(c.rgb * c.a, c.a);
     }
 }

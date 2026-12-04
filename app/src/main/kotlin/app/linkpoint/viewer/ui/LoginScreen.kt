@@ -56,7 +56,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
 
-private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DIAGNOSTICS }
+private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 /**
@@ -168,17 +168,24 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
 
+    var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
+
     BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
         startupOverlay = when (startupOverlay) {
             StartupOverlay.DIAGNOSTICS -> {
-                if (openedDiagnosticsDirectly) {
-                    openedDiagnosticsDirectly = false
-                    StartupOverlay.NONE
-                } else {
-                    StartupOverlay.SETTINGS
+                when {
+                    openedDiagnosticsDirectly -> {
+                        openedDiagnosticsDirectly = false
+                        StartupOverlay.NONE
+                    }
+                    openedFromDeveloperSettings -> {
+                        openedFromDeveloperSettings = false
+                        StartupOverlay.DEVELOPER_SETTINGS
+                    }
+                    else -> StartupOverlay.SETTINGS
                 }
             }
-            StartupOverlay.CONTROLS -> StartupOverlay.SETTINGS
+            StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
             StartupOverlay.SETTINGS -> StartupOverlay.NONE
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
@@ -188,6 +195,7 @@ fun LoginScreen(host: ViewerHost) {
         val overlayTitle = when (startupOverlay) {
             StartupOverlay.SETTINGS -> "Settings & Appearance"
             StartupOverlay.CONTROLS -> "Controls & Keybindings"
+            StartupOverlay.DEVELOPER_SETTINGS -> "Developer Settings"
             StartupOverlay.DIAGNOSTICS -> "Diagnostics & Bug Reports"
             StartupOverlay.NONE -> ""
         }
@@ -205,11 +213,16 @@ fun LoginScreen(host: ViewerHost) {
                     onClick = {
                         startupOverlay = when (startupOverlay) {
                             StartupOverlay.DIAGNOSTICS -> {
-                                if (openedDiagnosticsDirectly) {
-                                    openedDiagnosticsDirectly = false
-                                    StartupOverlay.NONE
-                                } else {
-                                    StartupOverlay.SETTINGS
+                                when {
+                                    openedDiagnosticsDirectly -> {
+                                        openedDiagnosticsDirectly = false
+                                        StartupOverlay.NONE
+                                    }
+                                    openedFromDeveloperSettings -> {
+                                        openedFromDeveloperSettings = false
+                                        StartupOverlay.DEVELOPER_SETTINGS
+                                    }
+                                    else -> StartupOverlay.SETTINGS
                                 }
                             }
                             StartupOverlay.SETTINGS -> StartupOverlay.NONE
@@ -231,10 +244,20 @@ fun LoginScreen(host: ViewerHost) {
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
                     onOpenBugReports = {
                         openedDiagnosticsDirectly = false
+                        openedFromDeveloperSettings = false
+                        startupOverlay = StartupOverlay.DIAGNOSTICS
+                    },
+                    onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
+                )
+                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
+                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                    host = host,
+                    onOpenBugReports = {
+                        openedDiagnosticsDirectly = false
+                        openedFromDeveloperSettings = true
                         startupOverlay = StartupOverlay.DIAGNOSTICS
                     },
                 )
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
                 StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
                 StartupOverlay.NONE -> Unit
             }

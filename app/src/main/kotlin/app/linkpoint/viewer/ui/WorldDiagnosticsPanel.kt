@@ -1,0 +1,1073 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.SceneObjectCategory
+import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.diagnostics.BugReportExporter
+import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.world.WorldRenderer
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+enum class DiagnosticsTab(val label: String) {
+    OBJECTS("Objects"),
+    LAYERS("Layers"),
+    INSPECT("Inspect"),
+}
+
+private enum class ObjectSortMode(val label: String) {
+    SUSPECTS("Suspects"),
+    CLOSEST("Closest"),
+    LARGEST("Largest"),
+}
+
+private enum class ObjectCategoryFilter(val label: String) {
+    ALL("All In-Sight"),
+    SUSPECTS("Suspects"),
+    ATTACHMENTS("Attachments"),
+    CULLED_OR_FILTERED("Filtered/Culled"),
+}
+
+private val diagExportTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)
+
+@Composable
+fun WorldDiagnosticsPanel(
+    host: ViewerHost,
+    renderer: WorldRenderer,
+    filter: RenderDebugFilter,
+    snapshot: SceneDiagnosticsSnapshot?,
+    activeTab: DiagnosticsTab,
+    onTabChange: (DiagnosticsTab) -> Unit,
+    pickHits: List<DiagnosticPickHit>,
+    selectedHitIndex: Int,
+    inspectedObject: SceneObjectDiagnostics?,
+    diagnosticPickMode: Boolean,
+    onToggleDiagnosticPickMode: () -> Unit,
+    onSelectPickHit: (Int) -> Unit,
+    onInspectObject: (SceneObjectDiagnostics) -> Unit,
+    onRefreshSnapshot: (SceneDiagnosticsSnapshot) -> Unit,
+    onUpdateFilter: ((RenderDebugFilter) -> RenderDebugFilter) -> Unit,
+    onResetFilters: () -> Unit,
+    onFocusTarget: (Vec3) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
+
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(ObjectSortMode.SUSPECTS) }
+    var categoryFilter by remember { mutableStateOf(ObjectCategoryFilter.ALL) }
+    var exporting by remember { mutableStateOf(false) }
+    var showBugReportComposer by remember { mutableStateOf(false) }
+    var bugSummaryDraft by remember { mutableStateOf("") }
+    var includeFullScene by remember { mutableStateOf(true) }
+    var includeLiveSnapshot by remember { mutableStateOf(true) }
+    var sendingBugReport by remember { mutableStateOf(false) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var pendingSafExport by remember { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
+
+    val createDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
+    ) { uri ->
+        val pending = pendingSafExport
+        pendingSafExport = null
+        if (uri != null && pending != null) {
+            statusNotice = when (val res = BugReportExporter.writeToDocumentUri(ctx, uri, pending.content, pending.suggestedFileName)) {
+                is BugReportSaveResult.Saved -> "Exported ${res.locationLabel}"
+                is BugReportSaveResult.Failed -> "Export failed: ${res.reason}"
+                is BugReportSaveResult.NeedsDocumentPicker -> null
+            }
+        }
+    }
+
+    fun copyToClipboard(label: String, text: String) {
+        val cm = ctx.getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    fun runSelfDiagnosticAndExport() {
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            try {
+                statusNotice = "Capturing full 3D scene..."
+                val initial = renderer.captureSceneDiagnostics(
+                    includeMeshIntegrityCheck = true,
+                    includeAllRegionObjects = true,
+                )
+                onRefreshSnapshot(initial)
+                val finalSnap = if (initial.missingNameRequests.isNotEmpty()) {
+                    statusNotice = "Resolving names for ${initial.missingNameRequests.size} scene objects..."
+                    host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
+                    renderer.captureSceneDiagnostics(
+                        includeMeshIntegrityCheck = true,
+                        includeAllRegionObjects = true,
+                    ).also(onRefreshSnapshot)
+                } else {
+                    initial
+                }
+                val markdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
+                val ts = runCatching { diagExportTimeFmt.format(Instant.ofEpochMilli(finalSnap.timestampMs)) }.getOrDefault("now")
+                val fileName = BugReportExporter.sanitizeFileName("linkpoint-scene-diag-$ts.md", "md")
+                val suspectCount = finalSnap.objects.count { obj -> obj.labels.any { it.isSuspect } }
+                when (val res = BugReportExporter.saveMarkdownToDownloads(ctx, fileName, markdown)) {
+                    is BugReportSaveResult.Saved -> {
+                        performHaptic(HapticEffect.CONFIRM)
+                        statusNotice = "Saved full 3D scene ${res.locationLabel} (${finalSnap.inSightTotalCount} scene objs, $suspectCount suspects)"
+                    }
+                    is BugReportSaveResult.NeedsDocumentPicker -> {
+                        pendingSafExport = res
+                        createDocLauncher.launch(res.suggestedFileName)
+                        statusNotice = "Choose folder to save (${finalSnap.inSightTotalCount} scene objs, $suspectCount suspects)"
+                    }
+                    is BugReportSaveResult.Failed -> {
+                        copyToClipboard("Linkpoint 3D Diagnostics", markdown)
+                        performHaptic(HapticEffect.REJECT)
+                        statusNotice = "Save failed (${res.reason}); copied full 3D scene Markdown to clipboard."
+                    }
+                }
+            } finally {
+                exporting = false
+            }
+        }
+    }
+
+    fun sendWorldSceneBugReport(target: String) {
+        if (sendingBugReport) return
+        sendingBugReport = true
+        scope.launch {
+            try {
+                statusNotice = "Capturing full 3D scene & viewport snapshot..."
+                val bundle = host.captureFullSceneForBugReport(
+                    includeScene = includeFullScene,
+                    includeSnapshot = includeLiveSnapshot,
+                    resolveMissingNames = true,
+                )
+                val regionLabel = host.session.region.value?.name ?: "3D World"
+                val cleanTitle = bugSummaryDraft.trim().ifBlank {
+                    "3D Scene Report ($regionLabel: ${bundle.sceneDrawnCount}/${bundle.sceneObjectCount} objs)"
+                }
+                val cleanNotes = bugSummaryDraft.trim()
+                val summaryDesc = buildString {
+                    append("Captured from 3D Diagnostics in $regionLabel")
+                    if (includeFullScene) {
+                        append(" · ${bundle.sceneObjectCount} scene objects (${bundle.sceneDrawnCount} drawn)")
+                    }
+                    bundle.snapshot?.let { snap ->
+                        append(" · Snapshot ${snap.width}x${snap.height}")
+                    }
+                }
+                when (target) {
+                    "endpoint" -> {
+                        val created = host.bugReporter.captureEvent(
+                            severity = BugReportSeverity.USER_FEEDBACK,
+                            title = cleanTitle,
+                            message = summaryDesc,
+                            userNotes = cleanNotes,
+                            sceneReportMarkdown = bundle.sceneReportMarkdown,
+                            sceneObjectCount = bundle.sceneObjectCount,
+                            sceneDrawnCount = bundle.sceneDrawnCount,
+                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
+                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
+                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
+                            snapshotMimeType = bundle.snapshot?.mimeType,
+                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                        )
+                        if (created == null) {
+                            performHaptic(HapticEffect.REJECT)
+                            statusNotice = "Could not create bug report."
+                        } else if (AutoBugReporter.isValidEndpoint(host.bugReporter.uploadEndpoint.value) &&
+                            host.bugReporter.hasConfiguredAppKey
+                        ) {
+                            val batch = host.bugReporter.uploadPendingReportsNow()
+                            performHaptic(if (batch.sent > 0) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                            statusNotice = if (batch.sent > 0) {
+                                "Sent 3D scene bug report (${bundle.sceneObjectCount} objs${if (bundle.snapshot != null) " + snapshot" else ""}) to endpoint."
+                            } else {
+                                "Queued 3D scene bug report locally (${host.bugReporter.lastUploadSummary.value ?: "upload deferred"})."
+                            }
+                        } else {
+                            performHaptic(HapticEffect.CONFIRM)
+                            statusNotice = "Saved 3D scene report (${created.fingerprint}) locally; configure endpoint/key to upload."
+                        }
+                    }
+                    "github" -> {
+                        val payload = host.bugReporter.createAndSendManualBugReportToGitHub(
+                            ctx = ctx,
+                            summary = cleanTitle,
+                            notes = cleanNotes.ifBlank { summaryDesc },
+                            sceneReportMarkdown = bundle.sceneReportMarkdown,
+                            sceneObjectCount = bundle.sceneObjectCount,
+                            sceneDrawnCount = bundle.sceneDrawnCount,
+                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
+                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
+                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
+                            snapshotMimeType = bundle.snapshot?.mimeType,
+                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                        )
+                        performHaptic(HapticEffect.CONFIRM)
+                        statusNotice = buildString {
+                            append("Opened GitHub issue")
+                            if (payload.isTruncated) append(" (full 3D scene copied to clipboard)")
+                            if (bundle.snapshot != null) append(" · Snapshot saved locally for Share")
+                        }
+                    }
+                    "downloads" -> {
+                        val (_, res) = host.bugReporter.createAndSaveManualReportToDownloads(
+                            ctx = ctx,
+                            summary = cleanTitle,
+                            notes = cleanNotes.ifBlank { summaryDesc },
+                            sceneReportMarkdown = bundle.sceneReportMarkdown,
+                            sceneObjectCount = bundle.sceneObjectCount,
+                            sceneDrawnCount = bundle.sceneDrawnCount,
+                            snapshotJpegBytes = bundle.snapshot?.jpegBytes,
+                            snapshotWidthPx = bundle.snapshot?.width ?: 0,
+                            snapshotHeightPx = bundle.snapshot?.height ?: 0,
+                            snapshotMimeType = bundle.snapshot?.mimeType,
+                            snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
+                        )
+                        when (res) {
+                            is BugReportSaveResult.Saved -> {
+                                performHaptic(HapticEffect.CONFIRM)
+                                statusNotice = "Saved ${res.locationLabel}"
+                            }
+                            is BugReportSaveResult.NeedsDocumentPicker -> {
+                                pendingSafExport = res
+                                createDocLauncher.launch(res.suggestedFileName)
+                                statusNotice = "Choose folder to save 3D scene bug report."
+                            }
+                            is BugReportSaveResult.Failed -> {
+                                performHaptic(HapticEffect.REJECT)
+                                statusNotice = "Downloads export failed: ${res.reason}"
+                            }
+                        }
+                    }
+                }
+                bugSummaryDraft = ""
+            } finally {
+                sendingBugReport = false
+            }
+        }
+    }
+
+    val subtitle = if (snapshot != null) {
+        val suspects = snapshot.objects.count { obj -> obj.labels.any { it.isSuspect } }
+        "Drawn ${snapshot.drawnCount} · In-Sight ${snapshot.inSightTotalCount} · $suspects suspects"
+    } else {
+        "Developer 3D Render Diagnostics"
+    }
+
+    ThemedToolPanel(
+        title = "3D Diagnostics",
+        subtitle = subtitle,
+        accentColor = cs.tertiary,
+        onClose = onClose,
+        modifier = modifier.testTag("world_diagnostics_panel"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedHudChip(
+                label = if (diagnosticPickMode) "Cancel Tap" else "Tap to Inspect",
+                icon = Icons.Filled.TouchApp,
+                active = diagnosticPickMode,
+                accent = cs.primary,
+                onClick = onToggleDiagnosticPickMode,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_tap_inspect_button"),
+            )
+            ThemedHudChip(
+                label = if (exporting) "Diagnosing..." else "Self-Diag & Export",
+                icon = Icons.Filled.BugReport,
+                active = exporting,
+                accent = cs.tertiary,
+                onClick = { if (!exporting) runSelfDiagnosticAndExport() },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_self_diag_export_button"),
+            )
+            ThemedHudChip(
+                label = if (showBugReportComposer) "Hide Bug Form" else "Send Bug Report",
+                icon = Icons.Filled.CloudUpload,
+                active = showBugReportComposer,
+                accent = cs.primary,
+                onClick = { showBugReportComposer = !showBugReportComposer },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = "Compose bug report with full 3D scene and live viewport snapshot" }
+                    .testTag("diag_send_scene_bug_report_button"),
+            )
+            ThemedHudChip(
+                label = "Refresh",
+                icon = Icons.Filled.Refresh,
+                onClick = { onRefreshSnapshot(renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_refresh_button"),
+            )
+            if (filter.hasActiveOverrides) {
+                ThemedHudChip(
+                    label = "Restore All",
+                    icon = Icons.Filled.RestartAlt,
+                    active = true,
+                    accent = cs.error,
+                    onClick = {
+                        onResetFilters()
+                        statusNotice = "Restored all hidden layers and objects."
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_restore_all_button"),
+                )
+            }
+        }
+
+        if (showBugReportComposer) {
+            Surface(
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().testTag("diag_bug_composer_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Send 3D Scene & Snapshot Bug Report",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                    OutlinedTextField(
+                        value = bugSummaryDraft,
+                        onValueChange = { bugSummaryDraft = it.take(300) },
+                        label = { Text("Issue summary & notes (optional)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("diag_bug_summary_input"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = includeFullScene,
+                            onClick = { includeFullScene = !includeFullScene },
+                            label = { Text("Full 3D Scene") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_bug_include_scene_chip"),
+                        )
+                        FilterChip(
+                            selected = includeLiveSnapshot,
+                            onClick = { includeLiveSnapshot = !includeLiveSnapshot },
+                            label = { Text("Live Snapshot") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_bug_include_snapshot_chip"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Button(
+                            enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
+                            onClick = { sendWorldSceneBugReport("endpoint") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { contentDescription = "Send full 3D scene and snapshot bug report to endpoint" }
+                                .testTag("diag_bug_send_endpoint_button"),
+                        ) {
+                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (sendingBugReport) "Sending..." else "Send Report")
+                        }
+                        OutlinedButton(
+                            enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
+                            onClick = { sendWorldSceneBugReport("github") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { contentDescription = "Open GitHub bug issue with full 3D scene" }
+                                .testTag("diag_bug_send_github_button"),
+                        ) {
+                            Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("GitHub")
+                        }
+                        OutlinedButton(
+                            enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
+                            onClick = { sendWorldSceneBugReport("downloads") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { contentDescription = "Save 3D scene report and snapshot to Downloads" }
+                                .testTag("diag_bug_save_downloads_button"),
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save (.md + .jpg)")
+                        }
+                    }
+                }
+            }
+        }
+
+        val notice = statusNotice
+        if (!notice.isNullOrBlank()) {
+            Surface(
+                color = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().linkpointPoliteStatus(notice).testTag("diag_status_banner"),
+            ) {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (tab in DiagnosticsTab.entries) {
+                ThemedHudChip(
+                    label = tab.label,
+                    selected = activeTab == tab,
+                    role = Role.Tab,
+                    onClick = { onTabChange(tab) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_tab_${tab.name.lowercase()}"),
+                )
+            }
+        }
+
+        when (activeTab) {
+            DiagnosticsTab.OBJECTS -> ObjectsTabContent(
+                host = host,
+                snapshot = snapshot,
+                filter = filter,
+                searchQuery = searchQuery,
+                onSearchChange = { searchQuery = it },
+                sortMode = sortMode,
+                onSortChange = { sortMode = it },
+                categoryFilter = categoryFilter,
+                onCategoryFilterChange = { categoryFilter = it },
+                onUpdateFilter = onUpdateFilter,
+                onInspectObject = onInspectObject,
+            )
+            DiagnosticsTab.LAYERS -> LayersTabContent(
+                host = host,
+                filter = filter,
+                onUpdateFilter = onUpdateFilter,
+            )
+            DiagnosticsTab.INSPECT -> InspectTabContent(
+                snapshot = snapshot,
+                filter = filter,
+                pickHits = pickHits,
+                selectedHitIndex = selectedHitIndex,
+                inspectedObject = inspectedObject,
+                onSelectPickHit = onSelectPickHit,
+                onUpdateFilter = onUpdateFilter,
+                onFocusTarget = onFocusTarget,
+                onCopyMarkdown = { target ->
+                    val singleSnap = (snapshot ?: renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true))
+                        .copy(objects = listOf(target))
+                    copyToClipboard("Linkpoint Object Diagnostic", SceneDiagnosticsFormatter.toMarkdown(singleSnap, maxDetailedObjects = 1))
+                    statusNotice = "Copied diagnostic details for ${target.displayName}"
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ObjectsTabContent(
+    host: ViewerHost,
+    snapshot: SceneDiagnosticsSnapshot?,
+    filter: RenderDebugFilter,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    sortMode: ObjectSortMode,
+    onSortChange: (ObjectSortMode) -> Unit,
+    categoryFilter: ObjectCategoryFilter,
+    onCategoryFilterChange: (ObjectCategoryFilter) -> Unit,
+    onUpdateFilter: ((RenderDebugFilter) -> RenderDebugFilter) -> Unit,
+    onInspectObject: (SceneObjectDiagnostics) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = searchQuery,
+        onValueChange = onSearchChange,
+        label = { Text("Search objects, shaders, labels") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (searchQuery.isNotEmpty()) {
+                IconButton(
+                    onClick = { onSearchChange("") },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("diag_objects_search"),
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (mode in ObjectSortMode.entries) {
+            FilterChip(
+                selected = sortMode == mode,
+                onClick = { onSortChange(mode) },
+                label = { Text("Sort: ${mode.label}") },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_sort_${mode.name.lowercase()}"),
+            )
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (cf in ObjectCategoryFilter.entries) {
+            FilterChip(
+                selected = categoryFilter == cf,
+                onClick = { onCategoryFilterChange(cf) },
+                label = { Text(cf.label) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_filter_${cf.name.lowercase()}"),
+            )
+        }
+    }
+
+    val filteredObjects = remember(snapshot, searchQuery, sortMode, categoryFilter) {
+        val raw = snapshot?.objects.orEmpty()
+        val q = searchQuery.trim().lowercase(Locale.US)
+        val filtered = raw.filter { obj ->
+            val catOk = when (categoryFilter) {
+                ObjectCategoryFilter.ALL -> true
+                ObjectCategoryFilter.SUSPECTS -> obj.labels.any { it.isSuspect }
+                ObjectCategoryFilter.ATTACHMENTS -> obj.category == SceneObjectCategory.SELF_ATTACHMENT ||
+                    obj.category == SceneObjectCategory.OTHER_ATTACHMENT
+                ObjectCategoryFilter.CULLED_OR_FILTERED -> obj.renderState != "DRAWN"
+            }
+            if (!catOk) return@filter false
+            if (q.isEmpty()) return@filter true
+            obj.displayName.lowercase(Locale.US).contains(q) ||
+                obj.localId.toString().contains(q) ||
+                (obj.fullId?.lowercase(Locale.US)?.contains(q) == true) ||
+                obj.labels.any { it.tag.lowercase(Locale.US).contains(q) || it.title.lowercase(Locale.US).contains(q) } ||
+                obj.faces.any { it.shaderPath.lowercase(Locale.US).contains(q) }
+        }
+        when (sortMode) {
+            ObjectSortMode.SUSPECTS -> filtered.sortedWith(compareByDescending<SceneObjectDiagnostics> { it.suspectScore }.thenByDescending { it.screenFillPercent })
+            ObjectSortMode.CLOSEST -> filtered.sortedBy { it.distanceMeters }
+            ObjectSortMode.LARGEST -> filtered.sortedByDescending { maxOf(it.scale.x, it.scale.y, it.scale.z, it.boundingRadius) }
+        }
+    }
+
+    if (filteredObjects.isEmpty()) {
+        Text(
+            text = if (snapshot == null) "Tap Refresh or Self-Diag & Export to scan the scene." else "No objects match this filter.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 310.dp).testTag("diag_objects_list"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(filteredObjects.take(120), key = { it.localId }) { obj ->
+                val isHidden = obj.localId in filter.hiddenLocalIds
+                val isIsolated = filter.isolatedLocalId == obj.localId
+                val hasSuspect = obj.labels.any { it.isSuspect }
+                Surface(
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, if (hasSuspect) cs.error.copy(alpha = 0.6f) else cs.outlineVariant),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().testTag("diag_object_row_${obj.localId}"),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = obj.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "#${obj.localId}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = buildString {
+                                append(obj.category.label)
+                                obj.attachmentPointName?.let { append(" [$it]") }
+                                append(" · ${obj.renderState}")
+                                append(" · ${String.format(Locale.US, "%.2fm", obj.distanceMeters)}")
+                                append(" · Fill ${String.format(Locale.US, "%.0f%%", obj.screenFillPercent)}")
+                                append(" · Scale (${String.format(Locale.US, "%.1f, %.1f, %.1f", obj.scale.x, obj.scale.y, obj.scale.z)})")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        val visibleLabels = obj.labels.take(4)
+                        if (visibleLabels.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                for (lbl in visibleLabels) {
+                                    DiagnosticLabelPill(lbl)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onUpdateFilter { cur ->
+                                        val nextHidden = if (isHidden) cur.hiddenLocalIds - obj.localId else cur.hiddenLocalIds + obj.localId
+                                        cur.copy(hiddenLocalIds = nextHidden)
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_hide_${obj.localId}"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isHidden) "Show" else "Hide")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onUpdateFilter { cur ->
+                                        cur.copy(isolatedLocalId = if (isIsolated) null else obj.localId)
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_isolate_${obj.localId}"),
+                            ) {
+                                Text(if (isIsolated) "Unisolate" else "Isolate")
+                            }
+                            TextButton(
+                                onClick = { onInspectObject(obj) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_open_inspect_${obj.localId}"),
+                            ) {
+                                Text("Inspect")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayersTabContent(
+    host: ViewerHost,
+    filter: RenderDebugFilter,
+    onUpdateFilter: ((RenderDebugFilter) -> RenderDebugFilter) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 360.dp)
+            .verticalScroll(rememberScrollState())
+            .testTag("diag_layers_list"),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ThemedSectionTitle("Self & Avatars")
+        ThemedSwitchRow(
+            title = "Hide Self in Mouselook",
+            summary = "Automatically hides your own body & worn attachments in first-person Mouselook",
+            checked = filter.hideSelfInMouselook,
+            onCheckedChange = { next ->
+                host.setHideSelfInMouselook(next)
+                onUpdateFilter { it.copy(hideSelfInMouselook = next) }
+            },
+            modifier = Modifier.testTag("diag_layer_hide_self_mouselook"),
+        )
+        ThemedSwitchRow(
+            title = "Show Self Avatar",
+            checked = filter.showSelfAvatar,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showSelfAvatar = next) } },
+            modifier = Modifier.testTag("diag_layer_self_avatar"),
+        )
+        ThemedSwitchRow(
+            title = "Show Self Attachments",
+            checked = filter.showSelfAttachments,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showSelfAttachments = next) } },
+            modifier = Modifier.testTag("diag_layer_self_attachments"),
+        )
+        ThemedSwitchRow(
+            title = "Show Other Avatars",
+            checked = filter.showOtherAvatars,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showOtherAvatars = next) } },
+            modifier = Modifier.testTag("diag_layer_other_avatars"),
+        )
+        ThemedSwitchRow(
+            title = "Show Other Attachments",
+            checked = filter.showOtherAttachments,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showOtherAttachments = next) } },
+            modifier = Modifier.testTag("diag_layer_other_attachments"),
+        )
+
+        ThemedSectionTitle("World Geometry & Effects", modifier = Modifier.padding(top = 6.dp))
+        ThemedSwitchRow(
+            title = "Show LLMesh Objects",
+            checked = filter.showMeshes,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showMeshes = next) } },
+            modifier = Modifier.testTag("diag_layer_meshes"),
+        )
+        ThemedSwitchRow(
+            title = "Show Sculpt Prims",
+            checked = filter.showSculpts,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showSculpts = next) } },
+            modifier = Modifier.testTag("diag_layer_sculpts"),
+        )
+        ThemedSwitchRow(
+            title = "Show Procedural Prims",
+            checked = filter.showPrims,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showPrims = next) } },
+            modifier = Modifier.testTag("diag_layer_prims"),
+        )
+        ThemedSwitchRow(
+            title = "Show Particle Emitters",
+            checked = filter.showParticles,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showParticles = next) } },
+            modifier = Modifier.testTag("diag_layer_particles"),
+        )
+        ThemedSwitchRow(
+            title = "Show Terrain",
+            checked = filter.showTerrain,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showTerrain = next) } },
+            modifier = Modifier.testTag("diag_layer_terrain"),
+        )
+        ThemedSwitchRow(
+            title = "Show Water & Water Prims",
+            checked = filter.showWater,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showWater = next) } },
+            modifier = Modifier.testTag("diag_layer_water"),
+        )
+        ThemedSwitchRow(
+            title = "Show Sky, Clouds & Stars",
+            checked = filter.showSky,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showSky = next) } },
+            modifier = Modifier.testTag("diag_layer_sky"),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InspectTabContent(
+    snapshot: SceneDiagnosticsSnapshot?,
+    filter: RenderDebugFilter,
+    pickHits: List<DiagnosticPickHit>,
+    selectedHitIndex: Int,
+    inspectedObject: SceneObjectDiagnostics?,
+    onSelectPickHit: (Int) -> Unit,
+    onUpdateFilter: ((RenderDebugFilter) -> RenderDebugFilter) -> Unit,
+    onFocusTarget: (Vec3) -> Unit,
+    onCopyMarkdown: (SceneObjectDiagnostics) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val target = inspectedObject
+        ?: pickHits.getOrNull(selectedHitIndex)?.obj
+        ?: snapshot?.objects?.firstOrNull()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 360.dp)
+            .verticalScroll(rememberScrollState())
+            .testTag("diag_inspect_content"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (pickHits.isNotEmpty()) {
+            ThemedSectionTitle("Multi-Hit Raycast (${pickHits.size})")
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                pickHits.forEachIndexed { idx, hit ->
+                    FilterChip(
+                        selected = idx == selectedHitIndex,
+                        onClick = { onSelectPickHit(idx) },
+                        label = { Text("#${idx + 1} · ${String.format(Locale.US, "%.2fm", hit.hitDistanceMeters)} (${hit.hitSource})") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_hit_chip_$idx"),
+                    )
+                }
+            }
+        }
+
+        if (target == null) {
+            Text(
+                text = "Tap an object on screen in Tap-to-Inspect mode, or choose Inspect on any object in the Objects tab.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            return@Column
+        }
+
+        val isHidden = target.localId in filter.hiddenLocalIds
+        val isIsolated = filter.isolatedLocalId == target.localId
+
+        Text(
+            text = target.displayName,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "localId=${target.localId} · fullId=${target.fullId ?: "—"} · ${target.category.label} · ${target.renderState}",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+
+        if (target.labels.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (lbl in target.labels) {
+                    DiagnosticLabelPill(lbl)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Button(
+                onClick = {
+                    onUpdateFilter { cur ->
+                        val next = if (isHidden) cur.hiddenLocalIds - target.localId else cur.hiddenLocalIds + target.localId
+                        cur.copy(hiddenLocalIds = next)
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_hide_button"),
+            ) {
+                Icon(if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isHidden) "Show" else "Hide")
+            }
+            OutlinedButton(
+                onClick = {
+                    onUpdateFilter { cur -> cur.copy(isolatedLocalId = if (isIsolated) null else target.localId) }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_isolate_button"),
+            ) {
+                Text(if (isIsolated) "Unisolate" else "Isolate")
+            }
+            OutlinedButton(
+                onClick = { onFocusTarget(target.worldPos) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_focus_button"),
+            ) {
+                Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Focus")
+            }
+            OutlinedButton(
+                onClick = { onCopyMarkdown(target) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_copy_button"),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Copy")
+            }
+        }
+
+        Surface(
+            color = cs.surfaceContainerLow,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "Distance: ${String.format(Locale.US, "%.2fm", target.distanceMeters)} · Fill: ${String.format(Locale.US, "%.1f%%", target.screenFillPercent)} · Camera Inside: ${target.cameraInsideBounds}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Pos: (${String.format(Locale.US, "%.2f, %.2f, %.2f", target.worldPos.x, target.worldPos.y, target.worldPos.z)}) · Scale: (${String.format(Locale.US, "%.2f, %.2f, %.2f", target.scale.x, target.scale.y, target.scale.z)}) · Radius: ${String.format(Locale.US, "%.2fm", target.boundingRadius)}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Geometry: ${target.geometryKind} · LOD: ${target.lod ?: "—"} · Skinning: ${target.skinningMode} · Asset: ${target.assetId ?: "—"}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (target.attachmentPointName != null || target.ownerName != null) {
+                    Text(
+                        "Attachment: ${target.attachmentPointName ?: "—"} · Owner: ${target.ownerName ?: "—"} (#${target.ownerAvatarId ?: "—"})",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                target.meshAnomalySummary?.let { anomaly ->
+                    Text(
+                        "Mesh Warning: $anomaly",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.error,
+                    )
+                }
+                target.hoverText?.takeIf { it.isNotBlank() }?.let { hover ->
+                    Text(
+                        "Hover Text: ${hover.replace('\n', ' ').take(120)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (target.faces.isNotEmpty()) {
+            ThemedSectionTitle("Faces & Shaders (${target.faces.size})")
+            for (face in target.faces.take(24)) {
+                FaceDiagnosticCard(face)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticLabelPill(label: SceneDiagnosticLabel) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        color = if (label.isSuspect) cs.errorContainer else cs.surfaceContainerHighest,
+        contentColor = if (label.isSuspect) cs.onErrorContainer else cs.onSurfaceVariant,
+        shape = MaterialTheme.shapes.extraSmall,
+    ) {
+        Text(
+            text = label.tag,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun FaceDiagnosticCard(face: DrawnFaceDiagnostics) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, cs.outlineVariant),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Face ${face.faceIndex} · ${face.shaderPath}" + (if (face.hidden) " (hidden)" else ""),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            Text(
+                text = "RGBA (${String.format(Locale.US, "%.2f, %.2f, %.2f, %.2f", face.colorR, face.colorG, face.colorB, face.alpha)}) · FB=${face.fullbright} · Glow=${String.format(Locale.US, "%.2f", face.glow)} · BoM=${face.isBom}",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                text = "Tex: ${face.textureId ?: "none"} (${face.textureState}) · PBR Alpha=${face.pbrAlphaMode ?: "none"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
+}

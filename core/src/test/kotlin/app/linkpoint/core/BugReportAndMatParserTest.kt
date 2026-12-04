@@ -231,6 +231,168 @@ class BugReportAndMatParserTest {
     }
 
     @Test
+    fun schemaV1EndpointSerializationRedactsSecretsAndCapsPayloadSize() {
+        val rawSecret = "ghp_1234567890abcdef1234567890abcdef"
+        val bigStack = buildString {
+            appendLine("java.lang.IllegalStateException: password: leaked_secret_value")
+            repeat(6000) { idx ->
+                appendLine("    at app.linkpoint.viewer.world.WorldRenderer.renderFrame_$idx(WorldRenderer.kt:${100 + idx})")
+            }
+        }
+        val crumbs = (1..120).map { i ->
+            BugBreadcrumb(
+                timestampMs = 1_796_413_000_000L + i,
+                category = "net",
+                message = "Step $i token=secretTok$i email=user$i@example.com",
+            )
+        }
+        val base = BugReport(
+            id = "1796413000000-android-1-a1b2c3",
+            timestampMs = 1_796_413_000_000L,
+            fingerprint = "deadbeef1234",
+            occurrenceCount = 2,
+            severity = BugReportSeverity.FATAL_CRASH,
+            title = "Crash with $rawSecret",
+            exceptionClass = "java.lang.IllegalStateException",
+            message = "password: should_redact apiKey=AIzaSyDummyKeyValueForTesting1234567890",
+            stackTrace = bigStack,
+            threadName = "RenderThread",
+            appVersion = "2.0.0.84",
+            deviceModel = "Pixel 9",
+            androidVersion = "15 (API 35)",
+            abi = "arm64-v8a",
+            gridName = "Second Life Main Grid (Agni)",
+            avatarName = "Test Resident",
+            regionName = "Ahern",
+            connectionState = "CONNECTED",
+            layoutPack = "polished",
+            palette = "ink",
+            breadcrumbs = crumbs,
+            telemetryLines = listOf("[401] auth: Rejected Bearer abcdef12345678"),
+        )
+
+        val wireText = BugReportFormatter.toEndpointV1Json(base)
+        val wireBytes = wireText.toByteArray(StandardCharsets.UTF_8)
+        assertTrue(
+            "Wire payload (${wireBytes.size} B) must stay <= ${BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES} B",
+            wireBytes.size <= BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES,
+        )
+        assertFalse(wireText.contains(rawSecret))
+        assertFalse(wireText.contains("leaked_secret_value"))
+        assertFalse(wireText.contains("should_redact"))
+        assertFalse(wireText.contains("AIzaSyDummyKeyValueForTesting1234567890"))
+        assertFalse(wireText.contains("abcdef12345678"))
+        assertFalse(wireText.contains("secretTok"))
+        assertFalse(wireText.contains("example.com"))
+
+        val parsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(wireText)
+        assertEquals(1, parsed.schema)
+        assertEquals("1796413000000-android-1-a1b2c3", parsed.id)
+        assertEquals(1_796_413_000_000L, parsed.epochMs)
+        assertEquals("android", parsed.platform)
+        assertEquals("2.0.0.84", parsed.appVersion)
+        assertEquals("CRASH", parsed.kind)
+        assertEquals("Linkpoint", parsed.context["app"])
+        assertEquals("Second Life Main Grid (Agni)", parsed.context["grid"])
+        assertEquals("Ahern", parsed.context["region"])
+        assertEquals("Test Resident", parsed.context["avatar"])
+        assertTrue("logTail must be a non-empty list of strings", parsed.logTail.isNotEmpty())
+
+        // Verify kind mappings & 413 smaller retry cap
+        val manualText = BugReportFormatter.toEndpointV1Json(
+            base.copy(severity = BugReportSeverity.USER_FEEDBACK),
+            maxBytes = BugReportFormatter.RETRY_413_PAYLOAD_BYTES,
+            maxLogTailLines = 15,
+        )
+        assertTrue(manualText.toByteArray(StandardCharsets.UTF_8).size <= BugReportFormatter.RETRY_413_PAYLOAD_BYTES)
+        val manualParsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(manualText)
+        assertEquals("MANUAL", manualParsed.kind)
+
+        val errParsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(
+            BugReportFormatter.toEndpointV1Json(base.copy(severity = BugReportSeverity.NETWORK_ERROR, stackTrace = "")),
+        )
+        assertEquals("ERROR", errParsed.kind)
+    }
+
+    @Test
+    fun fullSceneAndSnapshotThumbnailSerializeSafelyAndRespectEndpointBudget() {
+        val sampleJpegB64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=="
+        val dataUri = "data:image/jpeg;base64,$sampleJpegB64"
+        val bigScene = buildString {
+            appendLine("# Linkpoint Full 3D Scene Diagnostic Report")
+            appendLine("- **Region:** Ahern (secret token=sceneSecret999 pilot@example.com)")
+            repeat(3500) { idx ->
+                appendLine("- #${idx + 1} SceneMesh_$idx · pos=(128.0, ${idx % 256}.0, 25.0) · DRAWN")
+            }
+        }
+        val report = BugReport(
+            id = "scene-snap-test-1",
+            fingerprint = "scene1234",
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = "Full 3D scene test",
+            message = "Scene rendering issue",
+            userNotes = "Attached scene & viewport snapshot",
+            appVersion = "2.0.0.99",
+            regionName = "Ahern",
+            sceneReportMarkdown = bigScene,
+            sceneObjectCount = 3500,
+            sceneDrawnCount = 420,
+            snapshotFileName = "../../unsafe/../../snap.jpg",
+            snapshotWidthPx = 1280,
+            snapshotHeightPx = 720,
+            snapshotMimeType = "image/jpeg",
+            snapshotThumbnailDataUri = dataUri,
+        )
+
+        val sanitized = BugReportSanitizer.sanitizeReport(report)
+        assertFalse(sanitized.sceneReportMarkdown.contains("sceneSecret999"))
+        assertFalse(sanitized.sceneReportMarkdown.contains("pilot@example.com"))
+        assertEquals("unsafe_snap.jpg", sanitized.snapshotFileName)
+        assertEquals(dataUri, sanitized.snapshotThumbnailDataUri)
+
+        // Invalid non-image data URIs must be rejected by sanitizer
+        val rejected = BugReportSanitizer.sanitizeReport(report.copy(snapshotThumbnailDataUri = "data:text/html;base64,PHNjcmlwdD4="))
+        assertNull(rejected.snapshotThumbnailDataUri)
+
+        val roundTrip = BugReportFormatter.fromJson(BugReportFormatter.toJson(sanitized))
+        assertNotNull(roundTrip)
+        assertEquals(3500, roundTrip!!.sceneObjectCount)
+        assertEquals(420, roundTrip.sceneDrawnCount)
+        assertEquals(dataUri, roundTrip.snapshotThumbnailDataUri)
+
+        val md = BugReportFormatter.toMarkdown(sanitized)
+        assertTrue(md.contains("## Attached 3D Viewport Snapshot"))
+        assertTrue(md.contains("1280x720"))
+        assertTrue(md.contains("## Full 3D Scene Report"))
+        assertTrue(md.contains("Objects:** 3500 total / 420 drawn"))
+
+        val v1Text = BugReportFormatter.toEndpointV1Json(sanitized)
+        assertTrue(
+            "V1 payload with huge scene + snapshot (${v1Text.toByteArray().size} B) must stay <= 240 KB",
+            v1Text.toByteArray(StandardCharsets.UTF_8).size <= BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES,
+        )
+        val parsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(v1Text)
+        assertEquals("true", parsed.context["hasSceneReport"])
+        assertEquals("3500", parsed.context["sceneObjects"])
+        assertEquals("420", parsed.context["sceneDrawn"])
+        assertEquals("true", parsed.context["hasSnapshot"])
+        assertEquals("1280x720", parsed.context["snapshotDimensions"])
+        assertTrue("Endpoint detail must keep intact snapshot data URI", parsed.detail.contains(dataUri))
+        assertTrue("Endpoint detail must include 3D scene header", parsed.detail.contains("Full 3D Scene Report"))
+        assertFalse(parsed.detail.contains("sceneSecret999"))
+
+        // Retry 413 smaller payload must also stay <= 96 KB and keep snapshot intact
+        val retryText = BugReportFormatter.toEndpointV1Json(
+            sanitized,
+            maxBytes = BugReportFormatter.RETRY_413_PAYLOAD_BYTES,
+            maxLogTailLines = 15,
+        )
+        assertTrue(retryText.toByteArray(StandardCharsets.UTF_8).size <= BugReportFormatter.RETRY_413_PAYLOAD_BYTES)
+        val retryParsed = BugReportFormatter.json.decodeFromString<app.linkpoint.core.diagnostics.BugReportEndpointPayload>(retryText)
+        assertTrue(retryParsed.detail.contains(dataUri))
+    }
+
+    @Test
     fun matFileParserParsesBeaconAndPrimLitSkinnedShaders() {
         val beaconSrc = """
             material {
@@ -321,5 +483,48 @@ class BugReportAndMatParserTest {
         assertNotNull(skinned.vertexCode)
         assertTrue(skinned.vertexCode!!.contains("materialVertex"))
         assertTrue(skinned.fragmentCode.contains("materialParams_baseColorMap"))
+    }
+
+    @Test
+    fun matFileParserExtractsCustomVariablesAndTransparentBlendSettings() {
+        val primBlendSrc = """
+            material {
+                name : prim_blend,
+                shadingModel : unlit,
+                blending : transparent,
+                depthWrite : false,
+                doubleSided : true,
+                requires : [ uv0, tangents ],
+                variables : [ worldNrm ],
+                parameters : [
+                    { type : float4, name : uColor },
+                    { type : sampler2d, name : uTex }
+                ]
+            }
+            vertex {
+                void materialVertex(inout MaterialVertexInputs material) {
+                    material.worldNrm = vec4(0.0, 0.0, 1.0, 0.0);
+                }
+            }
+            fragment {
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    vec4 c = texture(materialParams_uTex, getUV0()) * materialParams.uColor;
+                    material.baseColor = vec4(c.rgb * c.a, c.a);
+                }
+            }
+        """.trimIndent()
+
+        val parsed = MatFileParser.parse(primBlendSrc)
+        assertEquals("prim_blend", parsed.name)
+        assertEquals("unlit", parsed.shadingModel)
+        assertEquals("transparent", parsed.blending)
+        assertEquals(false, parsed.depthWrite)
+        assertTrue(parsed.doubleSided)
+        assertEquals(listOf("uv0", "tangents"), parsed.requires)
+        assertEquals(listOf("worldNrm"), parsed.variables)
+        assertEquals(2, parsed.parameters.size)
+        assertNotNull(parsed.vertexCode)
+        assertTrue(parsed.fragmentCode.contains("c.rgb * c.a"))
     }
 }

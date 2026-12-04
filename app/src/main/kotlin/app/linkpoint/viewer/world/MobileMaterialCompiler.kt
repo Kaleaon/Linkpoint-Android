@@ -74,23 +74,26 @@ object MobileMaterialCompiler {
         context: Context,
         name: String,
         targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+        preferSourceOverAsset: Boolean = false,
     ): Material? {
         val startNs = System.nanoTime()
 
-        // 1. Prefer precompiled asset .filamat if bundled.
-        val assetBytes = runCatching {
-            context.assets.open("materials/$name.filamat").use { it.readBytes() }
-        }.getOrNull()
-        if (assetBytes != null && assetBytes.isNotEmpty()) {
-            return runCatching {
-                val mat = buildMaterialFromBytes(engine, assetBytes)
-                val ms = (System.nanoTime() - startNs) / 1_000_000L
-                recordAssetLoad(name, assetBytes.size, ms)
-                mat
-            }.onFailure { err ->
-                Log.e(TAG, "Failed to load asset materials/$name.filamat", err)
-                onCompileFailure?.invoke(name, err)
+        // 1. Prefer precompiled asset .filamat if bundled (unless caller requests updated .mat source first).
+        if (!preferSourceOverAsset) {
+            val assetBytes = runCatching {
+                context.assets.open("materials/$name.filamat").use { it.readBytes() }
             }.getOrNull()
+            if (assetBytes != null && assetBytes.isNotEmpty()) {
+                return runCatching {
+                    val mat = buildMaterialFromBytes(engine, assetBytes)
+                    val ms = (System.nanoTime() - startNs) / 1_000_000L
+                    recordAssetLoad(name, assetBytes.size, ms)
+                    mat
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed to load asset materials/$name.filamat", err)
+                    onCompileFailure?.invoke(name, err)
+                }.getOrNull()
+            }
         }
 
         // 2. Load .mat source from assets for on-device mobile compilation.
@@ -234,6 +237,18 @@ object MobileMaterialCompiler {
 
         for (attr in parsed.requires) {
             mapVertexAttribute(attr)?.let { builder.require(it) }
+        }
+        val varSlots = arrayOf(
+            MaterialBuilder.Variable.CUSTOM0,
+            MaterialBuilder.Variable.CUSTOM1,
+            MaterialBuilder.Variable.CUSTOM2,
+            MaterialBuilder.Variable.CUSTOM3,
+            MaterialBuilder.Variable.CUSTOM4,
+        )
+        parsed.variables.forEachIndexed { idx, varName ->
+            if (idx < varSlots.size) {
+                builder.variable(varSlots[idx], varName)
+            }
         }
         for (param in parsed.parameters) {
             applyParameter(builder, param)

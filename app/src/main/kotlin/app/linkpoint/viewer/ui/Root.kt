@@ -129,6 +129,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val paymentTarget by host.paymentTarget.collectAsState()
+    val profileTarget by host.profileTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
@@ -178,6 +179,25 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    var worldVisited by rememberSaveable { mutableStateOf(tab == Tab.WORLD) }
+    LaunchedEffect(tab) {
+        if (tab == Tab.WORLD) worldVisited = true
+    }
+
+    // movableContentOf moves the live WorldScreen (and its Filament WorldRenderer) seamlessly
+    // across tab swaps (IM/Chat/Map/More), split-cockpit toggles, layout packs, and rotations!
+    val worldViewport = remember(host) {
+        movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
+            WorldScreen(
+                host = host,
+                isActive = isWorldVisible,
+                zenMode = isZen,
+                onToggleZen = toggleZen,
+                onFocusChat = focusChat,
+            )
+        }
+    }
 
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
@@ -192,15 +212,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val availWidth = maxWidth
                     val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
+                    val keepWorldReady = keepWorldInBackground && worldVisited
                     if (useSplitCockpit) {
                         Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(0.64f).fillMaxHeight()) {
-                                WorldScreen(
-                                    host = host,
-                                    zenMode = false,
-                                    onToggleZen = toggleZen,
-                                    onFocusChat = { splitPaneTab = SplitCockpitPane.CHAT },
-                                )
+                                worldViewport(true, false, toggleZen) { splitPaneTab = SplitCockpitPane.CHAT }
                             }
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             AdaptiveSplitCockpitPane(
@@ -213,18 +229,16 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         }
                     } else {
                         Box(Modifier.fillMaxSize()) {
+                            if (currentTab != Tab.WORLD && keepWorldReady) {
+                                worldViewport(false, false, toggleZen) { tab = Tab.CHAT }
+                            }
                             when (currentTab) {
                                 Tab.CHAT -> ChatScreen(host)
                                 Tab.PEOPLE -> FriendsScreen(host)
                                 Tab.RADAR -> RadarScreen(host)
                                 Tab.MAP -> MapScreen(host)
                                 Tab.WORLD -> {
-                                    WorldScreen(
-                                        host = host,
-                                        zenMode = isZen,
-                                        onToggleZen = toggleZen,
-                                        onFocusChat = { tab = Tab.CHAT },
-                                    )
+                                    worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
                                     if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
                                         FilledTonalIconButton(
                                             onClick = { splitCockpitEnabled = true },
@@ -276,6 +290,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -291,6 +306,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -307,6 +323,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -323,6 +340,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -339,6 +357,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -355,6 +374,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -371,6 +391,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -387,6 +408,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     host = host,
                     onSelectTab = { tab = it },
                     onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
                     onOpenAppearance = { showAppearanceSheet = true },
                     onLogout = host::logout,
                 ) {
@@ -407,6 +429,14 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             host = host,
             target = target,
             onDismiss = host::dismissPaymentModal,
+        )
+    }
+    profileTarget?.let { (id, name) ->
+        ProfileDialog(
+            host = host,
+            id = id,
+            name = name,
+            onDismiss = host::dismissProfile,
         )
     }
     ExternalTeleportConfirmDialog(host)
@@ -474,6 +504,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
 private fun HeaderActionIcons(
     balance: String,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -506,6 +537,12 @@ private fun HeaderActionIcons(
                 maxLines = 1,
             )
         }
+    }
+    IconButton(
+        onClick = onOpenMyProfile,
+        modifier = Modifier.testTag("topbar_my_profile_button").minimumInteractiveComponentSize(),
+    ) {
+        Icon(Icons.Filled.AccountCircle, contentDescription = "My profile")
     }
     IconButton(
         onClick = onOpenAppearance,
@@ -557,6 +594,7 @@ private fun PolishedGlassShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -608,7 +646,7 @@ private fun PolishedGlassShell(
                                 }
                             }
                         },
-                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout) },
+                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout) },
                     )
                 }
             },
@@ -696,6 +734,7 @@ private fun TerminalWireframeShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -800,7 +839,7 @@ private fun TerminalWireframeShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                 }
@@ -894,6 +933,7 @@ private fun LcarsSplitFrameShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1002,7 +1042,7 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                     }
                 }
             }
@@ -1094,6 +1134,7 @@ private fun MetroPivotShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1136,7 +1177,7 @@ private fun MetroPivotShell(
                             )
                         }
                     }
-                    HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                    HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                 }
                 // Classic Metro horizontal pivot strip (oversized typography, 0dp accent bar)
                 Row(
@@ -1201,6 +1242,7 @@ private fun RuleAndRailShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1314,7 +1356,7 @@ private fun RuleAndRailShell(
                                 Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                     }
                     // Signature double hairline architectural rule
                     HorizontalDivider(thickness = 1.dp, color = cs.primary)
@@ -1340,6 +1382,7 @@ private fun PressEditorialShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1426,7 +1469,7 @@ private fun PressEditorialShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp))
                     Spacer(Modifier.height(2.dp))
@@ -1512,6 +1555,7 @@ private fun OrbitalHudShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1632,7 +1676,7 @@ private fun OrbitalHudShell(
                                     Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                         }
                     }
                 }
@@ -1721,6 +1765,7 @@ private fun CompactDockShell(
     host: ViewerHost,
     onSelectTab: (Tab) -> Unit,
     onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
@@ -1810,7 +1855,7 @@ private fun CompactDockShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
                     }
                     HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
                 }

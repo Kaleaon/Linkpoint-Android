@@ -21,6 +21,7 @@ import kotlin.math.sqrt
  */
 class TerrainRenderer(private val engine: Engine, private val scene: Scene, private val materials: Materials, private val textures: GpuTextures) {
     private val detailApplied = BooleanArray(4)
+    private val detailTex = arrayOfNulls<Texture>(4)
     private var entity = 0
     private var face: GpuFace? = null
     private var composition: Texture? = null
@@ -28,6 +29,23 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
     private val clampSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
     private var shownVersion = -1
     private var lastBuild = 0L
+    private var visible = true
+    private var inScene = false
+
+    val isVisibleInScene: Boolean get() = inScene
+
+    fun setVisible(show: Boolean) {
+        visible = show
+        if (entity != 0) {
+            if (show && !inScene) {
+                scene.addEntity(entity)
+                inScene = true
+            } else if (!show && inScene) {
+                scene.remove(entity)
+                inScene = false
+            }
+        }
+    }
 
     init {
         instance.setParameter("uComposition", materials.white, clampSampler)
@@ -56,7 +74,27 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
             if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) continue
             val tex = textures.get(id) ?: continue
             instance.setParameter("uDetail$i", tex.texture, materials.sampler)
+            detailTex[i] = tex.texture
             detailApplied[i] = true
+            instance.setParameter("uDetailUse", if (detailApplied[0]) 1f else 0f, if (detailApplied[1]) 1f else 0f, if (detailApplied[2]) 1f else 0f, if (detailApplied[3]) 1f else 0f)
+        }
+    }
+
+    /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
+    fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
+        var changed = false
+        val target = replacement ?: materials.white
+        for (i in 0..3) {
+            if (detailTex[i] === oldTexture) {
+                instance.setParameter("uDetail$i", target, materials.sampler)
+                detailTex[i] = replacement
+                if (replacement == null) {
+                    detailApplied[i] = false
+                    changed = true
+                }
+            }
+        }
+        if (changed) {
             instance.setParameter("uDetailUse", if (detailApplied[0]) 1f else 0f, if (detailApplied[1]) 1f else 0f, if (detailApplied[2]) 1f else 0f, if (detailApplied[3]) 1f else 0f)
         }
     }
@@ -74,7 +112,7 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
             TerrainComposition.compose(heights, n, TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0))
         } else FloatArray(n * n) { 1.5f }
         val bytes = TerrainComposition.toBytes(values)
-        composition?.let { engine.destroyTexture(it) }
+        val oldComposition = composition
         val tex = Texture.Builder().width(n).height(n).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
         val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         for (j in n - 1 downTo 0) {
@@ -84,6 +122,7 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
         tex.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.R, Texture.Type.UBYTE))
         composition = tex
         instance.setParameter("uComposition", tex, clampSampler)
+        oldComposition?.let { engine.destroyTexture(it) }
 
         // Mesh: one vertex per sample, normals from central differences, v = row / 255 matching the texture rows.
         val pos = FloatArray(n * n * 3); val nrm = FloatArray(n * n * 3); val uv = FloatArray(n * n * 2)
@@ -114,16 +153,33 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
             // shadow maps, like the viewer terrain pool's renderShadow.
             // receiveShadows stays the Filament default (true).
             .castShadows(true).build(engine, e)
-        scene.addEntity(e)
+        val wasInScene = inScene
+        if (visible) {
+            scene.addEntity(e)
+            inScene = true
+        } else {
+            inScene = false
+        }
         entity = e; face = newFace
-        if (oldEntity != 0) { scene.remove(oldEntity); engine.destroyEntity(oldEntity); EntityManager.get().destroy(oldEntity) }
+        if (oldEntity != 0) {
+            if (wasInScene) scene.remove(oldEntity)
+            engine.destroyEntity(oldEntity)
+            EntityManager.get().destroy(oldEntity)
+        }
         old?.destroy(engine)
     }
 
     fun destroy() {
-        if (entity != 0) { scene.remove(entity); engine.destroyEntity(entity); EntityManager.get().destroy(entity) }
+        if (entity != 0) {
+            if (inScene) scene.remove(entity)
+            inScene = false
+            engine.destroyEntity(entity)
+            EntityManager.get().destroy(entity)
+        }
         face?.destroy(engine)
-        composition?.let { engine.destroyTexture(it) }
         engine.destroyMaterialInstance(instance)
+        composition?.let { engine.destroyTexture(it) }
+        composition = null
+        for (i in 0..3) { detailTex[i] = null; detailApplied[i] = false }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Info
@@ -120,52 +121,84 @@ fun FriendsScreen(host: ViewerHost) {
     val mutedIds by host.session.mutedIds.collectAsState()
     var profileOf by remember { mutableStateOf<Pair<java.util.UUID, String>?>(null) }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
-    if (friends.isEmpty()) { Empty("The grid sent no friends list."); return }
-    val sorted = friends.sortedWith(compareByDescending<app.linkpoint.core.model.Friend> { it.online == true }.thenBy { it.name ?: "~" })
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(sorted, key = { it.id }) { f ->
-            val saved = contacts.any { it.id == f.id.toString() }
-            val blocked = f.id in mutedIds
-            val statusLabel = when (f.online) {
-                true -> "Online"
-                false -> "Offline"
-                null -> "Status unknown"
-            } + if (blocked) " · Blocked" else ""
-            ListItem(
-                headlineContent = { Text(f.name ?: "—") },
-                supportingContent = { Text(statusLabel) },
-                leadingContent = {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(if (f.online == true) app.linkpoint.viewer.theme.LocalLinkpoint.current.ok else MaterialTheme.colorScheme.outlineVariant))
-                },
-                trailingContent = {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        enabled = f.id != host.session.selfId,
-                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
-                    ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
-                    IconButton(enabled = f.name != null, onClick = { profileOf = f.id to (f.name ?: "") }) { Icon(Icons.Filled.Info, "Profile") }
-                    IconButton(enabled = !saved && f.name != null, onClick = {
-                        val now = System.currentTimeMillis()
-                        host.saveContact(Contact(f.id.toString(), f.name ?: return@IconButton, savedAt = now, updatedAt = now))
-                    }) { Icon(Icons.Filled.PersonAdd, if (saved) "Saved to contacts" else "Save to contacts") }
-                    TextButton(
-                        onClick = {
-                            val label = f.name.orEmpty()
-                            if (blocked) host.session.unmuteEntity(f.id, label)
-                            else host.session.muteEntity(f.id, label, isObject = false)
-                        },
-                        modifier = Modifier.testTag("friend_block_${f.id}"),
-                    ) {
-                        Text(if (blocked) "Unblock" else "Block")
-                    }
-                  }
-                },
-                modifier = Modifier.clickable(
-                    enabled = f.name != null,
-                    role = Role.Button,
-                ) { host.imTarget.value = f.id to (f.name ?: "") },
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = host.session.selfName?.takeIf { it.isNotBlank() } ?: "Friends",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            FilledTonalButton(
+                onClick = host::openOwnProfile,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("people_my_profile_button"),
+            ) {
+                Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("My Profile")
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (friends.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Empty("The grid sent no friends list.")
+            }
+        } else {
+            val sorted = friends.sortedWith(compareByDescending<app.linkpoint.core.model.Friend> { it.online == true }.thenBy { it.name ?: "~" })
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(sorted, key = { it.id }) { f ->
+                    val saved = contacts.any { it.id == f.id.toString() }
+                    val blocked = f.id in mutedIds
+                    val statusLabel = when (f.online) {
+                        true -> "Online"
+                        false -> "Offline"
+                        null -> "Status unknown"
+                    } + if (blocked) " · Blocked" else ""
+                    ListItem(
+                        headlineContent = { Text(f.name ?: "—") },
+                        supportingContent = { Text(statusLabel) },
+                        leadingContent = {
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(if (f.online == true) app.linkpoint.viewer.theme.LocalLinkpoint.current.ok else MaterialTheme.colorScheme.outlineVariant))
+                        },
+                        trailingContent = {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                enabled = f.id != host.session.selfId,
+                                onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
+                            ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
+                            IconButton(enabled = f.name != null, onClick = { profileOf = f.id to (f.name ?: "") }) { Icon(Icons.Filled.Info, "Profile") }
+                            IconButton(enabled = !saved && f.name != null, onClick = {
+                                val now = System.currentTimeMillis()
+                                host.saveContact(Contact(f.id.toString(), f.name ?: return@IconButton, savedAt = now, updatedAt = now))
+                            }) { Icon(Icons.Filled.PersonAdd, if (saved) "Saved to contacts" else "Save to contacts") }
+                            TextButton(
+                                onClick = {
+                                    val label = f.name.orEmpty()
+                                    if (blocked) host.session.unmuteEntity(f.id, label)
+                                    else host.session.muteEntity(f.id, label, isObject = false)
+                                },
+                                modifier = Modifier.testTag("friend_block_${f.id}"),
+                            ) {
+                                Text(if (blocked) "Unblock" else "Block")
+                            }
+                          }
+                        },
+                        modifier = Modifier.clickable(
+                            enabled = f.name != null,
+                            role = Role.Button,
+                        ) { host.imTarget.value = f.id to (f.name ?: "") },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
         }
     }
 }

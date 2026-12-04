@@ -293,7 +293,7 @@ class PredictiveTexturePreloader(
             if (texId == null ||
                 texId == FaceAppearance.NULL_ID ||
                 texId == FaceAppearance.BLANK_ID ||
-                texId == AvatarTextureSlots.IMG_INVISIBLE ||
+                AvatarTextureSlots.isInvisibleTexture(texId) ||
                 texId == AvatarTextureSlots.IMG_DEFAULT_AVATAR
             ) {
                 return

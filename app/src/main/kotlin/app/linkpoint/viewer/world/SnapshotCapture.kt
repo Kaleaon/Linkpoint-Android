@@ -21,6 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.util.Base64
+import kotlin.math.roundToInt
+
 enum class SnapshotFormat(val label: String, val mime: String, val ext: String) {
     JPEG("JPEG", "image/jpeg", "jpg"),
     PNG("PNG", "image/png", "png"),
@@ -33,12 +38,23 @@ enum class SnapshotResolution(val label: String, val width: Int, val height: Int
     HI_RES_2K("Hi-Res 2K", 2048, 2048),
 }
 
+data class CapturedSnapshot(
+    val jpegBytes: ByteArray,
+    val width: Int,
+    val height: Int,
+    val thumbnailDataUri: String,
+    val mimeType: String = "image/jpeg",
+    val sourceLabel: String = "3D Viewport Snapshot",
+)
+
 /**
  * Captures 2D snapshots and 360-degree equirectangular panoramic snapshots (with Google Photo Sphere
  * `GPano` XMP metadata) from the Filament [SurfaceView] and saves them cleanly via [MediaStore]
  * into `Pictures/Linkpoint` (zero storage permissions required on Android 10+).
  */
 object SnapshotCapture {
+
+    private const val MAX_ENDPOINT_THUMBNAIL_RAW_BYTES = 28 * 1024
 
     /** Capture one RGBA bitmap from [surfaceView] using PixelCopy. */
     suspend fun captureSurfaceBitmap(surfaceView: SurfaceView, targetWidth: Int = 0, targetHeight: Int = 0): Bitmap? {
@@ -90,6 +106,156 @@ object SnapshotCapture {
                 bmp.recycle()
             }
         }
+    }
+
+    /**
+     * Capture the live 3D viewport as both a high-resolution shareable JPEG (`<= 1280px` edge)
+     * and a compact inline JPEG thumbnail data URI (`<= 28 KB` raw) suitable for bug reports.
+     */
+    suspend fun captureBugReportSnapshot(
+        surfaceView: SurfaceView,
+        maxEdgePx: Int = 1280,
+        quality: Int = 82,
+        thumbnailMaxEdgePx: Int = 320,
+        thumbnailQuality: Int = 58,
+    ): CapturedSnapshot? {
+        val bmp = captureSurfaceBitmap(surfaceView) ?: return null
+        return prepareSnapshotFromBitmap(
+            bitmap = bmp,
+            recycleSource = true,
+            maxEdgePx = maxEdgePx,
+            quality = quality,
+            thumbnailMaxEdgePx = thumbnailMaxEdgePx,
+            thumbnailQuality = thumbnailQuality,
+            sourceLabel = "Live 3D Viewport",
+        )
+    }
+
+    /**
+     * Decode a user-selected Photo Picker (`PickVisualMedia`) URI into a shareable JPEG + compact
+     * endpoint thumbnail without requiring broad storage permissions.
+     */
+    suspend fun loadSnapshotFromUri(
+        context: Context,
+        uri: Uri,
+        maxEdgePx: Int = 1280,
+        quality: Int = 82,
+    ): CapturedSnapshot? = withContext(Dispatchers.IO) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        } ?: return@withContext null
+        val srcW = bounds.outWidth
+        val srcH = bounds.outHeight
+        if (srcW <= 0 || srcH <= 0) return@withContext null
+        var sampleSize = 1
+        while (maxOf(srcW / sampleSize, srcH / sampleSize) > maxEdgePx * 2) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, opts)
+        } ?: return@withContext null
+        prepareSnapshotFromBitmap(
+            bitmap = decoded,
+            recycleSource = true,
+            maxEdgePx = maxEdgePx,
+            quality = quality,
+            sourceLabel = "Attached Image",
+        )
+    }
+
+    suspend fun prepareSnapshotFromBitmap(
+        bitmap: Bitmap,
+        recycleSource: Boolean = false,
+        maxEdgePx: Int = 1280,
+        quality: Int = 82,
+        thumbnailMaxEdgePx: Int = 320,
+        thumbnailQuality: Int = 58,
+        sourceLabel: String = "3D Viewport Snapshot",
+    ): CapturedSnapshot? = withContext(Dispatchers.Default) {
+        var displayBmp: Bitmap? = null
+        var thumbBmp: Bitmap? = null
+        try {
+            if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return@withContext null
+            displayBmp = scaleDownPreservingAspect(bitmap, maxEdgePx)
+            val fullBytes = compressJpeg(displayBmp, quality)
+
+            var edge = thumbnailMaxEdgePx
+            var q = thumbnailQuality
+            var thumbBytes = ByteArray(0)
+            while (edge >= 120) {
+                val candidate = scaleDownPreservingAspect(displayBmp, edge)
+                if (thumbBmp !== candidate && thumbBmp != null && thumbBmp !== displayBmp && thumbBmp !== bitmap) {
+                    thumbBmp.recycle()
+                }
+                thumbBmp = candidate
+                thumbBytes = compressJpeg(candidate, q)
+                if (thumbBytes.size <= MAX_ENDPOINT_THUMBNAIL_RAW_BYTES) break
+                if (q > 42) {
+                    q -= 10
+                } else {
+                    edge = (edge * 3) / 4
+                }
+            }
+            val thumbDataUri = if (thumbBytes.isNotEmpty()) {
+                "data:image/jpeg;base64," + Base64.encodeToString(thumbBytes, Base64.NO_WRAP)
+            } else {
+                ""
+            }
+            CapturedSnapshot(
+                jpegBytes = fullBytes,
+                width = displayBmp.width,
+                height = displayBmp.height,
+                thumbnailDataUri = thumbDataUri,
+                mimeType = "image/jpeg",
+                sourceLabel = sourceLabel,
+            )
+        } finally {
+            if (thumbBmp != null && thumbBmp !== displayBmp && thumbBmp !== bitmap && !thumbBmp.isRecycled) {
+                thumbBmp.recycle()
+            }
+            if (displayBmp != null && displayBmp !== bitmap && !displayBmp.isRecycled) {
+                displayBmp.recycle()
+            }
+            if (recycleSource && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun scaleDownPreservingAspect(src: Bitmap, maxEdgePx: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        val longest = maxOf(w, h)
+        if (maxEdgePx <= 0 || longest <= maxEdgePx) return src
+        val ratio = maxEdgePx.toFloat() / longest.toFloat()
+        val dstW = (w * ratio).roundToInt().coerceAtLeast(1)
+        val dstH = (h * ratio).roundToInt().coerceAtLeast(1)
+        return src.scale(dstW, dstH)
+    }
+
+    private fun compressJpeg(bmp: Bitmap, quality: Int): ByteArray {
+        val baos = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(25, 100), baos)
+        return baos.toByteArray()
+    }
+
+    /** Save an already-encoded JPEG snapshot into `Pictures/Linkpoint` via MediaStore. */
+    suspend fun saveJpegBytesToPictures(
+        context: Context,
+        jpegBytes: ByteArray,
+        fileName: String = "Linkpoint_${timestamp()}.jpg",
+    ): String? = withContext(Dispatchers.IO) {
+        saveImageToMediaStore(
+            context = context,
+            imageBytes = jpegBytes,
+            fileName = fileName,
+            mimeType = "image/jpeg",
+        )
     }
 
     /** Save a 2D JPEG or PNG snapshot to `Pictures/Linkpoint` via MediaStore. Returns display filename or null. */

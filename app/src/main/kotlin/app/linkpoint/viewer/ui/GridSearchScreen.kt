@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
@@ -21,7 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -38,6 +43,8 @@ fun GridSearchScreen(host: ViewerHost) {
     var query by rememberSaveable { mutableStateOf(searchState.query) }
     var tab by rememberSaveable { mutableStateOf(searchState.tab) }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var selectedClassified by remember { mutableStateOf<AvatarClassifiedDetail?>(null) }
+    var loadingClassified by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -102,11 +109,14 @@ fun GridSearchScreen(host: ViewerHost) {
                 }
             }
 
-            if (searchState.searching) {
+            if (searchState.searching || loadingClassified) {
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .linkpointPoliteStatus("Searching ${tab.label.lowercase()}…"),
+                        .linkpointPoliteStatus(
+                            if (loadingClassified) "Loading classified details…"
+                            else "Searching ${tab.label.lowercase()}…",
+                        ),
                 )
             }
             statusMessage?.let { msg ->
@@ -192,9 +202,99 @@ fun GridSearchScreen(host: ViewerHost) {
                             SearchResultCard(
                                 title = c.name,
                                 subtitle = "Listing fee: L$${c.priceForListing}",
-                                actionLabel = null,
-                                onAction = {},
+                                actionLabel = "Details",
+                                onAction = {
+                                    scope.launch {
+                                        loadingClassified = true
+                                        statusMessage = null
+                                        runCatching { host.session.requestClassifiedDetail(c.classifiedId) }
+                                            .onSuccess { detail ->
+                                                if (detail != null) {
+                                                    selectedClassified = detail
+                                                } else {
+                                                    statusMessage = "Classified details unavailable"
+                                                }
+                                            }
+                                            .onFailure {
+                                                statusMessage = it.message ?: "Failed to load classified details"
+                                            }
+                                        loadingClassified = false
+                                    }
+                                },
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    selectedClassified?.let { detail ->
+        val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
+        val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
+        Dialog(
+            onDismissRequest = { selectedClassified = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ThemedToolPanel(
+                title = detail.name.ifBlank { "Classified" },
+                subtitle = listOf(
+                    detail.parcelName.takeIf { it.isNotBlank() },
+                    detail.simName.takeIf { it.isNotBlank() },
+                    "L$${detail.priceForListing}",
+                ).filterNotNull().joinToString(" · "),
+                onClose = { selectedClassified = null },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(16.dp)
+                    .testTag("grid_search_classified_dialog"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = detail.description.ifBlank { "No description." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (detail.creatorId != Messages.NULL_UUID) {
+                        OutlinedButton(
+                            onClick = {
+                                val creatorId = detail.creatorId
+                                val creatorName = host.session.knownName(creatorId) ?: "Resident"
+                                selectedClassified = null
+                                profileTarget = creatorId to creatorName
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_classified_creator_profile"),
+                        ) {
+                            Text("Creator Profile")
+                        }
+                    }
+                    if (detail.simName.isNotBlank()) {
+                        Button(
+                            onClick = {
+                                val sim = detail.simName
+                                val tz = detail.posGlobalZ.toFloat()
+                                selectedClassified = null
+                                host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_classified_teleport"),
+                        ) {
+                            Text("Teleport")
                         }
                     }
                 }

@@ -212,4 +212,137 @@ class ProfileEstateAndMeshUploadTest {
         assertEquals(Msg.EstateOwnerMessage, estateCmd.id)
         assertTrue(estateCmd.reliable)
     }
+
+    @Test
+    fun avatarPropertiesReplyAndUpdatePreserveFirstLifeFields() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val avatarId = UUID.randomUUID()
+        val imageId = UUID.randomUUID()
+        val flImageId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+
+        val replyBody = WireWriter()
+            .uuid(agentId)
+            .uuid(avatarId)
+            .uuid(imageId)
+            .uuid(flImageId)
+            .uuid(partnerId)
+            .str2("Builder & explorer in Second Life.")
+            .str1("Coffee drinker in First Life.")
+            .str1("2018-04-12")
+            .str1("https://example.org/resident")
+            .bin1(byteArrayOf())
+            .u32(0x10L)
+            .toByteArray()
+
+        val decoded = Messages.parse(Msg.AvatarPropertiesReply, replyBody) as Incoming.AvatarProperties
+        assertEquals(avatarId, decoded.avatarId)
+        assertEquals(imageId, decoded.imageId)
+        assertEquals(flImageId, decoded.flImageId)
+        assertEquals(partnerId, decoded.partnerId)
+        assertEquals("Builder & explorer in Second Life.", decoded.aboutText)
+        assertEquals("Coffee drinker in First Life.", decoded.flAboutText)
+        assertEquals("2018-04-12", decoded.bornOn)
+        assertEquals("https://example.org/resident", decoded.profileUrl)
+        assertEquals(0x10L, decoded.flags)
+
+        val update = Messages.avatarPropertiesUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = imageId,
+            flImageId = flImageId,
+            aboutText = "Updated SL bio",
+            flAboutText = "Updated FL bio",
+            allowPublish = true,
+            maturePublish = false,
+            profileUrl = "https://example.org/updated",
+        )
+        assertEquals(Msg.AvatarPropertiesUpdate, update.id)
+        assertTrue(update.reliable)
+        val ur = WireReader(update.body)
+        assertEquals(agentId, ur.uuid())
+        assertEquals(sessionId, ur.uuid())
+        assertEquals(imageId, ur.uuid())
+        assertEquals(flImageId, ur.uuid())
+        assertEquals("Updated SL bio", ur.str2())
+        assertEquals("Updated FL bio", ur.str1())
+        assertEquals(true, ur.bool())
+        assertEquals(false, ur.bool())
+        assertEquals("https://example.org/updated", ur.str1())
+    }
+
+    @Test
+    fun pickAndClassifiedUpdateMessagesEncodeFullDesktopParityFields() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val pickId = UUID.randomUUID()
+        val parcelId = UUID.randomUUID()
+        val snapId = UUID.randomUUID()
+
+        val pickMsg = Messages.pickInfoUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            pickId = pickId,
+            creatorId = agentId,
+            parcelId = parcelId,
+            name = "Sunset Pier",
+            desc = "Updated pick description",
+            snapshotId = snapId,
+            posGlobalX = 256100.0,
+            posGlobalY = 256200.0,
+            posGlobalZ = 24.5,
+        )
+        assertEquals(Msg.PickInfoUpdate, pickMsg.id)
+        val pr = WireReader(pickMsg.body)
+        assertEquals(agentId, pr.uuid())
+        assertEquals(sessionId, pr.uuid())
+        assertEquals(pickId, pr.uuid())
+        assertEquals(agentId, pr.uuid())
+        assertEquals(false, pr.bool())
+        assertEquals(parcelId, pr.uuid())
+        assertEquals("Sunset Pier", pr.str1())
+        assertEquals("Updated pick description", pr.str2())
+        assertEquals(snapId, pr.uuid())
+        val pPos = pr.vec3d()
+        assertEquals(256100.0, pPos[0], 1e-4)
+        assertEquals(256200.0, pPos[1], 1e-4)
+        assertEquals(24.5, pPos[2], 1e-4)
+
+        val adId = UUID.randomUUID()
+        val adMsg = Messages.classifiedInfoUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            classifiedId = adId,
+            category = 4L,
+            name = "Grand Opening",
+            desc = "Special event listing",
+            parcelId = parcelId,
+            snapshotId = snapId,
+            posGlobalX = 128000.0,
+            posGlobalY = 128512.0,
+            posGlobalZ = 31.0,
+            classifiedFlags = 0x22,
+            priceForListing = 150,
+        )
+        assertEquals(Msg.ClassifiedInfoUpdate, adMsg.id)
+        val ar = WireReader(adMsg.body)
+        assertEquals(agentId, ar.uuid())
+        assertEquals(sessionId, ar.uuid())
+        assertEquals(adId, ar.uuid())
+        assertEquals(4L, ar.u32())
+        assertEquals("Grand Opening", ar.str1())
+        assertEquals("Special event listing", ar.str2())
+        assertEquals(parcelId, ar.uuid())
+        assertEquals(0L, ar.u32())
+        assertEquals(snapId, ar.uuid())
+        val aPos = ar.vec3d()
+        assertEquals(128000.0, aPos[0], 1e-4)
+        assertEquals(128512.0, aPos[1], 1e-4)
+        assertEquals(31.0, aPos[2], 1e-4)
+        assertEquals(0x22, ar.u8())
+        assertEquals(150, ar.s32())
+    }
 }
+
+

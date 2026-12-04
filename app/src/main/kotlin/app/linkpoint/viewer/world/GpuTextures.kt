@@ -53,6 +53,15 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     /** Configurable GPU texture VRAM cap in bytes (updated live from Settings -> VRAM Budget). */
     @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
 
+    /**
+     * Invoked immediately before [engine.destroyTexture] is called for a live texture (preview-mip
+     * promotion, LRU eviction, or media texture replacement/pruning). Consumers MUST rebind any
+     * `MaterialInstance` sampler currently referencing `oldTexture` to `replacement` (or a safe
+     * placeholder texture) before this callback returns so Filament's `FMaterialInstance::commit()`
+     * never encounters a destroyed texture handle.
+     */
+    var onBeforeDestroyTexture: ((textureId: UUID, oldTexture: Texture, replacement: Texture?) -> Unit)? = null
+
     /** Media textures, by viewer-local media id (design §6, Phase 5 playback). */
     private val mediaTextures = HashMap<UUID, GpuTexture>()
     private val mediaSizes = HashMap<UUID, Pair<Int, Int>>()
@@ -131,6 +140,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
                 val oldBytes = bytes[id] ?: 0L
                 evictFor((newBytes - oldBytes).coerceAtLeast(0L))
                 val upgraded = upload(fullData)
+                onBeforeDestroyTexture?.invoke(id, existing.texture, upgraded.texture)
                 engine.destroyTexture(existing.texture)
                 textures[id] = upgraded
                 bytes[id] = newBytes
@@ -181,9 +191,13 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         val size = mediaSizes[id]
         val existing = mediaTextures[id]
         if (existing == null || size == null || size.first != frame.textureWidth || size.second != frame.textureHeight || clearFirst) {
-            existing?.let { engine.destroyTexture(it.texture) }
+            val replacement = createMediaTexture(frame.textureWidth, frame.textureHeight, backgroundColorArgb)
+            existing?.let {
+                onBeforeDestroyTexture?.invoke(id, it.texture, replacement.texture)
+                engine.destroyTexture(it.texture)
+            }
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
-            mediaTextures[id] = createMediaTexture(frame.textureWidth, frame.textureHeight, backgroundColorArgb)
+            mediaTextures[id] = replacement
             mediaSizes[id] = frame.textureWidth to frame.textureHeight
             mediaBytes[id] = frame.textureWidth.toLong() * frame.textureHeight * 4
             mediaBytesUsed += mediaBytes[id] ?: 0L
@@ -220,7 +234,10 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     fun pruneMediaTextures(nowMs: Long) {
         val stale = mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
         for (id in stale) {
-            mediaTextures.remove(id)?.let { engine.destroyTexture(it.texture) }
+            mediaTextures.remove(id)?.let {
+                onBeforeDestroyTexture?.invoke(id, it.texture, null)
+                engine.destroyTexture(it.texture)
+            }
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
             mediaSizes.remove(id)
             mediaLastUsed.remove(id)
@@ -231,7 +248,10 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     private fun evictFor(incomingBytes: Long) {
         val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
         for (victim in TextureEviction.selectVictims(entries, incomingBytes, budgetBytes, usedThisFrame)) {
-            textures.remove(victim)?.let { engine.destroyTexture(it.texture) }
+            textures.remove(victim)?.let {
+                onBeforeDestroyTexture?.invoke(victim, it.texture, null)
+                engine.destroyTexture(it.texture)
+            }
             bytesUsed -= bytes.remove(victim) ?: 0L
             lastUsed.remove(victim)
         }

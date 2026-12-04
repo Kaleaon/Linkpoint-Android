@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.FilterChip
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -208,6 +210,14 @@ fun AreaSearchPanel(
             ) {
                 items(results.take(150), key = { it.localId }) { item ->
                     val canPay = item.fullId != null && (!item.isAvatar || item.fullId != session.selfId)
+                    val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
+                    val profileTarget = when {
+                        item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
+                            item.fullId!! to item.name
+                        !item.isAvatar && sceneOwnerId != null ->
+                            sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: "Resident")
+                        else -> null
+                    }
                     AreaSearchResultRow(
                         item = item,
                         isBeaconActive = activeBeacon?.localId == item.localId,
@@ -222,6 +232,9 @@ fun AreaSearchPanel(
                         onTouch = {
                             session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
                         },
+                        onOpenProfile = profileTarget?.let { (pid, pname) ->
+                            { host.openProfile(pid, pname) }
+                        },
                         onPay = if (canPay) {
                             {
                                 val fid = item.fullId ?: return@AreaSearchResultRow
@@ -232,7 +245,7 @@ fun AreaSearchPanel(
                                         id = fid,
                                         name = item.name,
                                         localId = item.localId,
-                                        ownerId = session.scene.get(item.localId)?.ownerId,
+                                        ownerId = sceneOwnerId,
                                     )
                                 }
                                 host.openPaymentModal(target)
@@ -252,6 +265,7 @@ private fun AreaSearchResultRow(
     onToggleBeacon: () -> Unit,
     onFocus: () -> Unit,
     onTouch: () -> Unit,
+    onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -320,6 +334,20 @@ private fun AreaSearchResultRow(
                     contentDescription = "Focus camera",
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            if (onOpenProfile != null) {
+                IconButton(
+                    onClick = onOpenProfile,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_profile_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = if (item.isAvatar) "Open resident profile" else "Open owner profile",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             if (onPay != null) {
                 IconButton(

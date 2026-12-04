@@ -27,6 +27,7 @@ data class ParsedMatFile(
     val linearFog: Boolean = false,
     val maskThreshold: Float? = null,
     val requires: List<String> = emptyList(),
+    val variables: List<String> = emptyList(),
     val parameters: List<ParsedMatParameter> = emptyList(),
     val vertexCode: String? = null,
     val fragmentCode: String,
@@ -46,6 +47,7 @@ object MatFileParser {
 
         val scalars = HashMap<String, String>()
         val requires = ArrayList<String>()
+        val variables = ArrayList<String>()
         val parameters = ArrayList<ParsedMatParameter>()
 
         val reqArray = extractArray(materialBody, "requires")
@@ -54,6 +56,14 @@ object MatFileParser {
                 .map { it.trim().trim('"', '\'') }
                 .filter { it.isNotEmpty() }
                 .forEach { requires += it }
+        }
+
+        val varsArray = extractArray(materialBody, "variables")
+        if (varsArray != null) {
+            varsArray.split(',')
+                .map { it.trim().trim('"', '\'') }
+                .filter { it.isNotEmpty() }
+                .forEach { variables += it }
         }
 
         val paramsArray = extractArray(materialBody, "parameters")
@@ -103,6 +113,7 @@ object MatFileParser {
             linearFog = scalars["linearFog"]?.equals("true", ignoreCase = true) ?: false,
             maskThreshold = scalars["maskThreshold"]?.toFloatOrNull(),
             requires = requires,
+            variables = variables,
             parameters = parameters,
             vertexCode = vertexBody,
             fragmentCode = fragmentBody,

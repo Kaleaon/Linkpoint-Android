@@ -120,6 +120,7 @@ class WaterPrimRenderer(
         val underwaterMi: MaterialInstance,
         var positions: FloatArray,
         var appliedNormalMap: UUID?,
+        var appliedNormalMapTex: Texture?,
         var normalMapEnabled: Boolean,
         var wall: WallWater?,
         /** Whether the entity currently shows the underwater variant. */
@@ -402,7 +403,7 @@ class WaterPrimRenderer(
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, entity)
         scene.addEntity(entity)
-        return PrimWater(id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions, null, false, null, false)
+        return PrimWater(id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions, null, null, false, null, false)
     }
 
     private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
@@ -531,15 +532,18 @@ class WaterPrimRenderer(
         // stays 0. A map that has not landed yet keeps the analytic waves.
         val tex = gpuTextures.get(p.normalMapId)
         if (tex != null) {
-            if (pw.appliedNormalMap != p.normalMapId) {
+            if (pw.appliedNormalMap != p.normalMapId || pw.appliedNormalMapTex !== tex.texture) {
                 mi.setParameter("uNormalMap", tex.texture, materials.sampler)
                 mi.setParameter("uNormalMap2", tex.texture, materials.sampler)
                 pw.appliedNormalMap = p.normalMapId
+                pw.appliedNormalMapTex = tex.texture
             }
             if (!pw.normalMapEnabled) { mi.setParameter("uUseNormalMap", 1f); pw.normalMapEnabled = true }
         } else if (pw.normalMapEnabled) {
+            mi.setParameter("uNormalMap", materials.white, materials.sampler)
+            mi.setParameter("uNormalMap2", materials.white, materials.sampler)
             mi.setParameter("uUseNormalMap", 0f)
-            pw.normalMapEnabled = false; pw.appliedNormalMap = null
+            pw.normalMapEnabled = false; pw.appliedNormalMap = null; pw.appliedNormalMapTex = null
         }
         // PBR glint (design §6, water bullet; session 249, E-4): the
         // effective roughness (2x the blurMultiplier setting), the probe mip
@@ -601,6 +605,25 @@ class WaterPrimRenderer(
         pw.ib?.let { engine.destroyIndexBuffer(it) }
         engine.destroyMaterialInstance(pw.mi)
         engine.destroyMaterialInstance(pw.underwaterMi)
+    }
+
+    /** Rebind or unbind any prim-water normal-map sampler referencing [oldTexture] before destruction. */
+    fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
+        val target = replacement ?: materials.white
+        for (pw in prims.values) {
+            if (pw.appliedNormalMapTex === oldTexture) {
+                pw.mi.setParameter("uNormalMap", target, materials.sampler)
+                pw.mi.setParameter("uNormalMap2", target, materials.sampler)
+                pw.appliedNormalMapTex = replacement
+                if (replacement == null) {
+                    pw.appliedNormalMap = null
+                    if (pw.normalMapEnabled) {
+                        pw.mi.setParameter("uUseNormalMap", 0f)
+                        pw.normalMapEnabled = false
+                    }
+                }
+            }
+        }
     }
 
     fun destroy() {

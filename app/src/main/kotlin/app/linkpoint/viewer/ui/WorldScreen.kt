@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Clear
@@ -41,8 +43,8 @@ import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +91,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.ViewerHost
@@ -96,21 +103,25 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, AREA_SEARCH, PHOTOTOOLS, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, GESTURES }
+private enum class ActiveWorldTool { NONE, AREA_SEARCH, PHOTOTOOLS, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS }
 
 @Composable
 fun WorldScreen(
     host: ViewerHost,
+    isActive: Boolean = true,
     zenMode: Boolean = false,
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
@@ -172,6 +183,10 @@ fun WorldScreen(
     LaunchedEffect(vsyncMode) { renderer.vsyncMode = vsyncMode }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     LaunchedEffect(predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
+    val developerMode by host.developerModeEnabled.collectAsState()
+    val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
+    val preloadTelemetry by host.predictivePreloadTelemetry.collectAsState()
+    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     val performHaptic = rememberHapticPerformer()
@@ -184,11 +199,11 @@ fun WorldScreen(
     }
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
-    DisposableEffect(xrManager, stereoEnabled, xrHeadTracking) {
+    DisposableEffect(xrManager, isActive, stereoEnabled, xrHeadTracking) {
         xrManager.onHeadPose = { q ->
             renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
         }
-        if (stereoEnabled && xrHeadTracking) {
+        if (isActive && stereoEnabled && xrHeadTracking) {
             xrManager.startTracking()
         } else {
             xrManager.stopTracking()
@@ -228,21 +243,51 @@ fun WorldScreen(
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var hudMenuOpen by remember { mutableStateOf(false) }
 
+    var diagnosticPickMode by remember { mutableStateOf(false) }
+    var diagnosticHits by remember { mutableStateOf<List<DiagnosticPickHit>>(emptyList()) }
+    var selectedDiagnosticHitIndex by remember { mutableIntStateOf(0) }
+    var inspectedDiagnosticObj by remember { mutableStateOf<SceneObjectDiagnostics?>(null) }
+    var diagnosticsSnapshot by remember { mutableStateOf<SceneDiagnosticsSnapshot?>(null) }
+    var diagnosticsTab by remember { mutableStateOf(DiagnosticsTab.OBJECTS) }
+    var renderFilterState by remember { mutableStateOf(renderer.renderDebugFilter) }
+
+    LaunchedEffect(hideSelfMouselook) {
+        renderer.updateRenderDebugFilter { it.copy(hideSelfInMouselook = hideSelfMouselook) }
+        renderFilterState = renderer.renderDebugFilter
+    }
+    LaunchedEffect(diagnosticPickMode) {
+        renderer.diagnosticPickMode = diagnosticPickMode
+    }
+    LaunchedEffect(developerMode) {
+        if (!developerMode) {
+            diagnosticPickMode = false
+            if (activeTool == ActiveWorldTool.DIAGNOSTICS) {
+                activeTool = ActiveWorldTool.NONE
+            }
+        }
+    }
+
     val anyOverlayOpen = selectedPick != null ||
         activeTool != ActiveWorldTool.NONE ||
         hudMenuOpen ||
         capturing360 ||
+        diagnosticPickMode ||
         pendingTeleportPrompt != null ||
         activeTeleport != null ||
         activeError != null
 
     val viewportHoldsFocus = !composeHudFocused && surfaceHasViewFocus
 
-    LaunchedEffect(anyOverlayOpen) {
-        host.worldInput.overlayOpen = anyOverlayOpen
+    LaunchedEffect(isActive, anyOverlayOpen) {
+        host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
-    LaunchedEffect(viewportHoldsFocus) {
-        host.worldInput.viewportFocused = viewportHoldsFocus
+    LaunchedEffect(isActive, viewportHoldsFocus) {
+        host.worldInput.viewportFocused = isActive && viewportHoldsFocus
+    }
+    LaunchedEffect(isActive) {
+        if (!isActive) {
+            composeHudFocused = false
+        }
     }
 
     LaunchedEffect(quickTouchBanner) {
@@ -283,11 +328,82 @@ fun WorldScreen(
                 activeTool = ActiveWorldTool.NONE
             }
         }
+        renderer.onDiagnosticPick = { hits ->
+            LinkpointHaptics.perform(
+                view = surfaceViewRef ?: hostWindowView,
+                effect = HapticEffect.VIEWPORT_PICK,
+                enabled = host.hapticFeedbackEnabled.value,
+            )
+            diagnosticPickMode = false
+            selectedPick = null
+            quickTouchBanner = null
+            diagnosticHits = hits
+            selectedDiagnosticHitIndex = 0
+            inspectedDiagnosticObj = hits.firstOrNull()?.obj
+            diagnosticsTab = DiagnosticsTab.INSPECT
+            diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)
+            activeTool = ActiveWorldTool.DIAGNOSTICS
+            scope.launch {
+                surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
+            }
+            for (hit in hits.take(6)) {
+                val uuid = hit.obj.fullId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                if (uuid != null && (hit.obj.category == app.linkpoint.core.diagnostics.SceneObjectCategory.SELF_AVATAR ||
+                        hit.obj.category == app.linkpoint.core.diagnostics.SceneObjectCategory.OTHER_AVATAR)
+                ) {
+                    host.session.requestAgentName(uuid)
+                } else {
+                    host.session.requestObjectProperties(hit.obj.localId, uuid)
+                }
+            }
+        }
     }
 
-    // Back button closes floating tool drawer, HUD menu, or pick sheet first.
-    BackHandler(enabled = selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen) {
+    val latestIsActive by rememberUpdatedState(isActive)
+    DisposableEffect(renderer, host) {
+        host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
+            var sceneMd = ""
+            var objCount = 0
+            var drawnCount = 0
+            if (includeScene) {
+                val initial = renderer.captureSceneDiagnostics(
+                    includeMeshIntegrityCheck = true,
+                    includeAllRegionObjects = true,
+                )
+                val finalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+                    host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
+                    renderer.captureSceneDiagnostics(
+                        includeMeshIntegrityCheck = true,
+                        includeAllRegionObjects = true,
+                    )
+                } else {
+                    initial
+                }
+                sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
+                objCount = finalSnap.regionObjectCount
+                drawnCount = finalSnap.drawnCount
+            }
+            val capturedSnap: CapturedSnapshot? = if (includeSnapshot && latestIsActive) {
+                surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
+            } else {
+                null
+            }
+            ViewerHost.CapturedWorldSceneBundle(
+                sceneReportMarkdown = sceneMd,
+                sceneObjectCount = objCount,
+                sceneDrawnCount = drawnCount,
+                snapshot = capturedSnap,
+            )
+        }
+        onDispose {
+            host.activeWorldCaptureHook = null
+        }
+    }
+
+    // Back button closes diagnostic pick mode, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
+            diagnosticPickMode -> diagnosticPickMode = false
             hudMenuOpen -> hudMenuOpen = false
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -295,30 +411,46 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        host.worldInput.worldActive = true
-        host.worldInput.viewportFocused = true
-        host.worldInput.overlayOpen = false
-        val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) {
-                host.worldInput.worldActive = true
+    DisposableEffect(owner, isActive, renderer) {
+        fun syncActiveState(resumed: Boolean) {
+            val shouldRun = isActive && resumed
+            host.worldInput.worldActive = shouldRun
+            if (shouldRun) {
+                host.worldInput.viewportFocused = viewportHoldsFocus
                 renderer.start()
-            }
-            if (e == Lifecycle.Event.ON_PAUSE) {
-                host.worldInput.worldActive = false
+            } else {
                 host.worldInput.clearHeld()
+                host.session.setMovement(0, 0)
+                diagnosticPickMode = false
+                renderer.diagnosticPickMode = false
                 renderer.stop()
             }
         }
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) syncActiveState(resumed = true)
+            if (e == Lifecycle.Event.ON_PAUSE) syncActiveState(resumed = false)
+        }
         owner.lifecycle.addObserver(obs)
-        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) renderer.start()
+        syncActiveState(resumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         onDispose {
             owner.lifecycle.removeObserver(obs)
+            host.worldInput.worldActive = false
+            host.worldInput.clearHeld()
+            host.session.setMovement(0, 0)
+            renderer.stop()
+        }
+    }
+
+    // Destroy Filament engine & GPU caches only when WorldScreen truly leaves composition (logout / option off).
+    DisposableEffect(renderer) {
+        onDispose {
             host.worldInput.worldActive = false
             host.worldInput.overlayOpen = false
             host.worldInput.viewportFocused = true
             host.worldInput.clearHeld()
             host.session.setMovement(0, 0)
+            renderer.diagnosticPickMode = false
+            renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
             renderer.destroy()
         }
@@ -389,7 +521,8 @@ fun WorldScreen(
     }
 
     // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
-    LaunchedEffect(host.worldInput) {
+    LaunchedEffect(host.worldInput, isActive) {
+        if (!isActive) return@LaunchedEffect
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
@@ -447,7 +580,18 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isActive) {
+        if (!isActive) {
+            fwdStepJob?.cancel()
+            turnStepJob?.cancel()
+            upStepJob?.cancel()
+            stepFwd = 0
+            stepTurn = 0
+            stepUp = 0
+            host.worldInput.clearHeld()
+            host.session.setMovement(0, 0)
+            return@LaunchedEffect
+        }
         var accumMs = 0L
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
@@ -537,7 +681,15 @@ fun WorldScreen(
         capturingPhoto = true
         captureStatus = "Capturing 2D snapshot…"
         scope.launch {
-            val saved = SnapshotCapture.save2dSnapshot(ctx, sv)
+            val captured = SnapshotCapture.captureBugReportSnapshot(sv)
+            if (captured != null) {
+                host.updateCachedViewportSnapshot(captured)
+            }
+            val saved = if (captured != null) {
+                SnapshotCapture.saveJpegBytesToPictures(ctx, captured.jpegBytes)
+            } else {
+                SnapshotCapture.save2dSnapshot(ctx, sv)
+            }
             performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
             captureStatus = if (saved != null) "Saved $saved to Pictures/Linkpoint" else "Snapshot failed"
             capturingPhoto = false
@@ -590,6 +742,7 @@ fun WorldScreen(
         AndroidView(
             factory = { c ->
                 WorldSurfaceView(c).also { sv ->
+                    sv.visibility = if (isActive) View.VISIBLE else View.GONE
                     surfaceViewRef = sv
                     sv.onViewportFocusChanged = { gained ->
                         if (gained) {
@@ -608,9 +761,15 @@ fun WorldScreen(
                 }
             },
             update = { sv ->
-                val currentFocus = hostWindowView.findFocus()
-                if (currentFocus == null || currentFocus === sv) {
-                    surfaceHasViewFocus = true
+                val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
+                if (sv.visibility != desiredVisibility) {
+                    sv.visibility = desiredVisibility
+                }
+                if (isActive) {
+                    val currentFocus = hostWindowView.findFocus()
+                    if (currentFocus == null || currentFocus === sv) {
+                        surfaceHasViewFocus = true
+                    }
                 }
             },
             modifier = Modifier
@@ -618,28 +777,29 @@ fun WorldScreen(
                 .testTag("world_surface_view"),
         )
 
-        // Subtle center reticle crosshair in Mouselook or when using a game controller.
-        if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(16.dp)
-                    .border(1.5.dp, cs.primary.copy(alpha = 0.78f), CircleShape),
-            )
-        }
+        if (isActive) {
+            // Subtle center reticle crosshair in Mouselook or when using a game controller.
+            if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(16.dp)
+                        .border(1.5.dp, cs.primary.copy(alpha = 0.78f), CircleShape),
+                )
+            }
 
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(hudInsetModifier)
-                .onFocusChanged { focusState ->
-                    composeHudFocused = focusState.hasFocus
-                    if (!focusState.hasFocus) {
-                        val wf = hostWindowView.findFocus()
-                        surfaceHasViewFocus = wf == null || wf === surfaceViewRef
-                    }
-                },
-        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(hudInsetModifier)
+                    .onFocusChanged { focusState ->
+                        composeHudFocused = focusState.hasFocus
+                        if (!focusState.hasFocus) {
+                            val wf = hostWindowView.findFocus()
+                            surfaceHasViewFocus = wf == null || wf === surfaceViewRef
+                        }
+                    },
+            ) {
             if (!zenMode) {
                 Column(
                     modifier = Modifier
@@ -647,38 +807,48 @@ fun WorldScreen(
                         .padding(start = 8.dp, top = 8.dp, end = 64.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // Compact telemetry strip
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surface.copy(alpha = 0.78f),
-                        contentColor = cs.onSurface,
-                        border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
-                    ) {
-                        Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                            val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
-                            val syncSuffix = when {
-                                stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
-                                stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
-                                else -> ""
-                            }
-                            Text(
-                                "${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                            val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
-                            val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
-                            val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                            val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
-                            Text(
-                                "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} ptcl$shadowSuffix",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                            if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                    if (perfMonitorEnabled) {
+                        WorldPerformanceMonitorOverlay(
+                            stats = stats,
+                            vramBudgetMb = vramBudgetMb,
+                            preloadTelemetry = preloadTelemetry,
+                            diagnosticHudEnabled = developerMode,
+                            onDisableOverlay = { host.setPerformanceMonitorEnabled(false) },
+                        )
+                    } else {
+                        // Compact telemetry strip
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surface.copy(alpha = 0.78f),
+                            contentColor = cs.onSurface,
+                            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+                        ) {
+                            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                                val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                                val syncSuffix = when {
+                                    stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
+                                    stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
+                                    else -> ""
+                                }
                                 Text(
-                                    "loading: ${stats.meshesPending} meshes, ${stats.texturesPending} textures",
+                                    "${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
                                 )
+                                val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
+                                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
+                                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
+                                val shadowSuffix = if (stats.sunShadowsActive) " · CSM" else ""
+                                Text(
+                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} ptcl$shadowSuffix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                                if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                                    Text(
+                                        "loading: ${stats.meshesPending} meshes, ${stats.texturesPending} textures",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -772,19 +942,6 @@ fun WorldScreen(
                                 .testTag("world_phototools_chip"),
                         )
                         ThemedHudChip(
-                            label = "Gestures",
-                            icon = Icons.Filled.WavingHand,
-                            active = activeTool == ActiveWorldTool.GESTURES,
-                            accent = cs.secondary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.GESTURES) ActiveWorldTool.NONE else ActiveWorldTool.GESTURES
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_gestures_chip"),
-                        )
-                        ThemedHudChip(
                             label = if (quickTouch) "Quick-Touch" else "Sheet Tap",
                             icon = Icons.Filled.Bolt,
                             active = quickTouch,
@@ -837,26 +994,92 @@ fun WorldScreen(
                 }
             }
 
-            // 1-tap Zen 3D toggle (design §7)
-            FilledTonalIconButton(
-                onClick = {
-                    LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
-                    onToggleZen()
-                },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = cs.surface.copy(alpha = 0.78f),
-                    contentColor = cs.onSurface,
-                ),
+            // 1-tap Zen 3D toggle (design §7) + Developer Mode Inspect 3D button
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_zen_toggle"),
+                    .padding(8.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                    contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
-                )
+                FilledTonalIconButton(
+                    onClick = {
+                        LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
+                        onToggleZen()
+                    },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = cs.surface.copy(alpha = 0.78f),
+                        contentColor = cs.onSurface,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_zen_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+                    )
+                }
+
+                if (developerMode && !zenMode && !diagnosticPickMode) {
+                    ThemedHudChip(
+                        label = "Inspect 3D",
+                        icon = Icons.Filled.BugReport,
+                        active = activeTool == ActiveWorldTool.DIAGNOSTICS || renderFilterState.hasActiveOverrides,
+                        accent = cs.tertiary,
+                        onClick = {
+                            selectedPick = null
+                            if (activeTool == ActiveWorldTool.DIAGNOSTICS) {
+                                activeTool = ActiveWorldTool.NONE
+                            } else {
+                                diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)
+                                renderFilterState = renderer.renderDebugFilter
+                                activeTool = ActiveWorldTool.DIAGNOSTICS
+                                scope.launch {
+                                    surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_inspect_3d_button"),
+                    )
+                }
+            }
+
+            if (diagnosticPickMode) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.tertiaryContainer.copy(alpha = 0.95f),
+                    contentColor = cs.onTertiaryContainer,
+                    border = BorderStroke(1.5.dp, cs.tertiary),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp, start = 16.dp, end = 64.dp)
+                        .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
+                        .testTag("world_diagnostic_pick_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Filled.TouchApp, contentDescription = null)
+                        Text(
+                            text = "Tap any 3D object or attachment to inspect",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        TextButton(
+                            onClick = { diagnosticPickMode = false },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_diagnostic_pick_cancel"),
+                        ) {
+                            Text("Cancel")
+                        }
+                    }
+                }
             }
 
             val pick = selectedPick
@@ -1242,15 +1465,6 @@ fun WorldScreen(
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
-                    ActiveWorldTool.GESTURES -> WorldGesturesSheet(
-                        host = host,
-                        onClose = { activeTool = ActiveWorldTool.NONE },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
-                            .widthIn(max = 400.dp)
-                            .fillMaxWidth(),
-                    )
                     ActiveWorldTool.BUILD_STUDIO -> {
                         val targetHit = buildStudioTarget?.first
                         val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
@@ -1270,6 +1484,57 @@ fun WorldScreen(
                                 .fillMaxWidth(),
                         )
                     }
+                    ActiveWorldTool.DIAGNOSTICS -> WorldDiagnosticsPanel(
+                        host = host,
+                        renderer = renderer,
+                        filter = renderFilterState,
+                        snapshot = diagnosticsSnapshot,
+                        activeTab = diagnosticsTab,
+                        onTabChange = { diagnosticsTab = it },
+                        pickHits = diagnosticHits,
+                        selectedHitIndex = selectedDiagnosticHitIndex,
+                        inspectedObject = inspectedDiagnosticObj,
+                        diagnosticPickMode = diagnosticPickMode,
+                        onToggleDiagnosticPickMode = {
+                            val next = !diagnosticPickMode
+                            diagnosticPickMode = next
+                            if (next) {
+                                activeTool = ActiveWorldTool.NONE
+                            }
+                        },
+                        onSelectPickHit = { idx ->
+                            selectedDiagnosticHitIndex = idx
+                            inspectedDiagnosticObj = diagnosticHits.getOrNull(idx)?.obj
+                        },
+                        onInspectObject = { obj ->
+                            inspectedDiagnosticObj = obj
+                            diagnosticsTab = DiagnosticsTab.INSPECT
+                        },
+                        onRefreshSnapshot = { snap ->
+                            diagnosticsSnapshot = snap
+                            renderFilterState = renderer.renderDebugFilter
+                        },
+                        onUpdateFilter = { updater ->
+                            renderer.updateRenderDebugFilter(updater)
+                            renderFilterState = renderer.renderDebugFilter
+                            diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = false)
+                        },
+                        onResetFilters = {
+                            renderer.resetRenderDebugFilter(preserveMouselookPref = true)
+                            renderFilterState = renderer.renderDebugFilter
+                            diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = false)
+                        },
+                        onFocusTarget = { pos ->
+                            renderer.cameraRig.focusOn(pos)
+                            camModeLabel = renderer.cameraRig.mode.label
+                        },
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 440.dp)
+                            .fillMaxWidth(),
+                    )
                     ActiveWorldTool.NONE -> Unit
                 }
             }
@@ -1324,6 +1589,7 @@ fun WorldScreen(
                     )
                 }
             }
+        }
         }
     }
 }

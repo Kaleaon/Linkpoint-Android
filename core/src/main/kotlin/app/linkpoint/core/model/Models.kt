@@ -315,6 +315,8 @@ data class AvatarProfile(
     val profileUrl: String,
     val flags: Long,
     val imageId: UUID? = null,
+    val flAbout: String = "",
+    val flImageId: UUID? = null,
 )
 
 data class AvatarPickSummary(

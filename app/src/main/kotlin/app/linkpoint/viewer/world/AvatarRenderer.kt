@@ -34,6 +34,8 @@ internal class AvatarRenderer(
         var shapeMorph: AvatarShapeMorph = AvatarShapeMorph.IDENTITY,
         var complexity: AvatarComplexityReport? = null,
         var jellyDolled: Boolean = false,
+        var jointPosOverrides: Map<String, Vec3> = emptyMap(),
+        var overridesDirty: Boolean = false,
     )
 
     internal class AnimeshState(
@@ -42,13 +44,57 @@ internal class AvatarRenderer(
         var pose: AvatarPose,
         var poseRevision: Long = 0L,
         var lastSkinNanos: Long = 0L,
+        var jointPosOverrides: Map<String, Vec3> = emptyMap(),
+        var overridesDirty: Boolean = false,
     )
 
     private val states = HashMap<Long, AvatarState>()
     private val animeshStates = HashMap<Long, AnimeshState>()
+    private val avatarJointOverrides = HashMap<Long, Map<String, Vec3>>()
+    private val animeshJointOverrides = HashMap<Long, Map<String, Vec3>>()
 
     @Volatile var maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY
     @Volatile var avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap()
+
+    /**
+     * Synchronize `alt_inverse_bind_matrix` joint position overrides aggregated from currently
+     * loaded rigged attachments and Animesh objects. Marks affected states dirty so the next
+     * pose step immediately updates affected skeletons.
+     */
+    fun updateJointOverrides(
+        avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
+        animeshSkins: Map<Long, LlMesh.MeshSkin>,
+    ) {
+        val nextAvatar = HashMap<Long, Map<String, Vec3>>(avatarSkins.size)
+        for ((avatarId, skins) in avatarSkins) {
+            val overrides = AvatarRig.extractJointPositionOverrides(skins)
+            if (overrides.isNotEmpty()) nextAvatar[avatarId] = overrides
+        }
+        avatarJointOverrides.clear()
+        avatarJointOverrides.putAll(nextAvatar)
+        for ((avatarId, st) in states) {
+            val overrides = avatarJointOverrides[avatarId].orEmpty()
+            if (st.jointPosOverrides != overrides) {
+                st.jointPosOverrides = overrides
+                st.overridesDirty = true
+            }
+        }
+
+        val nextAnimesh = HashMap<Long, Map<String, Vec3>>(animeshSkins.size)
+        for ((objId, skin) in animeshSkins) {
+            val overrides = AvatarRig.extractJointPositionOverrides(skin)
+            if (overrides.isNotEmpty()) nextAnimesh[objId] = overrides
+        }
+        animeshJointOverrides.clear()
+        animeshJointOverrides.putAll(nextAnimesh)
+        for ((objId, st) in animeshStates) {
+            val overrides = animeshJointOverrides[objId].orEmpty()
+            if (st.jointPosOverrides != overrides) {
+                st.jointPosOverrides = overrides
+                st.overridesDirty = true
+            }
+        }
+    }
 
     /** Update skeletal poses, `.anim` clips, shape morphs, ARC JellyDoll state, and BoM visibility. */
     fun updatePoses(
@@ -74,20 +120,28 @@ internal class AvatarRenderer(
             } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
                 seenAnimesh += o.localId
                 val st = animeshStates[o.localId]
+                val overrides = animeshJointOverrides[o.localId].orEmpty()
                 if (st == null) {
                     animeshStates[o.localId] = AnimeshState(
                         localId = o.localId,
-                        pose = AvatarRig.computePose(avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f), motion = AvatarMotionPose.STAND),
+                        pose = AvatarRig.computePose(
+                            avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
+                            motion = AvatarMotionPose.STAND,
+                            jointPosOverrides = overrides,
+                        ),
                         poseRevision = 1L,
                         lastSkinNanos = nowNanos,
+                        jointPosOverrides = overrides,
                     )
                 } else {
                     st.phaseSeconds += dt
-                    if (nowNanos - st.lastSkinNanos >= IDLE_SKIN_INTERVAL_NS) {
+                    if (st.overridesDirty || nowNanos - st.lastSkinNanos >= IDLE_SKIN_INTERVAL_NS) {
+                        st.overridesDirty = false
                         st.pose = AvatarRig.computePose(
                             avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
                             motion = AvatarMotionPose.STAND,
                             phaseSeconds = st.phaseSeconds,
+                            jointPosOverrides = st.jointPosOverrides,
                         )
                         st.poseRevision++
                         st.lastSkinNanos = nowNanos
@@ -123,12 +177,8 @@ internal class AvatarRenderer(
                 val vpBytes = appState?.visualParams ?: ByteArray(0)
                 val morph = VisualParams.decode(vpBytes)
                 val player = AnimationPlayer()
-                val blended = stepAnimations(
-                    player,
-                    appState?.animations.orEmpty(),
-                    0f,
-                    baseRotations = AvatarRig.proceduralLocalRotations(motion, 0f),
-                )
+                val blended = stepAnimations(player, appState?.animations.orEmpty(), 0f)
+                val overrides = avatarJointOverrides[o.localId].orEmpty()
                 val pose = AvatarRig.computePose(
                     avatarScaleZ = o.scale.z,
                     hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -136,6 +186,7 @@ internal class AvatarRenderer(
                     phaseSeconds = 0f,
                     blendedPose = blended,
                     shapeMorph = morph,
+                    jointPosOverrides = overrides,
                 )
                 states[o.localId] = AvatarState(
                     localId = o.localId,
@@ -151,6 +202,7 @@ internal class AvatarRenderer(
                     shapeMorph = morph,
                     complexity = report,
                     jellyDolled = report.isJellyDoll,
+                    jointPosOverrides = overrides,
                 )
             } else {
                 existing.fullId = o.fullId
@@ -173,31 +225,36 @@ internal class AvatarRenderer(
                     morphChanged = true
                 }
 
-                val rawMotion = AvatarAnimations.classify(appState?.animations.orEmpty(), existing.speedMps)
+                val activeAnimIds = appState?.animations.orEmpty()
+                val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
                 val motion = resolveSeatedMotion(o, rawMotion)
                 val motionChanged = motion != existing.motion
                 existing.motion = motion
                 existing.phaseSeconds += dt
 
-                // Distance-adaptive skinning cadence to keep mobile thermals smooth in crowded sims.
+                // Distance-adaptive skinning cadence: keep self and active `.anim` clips (AOs,
+                // dances, Bento facial/hand animations) smooth while throttling distant idle avatars.
                 val camDistSq = if (cameraPos != null) {
                     val cx = pos.x - cameraPos.x; val cy = pos.y - cameraPos.y; val cz = pos.z - cameraPos.z
                     cx * cx + cy * cy + cz * cz
                 } else 0f
-                val baseCadence = if (motion == AvatarMotionPose.STAND) IDLE_SKIN_INTERVAL_NS else ACTIVE_SKIN_INTERVAL_NS
+                val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
+                val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
+                val baseCadence = when {
+                    isSelf && isActive -> SELF_ACTIVE_SKIN_INTERVAL_NS
+                    isActive -> ACTIVE_SKIN_INTERVAL_NS
+                    else -> IDLE_SKIN_INTERVAL_NS
+                }
                 val cadence = when {
+                    isSelf -> baseCadence
                     camDistSq > 32f * 32f -> baseCadence * 3L
                     camDistSq > 16f * 16f -> baseCadence * 2L
                     else -> baseCadence
                 }
 
-                if (motionChanged || morphChanged || nowNanos - existing.lastSkinNanos >= cadence) {
-                    val blended = stepAnimations(
-                        existing.animPlayer,
-                        appState?.animations.orEmpty(),
-                        existing.phaseSeconds,
-                        baseRotations = AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds),
-                    )
+                if (motionChanged || morphChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
+                    existing.overridesDirty = false
+                    val blended = stepAnimations(existing.animPlayer, activeAnimIds, existing.phaseSeconds)
                     existing.pose = AvatarRig.computePose(
                         avatarScaleZ = o.scale.z,
                         hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -205,6 +262,7 @@ internal class AvatarRenderer(
                         phaseSeconds = existing.phaseSeconds,
                         blendedPose = blended,
                         shapeMorph = existing.shapeMorph,
+                        jointPosOverrides = existing.jointPosOverrides,
                     )
                     existing.poseRevision++
                     existing.lastSkinNanos = nowNanos
@@ -214,14 +272,11 @@ internal class AvatarRenderer(
 
         states.keys.retainAll(seen)
         animeshStates.keys.retainAll(seenAnimesh)
+        avatarJointOverrides.keys.retainAll(seen)
+        animeshJointOverrides.keys.retainAll(seenAnimesh)
     }
 
-    private fun stepAnimations(
-        player: AnimationPlayer,
-        animIds: List<UUID>,
-        nowSec: Float,
-        baseRotations: Map<String, Quat> = emptyMap(),
-    ): BlendedPose? {
+    private fun stepAnimations(player: AnimationPlayer, animIds: List<UUID>, nowSec: Float): BlendedPose? {
         val fetcher = animFetcher ?: return null
         player.syncActive(animIds, nowSec)
         if (player.trackIds().isEmpty()) return null
@@ -231,7 +286,7 @@ internal class AvatarRenderer(
             fetcher.peek(id)?.let { clips[id] = it }
         }
         if (clips.isEmpty()) return null
-        val pose = player.evaluate(nowSec, baseRotations = baseRotations) { clips[it] }
+        val pose = player.evaluate(nowSec) { clips[it] }
         return if (pose.rotations.isEmpty() && pose.positions.isEmpty()) null else pose
     }
 
@@ -488,11 +543,14 @@ internal class AvatarRenderer(
     fun clear() {
         states.clear()
         animeshStates.clear()
+        avatarJointOverrides.clear()
+        animeshJointOverrides.clear()
     }
 
     private companion object {
         val UNIT_SCALE = Vec3(1f, 1f, 1f)
-        const val ACTIVE_SKIN_INTERVAL_NS = 42_000_000L
+        const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
+        const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
         const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
     }
 }

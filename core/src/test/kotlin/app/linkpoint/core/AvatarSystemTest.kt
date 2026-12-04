@@ -151,10 +151,30 @@ class AvatarSystemTest {
         assertTrue(resolvedEyes.isInvisible)
         assertNull(resolvedEyes.textureId)
 
-        // Direct IMG_INVISIBLE on an attachment alpha-cut face.
+        // Direct IMG_INVISIBLE and Second Life TEXTURE_TRANSPARENT (8dcd4a48-...) on attachment/prim faces.
         val resolvedCut = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.IMG_INVISIBLE, state, null)
         assertFalse(resolvedCut.isBom)
         assertTrue(resolvedCut.isInvisible)
+        assertTrue(AvatarTextureSlots.isInvisibleTexture(AvatarTextureSlots.IMG_INVISIBLE))
+        assertTrue(AvatarTextureSlots.isInvisibleTexture(AvatarTextureSlots.IMG_TRANSPARENT))
+        assertFalse(AvatarTextureSlots.isInvisibleTexture(headTex))
+
+        val resolvedTransparent = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.IMG_TRANSPARENT, state, null)
+        assertFalse(resolvedTransparent.isBom)
+        assertTrue(resolvedTransparent.isInvisible)
+        assertNull(resolvedTransparent.textureId)
+
+        val transparentBakedState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(AvatarTextureSlots.HEAD_BAKED to face(AvatarTextureSlots.IMG_TRANSPARENT)),
+            ),
+        )
+        val resolvedBomTransparent = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_HEAD, transparentBakedState, null)
+        assertTrue(resolvedBomTransparent.isBom)
+        assertTrue(resolvedBomTransparent.isInvisible)
+        assertNull(resolvedBomTransparent.textureId)
 
         // BoM mesh body referencing BOM_UPPER + BOM_LOWER auto-hides those classic body slots.
         val meshBody = SimObject(
@@ -507,5 +527,56 @@ class AvatarSystemTest {
         store.process(app.linkpoint.core.net.Received(Msg.KillObject, killWriter.toByteArray()))
         assertNull(store.get(50L))
         assertNull(store.avatarAppearance(avatarId))
+    }
+
+    @Test
+    fun altInverseBindJointOverridesShiftRigBonesSafely() {
+        fun matWithTrans(x: Float, y: Float, z: Float) = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            x, y, z, 1f,
+        )
+        val idMat = matWithTrans(0f, 0f, 0f)
+        val skin = LlMesh.MeshSkin(
+            jointNames = listOf(
+                "mPelvis",        // root: must be ignored
+                "PELVIS",         // collision volume: must be ignored
+                "mFaceJaw",       // valid Bento facial bone override
+                "mHead",          // unset (0,0,0) on non-zero default bone: must be ignored
+                "mChest",         // out-of-range (>3m): must be ignored
+                "mTorso",         // NaN: must be ignored
+            ),
+            bindShape = idMat,
+            inverseBind = List(6) { idMat },
+            altInverseBind = listOf(
+                matWithTrans(0f, 0f, 0.5f),
+                matWithTrans(0.1f, 0.2f, 0.3f),
+                matWithTrans(0.055f, 0.0f, -0.025f),
+                matWithTrans(0f, 0f, 0f),
+                matWithTrans(0f, 0f, 12.0f),
+                matWithTrans(Float.NaN, 0f, 0f),
+            ),
+            pelvisOffset = 0f,
+        )
+
+        val overrides = AvatarRig.extractJointPositionOverrides(skin)
+        assertEquals(setOf("mFaceJaw"), overrides.keys)
+        val jawOverride = overrides.getValue("mFaceJaw")
+        assertEquals(0.055f, jawOverride.x, 1e-5f)
+        assertEquals(0.0f, jawOverride.y, 1e-5f)
+        assertEquals(-0.025f, jawOverride.z, 1e-5f)
+
+        val basePose = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val overriddenPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            jointPosOverrides = overrides,
+        )
+        val delta = (overriddenPose.jointPosition("mFaceJaw") - basePose.jointPosition("mFaceJaw")).length()
+        assertTrue("Expected mFaceJaw world position to shift with override (delta=$delta)", delta > 0.01f)
+        // Unaffected bones remain identical.
+        val chestDelta = (overriddenPose.jointPosition("mChest") - basePose.jointPosition("mChest")).length()
+        assertEquals(0f, chestDelta, 1e-5f)
     }
 }

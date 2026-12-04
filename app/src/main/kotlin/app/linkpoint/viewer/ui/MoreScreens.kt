@@ -13,8 +13,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,7 +55,10 @@ import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
 
-private enum class MoreScreen(val label: String) {
+private enum class MoreScreen(
+    val label: String,
+    val showInMoreList: Boolean = true,
+) {
     GRID_SEARCH("Grid search"),
     OUTFITS("Outfits, wear & shape"),
     INVENTORY("Inventory"),
@@ -68,21 +74,42 @@ private enum class MoreScreen(val label: String) {
     CONTACTS("Contacts"),
     CALENDAR("Calendar event (.ics)"),
     SETTINGS("Settings & appearance"),
+    DEVELOPER_SETTINGS("Developer settings", showInMoreList = false),
     DIAGNOSTICS("Diagnostics & bug reports"),
 }
 
 @Composable
 fun MoreScreen(host: ViewerHost) {
     var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
+    var returnScreen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
     val s = screen
-    BackHandler(enabled = s != null) { screen = null }
+    val navigateBack: () -> Unit = {
+        val parent = returnScreen
+        returnScreen = null
+        screen = parent
+    }
+    BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
         LazyColumn(Modifier.fillMaxSize()) {
-            items(MoreScreen.entries.toList()) { m ->
+            item(key = "my_profile") {
+                ListItem(
+                    leadingContent = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                    headlineContent = { Text("My profile") },
+                    supportingContent = { Text("Edit bio, First Life, picks, classifieds & notes") },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { host.openOwnProfile() }
+                        .testTag("more_item_my_profile"),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            items(MoreScreen.entries.filter { it.showInMoreList }) { m ->
                 ListItem(
                     headlineContent = { Text(m.label) },
                     modifier = Modifier
-                        .clickable(role = Role.Button) { screen = m }
+                        .clickable(role = Role.Button) {
+                            returnScreen = null
+                            screen = m
+                        }
                         .testTag("more_item_${m.name.lowercase()}"),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -93,8 +120,10 @@ fun MoreScreen(host: ViewerHost) {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { screen = null },
-                modifier = Modifier.testTag("more_back_button"),
+                onClick = navigateBack,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_back_button"),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(s.label, style = MaterialTheme.typography.titleMedium)
         }
@@ -115,9 +144,26 @@ fun MoreScreen(host: ViewerHost) {
             MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
-                host,
-                onOpenControls = { screen = MoreScreen.CONTROLS },
-                onOpenBugReports = { screen = MoreScreen.DIAGNOSTICS },
+                host = host,
+                onOpenControls = {
+                    returnScreen = MoreScreen.SETTINGS
+                    screen = MoreScreen.CONTROLS
+                },
+                onOpenBugReports = {
+                    returnScreen = MoreScreen.SETTINGS
+                    screen = MoreScreen.DIAGNOSTICS
+                },
+                onOpenDeveloperSettings = {
+                    returnScreen = MoreScreen.SETTINGS
+                    screen = MoreScreen.DEVELOPER_SETTINGS
+                },
+            )
+            MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                host = host,
+                onOpenBugReports = {
+                    returnScreen = MoreScreen.DEVELOPER_SETTINGS
+                    screen = MoreScreen.DIAGNOSTICS
+                },
             )
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
         }
@@ -134,10 +180,23 @@ private fun ContactsScreen(host: ViewerHost) {
     if (e != null) { ContactEditor(e, onSave = { host.saveContact(it); editing = null }, onCancel = { editing = null }); return }
     LazyColumn(Modifier.fillMaxSize()) {
         items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
+            val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
             ListItem(
                 headlineContent = { Text(c.name) },
                 supportingContent = { Text(listOf(c.note.takeIf { it.isNotBlank() }, c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · ").ifBlank { "No note or links" }, maxLines = 2) },
-                trailingContent = { IconButton({ host.deleteContact(c.id) }) { Icon(Icons.Filled.Delete, "Delete") } },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (contactUuid != null) {
+                            IconButton(
+                                onClick = { host.openProfile(contactUuid, c.name) },
+                                modifier = Modifier.testTag("contact_open_profile_${c.id}"),
+                            ) {
+                                Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
+                            }
+                        }
+                        IconButton({ host.deleteContact(c.id) }) { Icon(Icons.Filled.Delete, "Delete") }
+                    }
+                },
                 modifier = Modifier.clickable(role = Role.Button) { editing = c },
             )
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,6 +303,7 @@ internal fun SettingsScreen(
     host: ViewerHost,
     onOpenControls: () -> Unit = {},
     onOpenBugReports: () -> Unit = {},
+    onOpenDeveloperSettings: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -269,6 +329,10 @@ internal fun SettingsScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
+    val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
+    val developerMode by host.developerModeEnabled.collectAsState()
+    val performanceMonitor by host.performanceMonitorEnabled.collectAsState()
+    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val reportCount by host.bugReporter.reports.collectAsState()
     val settingsView = LocalView.current
     var showRlvaAudit by remember { mutableStateOf(false) }
@@ -442,10 +506,24 @@ internal fun SettingsScreen(
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
-                    title = "Diagnostics & Automatic Bug Reporting",
+                    title = "Developer Settings, Diagnostics & Bug Reporting",
                     subtitle = "${reportCount.size} recorded · ${if (autoCapture) "auto-capture on" else "auto-capture off"}",
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, activeGroup, cs, lp),
                 ) {
+                    FilledTonalButton(
+                        onClick = onOpenDeveloperSettings,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_open_developer_settings"),
+                    ) {
+                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Developer Settings (3D HUD: ${if (developerMode) "On" else "Off"} · Log Export: ${if (autoSaveDownloads) "On" else "Off"} · Perf: ${if (performanceMonitor) "On" else "Off"})",
+                        )
+                    }
                     ThemedSwitchRow(
                         title = "Automatic Crash & Error Capture",
                         summary = if (autoCapture) "Active — sanitizes & records crashes, ANRs, and shader errors (${reportCount.size} stored)"
@@ -453,6 +531,22 @@ internal fun SettingsScreen(
                         checked = autoCapture,
                         onCheckedChange = { host.bugReporter.setAutoCaptureEnabled(it) },
                         modifier = Modifier.testTag("settings_bug_capture_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Developer Mode (3D Scene Inspector)",
+                        summary = if (developerMode) "Active — shows the floating Inspect 3D & self-diagnostic sweep tool on the World view"
+                        else "Off — hides the floating 3D object inspector & layer debugger from the World view",
+                        checked = developerMode,
+                        onCheckedChange = { host.setDeveloperModeEnabled(it) },
+                        modifier = Modifier.testTag("settings_developer_mode_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Hide Self in Mouselook",
+                        summary = if (hideSelfMouselook) "Active — hides your own avatar and worn attachments in first-person Mouselook"
+                        else "Off — keeps your avatar & attachments visible in Mouselook (also controllable live in Inspect 3D)",
+                        checked = hideSelfMouselook,
+                        onCheckedChange = { host.setHideSelfInMouselook(it) },
+                        modifier = Modifier.testTag("settings_hide_self_mouselook_toggle"),
                     )
                     OutlinedButton(
                         onClick = onOpenBugReports,

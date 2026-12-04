@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
@@ -1747,58 +1746,28 @@ fun ObjectsScreen(host: ViewerHost) {
     }
 }
 
-/** A resident's profile as the grid reports it. */
+/** Full tabbed resident profile dialog (About, Picks, Classifieds, Notes, IM, Pay L$). */
 @Composable
 fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Unit) {
-    var profile by remember { mutableStateOf<AvatarProfile?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(id) {
-        profile = null
-        failed = false
-        profile = try { host.session.requestProfile(id) } catch (_: Exception) { null }
-        failed = profile == null
-    }
-    val canPayResident = host.session.selfId != id
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            if (canPayResident) {
-                Button(
-                    onClick = {
-                        onDismiss()
-                        host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
-                    },
-                ) { Text("Pay L$") }
-            } else {
-                TextButton(onDismiss) { Text("Close") }
+    val canContactOther = host.session.selfId != id
+    ProfileExtrasDialog(
+        host = host,
+        id = id,
+        name = name,
+        loadingLabel = stringResource(R.string.loading_profile),
+        onSendIm = if (canContactOther) {
+            {
+                onDismiss()
+                host.imTarget.value = id to name.ifBlank { "—" }
             }
-        },
-        dismissButton = if (canPayResident) {
-            { TextButton(onDismiss) { Text("Close") } }
         } else null,
-        title = { Text(name) },
-        text = {
-            val p = profile
-            when {
-                p != null -> Column(
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (p.bornOn.isNotBlank()) Text("Born: ${p.bornOn}", style = MaterialTheme.typography.labelMedium)
-                    Text(p.about.ifBlank { "No profile text." })
-                    if (p.profileUrl.isNotBlank()) Text(p.profileUrl, style = MaterialTheme.typography.labelSmall)
-                }
-                failed -> Text(
-                    text = stringResource(R.string.profile_load_failed),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                else -> LinkpointLoadingState(
-                    modifier = Modifier.fillMaxWidth(),
-                    layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.loading_profile),
-                )
+        onPayResident = if (canContactOther) {
+            {
+                onDismiss()
+                host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
             }
-        },
+        } else null,
+        onDismiss = onDismiss,
     )
 }
 

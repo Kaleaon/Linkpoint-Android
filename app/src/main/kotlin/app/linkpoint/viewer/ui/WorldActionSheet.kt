@@ -545,6 +545,35 @@ fun WorldActionSheet(
                 ownerName = ownerName,
                 creatorName = creatorName,
             )
+            val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            val validCreatorId = creatorId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            if (validOwnerId != null || validCreatorId != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (validOwnerId != null) {
+                        OutlinedButton(
+                            onClick = { host.openProfile(validOwnerId, ownerName.takeUnless { it == "—" } ?: "Owner") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_details_owner_profile"),
+                        ) {
+                            Text("Owner Profile")
+                        }
+                    }
+                    if (validCreatorId != null && validCreatorId != validOwnerId) {
+                        OutlinedButton(
+                            onClick = { host.openProfile(validCreatorId, creatorName.takeUnless { it == "—" } ?: "Creator") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_details_creator_profile"),
+                        ) {
+                            Text("Creator Profile")
+                        }
+                    }
+                }
+            }
         }
 
         // Inline Object Name & Description edit section

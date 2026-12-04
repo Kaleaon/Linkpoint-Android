@@ -158,9 +158,9 @@ object WorldPicker {
             } else {
                 val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
                 Vec3(
-                    (obj.scale.x * pad).coerceAtLeast(0.025f),
-                    (obj.scale.y * pad).coerceAtLeast(0.025f),
-                    (obj.scale.z * pad).coerceAtLeast(0.025f),
+                    (abs(obj.scale.x) * pad).coerceAtLeast(0.025f),
+                    (abs(obj.scale.y) * pad).coerceAtLeast(0.025f),
+                    (abs(obj.scale.z) * pad).coerceAtLeast(0.025f),
                 )
             }
 
@@ -271,9 +271,9 @@ object WorldPicker {
         faces: List<MeshFace>,
         maxT: Float,
     ): TriHit? {
-        val sx = scale.x.coerceAtLeast(0.001f)
-        val sy = scale.y.coerceAtLeast(0.001f)
-        val sz = scale.z.coerceAtLeast(0.001f)
+        val sx = if (abs(scale.x) < 0.001f) if (scale.x < 0f) -0.001f else 0.001f else scale.x
+        val sy = if (abs(scale.y) < 0.001f) if (scale.y < 0f) -0.001f else 0.001f else scale.y
+        val sz = if (abs(scale.z) < 0.001f) if (scale.z < 0f) -0.001f else 0.001f else scale.z
         // Dividing both origin and direction by scale maps into unit [-0.5, 0.5] prim space
         // while preserving world-space ray distance parameter t!
         val ox = localOrigin.x / sx

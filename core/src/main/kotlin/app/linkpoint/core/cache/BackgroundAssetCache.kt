@@ -242,7 +242,7 @@ class BackgroundAssetCacheEngine(
 
         fun warmTexture(id: UUID?) {
             if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
-            if (id == AvatarTextureSlots.IMG_INVISIBLE || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) return
+            if (AvatarTextureSlots.isInvisibleTexture(id) || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) return
             if (seenTextures.add(id)) hooks.requestTexture(id)
         }
 

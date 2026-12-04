@@ -266,6 +266,17 @@ class TextureFetcher(
     }
 
     /**
+     * Suspends until the texture for [id] is downloaded and decoded (or returns `null` if no
+     * capability is available or decoding fails). Intended for lightweight 2D UI previews such
+     * as resident profile portraits and pick/classified snapshots.
+     */
+    suspend fun awaitTexture(id: UUID): TextureData? {
+        peek(id)?.let { return it }
+        if (!request(id)) return null
+        return runCatching { fullCache[id]?.await()?.getOrNull() }.getOrNull()
+    }
+
+    /**
      * Predictively preload a lower-resolution JPEG 2000 mipmap (bounded by [targetMaxDimension])
      * for an object approaching the player's viewport.
      *

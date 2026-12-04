@@ -88,10 +88,37 @@ class WaterFogMaterialTest {
         // The unlit path is display-encoded end to end (the hand-rolled model
         // gamma-encodes with pow 1/2.2), so its fog linearises with pow 2.2
         // and re-encodes — a trunk adaptation, not the viewer's exact EOTF.
+        // Filament unlit transparent blending uses premultiplied alpha
+        // (GL_ONE, GL_ONE_MINUS_SRC_ALPHA), so RGB must be multiplied by c.a.
+        assertTrue(blend.contains("depthWrite : false"))
         assertTrue(blend.contains("vec3 lin = pow(color, vec3(2.2));"))
         assertTrue(blend.contains("lin = lin * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
         assertTrue(blend.contains("return pow(lin, vec3(1.0 / 2.2));"))
-        assertTrue(blend.contains("material.baseColor = vec4(waterFog(finalColor, getWorldPosition()), c.a);"))
+        assertTrue(blend.contains("vec3 fogged = waterFog(finalColor, getWorldPosition());"))
+        assertTrue(blend.contains("material.baseColor = vec4(fogged * c.a, c.a);"))
+    }
+
+    @Test fun transparentAndParticleMaterialsPremultiplyAlphaAndStaySyncedWithAssets() {
+        val particle = mat("particle.mat")
+        val particleAdd = mat("particle_add.mat")
+        assertTrue("prim_blend.mat must disable depthWrite", blend.contains("depthWrite : false"))
+        assertTrue("particle.mat must premultiply RGB by alpha", particle.contains("material.baseColor = vec4(c.rgb * c.a, c.a);"))
+        assertTrue("particle_add.mat must weight additive RGB by alpha", particleAdd.contains("material.baseColor = vec4(c.rgb * c.a, c.a);"))
+
+        val assetsMaterialsDir = listOf(
+            File("src/main/assets/materials"),
+            File("app/src/main/assets/materials"),
+        ).firstOrNull { it.isDirectory }
+        if (assetsMaterialsDir != null) {
+            for (name in listOf("prim_blend.mat", "particle.mat", "particle_add.mat")) {
+                val assetFile = File(assetsMaterialsDir, name)
+                assertTrue("$name missing under $assetsMaterialsDir", assetFile.isFile)
+                assertTrue(
+                    "$name in assets/materials must match materials/$name",
+                    assetFile.readText() == mat(name),
+                )
+            }
+        }
     }
 
     @Test fun maskedFogIsAPostLightingHookOnTheLinearColour() {

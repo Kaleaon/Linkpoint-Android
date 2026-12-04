@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import org.json.JSONArray
@@ -519,11 +521,38 @@ object WorldRenderOptimization {
         isBom: Boolean,
         textureHasAlpha: Boolean,
         textureFullyTransparent: Boolean,
+        alphaMode: AlphaMode = AlphaMode.OPAQUE,
     ): Boolean =
         fullbright ||
             alpha < 0.99f ||
             isInvisible ||
+            alphaMode != AlphaMode.OPAQUE ||
             (textureHasAlpha && (!isBom || !textureFullyTransparent))
+
+    /**
+     * Whether a non-HUD prim or attachment face should be completely hidden (discarded via
+     * masked `INVISIBLE_APPEARANCE`) rather than drawn opaque or alpha-blended:
+     * - Built-in invisible textures (`IMG_INVISIBLE` or `TEXTURE_TRANSPARENT`) always hide.
+     * - `alpha <= 0.01f` hides unless an explicit glTF PBR material forces `AlphaMode.OPAQUE`.
+     * - A decoded fully-transparent texture (`textureFullyTransparent == true`) hides on non-BoM
+     *   faces unless PBR forces `AlphaMode.OPAQUE` (preserving the BoM rule where classic alpha
+     *   wearables clear alpha while RGB still carries baked skin).
+     */
+    fun shouldHideTransparentFace(
+        hud: Boolean,
+        isInvisibleTexture: Boolean,
+        alpha: Float,
+        isBom: Boolean,
+        pbrAlphaMode: AlphaMode?,
+        textureFullyTransparent: Boolean = false,
+    ): Boolean {
+        if (hud) return false
+        if (isInvisibleTexture) return true
+        val pbrOpaque = pbrAlphaMode == AlphaMode.OPAQUE
+        if (pbrOpaque) return false
+        if (alpha <= 0.01f) return true
+        return !isBom && textureFullyTransparent
+    }
 
     /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
     fun canUseOpaqueGpuSkinning(
@@ -540,4 +569,39 @@ object WorldRenderOptimization {
             boneCount in 1..255 &&
             allFacesRigged &&
             !anyFaceRequiresCpu
+
+    /**
+     * Gate per-emitter particle stepping and rendering against live [RenderDebugFilter]
+     * toggles, Mouselook self-attachment hide, JellyDoll suppression, and 3D distance bounds.
+     */
+    fun shouldEmitParticles(
+        localId: Long,
+        filter: RenderDebugFilter,
+        isAttachment: Boolean,
+        isSelfAttachment: Boolean,
+        isMesh: Boolean,
+        isSculpt: Boolean,
+        isPrim: Boolean,
+        isMouselook: Boolean,
+        ownerJellyDolled: Boolean,
+        distSq: Float,
+        maxDistanceMeters: Float,
+    ): Boolean {
+        val isolated = filter.isolatedLocalId
+        if (isolated != null) return localId == isolated
+        if (!filter.showParticles) return false
+        if (ownerJellyDolled) return false
+        if (distSq > maxDistanceMeters * maxDistanceMeters) return false
+        return filter.shouldDrawObject(
+            localId = localId,
+            isAvatar = false,
+            isSelfAvatar = false,
+            isAttachment = isAttachment,
+            isSelfAttachment = isSelfAttachment,
+            isMesh = isMesh,
+            isSculpt = isSculpt,
+            isPrim = isPrim,
+            isMouselook = isMouselook,
+        )
+    }
 }

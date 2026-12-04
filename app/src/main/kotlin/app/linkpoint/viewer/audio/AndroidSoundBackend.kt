@@ -54,6 +54,7 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
 
     init {
         pool.setOnLoadCompleteListener { _, sampleId, status ->
+            val finishedChannels = ArrayList<Int>(2)
             synchronized(lock) {
                 if (status != 0) {
                     Log.w(TAG, "SoundPool could not load sample $sampleId (status $status); falling back to MediaPlayer")
@@ -63,7 +64,7 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
                         longSoundOverrides += failedSoundId
                         for ((channel, c) in channels.toMap()) {
                             if (c.stream == 0 && c.mediaPlayer == null && c.soundId == failedSoundId) {
-                                startLongChannel(channel, c)
+                                startLongChannelLocked(channel, c, finishedChannels)
                             }
                         }
                     }
@@ -71,26 +72,29 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
                     readySamples += sampleId
                     for ((channel, c) in channels.toMap()) {
                         if (c.stream == 0 && c.mediaPlayer == null && samples[c.soundId] == sampleId) {
-                            startPoolChannel(channel, c)
+                            startPoolChannelLocked(channel, c, finishedChannels)
                         }
                     }
                 }
             }
+            for (ch in finishedChannels) onFinished(ch)
         }
     }
 
     override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+        val finishedChannels = ArrayList<Int>(1)
         synchronized(lock) {
             val c = Chan(soundId, loop, left, right)
             channels[channel] = c
             if (shouldUseLongPlayer(soundId)) {
-                startLongChannel(channel, c)
+                startLongChannelLocked(channel, c, finishedChannels)
             } else {
                 val sample = sampleFor(soundId)
-                if (sample == null) finishNow(channel)
-                else if (sample in readySamples) startPoolChannel(channel, c)
+                if (sample == null) finishNowLocked(channel, c, finishedChannels)
+                else if (sample in readySamples) startPoolChannelLocked(channel, c, finishedChannels)
             }
         }
+        for (ch in finishedChannels) onFinished(ch)
     }
 
     override fun setVolume(channel: Int, left: Float, right: Float) {
@@ -149,32 +153,42 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
         return info.durationMs > SOUNDPOOL_MAX_DURATION_MS || estPcmBytes > SOUNDPOOL_MAX_PCM_BYTES
     }
 
-    private fun startPoolChannel(channel: Int, c: Chan) {
+    private fun startPoolChannelLocked(channel: Int, c: Chan, finishedOut: MutableList<Int>) {
         val sample = samples[c.soundId] ?: return
         c.stream = pool.play(sample, c.left, c.right, 1, if (c.loop) -1 else 0, 1f)
         if (c.stream == 0) {
             Log.w(TAG, "SoundPool refused to play ${c.soundId}; retrying via MediaPlayer")
-            startLongChannel(channel, c)
+            startLongChannelLocked(channel, c, finishedOut)
             return
         }
         if (!c.loop) {
             val ms = (sounds.peek(c.soundId)?.info?.durationMs?.takeIf { it > 0L } ?: 3_000L) + 150L
-            val r = Runnable { synchronized(lock) { if (channels.remove(channel) != null) onFinished(channel) } }
+            val r = Runnable {
+                val finished = synchronized(lock) {
+                    if (channels[channel] === c) {
+                        channels.remove(channel)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (finished) onFinished(channel)
+            }
             c.finish = r
             main.postDelayed(r, ms)
         }
     }
 
-    private fun startLongChannel(channel: Int, c: Chan) {
+    private fun startLongChannelLocked(channel: Int, c: Chan, finishedOut: MutableList<Int>) {
         val file = ensureDiskFile(c.soundId)
         if (file == null) {
-            finishNow(channel)
+            finishNowLocked(channel, c, finishedOut)
             return
         }
         // Cap concurrent MediaPlayer long-channels to avoid exhausting Android hardware audio codecs.
         val activeLongCount = channels.values.count { it.mediaPlayer != null }
         if (activeLongCount >= MAX_LONG_PLAYERS) {
-            finishNow(channel)
+            finishNowLocked(channel, c, finishedOut)
             return
         }
         try {
@@ -184,6 +198,7 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
                 isLooping = c.loop
                 setVolume(c.left, c.right)
                 setOnPreparedListener { readyPlayer ->
+                    var failedChannel = false
                     synchronized(lock) {
                         if (channels[channel] !== c) {
                             runCatching { readyPlayer.release() }
@@ -193,28 +208,39 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
                             readyPlayer.setVolume(c.left, c.right)
                             readyPlayer.start()
                         }.onFailure {
-                            finishNow(channel)
+                            channels.remove(channel)
+                            stopChannelLocked(c)
+                            failedChannel = true
                         }
                     }
+                    if (failedChannel) onFinished(channel)
                 }
                 setOnCompletionListener {
                     if (!c.loop) {
-                        synchronized(lock) {
-                            if (channels.remove(channel) != null) {
+                        val finished = synchronized(lock) {
+                            if (channels[channel] === c) {
+                                channels.remove(channel)
                                 stopChannelLocked(c)
-                                onFinished(channel)
+                                true
+                            } else {
+                                false
                             }
                         }
+                        if (finished) onFinished(channel)
                     }
                 }
                 setOnErrorListener { _, what, extra ->
                     Log.w(TAG, "Long-sound MediaPlayer error $what/$extra for ${c.soundId}")
-                    synchronized(lock) {
-                        if (channels.remove(channel) != null) {
+                    val finished = synchronized(lock) {
+                        if (channels[channel] === c) {
+                            channels.remove(channel)
                             stopChannelLocked(c)
-                            onFinished(channel)
+                            true
+                        } else {
+                            false
                         }
                     }
+                    if (finished) onFinished(channel)
                     true
                 }
                 prepareAsync()
@@ -222,13 +248,16 @@ class AndroidSoundBackend(context: Context, private val sounds: SoundFetcher) : 
             c.mediaPlayer = mp
         } catch (e: Exception) {
             Log.w(TAG, "Could not start long sound ${c.soundId}: ${e.message}")
-            finishNow(channel)
+            finishNowLocked(channel, c, finishedOut)
         }
     }
 
-    private fun finishNow(channel: Int) {
-        channels.remove(channel)?.let { stopChannelLocked(it) }
-        onFinished(channel)
+    private fun finishNowLocked(channel: Int, expected: Chan, finishedOut: MutableList<Int>) {
+        if (channels[channel] === expected) {
+            channels.remove(channel)
+            stopChannelLocked(expected)
+            finishedOut += channel
+        }
     }
 
     private fun ensureDiskFile(soundId: UUID): File? {

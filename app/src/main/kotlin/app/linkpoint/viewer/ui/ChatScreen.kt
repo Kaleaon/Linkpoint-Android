@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,6 +120,7 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 if (currentlyMuted) host.session.unmuteEntity(id, name)
                 else host.session.muteEntity(id, name, isObject = isObject)
             },
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
         )
         ThemedSwitchRow(
             title = "Shout",
@@ -188,6 +190,14 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         ) {
             IconButton({ openId = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(openName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            IconButton(
+                onClick = { host.openProfile(id, openName) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("im_open_profile_button"),
+            ) {
+                Icon(Icons.Filled.Person, contentDescription = "Open profile")
+            }
             if (id != me) {
                 TextButton(
                     onClick = {
@@ -425,7 +435,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
-        GroupTranscript(lines = lines, modifier = Modifier.weight(1f))
+        GroupTranscript(
+            lines = lines,
+            modifier = Modifier.weight(1f),
+            onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+        )
         Composer(
             text = text,
             onText = { text = it },
@@ -439,7 +453,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
 }
 
 @Composable
-private fun GroupTranscript(lines: List<GroupChatEntry>, modifier: Modifier) {
+private fun GroupTranscript(
+    lines: List<GroupChatEntry>,
+    modifier: Modifier,
+    onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     LaunchedEffect(lines.size, imeOpen) {
@@ -460,21 +478,45 @@ private fun GroupTranscript(lines: List<GroupChatEntry>, modifier: Modifier) {
             val prefix = if (e.outgoing) "You" else "Incoming"
             val sender = e.fromName.trim()
             val header = if (sender.isEmpty() || sender.equals(prefix, ignoreCase = true)) prefix else "$prefix · $sender"
-            Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = header,
-                        fontWeight = FontWeight.Bold,
-                        color = if (e.outgoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = time,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            val speakerId = e.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {},
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = header,
+                            fontWeight = FontWeight.Bold,
+                            color = if (e.outgoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = time,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(e.text)
                 }
-                Text(e.text)
+                if (onOpenProfile != null && speakerId != null) {
+                    IconButton(
+                        onClick = { onOpenProfile(speakerId, sender.ifBlank { "Resident" }) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_sender_profile_${e.id}"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Person,
+                            contentDescription = "Open profile for ${sender.ifBlank { "Resident" }}",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -487,6 +529,7 @@ private fun Transcript(
     selfId: UUID? = null,
     mutedIds: Set<UUID> = emptySet(),
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
+    onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -497,8 +540,9 @@ private fun Transcript(
     LazyColumn(modifier.fillMaxWidth(), state = state, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(lines, key = { it.id }) { e ->
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.timestampMs))
-            val senderId = e.fromId
+            val senderId = e.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
             val canBlock = onToggleBlock != null && !e.outgoing && e.kind != ChatKind.SYSTEM && senderId != null && senderId != selfId
+            val canOpenProfile = onOpenProfile != null && e.kind == ChatKind.LOCAL && senderId != null
             val isMuted = senderId != null && senderId in mutedIds
             val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(e)
             val bodyText = AccessibleControlsDefaults.formatChatBodyText(e)
@@ -525,6 +569,20 @@ private fun Transcript(
                         )
                     }
                     Text(bodyText)
+                }
+                if (canOpenProfile) {
+                    IconButton(
+                        onClick = { onOpenProfile(senderId, e.fromName) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("chat_sender_profile_${e.id}"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Person,
+                            contentDescription = "Open profile for ${e.fromName}",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
                 if (canBlock) {
                     val actionLabel = if (isMuted) "Unblock" else "Block"

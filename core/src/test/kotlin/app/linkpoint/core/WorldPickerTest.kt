@@ -261,4 +261,39 @@ class WorldPickerTest {
             avgMs < 50.0,
         )
     }
+
+    @Test
+    fun negativeScaleMeshHitsMirroredCoordinatesAndPreservesObbBounds() {
+        val asymmetricWedge = MeshFace(
+            faceIndex = 0,
+            // Wedge occupies ONLY +X side in unit space [0..0.5, -0.5..0.5, -0.5..0.5].
+            positions = floatArrayOf(
+                0.5f, -0.5f, -0.5f,
+                0.5f, 0.5f, -0.5f,
+                0.5f, 0.5f, 0.5f,
+                0.5f, -0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val assetId = UUID(0x42, 7L)
+        // With scale.x = -4f centered at x=10, unit x=+0.5 maps to world x = 10 + 0.5*(-4) = 8.0.
+        val mirroredMesh = SimObject(
+            localId = 88L,
+            fullId = UUID(0x42, 88L),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 0f, 0f),
+            scale = Vec3(-4f, 4f, 4f),
+            sculpt = SculptInfo(assetId, type = 5),
+        )
+        val store = sceneOf(mirroredMesh)
+        val provider: (SimObject, Float) -> List<MeshFace> = { _, _ -> listOf(asymmetricWedge) }
+
+        val rayAtWorld = Ray3(origin = Vec3(0f, 0f, 0f), dir = Vec3(1f, 0f, 0f))
+        val hit = WorldPicker.pick(rayAtWorld, store, geometryProvider = provider)
+        assertNotNull("Ray must intersect negative-scale mesh at mirrored x=8", hit)
+        assertEquals(88L, hit!!.obj.localId)
+        assertEquals(8f, hit.worldPoint.x, 1e-3f)
+    }
 }

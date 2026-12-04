@@ -104,6 +104,7 @@ internal fun GraphicsSettingsPanel(
     val batterySaver by host.batterySaverEnabled.collectAsState()
     val vsyncMode by host.vsyncMode.collectAsState()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     val maxArc by host.maxAvatarComplexity.collectAsState()
@@ -433,6 +434,17 @@ internal fun GraphicsSettingsPanel(
                     checked = predictivePreloading,
                     onCheckedChange = { host.setPredictiveTexturePreloading(it) },
                     modifier = Modifier.testTag("settings_predictive_preload_toggle"),
+                )
+                ThemedSwitchRow(
+                    title = "Keep 3D World Ready in Background",
+                    summary = if (keepWorldInBackground) {
+                        "Active — pauses GPU drawing when swapping to IMs, Chat, Map, or More without rebuilding the 3D scene"
+                    } else {
+                        "Off — destroys and rebuilds the 3D view every time you leave the World tab (saves RAM on low-memory devices)"
+                    },
+                    checked = keepWorldInBackground,
+                    onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
+                    modifier = Modifier.testTag("settings_keep_world_background_toggle"),
                 )
             }
 

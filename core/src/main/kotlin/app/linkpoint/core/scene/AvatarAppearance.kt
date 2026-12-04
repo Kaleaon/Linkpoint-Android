@@ -36,6 +36,9 @@ object AvatarTextureSlots {
     /** Official `IMG_INVISIBLE`: fully hides the avatar/attachment face. */
     val IMG_INVISIBLE: UUID = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
 
+    /** Official `TEXTURE_TRANSPARENT`: Second Life's built-in 100% transparent prim/attachment texture. */
+    val IMG_TRANSPARENT: UUID = UUID.fromString("8dcd4a48-2d37-4909-9f78-f7a9eb4ef903")
+
     /** Official `IMG_DEFAULT_AVATAR`: default fallback avatar texture. */
     val IMG_DEFAULT_AVATAR: UUID = UUID.fromString("c228d1cf-4b5d-4ba8-84f4-899a0796aa97")
 
@@ -78,6 +81,10 @@ object AvatarTextureSlots {
 
     fun isUnsetTexture(id: UUID): Boolean =
         id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
+
+    /** True for built-in fully transparent textures (`IMG_INVISIBLE` and `IMG_TRANSPARENT`). */
+    fun isInvisibleTexture(id: UUID?): Boolean =
+        id == IMG_INVISIBLE || id == IMG_TRANSPARENT
 }
 
 /**
@@ -168,14 +175,14 @@ object AvatarAppearanceResolver {
         if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) {
             return ResolvedAvatarTexture(null, isBom = false, isInvisible = false)
         }
-        if (id == AvatarTextureSlots.IMG_INVISIBLE) {
+        if (AvatarTextureSlots.isInvisibleTexture(id)) {
             return ResolvedAvatarTexture(null, isBom = false, isInvisible = true)
         }
         val slot = AvatarTextureSlots.BOM_UUID_TO_SLOT[id]
             ?: return ResolvedAvatarTexture(id, isBom = false, isInvisible = false)
 
         val baked = bakedTextureFor(slot, state, avatarObjectTextures)
-        if (baked == AvatarTextureSlots.IMG_INVISIBLE) {
+        if (AvatarTextureSlots.isInvisibleTexture(baked)) {
             return ResolvedAvatarTexture(null, isBom = true, isInvisible = true, bomSlot = slot)
         }
         val usable = baked?.takeUnless { it == FaceAppearance.BLANK_ID || AvatarTextureSlots.isUnsetTexture(it) }

@@ -1,43 +1,63 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -48,15 +68,29 @@ private enum class ProfileTab(val label: String) {
     NOTES("Notes"),
 }
 
+/**
+ * Full resident profile dialog with desktop viewer (Firestorm / Official Viewer) parity:
+ * - **About**: Live SL/FL portrait previews, Second Life & First Life biographies, born date,
+ *   clickable partner profile jump, search visibility flag, safe web URL, and own-profile editing.
+ * - **Picks**: Browse picks, inspect snapshots & locations, teleport directly to picks, and
+ *   create, edit (preserving or updating location), or delete own picks.
+ * - **Classifieds**: Browse classifieds, inspect snapshots/category/fee/flags, teleport, and
+ *   create, edit, or delete own listings with configurable category, listing fee, and flags.
+ * - **Notes**: Load and save private grid-stored notes per resident with live character count.
+ * - **Social Actions**: IM, Pay L$, Offer Teleport, Add Friend, Block/Unblock, and Copy UUID.
+ */
 @Composable
 fun ProfileExtrasDialog(
     host: ViewerHost,
     id: UUID,
     name: String,
     loadingLabel: String = stringResource(R.string.loading_profile),
+    onSendIm: (() -> Unit)? = null,
+    onPayResident: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
     var tab by remember(id) { mutableStateOf(ProfileTab.ABOUT) }
@@ -67,31 +101,58 @@ fun ProfileExtrasDialog(
 
     var editingBio by remember(id) { mutableStateOf(false) }
     var editAbout by remember(id) { mutableStateOf("") }
+    var editFlAbout by remember(id) { mutableStateOf("") }
     var editUrl by remember(id) { mutableStateOf("") }
     var editImageId by remember(id) { mutableStateOf("") }
+    var editFlImageId by remember(id) { mutableStateOf("") }
+    var editAllowPublish by remember(id) { mutableStateOf(true) }
+    var editMaturePublish by remember(id) { mutableStateOf(false) }
 
     var picks by remember(id) { mutableStateOf<List<AvatarPickSummary>>(emptyList()) }
     var picksLoaded by remember(id) { mutableStateOf(false) }
     var picksLoading by remember(id) { mutableStateOf(false) }
     var selectedPick by remember(id) { mutableStateOf<AvatarPickDetail?>(null) }
     var pickDetailLoading by remember(id) { mutableStateOf(false) }
-    var showAddPick by remember(id) { mutableStateOf(false) }
-    var newPickName by remember(id) { mutableStateOf("") }
-    var newPickDesc by remember(id) { mutableStateOf("") }
+    var showPickForm by remember(id) { mutableStateOf(false) }
+    var editingPickId by remember(id) { mutableStateOf<UUID?>(null) }
+    var pickTitleInput by remember(id) { mutableStateOf("") }
+    var pickDescInput by remember(id) { mutableStateOf("") }
+    var pickUseCurrentLoc by remember(id) { mutableStateOf(true) }
 
     var classifieds by remember(id) { mutableStateOf<List<AvatarClassifiedSummary>>(emptyList()) }
     var classifiedsLoaded by remember(id) { mutableStateOf(false) }
     var classifiedsLoading by remember(id) { mutableStateOf(false) }
     var selectedClassified by remember(id) { mutableStateOf<AvatarClassifiedDetail?>(null) }
     var classifiedDetailLoading by remember(id) { mutableStateOf(false) }
-    var showAddClassified by remember(id) { mutableStateOf(false) }
-    var newAdName by remember(id) { mutableStateOf("") }
-    var newAdDesc by remember(id) { mutableStateOf("") }
+    var showAdForm by remember(id) { mutableStateOf(false) }
+    var editingAdId by remember(id) { mutableStateOf<UUID?>(null) }
+    var adTitleInput by remember(id) { mutableStateOf("") }
+    var adDescInput by remember(id) { mutableStateOf("") }
+    var adFeeInput by remember(id) { mutableStateOf("50") }
+    var adCategory by remember(id) { mutableStateOf(ClassifiedCategory.SHOPPING) }
+    var adAutoRenew by remember(id) { mutableStateOf(false) }
+    var adMature by remember(id) { mutableStateOf(false) }
+    var adUseCurrentLoc by remember(id) { mutableStateOf(true) }
 
     var notes by remember(id) { mutableStateOf("") }
+    var savedNotes by remember(id) { mutableStateOf("") }
     var notesLoaded by remember(id) { mutableStateOf(false) }
     var notesLoading by remember(id) { mutableStateOf(false) }
+
     var statusText by remember(id) { mutableStateOf<String?>(null) }
+    var statusIsError by remember(id) { mutableStateOf(false) }
+
+    val knownNames by host.session.knownNames.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
+    val currentRegion by host.session.region.collectAsState()
+    val isFriend = remember(friends, id) { friends.any { it.id == id } }
+    val isBlocked = remember(mutedIds, id) { id in mutedIds }
+
+    fun setStatus(message: String, isError: Boolean = false) {
+        statusIsError = isError
+        statusText = message
+    }
 
     LaunchedEffect(id) {
         profileLoading = true
@@ -100,8 +161,13 @@ fun ProfileExtrasDialog(
         profile = loaded
         if (loaded != null) {
             editAbout = loaded.about
+            editFlAbout = loaded.flAbout
             editUrl = loaded.profileUrl
             editImageId = loaded.imageId?.toString().orEmpty()
+            editFlImageId = loaded.flImageId?.toString().orEmpty()
+            editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+            editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+            loaded.partnerId?.let { pid -> host.session.requestAgentName(pid) }
         } else {
             profileFailed = true
         }
@@ -124,7 +190,9 @@ fun ProfileExtrasDialog(
             }
             ProfileTab.NOTES -> if (!notesLoaded) {
                 notesLoading = true
-                notes = runCatching { host.session.requestAvatarNotes(id) }.getOrNull().orEmpty()
+                val loadedNotes = runCatching { host.session.requestAvatarNotes(id) }.getOrNull().orEmpty()
+                notes = loadedNotes
+                savedNotes = loadedNotes
                 notesLoaded = true
                 notesLoading = false
             }
@@ -136,62 +204,83 @@ fun ProfileExtrasDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    AlertDialog(
+    val resolvedTitle = name.ifBlank { knownNames[id] ?: "Resident Profile" }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("profile_dialog"),
-        title = {
-            Column {
-                Text(name, fontWeight = FontWeight.SemiBold)
-                if (isOwnProfile) {
-                    Text("Your Resident Profile", style = MaterialTheme.typography.labelSmall, color = cs.primary)
-                }
-            }
-        },
-        text = {
-            Column(
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            ThemedToolPanel(
+                title = resolvedTitle,
+                subtitle = buildString {
+                    append(if (isOwnProfile) "Your Resident Profile" else "Resident Profile")
+                    val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
+                    if (!isOwnProfile && onlineFlag) append(" · Online")
+                    if (!isOwnProfile && isBlocked) append(" · Blocked")
+                },
+                accentColor = cs.primary,
+                onClose = onDismiss,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .widthIn(max = 540.dp)
+                    .heightIn(max = 660.dp)
+                    .testTag("profile_dialog"),
             ) {
+                // Tab bar
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
                         label = ProfileTab.ABOUT.label,
                         icon = Icons.Filled.Person,
                         active = tab == ProfileTab.ABOUT,
-                        onClick = { tab = ProfileTab.ABOUT },
-                        modifier = Modifier.testTag("profile_tab_about"),
+                        onClick = { tab = ProfileTab.ABOUT; statusText = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
                     )
                     ThemedHudChip(
                         label = ProfileTab.PICKS.label,
                         icon = Icons.Filled.Star,
                         active = tab == ProfileTab.PICKS,
-                        onClick = { tab = ProfileTab.PICKS },
-                        modifier = Modifier.testTag("profile_tab_picks"),
+                        onClick = { tab = ProfileTab.PICKS; statusText = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
                     )
                     ThemedHudChip(
                         label = ProfileTab.CLASSIFIEDS.label,
                         icon = Icons.Filled.Campaign,
                         active = tab == ProfileTab.CLASSIFIEDS,
-                        onClick = { tab = ProfileTab.CLASSIFIEDS },
-                        modifier = Modifier.testTag("profile_tab_classifieds"),
+                        onClick = { tab = ProfileTab.CLASSIFIEDS; statusText = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
                     )
                     ThemedHudChip(
                         label = ProfileTab.NOTES.label,
                         icon = Icons.Filled.EditNote,
                         active = tab == ProfileTab.NOTES,
-                        onClick = { tab = ProfileTab.NOTES },
-                        modifier = Modifier.testTag("profile_tab_notes"),
+                        onClick = { tab = ProfileTab.NOTES; statusText = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
                     )
                 }
 
-                statusText?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                statusText?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (statusIsError) cs.error else cs.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
                 }
 
+                // Scrollable body
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -213,31 +302,149 @@ fun ProfileExtrasDialog(
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                                 else -> {
-                                    if (p != null) {
-                                        if (p.bornOn.isNotBlank()) {
-                                            Text("Born: ${p.bornOn}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                                        }
-                                        p.partnerId?.let { pid ->
-                                            val pName = host.session.knownName(pid) ?: pid.toString()
-                                            Text("Partner: $pName", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                                        }
-                                        p.imageId?.let { img ->
-                                            Text("Profile Image UUID: $img", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                    // Portrait & metadata header
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        ProfileTexturePreview(
+                                            host = host,
+                                            textureId = p?.imageId,
+                                            contentDescription = "$resolvedTitle profile picture",
+                                            isAvatarPortrait = true,
+                                            modifier = Modifier
+                                                .size(88.dp)
+                                                .testTag("profile_sl_portrait"),
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = "Born: ${p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                            p?.partnerId?.let { pid ->
+                                                val pName = knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                                TextButton(
+                                                    onClick = { host.openProfile(pid, pName) },
+                                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minHeight = 40.dp)
+                                                        .testTag("profile_partner_btn"),
+                                                ) {
+                                                    Text(
+                                                        "Partner: $pName",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            if (p != null) {
+                                                val published = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                                                Text(
+                                                    text = if (published) "Listed in grid search" else "Hidden from search",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant,
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    if (copyTextToClipboard(context, "Resident UUID", id.toString())) {
+                                                        setStatus("Copied resident UUID to clipboard.")
+                                                    } else {
+                                                        setStatus("Could not access clipboard.", isError = true)
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 40.dp)
+                                                    .testTag("profile_copy_uuid_btn"),
+                                            ) {
+                                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Copy UUID", style = MaterialTheme.typography.labelSmall)
+                                            }
                                         }
                                     }
+
                                     if (!editingBio) {
+                                        ThemedSectionTitle("Second Life")
                                         Text(
                                             text = p?.about?.ifBlank { "No profile biography." } ?: "No profile biography.",
                                             style = MaterialTheme.typography.bodyMedium,
                                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                         )
-                                        p?.profileUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                                            Text("Web: $url", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                                        if (!p?.flAbout.isNullOrBlank() || p?.flImageId != null) {
+                                            ThemedSectionTitle("First Life")
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.Top,
+                                            ) {
+                                                if (p.flImageId != null) {
+                                                    ProfileTexturePreview(
+                                                        host = host,
+                                                        textureId = p.flImageId,
+                                                        contentDescription = "First Life photo",
+                                                        isAvatarPortrait = true,
+                                                        modifier = Modifier
+                                                            .size(64.dp)
+                                                            .testTag("profile_fl_portrait"),
+                                                    )
+                                                }
+                                                Text(
+                                                    text = p.flAbout.ifBlank { "—" },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                        p?.profileUrl?.takeIf { it.isNotBlank() }?.let { rawUrl ->
+                                            val safeWebUri = parseSafeHttpUri(rawUrl)
+                                            if (safeWebUri != null) {
+                                                TextButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            context.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, safeWebUri)
+                                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                            )
+                                                        }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                ) {
+                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(rawUrl, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            } else {
+                                                Text("Web: $rawUrl", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                                            }
                                         }
                                         if (isOwnProfile) {
                                             OutlinedButton(
-                                                onClick = { editingBio = true },
-                                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("profile_edit_own_btn"),
+                                                onClick = {
+                                                    editAbout = p?.about ?: editAbout
+                                                    editFlAbout = p?.flAbout ?: editFlAbout
+                                                    editUrl = p?.profileUrl ?: editUrl
+                                                    editImageId = p?.imageId?.toString().orEmpty()
+                                                    editFlImageId = p?.flImageId?.toString().orEmpty()
+                                                    if (p != null) {
+                                                        editAllowPublish = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                                                        editMaturePublish = (p.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                                                    }
+                                                    statusText = null
+                                                    editingBio = true
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("profile_edit_own_btn"),
                                             ) {
                                                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
@@ -248,12 +455,22 @@ fun ProfileExtrasDialog(
                                         OutlinedTextField(
                                             value = editAbout,
                                             onValueChange = { editAbout = it.take(511) },
-                                            label = { Text("About Bio") },
+                                            label = { Text("About Bio (Second Life · ${editAbout.length}/511)") },
                                             minLines = 3,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                                                .worldTextInputFocus(host.worldInput)
                                                 .testTag("profile_bio_input"),
+                                        )
+                                        OutlinedTextField(
+                                            value = editFlAbout,
+                                            onValueChange = { editFlAbout = it.take(254) },
+                                            label = { Text("First Life Bio (${editFlAbout.length}/254)") },
+                                            minLines = 2,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .worldTextInputFocus(host.worldInput)
+                                                .testTag("profile_fl_bio_input"),
                                         )
                                         OutlinedTextField(
                                             value = editUrl,
@@ -262,33 +479,87 @@ fun ProfileExtrasDialog(
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                                                .worldTextInputFocus(host.worldInput)
+                                                .testTag("profile_url_input"),
                                         )
                                         OutlinedTextField(
                                             value = editImageId,
                                             onValueChange = { editImageId = it.trim() },
-                                            label = { Text("Profile Texture UUID (optional)") },
+                                            label = { Text("Second Life Portrait UUID (optional)") },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                                                .worldTextInputFocus(host.worldInput)
+                                                .testTag("profile_image_uuid_input"),
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = editFlImageId,
+                                            onValueChange = { editFlImageId = it.trim() },
+                                            label = { Text("First Life Photo UUID (optional)") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .worldTextInputFocus(host.worldInput)
+                                                .testTag("profile_fl_image_uuid_input"),
+                                        )
+                                        ThemedSwitchRow(
+                                            title = "Show profile in grid search",
+                                            checked = editAllowPublish,
+                                            onCheckedChange = { editAllowPublish = it },
+                                            modifier = Modifier.testTag("profile_allow_publish_switch"),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
                                             Button(
                                                 onClick = {
-                                                    val parsedImg = runCatching { UUID.fromString(editImageId) }.getOrNull()
-                                                    host.session.updateOwnProfile(editAbout, editUrl, parsedImg)
-                                                    profile = (p ?: AvatarProfile(id, "", "", null, "", 0L)).copy(
-                                                        about = editAbout,
-                                                        profileUrl = editUrl,
-                                                        imageId = parsedImg,
-                                                    )
-                                                    editingBio = false
-                                                    statusText = "Profile saved to grid."
+                                                    val parsedSlImg = parseOptionalUuid(editImageId).getOrElse {
+                                                        setStatus("Second Life Portrait UUID is not a valid UUID.", isError = true)
+                                                        return@Button
+                                                    }
+                                                    val parsedFlImg = parseOptionalUuid(editFlImageId).getOrElse {
+                                                        setStatus("First Life Photo UUID is not a valid UUID.", isError = true)
+                                                        return@Button
+                                                    }
+                                                    val result = runCatching {
+                                                        host.session.updateOwnProfile(
+                                                            about = editAbout,
+                                                            profileUrl = editUrl,
+                                                            imageId = parsedSlImg,
+                                                            flAbout = editFlAbout,
+                                                            flImageId = parsedFlImg,
+                                                            allowPublish = editAllowPublish,
+                                                            maturePublish = editMaturePublish,
+                                                        )
+                                                    }
+                                                    if (result.isSuccess) {
+                                                        val updatedFlags = ((p?.flags ?: 0L) and (ProfileFlagBits.ALLOW_PUBLISH or ProfileFlagBits.MATURE_PUBLISH).inv()) or
+                                                            (if (editAllowPublish) ProfileFlagBits.ALLOW_PUBLISH else 0L) or
+                                                            (if (editMaturePublish) ProfileFlagBits.MATURE_PUBLISH else 0L)
+                                                        profile = (p ?: AvatarProfile(id, "", "", null, "", 0L)).copy(
+                                                            about = editAbout,
+                                                            flAbout = editFlAbout,
+                                                            profileUrl = editUrl,
+                                                            imageId = parsedSlImg,
+                                                            flImageId = parsedFlImg,
+                                                            flags = updatedFlags,
+                                                        )
+                                                        editingBio = false
+                                                        setStatus("Profile saved to grid.")
+                                                    } else {
+                                                        setStatus(result.exceptionOrNull()?.message ?: "Could not save profile.", isError = true)
+                                                    }
                                                 },
-                                                modifier = Modifier.weight(1f).testTag("profile_save_own_btn"),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("profile_save_own_btn"),
                                             ) { Text("Save Profile") }
-                                            TextButton(onClick = { editingBio = false }) { Text("Cancel") }
+                                            TextButton(
+                                                onClick = { editingBio = false; statusText = null },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                            ) { Text("Cancel") }
                                         }
                                     }
                                 }
@@ -298,37 +569,114 @@ fun ProfileExtrasDialog(
                         ProfileTab.PICKS -> {
                             if (isOwnProfile) {
                                 OutlinedButton(
-                                    onClick = { showAddPick = !showAddPick },
-                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("profile_add_pick_toggle"),
+                                    onClick = {
+                                        if (showPickForm) {
+                                            showPickForm = false
+                                            editingPickId = null
+                                        } else {
+                                            editingPickId = null
+                                            pickTitleInput = currentRegion?.name.orEmpty()
+                                            pickDescInput = ""
+                                            pickUseCurrentLoc = true
+                                            showPickForm = true
+                                        }
+                                        statusText = null
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("profile_add_pick_toggle"),
                                 ) {
                                     Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (showAddPick) "Hide Pick Form" else "Add Pick at Current Location")
+                                    Text(if (showPickForm) "Hide Pick Form" else "Add Pick at Current Location")
                                 }
-                                if (showAddPick) {
+                                if (showPickForm) {
+                                    val isEditingPick = editingPickId != null
+                                    ThemedSectionTitle(if (isEditingPick) "Edit Pick" else "New Pick")
                                     OutlinedTextField(
-                                        value = newPickName,
-                                        onValueChange = { newPickName = it.take(63) },
+                                        value = pickTitleInput,
+                                        onValueChange = { pickTitleInput = it.take(63) },
                                         label = { Text("Pick Title") },
                                         singleLine = true,
-                                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("profile_pick_title_input"),
                                     )
                                     OutlinedTextField(
-                                        value = newPickDesc,
-                                        onValueChange = { newPickDesc = it.take(512) },
+                                        value = pickDescInput,
+                                        onValueChange = { pickDescInput = it.take(512) },
                                         label = { Text("Description") },
                                         minLines = 2,
-                                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("profile_pick_desc_input"),
                                     )
-                                    Button(
-                                        onClick = {
-                                            val createdId = host.session.savePick(newPickName, newPickDesc)
-                                            picks = picks + AvatarPickSummary(createdId, newPickName.ifBlank { "My Pick" })
-                                            newPickName = ""; newPickDesc = ""; showAddPick = false
-                                            statusText = "Saved pick at current location."
-                                        },
-                                        modifier = Modifier.fillMaxWidth().testTag("profile_save_pick_btn"),
-                                    ) { Text("Save Pick") }
+                                    if (isEditingPick) {
+                                        ThemedSwitchRow(
+                                            title = "Set to current in-world location",
+                                            summary = currentRegion?.name?.let { "Current region: $it" },
+                                            checked = pickUseCurrentLoc,
+                                            onCheckedChange = { pickUseCurrentLoc = it },
+                                            modifier = Modifier.testTag("profile_pick_relocate_switch"),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                val targetPickId = editingPickId ?: UUID.randomUUID()
+                                                val existing = selectedPick?.takeIf { it.pickId == targetPickId }
+                                                val preservedPos = if (isEditingPick && !pickUseCurrentLoc && existing != null) {
+                                                    Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
+                                                } else null
+                                                val result = runCatching {
+                                                    host.session.savePick(
+                                                        name = pickTitleInput,
+                                                        description = pickDescInput,
+                                                        pickId = targetPickId,
+                                                        posGlobal = preservedPos,
+                                                        parcelId = if (preservedPos != null) existing?.parcelId else null,
+                                                        snapshotId = existing?.snapshotId?.takeUnless { it == Messages.NULL_UUID },
+                                                    )
+                                                }
+                                                if (result.isSuccess) {
+                                                    val savedId = result.getOrThrow()
+                                                    val title = pickTitleInput.trim().ifBlank { "My Pick" }
+                                                    picks = if (picks.any { it.pickId == savedId }) {
+                                                        picks.map { if (it.pickId == savedId) AvatarPickSummary(savedId, title) else it }
+                                                    } else {
+                                                        picks + AvatarPickSummary(savedId, title)
+                                                    }
+                                                    if (existing != null) {
+                                                        selectedPick = existing.copy(
+                                                            name = title,
+                                                            description = pickDescInput.trim(),
+                                                        )
+                                                    }
+                                                    editingPickId = null
+                                                    pickTitleInput = ""
+                                                    pickDescInput = ""
+                                                    showPickForm = false
+                                                    setStatus(if (isEditingPick) "Updated pick." else "Saved pick at current location.")
+                                                } else {
+                                                    setStatus(result.exceptionOrNull()?.message ?: "Could not save pick.", isError = true)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_save_pick_btn"),
+                                        ) { Text(if (isEditingPick) "Update Pick" else "Save Pick") }
+                                        TextButton(
+                                            onClick = { showPickForm = false; editingPickId = null },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        ) { Text("Cancel") }
+                                    }
                                 }
                             }
 
@@ -338,32 +686,60 @@ fun ProfileExtrasDialog(
                                     layout = LinkpointLoadingLayout.Block,
                                     label = "Loading picks…",
                                 )
-                                picks.isEmpty() -> Text("No picks listed.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                picks.isEmpty() -> Text(
+                                    "No picks listed.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
                                 else -> {
                                     for (pk in picks) {
                                         Surface(
                                             shape = MaterialTheme.shapes.small,
-                                            color = if (selectedPick?.pickId == pk.pickId) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
-                                            border = BorderStroke(1.dp, cs.outlineVariant),
-                                            modifier = Modifier.fillMaxWidth().clickable {
-                                                scope.launch {
-                                                    pickDetailLoading = true
-                                                    selectedPick = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
-                                                    pickDetailLoading = false
-                                                }
+                                            color = if (selectedPick?.pickId == pk.pickId) {
+                                                cs.primaryContainer.copy(alpha = 0.45f)
+                                            } else {
+                                                cs.surfaceContainerLow
                                             },
+                                            border = BorderStroke(1.dp, cs.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clickable(role = Role.Button) {
+                                                    scope.launch {
+                                                        pickDetailLoading = true
+                                                        statusText = null
+                                                        val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
+                                                        selectedPick = detail
+                                                        if (detail == null) {
+                                                            setStatus("Could not load details for \"${pk.name.ifBlank { "Pick" }}\".", isError = true)
+                                                        }
+                                                        pickDetailLoading = false
+                                                    }
+                                                }
+                                                .testTag("profile_pick_item_${pk.pickId}"),
                                         ) {
                                             Row(
-                                                Modifier.fillMaxWidth().padding(10.dp),
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Text(pk.name.ifBlank { "Untitled Pick" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                                Text(
+                                                    pk.name.ifBlank { "Untitled Pick" },
+                                                    Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
                                                 if (isOwnProfile) {
-                                                    IconButton(onClick = {
-                                                        host.session.deletePick(pk.pickId)
-                                                        picks = picks.filterNot { it.pickId == pk.pickId }
-                                                        if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                                                    }) { Icon(Icons.Filled.Delete, contentDescription = "Delete pick") }
+                                                    IconButton(
+                                                        onClick = {
+                                                            val del = runCatching { host.session.deletePick(pk.pickId) }
+                                                            if (del.isSuccess) {
+                                                                picks = picks.filterNot { it.pickId == pk.pickId }
+                                                                if (selectedPick?.pickId == pk.pickId) selectedPick = null
+                                                                setStatus("Deleted pick.")
+                                                            } else {
+                                                                setStatus(del.exceptionOrNull()?.message ?: "Could not delete pick.", isError = true)
+                                                            }
+                                                        },
+                                                    ) { Icon(Icons.Filled.Delete, contentDescription = "Delete pick") }
                                                 }
                                             }
                                         }
@@ -375,25 +751,71 @@ fun ProfileExtrasDialog(
                                 LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading pick details…")
                             }
                             selectedPick?.let { d ->
-                                HorizontalDivider()
-                                ThemedSectionTitle(d.name)
-                                Text(d.description.ifBlank { "(No description)" }, style = MaterialTheme.typography.bodySmall)
-                                if (d.simName.isNotBlank()) {
-                                    val lx = ((d.posGlobalX % 256.0) + 256.0) % 256.0
-                                    val ly = ((d.posGlobalY % 256.0) + 256.0) % 256.0
-                                    Text("${d.simName} (${lx.toInt()}, ${ly.toInt()}, ${d.posGlobalZ.toInt()})", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                    Button(
-                                        onClick = {
-                                            onDismiss()
-                                            scope.launch {
-                                                runCatching { host.session.teleport(d.simName, lx.toFloat(), ly.toFloat(), d.posGlobalZ.toFloat()) }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth().testTag("profile_pick_teleport"),
-                                    ) {
-                                        Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Teleport to Pick")
+                                HorizontalDivider(color = cs.outlineVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    if (d.snapshotId != Messages.NULL_UUID) {
+                                        ProfileTexturePreview(
+                                            host = host,
+                                            textureId = d.snapshotId,
+                                            contentDescription = "${d.name.ifBlank { "Pick" }} snapshot",
+                                            modifier = Modifier.size(64.dp),
+                                        )
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        ThemedSectionTitle(d.name.ifBlank { "Pick Details" })
+                                        Text(d.description.ifBlank { "(No description)" }, style = MaterialTheme.typography.bodySmall)
+                                        if (d.simName.isNotBlank()) {
+                                            Text(
+                                                formatGlobalLocation(d.simName, d.posGlobalX, d.posGlobalY, d.posGlobalZ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (isOwnProfile) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                editingPickId = d.pickId
+                                                pickTitleInput = d.name
+                                                pickDescInput = d.description
+                                                pickUseCurrentLoc = false
+                                                showPickForm = true
+                                                statusText = null
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_pick_edit_btn"),
+                                        ) {
+                                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Edit")
+                                        }
+                                    }
+                                    if (d.simName.isNotBlank()) {
+                                        val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
+                                        Button(
+                                            onClick = {
+                                                onDismiss()
+                                                host.teleportToLocation(d.simName, lx, ly, lz)
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_pick_teleport"),
+                                        ) {
+                                            Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Teleport to Pick")
+                                        }
                                     }
                                 }
                             }
@@ -402,35 +824,170 @@ fun ProfileExtrasDialog(
                         ProfileTab.CLASSIFIEDS -> {
                             if (isOwnProfile) {
                                 OutlinedButton(
-                                    onClick = { showAddClassified = !showAddClassified },
-                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("profile_add_classified_toggle"),
+                                    onClick = {
+                                        if (showAdForm) {
+                                            showAdForm = false
+                                            editingAdId = null
+                                        } else {
+                                            editingAdId = null
+                                            adTitleInput = ""
+                                            adDescInput = ""
+                                            adFeeInput = "50"
+                                            adCategory = ClassifiedCategory.SHOPPING
+                                            adAutoRenew = false
+                                            adMature = false
+                                            adUseCurrentLoc = true
+                                            showAdForm = true
+                                        }
+                                        statusText = null
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("profile_add_classified_toggle"),
                                 ) {
-                                    Text(if (showAddClassified) "Hide Ad Form" else "Create Classified Ad (L$50)")
+                                    Text(if (showAdForm) "Hide Ad Form" else "Create Classified Ad")
                                 }
-                                if (showAddClassified) {
+                                if (showAdForm) {
+                                    val isEditingAd = editingAdId != null
+                                    ThemedSectionTitle(if (isEditingAd) "Edit Classified Listing" else "New Classified Listing")
                                     OutlinedTextField(
-                                        value = newAdName,
-                                        onValueChange = { newAdName = it.take(63) },
+                                        value = adTitleInput,
+                                        onValueChange = { adTitleInput = it.take(63) },
                                         label = { Text("Listing Title") },
                                         singleLine = true,
-                                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("profile_classified_title_input"),
                                     )
                                     OutlinedTextField(
-                                        value = newAdDesc,
-                                        onValueChange = { newAdDesc = it.take(512) },
+                                        value = adDescInput,
+                                        onValueChange = { adDescInput = it.take(512) },
                                         label = { Text("Description") },
                                         minLines = 2,
-                                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("profile_classified_desc_input"),
                                     )
-                                    Button(
-                                        onClick = {
-                                            val cid = host.session.saveClassified(newAdName, newAdDesc)
-                                            classifieds = classifieds + AvatarClassifiedSummary(cid, newAdName.ifBlank { "Classified Ad" })
-                                            newAdName = ""; newAdDesc = ""; showAddClassified = false
-                                            statusText = "Published classified listing."
-                                        },
-                                        modifier = Modifier.fillMaxWidth().testTag("profile_save_classified_btn"),
-                                    ) { Text("Publish Classified") }
+                                    OutlinedTextField(
+                                        value = adFeeInput,
+                                        onValueChange = { raw -> adFeeInput = raw.filter(Char::isDigit).take(6) },
+                                        label = { Text("Weekly Listing Fee (L$)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("profile_classified_fee_input"),
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .selectableGroup(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        for (cat in ClassifiedCategory.entries) {
+                                            ThemedHudChip(
+                                                label = cat.label,
+                                                active = adCategory == cat,
+                                                onClick = { adCategory = cat },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("profile_classified_cat_${cat.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                    ThemedSwitchRow(
+                                        title = "Auto-renew weekly",
+                                        checked = adAutoRenew,
+                                        onCheckedChange = { adAutoRenew = it },
+                                        modifier = Modifier.testTag("profile_classified_autorenew_switch"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = "Mature content listing",
+                                        checked = adMature,
+                                        onCheckedChange = { adMature = it },
+                                        modifier = Modifier.testTag("profile_classified_mature_switch"),
+                                    )
+                                    if (isEditingAd) {
+                                        ThemedSwitchRow(
+                                            title = "Set to current in-world location",
+                                            summary = currentRegion?.name?.let { "Current region: $it" },
+                                            checked = adUseCurrentLoc,
+                                            onCheckedChange = { adUseCurrentLoc = it },
+                                            modifier = Modifier.testTag("profile_classified_relocate_switch"),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                val parsedFee = adFeeInput.toIntOrNull()
+                                                if (parsedFee == null || parsedFee < 0) {
+                                                    setStatus("Enter a valid non-negative L$ listing fee.", isError = true)
+                                                    return@Button
+                                                }
+                                                val targetAdId = editingAdId ?: UUID.randomUUID()
+                                                val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
+                                                val preservedPos = if (isEditingAd && !adUseCurrentLoc && existing != null) {
+                                                    Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
+                                                } else null
+                                                val flags = (if (adMature) ProfileFlagBits.CLASSIFIED_MATURE else 0) or
+                                                    (if (adAutoRenew) ProfileFlagBits.CLASSIFIED_AUTO_RENEW else 0)
+                                                val result = runCatching {
+                                                    host.session.saveClassified(
+                                                        name = adTitleInput,
+                                                        description = adDescInput,
+                                                        classifiedId = targetAdId,
+                                                        priceForListing = parsedFee,
+                                                        category = adCategory.id.toLong(),
+                                                        classifiedFlags = flags,
+                                                        posGlobal = preservedPos,
+                                                        parcelId = if (preservedPos != null) existing?.parcelId else null,
+                                                        snapshotId = existing?.snapshotId?.takeUnless { it == Messages.NULL_UUID },
+                                                    )
+                                                }
+                                                if (result.isSuccess) {
+                                                    val cid = result.getOrThrow()
+                                                    val title = adTitleInput.trim().ifBlank { "Classified Ad" }
+                                                    classifieds = if (classifieds.any { it.classifiedId == cid }) {
+                                                        classifieds.map { if (it.classifiedId == cid) AvatarClassifiedSummary(cid, title) else it }
+                                                    } else {
+                                                        classifieds + AvatarClassifiedSummary(cid, title)
+                                                    }
+                                                    if (existing != null) {
+                                                        selectedClassified = existing.copy(
+                                                            name = title,
+                                                            description = adDescInput.trim(),
+                                                            priceForListing = parsedFee,
+                                                            category = adCategory.id,
+                                                            flags = flags,
+                                                        )
+                                                    }
+                                                    editingAdId = null
+                                                    adTitleInput = ""
+                                                    adDescInput = ""
+                                                    showAdForm = false
+                                                    setStatus(if (isEditingAd) "Updated classified listing." else "Published classified listing.")
+                                                } else {
+                                                    setStatus(result.exceptionOrNull()?.message ?: "Could not publish classified.", isError = true)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_save_classified_btn"),
+                                        ) { Text(if (isEditingAd) "Update Classified" else "Publish Classified") }
+                                        TextButton(
+                                            onClick = { showAdForm = false; editingAdId = null },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        ) { Text("Cancel") }
+                                    }
                                 }
                             }
 
@@ -440,29 +997,62 @@ fun ProfileExtrasDialog(
                                     layout = LinkpointLoadingLayout.Block,
                                     label = "Loading classifieds…",
                                 )
-                                classifieds.isEmpty() -> Text("No classifieds listed.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                classifieds.isEmpty() -> Text(
+                                    "No classifieds listed.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
                                 else -> {
                                     for (ad in classifieds) {
                                         Surface(
                                             shape = MaterialTheme.shapes.small,
-                                            color = if (selectedClassified?.classifiedId == ad.classifiedId) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
-                                            border = BorderStroke(1.dp, cs.outlineVariant),
-                                            modifier = Modifier.fillMaxWidth().clickable {
-                                                scope.launch {
-                                                    classifiedDetailLoading = true
-                                                    selectedClassified = runCatching { host.session.requestClassifiedDetail(ad.classifiedId) }.getOrNull()
-                                                    classifiedDetailLoading = false
-                                                }
+                                            color = if (selectedClassified?.classifiedId == ad.classifiedId) {
+                                                cs.primaryContainer.copy(alpha = 0.45f)
+                                            } else {
+                                                cs.surfaceContainerLow
                                             },
+                                            border = BorderStroke(1.dp, cs.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clickable(role = Role.Button) {
+                                                    scope.launch {
+                                                        classifiedDetailLoading = true
+                                                        statusText = null
+                                                        val detail = runCatching {
+                                                            host.session.requestClassifiedDetail(ad.classifiedId)
+                                                        }.getOrNull()
+                                                        selectedClassified = detail
+                                                        if (detail == null) {
+                                                            setStatus("Could not load details for \"${ad.name.ifBlank { "Listing" }}\".", isError = true)
+                                                        }
+                                                        classifiedDetailLoading = false
+                                                    }
+                                                }
+                                                .testTag("profile_classified_item_${ad.classifiedId}"),
                                         ) {
-                                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Text(ad.name.ifBlank { "Untitled Ad" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    ad.name.ifBlank { "Untitled Ad" },
+                                                    Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
                                                 if (isOwnProfile) {
-                                                    IconButton(onClick = {
-                                                        host.session.deleteClassified(ad.classifiedId)
-                                                        classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
-                                                        if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                                                    }) { Icon(Icons.Filled.Delete, contentDescription = "Delete classified") }
+                                                    IconButton(
+                                                        onClick = {
+                                                            val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
+                                                            if (del.isSuccess) {
+                                                                classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
+                                                                if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
+                                                                setStatus("Deleted classified.")
+                                                            } else {
+                                                                setStatus(del.exceptionOrNull()?.message ?: "Could not delete classified.", isError = true)
+                                                            }
+                                                        },
+                                                    ) { Icon(Icons.Filled.Delete, contentDescription = "Delete classified") }
                                                 }
                                             }
                                         }
@@ -474,22 +1064,87 @@ fun ProfileExtrasDialog(
                                 LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline, label = "Loading listing details…")
                             }
                             selectedClassified?.let { d ->
-                                HorizontalDivider()
-                                ThemedSectionTitle(d.name)
-                                Text(d.description.ifBlank { "(No description)" }, style = MaterialTheme.typography.bodySmall)
-                                Text("Fee: L$${d.priceForListing} · Parcel: ${d.parcelName.ifBlank { "—" }}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                if (d.simName.isNotBlank()) {
-                                    val lx = ((d.posGlobalX % 256.0) + 256.0) % 256.0
-                                    val ly = ((d.posGlobalY % 256.0) + 256.0) % 256.0
-                                    Button(
-                                        onClick = {
-                                            onDismiss()
-                                            scope.launch {
-                                                runCatching { host.session.teleport(d.simName, lx.toFloat(), ly.toFloat(), d.posGlobalZ.toFloat()) }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("Teleport to ${d.simName}") }
+                                HorizontalDivider(color = cs.outlineVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    if (d.snapshotId != Messages.NULL_UUID) {
+                                        ProfileTexturePreview(
+                                            host = host,
+                                            textureId = d.snapshotId,
+                                            contentDescription = "${d.name.ifBlank { "Classified" }} snapshot",
+                                            modifier = Modifier.size(64.dp),
+                                        )
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        ThemedSectionTitle(d.name.ifBlank { "Classified Details" })
+                                        Text(d.description.ifBlank { "(No description)" }, style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            buildString {
+                                                append(ClassifiedCategory.fromId(d.category).label)
+                                                append(" · L$${d.priceForListing}")
+                                                if (d.parcelName.isNotBlank()) append(" · ${d.parcelName}")
+                                                if ((d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0) append(" · Auto-renew")
+                                                if ((d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0) append(" · Mature")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                        if (d.simName.isNotBlank()) {
+                                            Text(
+                                                formatGlobalLocation(d.simName, d.posGlobalX, d.posGlobalY, d.posGlobalZ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (isOwnProfile) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                editingAdId = d.classifiedId
+                                                adTitleInput = d.name
+                                                adDescInput = d.description
+                                                adFeeInput = d.priceForListing.toString()
+                                                adCategory = ClassifiedCategory.fromId(d.category)
+                                                adAutoRenew = (d.flags and ProfileFlagBits.CLASSIFIED_AUTO_RENEW) != 0
+                                                adMature = (d.flags and ProfileFlagBits.CLASSIFIED_MATURE) != 0
+                                                adUseCurrentLoc = false
+                                                showAdForm = true
+                                                statusText = null
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_classified_edit_btn"),
+                                        ) {
+                                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Edit")
+                                        }
+                                    }
+                                    if (d.simName.isNotBlank()) {
+                                        val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
+                                        Button(
+                                            onClick = {
+                                                onDismiss()
+                                                host.teleportToLocation(d.simName, lx, ly, lz)
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_classified_teleport"),
+                                        ) {
+                                            Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Teleport to Listing")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -499,36 +1154,126 @@ fun ProfileExtrasDialog(
                                 LinkpointLoadingState(
                                     modifier = Modifier.fillMaxWidth(),
                                     layout = LinkpointLoadingLayout.Block,
-                                    label = "Loading private notes…",
+                                    label = "Loading notes…",
                                 )
                             } else {
+                                val notesDirty = notes != savedNotes
                                 OutlinedTextField(
                                     value = notes,
                                     onValueChange = { notes = it.take(1023) },
-                                    label = { Text("Private Grid Notes") },
+                                    label = { Text("Private Grid Notes (${notes.length}/1023)") },
+                                    supportingText = {
+                                        Text(
+                                            if (notesDirty) "Unsaved changes · visible only to you"
+                                            else "Private notes stored on the grid (visible only to you)",
+                                        )
+                                    },
                                     minLines = 4,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                                        .worldTextInputFocus(host.worldInput)
                                         .testTag("profile_notes_input"),
                                 )
                                 Button(
                                     onClick = {
-                                        host.session.updateAvatarNotes(id, notes)
-                                        statusText = "Saved notes to grid."
+                                        val result = runCatching { host.session.updateAvatarNotes(id, notes) }
+                                        if (result.isSuccess) {
+                                            savedNotes = notes
+                                            setStatus("Saved notes to grid.")
+                                        } else {
+                                            setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
+                                        }
                                     },
-                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("profile_save_notes_btn"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("profile_save_notes_btn"),
                                 ) { Text("Save Notes") }
                             }
                         }
                     }
                 }
+
+                // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!isOwnProfile) {
+                        onSendIm?.let { imAction ->
+                            OutlinedButton(
+                                onClick = imAction,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_im_btn"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("IM")
+                            }
+                        }
+                        onPayResident?.let { payAction ->
+                            OutlinedButton(
+                                onClick = payAction,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_pay_btn"),
+                            ) {
+                                Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("Pay L$")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val res = runCatching { host.session.offerTeleport(id) }
+                                if (res.isSuccess) setStatus("Sent teleport offer to $resolvedTitle.")
+                                else setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
+                        ) {
+                            Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Offer TP")
+                        }
+                        if (!isFriend) {
+                            OutlinedButton(
+                                onClick = {
+                                    val res = runCatching { host.session.sendFriendRequest(id) }
+                                    if (res.isSuccess) setStatus("Sent friend request to $resolvedTitle.")
+                                    else setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
+                            ) {
+                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add Friend")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val res = runCatching {
+                                    if (isBlocked) host.session.unmuteEntity(id, resolvedTitle)
+                                    else host.session.muteEntity(id, resolvedTitle, isObject = false)
+                                }
+                                if (res.isSuccess) {
+                                    setStatus(if (isBlocked) "Unblocked $resolvedTitle." else "Blocked $resolvedTitle.")
+                                } else {
+                                    setStatus(res.exceptionOrNull()?.message ?: "Could not update block status.", isError = true)
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
+                        ) {
+                            Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isBlocked) "Unblock" else "Block")
+                        }
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_close_btn"),
+                    ) { Text("Close") }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("profile_close_btn")) {
-                Text("Close")
-            }
-        },
-    )
+        }
+    }
 }

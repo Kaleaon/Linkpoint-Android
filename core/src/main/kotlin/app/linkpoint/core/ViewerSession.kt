@@ -4024,14 +4024,26 @@ class ViewerSession(
         return Triple(regOriginX + lx, regOriginY + ly, lz)
     }
 
-    fun updateOwnProfile(about: String, profileUrl: String, imageId: UUID?) {
+    fun updateOwnProfile(
+        about: String,
+        profileUrl: String,
+        imageId: UUID?,
+        flAbout: String = "",
+        flImageId: UUID? = null,
+        allowPublish: Boolean = true,
+        maturePublish: Boolean = false,
+    ) {
         requireConnected()
         circuit!!.send(
             Messages.avatarPropertiesUpdate(
                 agentId = agentId,
                 sessionId = sessionId,
-                imageId = imageId ?: UUID(0, 0),
+                imageId = imageId ?: Messages.NULL_UUID,
+                flImageId = flImageId ?: Messages.NULL_UUID,
                 aboutText = about,
+                flAboutText = flAbout,
+                allowPublish = allowPublish,
+                maturePublish = maturePublish,
                 profileUrl = profileUrl,
             ),
         )
@@ -4062,17 +4074,27 @@ class ViewerSession(
         }
     }
 
-    fun savePick(name: String, description: String, pickId: UUID = UUID.randomUUID()): UUID {
+    fun savePick(
+        name: String,
+        description: String,
+        pickId: UUID = UUID.randomUUID(),
+        posGlobal: Triple<Double, Double, Double>? = null,
+        parcelId: UUID? = null,
+        snapshotId: UUID? = null,
+    ): UUID {
         requireConnected()
-        val (gx, gy, gz) = currentGlobalPosition()
+        val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
+        val effectiveParcelId = parcelId ?: Messages.NULL_UUID
         circuit!!.send(
             Messages.pickInfoUpdate(
                 agentId = agentId,
                 sessionId = sessionId,
                 pickId = pickId,
                 creatorId = agentId,
+                parcelId = effectiveParcelId,
                 name = name.trim().ifBlank { "My Pick" },
                 desc = description.trim(),
+                snapshotId = snapshotId ?: Messages.NULL_UUID,
                 posGlobalX = gx,
                 posGlobalY = gy,
                 posGlobalZ = gz,
@@ -4112,20 +4134,36 @@ class ViewerSession(
         }
     }
 
-    fun saveClassified(name: String, description: String, classifiedId: UUID = UUID.randomUUID(), priceForListing: Int = 50): UUID {
+    fun saveClassified(
+        name: String,
+        description: String,
+        classifiedId: UUID = UUID.randomUUID(),
+        priceForListing: Int = 50,
+        category: Long = 1L,
+        classifiedFlags: Int = 0,
+        posGlobal: Triple<Double, Double, Double>? = null,
+        parcelId: UUID? = null,
+        snapshotId: UUID? = null,
+    ): UUID {
         requireConnected()
-        val (gx, gy, gz) = currentGlobalPosition()
+        val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
+        val effectiveParcelId = parcelId ?: Messages.NULL_UUID
+        val safePrice = priceForListing.coerceAtLeast(0)
         circuit!!.send(
             Messages.classifiedInfoUpdate(
                 agentId = agentId,
                 sessionId = sessionId,
                 classifiedId = classifiedId,
+                category = category.coerceAtLeast(0L),
                 name = name.trim().ifBlank { "Classified Ad" },
                 desc = description.trim(),
+                parcelId = effectiveParcelId,
+                snapshotId = snapshotId ?: Messages.NULL_UUID,
                 posGlobalX = gx,
                 posGlobalY = gy,
                 posGlobalZ = gz,
-                priceForListing = priceForListing,
+                classifiedFlags = classifiedFlags,
+                priceForListing = safePrice,
             ),
         )
         system("Published classified \"${name.trim().ifBlank { "Classified Ad" }}\"")
@@ -4470,13 +4508,15 @@ class ViewerSession(
         circuit!!.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
         val p = withTimeoutOrNull(15_000) { wait.await() } ?: run { profileWaits.remove(avatarId); return null }
         return AvatarProfile(
-            p.avatarId,
-            p.aboutText,
-            p.bornOn,
-            p.partnerId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-            p.profileUrl,
-            p.flags,
-            p.imageId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+            id = p.avatarId,
+            about = p.aboutText,
+            bornOn = p.bornOn,
+            partnerId = p.partnerId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+            profileUrl = p.profileUrl,
+            flags = p.flags,
+            imageId = p.imageId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+            flAbout = p.flAboutText,
+            flImageId = p.flImageId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
         )
     }
 

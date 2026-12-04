@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
@@ -265,6 +266,174 @@ class WorldRenderOptimizationTest {
             WorldRenderOptimization.canUseOpaqueGpuSkinning(
                 gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = true,
                 boneCount = 26, allFacesRigged = true, anyFaceRequiresCpu = false,
+            ),
+        )
+        // glTF PBR MASK/BLEND materials require CPU skinning because prim_lit_skinned.mat is opaque-only.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldHideTransparentFace hides invisible and zero-alpha faces while preserving BoM and PBR opaque rules`() {
+        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) always hide in world view.
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = true, alpha = 1f, isBom = false, pbrAlphaMode = null,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = true, alpha = 1f, isBom = false, pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
+            ),
+        )
+        // Zero-alpha world prims (e.g. invisible collision spheres / poseballs / shields) hide cleanly.
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 0f, isBom = false, pbrAlphaMode = null,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 0.005f, isBom = true, pbrAlphaMode = null,
+            ),
+        )
+        // Semi-transparent glass / water stays visible (rendered via premultiplied prim_blend).
+        assertFalse(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 0.35f, isBom = false, pbrAlphaMode = null,
+            ),
+        )
+        // Decoded all-zero-alpha texture hides non-BoM prims, but stays visible on BoM meshes
+        // (classic alpha wearables clear alpha while keeping baked skin in RGB).
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                textureFullyTransparent = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = true, pbrAlphaMode = null,
+                textureFullyTransparent = true,
+            ),
+        )
+        // Explicit glTF PBR AlphaMode.OPAQUE ignores alpha channels.
+        assertFalse(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false, isInvisibleTexture = false, alpha = 0f, isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
+                textureFullyTransparent = true,
+            ),
+        )
+        // HUDs are handled by the HUD blend path instead of world-space masked discard.
+        assertFalse(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = true, isInvisibleTexture = true, alpha = 0f, isBom = false, pbrAlphaMode = null,
+                textureFullyTransparent = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldEmitParticles enforces mouselook self-hide, JellyDoll, layer toggles, 3D distance, and isolation`() {
+        val defaultFilter = RenderDebugFilter()
+        // Self attachment in mouselook is hidden by default hideSelfInMouselook = true.
+        assertFalse(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 10L,
+                filter = defaultFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 4f,
+                maxDistanceMeters = 96f,
+            ),
+        )
+        // Other avatar's JellyDolled attachment suppresses particles.
+        assertFalse(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 11L,
+                filter = defaultFilter,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = false,
+                ownerJellyDolled = true,
+                distSq = 16f,
+                maxDistanceMeters = 96f,
+            ),
+        )
+        // Z-distance exceeding maxDistanceMeters (even when XY=0) is rejected.
+        assertFalse(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 12L,
+                filter = defaultFilter,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = false,
+                ownerJellyDolled = false,
+                distSq = 120f * 120f,
+                maxDistanceMeters = 96f,
+            ),
+        )
+        // Layer toggle (showPrims = false) hides prim particle emitters.
+        assertFalse(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 12L,
+                filter = defaultFilter.copy(showPrims = false),
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = false,
+                ownerJellyDolled = false,
+                distSq = 16f,
+                maxDistanceMeters = 96f,
+            ),
+        )
+        // Isolated emitter renders even if mouselook self-hide and showParticles=false are set.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 10L,
+                filter = defaultFilter.copy(showParticles = false, isolatedLocalId = 10L),
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = true,
+                distSq = 10_000f,
+                maxDistanceMeters = 32f,
             ),
         )
     }

@@ -76,8 +76,15 @@ sealed class Incoming {
     ) : Incoming()
     data class TerrainLayer(val type: Int, val data: ByteArray) : Incoming()
     data class AvatarProperties(
-        val avatarId: UUID, val imageId: UUID, val partnerId: UUID, val aboutText: String, val bornOn: String,
-        val profileUrl: String, val flags: Long,
+        val avatarId: UUID,
+        val imageId: UUID,
+        val partnerId: UUID,
+        val aboutText: String,
+        val bornOn: String,
+        val profileUrl: String,
+        val flags: Long,
+        val flImageId: UUID = Messages.NULL_UUID,
+        val flAboutText: String = "",
     ) : Incoming()
     /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, and hover offset for an avatar. */
     data class AvatarAppearance(
@@ -233,7 +240,7 @@ sealed class Incoming {
 data class MapBlockInfo(val x: Int, val y: Int, val name: String, val access: Int, val regionFlags: Long, val waterHeight: Int, val agents: Int, val mapImageId: UUID)
 
 object Messages {
-    private val NULL_UUID = UUID(0, 0)
+    val NULL_UUID: UUID = UUID(0L, 0L)
     /** `ELLPath::LL_PATH_CACHE` (`lldir.h`), used by `RequestXfer` when fetching mute list files. */
     const val XFER_FILE_PATH_CACHE = 4
     /** EOF flag bit in `SendXferPacket.XferID.Packet` (`LLXferManager::encodePacketNum`). */
@@ -1903,9 +1910,9 @@ object Messages {
             Msg.KickUser -> { r.bytes(6); r.uuid(); r.uuid(); Incoming.KickUser(r.str2()) }
             Msg.AvatarPropertiesReply -> {
                 r.uuid(); val avatar = r.uuid()
-                val image = r.uuid(); r.uuid(); val partner = r.uuid()
-                val about = r.str2(); r.str1(); val born = r.str1(); val url = r.str1(); r.bin1()
-                Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32())
+                val image = r.uuid(); val flImage = r.uuid(); val partner = r.uuid()
+                val about = r.str2(); val flAbout = r.str1(); val born = r.str1(); val url = r.str1(); r.bin1()
+                Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32(), flImage, flAbout)
             }
             Msg.AvatarAppearance -> {
                 val avatar = r.uuid()

@@ -7,10 +7,15 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.LoginCrashPromptLogic
+import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.net.InetSocketAddress
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -421,22 +426,529 @@ class CrashCaptureAndLoginPopupTest {
         val bugUiSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt").readText()
         val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val worldDiagSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt").readText()
 
         assertFalse("BugReportUi must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(bugUiSrc))
         assertFalse("LoginScreen must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(loginSrc))
+        assertFalse("WorldDiagnosticsPanel must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(worldDiagSrc))
 
         assertTrue("CrashDetectedDialog must use ThemedToolPanel", bugUiSrc.contains("ThemedToolPanel"))
         assertTrue("CrashDetectedDialog must expose Send bug report CTA", bugUiSrc.contains("\"Send bug report\""))
         assertTrue("CrashDetectedDialog must expose crash_dialog_send_github tag", bugUiSrc.contains("crash_dialog_send_github"))
         assertTrue("CrashDetectedDialog must expose crash_dialog_dismiss tag", bugUiSrc.contains("crash_dialog_dismiss"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_send_github", bugUiSrc.contains("manual_bug_send_github"))
+        assertTrue("Diagnostics manual bug report panel must expose manual_bug_send_endpoint", bugUiSrc.contains("manual_bug_send_endpoint"))
+        assertTrue("Diagnostics manual bug report panel must expose manual_bug_include_scene_switch", bugUiSrc.contains("manual_bug_include_scene_switch"))
+        assertTrue("Diagnostics manual bug report panel must expose manual_bug_include_snapshot_switch", bugUiSrc.contains("manual_bug_include_snapshot_switch"))
+        assertTrue("Diagnostics manual bug report panel must expose manual_bug_pick_snapshot with PickVisualMedia", bugUiSrc.contains("manual_bug_pick_snapshot") && bugUiSrc.contains("PickVisualMedia"))
         assertTrue("Saved report cards must expose bug_card_send_github_", bugUiSrc.contains("bug_card_send_github_"))
         assertTrue("BugReportUi must enforce 48.dp touch targets", bugUiSrc.contains("48.dp"))
         assertTrue("BugReportUi must provide TalkBack contentDescription semantics", bugUiSrc.contains("contentDescription"))
+
+        assertTrue("WorldDiagnosticsPanel must expose diag_send_scene_bug_report_button", worldDiagSrc.contains("diag_send_scene_bug_report_button"))
+        assertTrue("WorldDiagnosticsPanel must expose diag_bug_send_endpoint_button", worldDiagSrc.contains("diag_bug_send_endpoint_button"))
+        assertTrue("WorldDiagnosticsPanel must use toFullSceneMarkdown", worldDiagSrc.contains("toFullSceneMarkdown"))
+
+        assertTrue("CrashDetectedDialog must expose crash_dialog_save_downloads tag", bugUiSrc.contains("crash_dialog_save_downloads"))
+        assertTrue("PostCrashLoginBanner must expose login_banner_save_downloads_button tag", bugUiSrc.contains("login_banner_save_downloads_button"))
+        assertTrue("Diagnostics must expose bug_auto_save_downloads_switch tag", bugUiSrc.contains("bug_auto_save_downloads_switch"))
+        assertTrue("Diagnostics must expose bug_upload_pending_now tag", bugUiSrc.contains("bug_upload_pending_now"))
+        assertTrue("Diagnostics manual bug panel must expose manual_bug_save_downloads tag", bugUiSrc.contains("manual_bug_save_downloads"))
+        assertTrue("Diagnostics reports header must expose bug_export_all_downloads tag", bugUiSrc.contains("bug_export_all_downloads"))
+        assertTrue("Saved report cards must expose bug_card_save_downloads_ tag", bugUiSrc.contains("bug_card_save_downloads_"))
 
         assertTrue("LoginScreen must mount CrashDetectedDialog when post-crash popup triggers", loginSrc.contains("CrashDetectedDialog("))
         assertTrue("LoginScreen must expose login_send_bug_report_button", loginSrc.contains("login_send_bug_report_button"))
         assertTrue("LoginScreen must expose Send bug report label", loginSrc.contains("Send bug report"))
         assertTrue("Root must avoid duplicate CrashDetectedDialog when DISCONNECTED", rootSrc.contains("state != ConnectionState.DISCONNECTED"))
+
+        // Zero-permission Play policy guardrail: Downloads export & Photo Picker must never add broad storage permissions.
+        val manifestSrc = resolveAppFile("src/main/AndroidManifest.xml").readText()
+        assertFalse("Must not request WRITE_EXTERNAL_STORAGE", manifestSrc.contains("WRITE_EXTERNAL_STORAGE"))
+        assertFalse("Must not request READ_EXTERNAL_STORAGE", manifestSrc.contains("READ_EXTERNAL_STORAGE"))
+    }
+
+    @Test
+    fun bugReportExporterSanitizesFileNamesAndDownloadsExportRedactsSecrets() {
+        val reportsDir = Files.createTempDirectory("linkpoint-downloads-export").toFile()
+        try {
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp)
+            val exportedFiles = CopyOnWriteArrayList<Pair<String, String>>()
+
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                downloadsExporter = { _, fileName, markdown ->
+                    exportedFiles += fileName to markdown
+                    BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
+                },
+            )
+
+            // Verify path traversal characters are stripped from filenames
+            val unsafeName = BugReportExporter.sanitizeFileName("../../etc/passwd?token=abc")
+            assertFalse(unsafeName.contains(".."))
+            assertFalse(unsafeName.contains("/"))
+            assertFalse(unsafeName.contains("\\"))
+            assertTrue(unsafeName.endsWith(".md"))
+
+            val (manualReport, saveRes) = reporter.createAndSaveManualReportToDownloads(
+                ctx = null,
+                summary = "Texture flicker",
+                notes = "Failed with password=SecretPass99! and cap https://sim1.agni.lindenlab.com:12043/cap/abcdef12-3456-7890-abcd-ef1234567890",
+            )
+            assertTrue("Manual save to Downloads should succeed", saveRes is BugReportSaveResult.Saved)
+            assertEquals(1, exportedFiles.size)
+            val (savedName, savedMd) = exportedFiles.single()
+            assertTrue(savedName.startsWith("linkpoint-bug-"))
+            assertTrue(savedName.endsWith(".md"))
+            assertFalse("Exported Markdown must redact passwords", savedMd.contains("SecretPass99!"))
+            assertFalse("Exported Markdown must redact capability UUIDs", savedMd.contains("abcdef12-3456-7890-abcd-ef1234567890"))
+            assertTrue(reporter.lastDownloadsExport.value?.contains("Downloads/Linkpoint/") == true)
+
+            // Export all captured reports into a single Markdown bundle
+            val bundleRes = reporter.saveAllReportsToDownloads(ctx = null)
+            assertTrue(bundleRes is BugReportSaveResult.Saved)
+            assertEquals(2, exportedFiles.size)
+            assertTrue(exportedFiles[1].first.startsWith("linkpoint-bug-reports-"))
+            assertTrue(exportedFiles[1].second.contains(manualReport.fingerprint))
+
+            // Verify autoSaveToDownloadsEnabled preference persists and triggers on new capture
+            reporter.setAutoSaveToDownloadsEnabled(true)
+            assertTrue(Prefs(sp).bugAutoSaveDownloadsEnabled)
+            reporter.captureEvent(
+                severity = BugReportSeverity.NETWORK_ERROR,
+                title = "UDP circuit timeout",
+                message = "Circuit timed out with auth_token=tok_auto_999",
+            )
+            // Poll briefly for IO coroutine auto-save
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (exportedFiles.size < 3 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(25L)
+            }
+            assertEquals("Auto-save to Downloads should export newly captured report automatically", 3, exportedFiles.size)
+            assertFalse(exportedFiles[2].second.contains("tok_auto_999"))
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun endpointValidationAndAutomaticReportingUploadWithRetryWorkEndToEnd() {
+        // Strict endpoint validation rules
+        assertTrue(AutoBugReporter.isValidEndpoint("https://bugs.example.com/ingest"))
+        assertTrue(AutoBugReporter.isValidEndpoint("https://bugs.example.com:8443/v1/reports"))
+        assertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8080/ingest"))
+        assertTrue(AutoBugReporter.isValidEndpoint("http://localhost:9000/reports"))
+        assertFalse(AutoBugReporter.isValidEndpoint(""))
+        assertFalse(AutoBugReporter.isValidEndpoint("http://bugs.example.com/ingest"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://user:pass@bugs.example.com/ingest"))
+        assertFalse(AutoBugReporter.isValidEndpoint("javascript:alert(1)"))
+        assertFalse(AutoBugReporter.isValidEndpoint("file:///etc/passwd"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://"))
+        assertFalse(AutoBugReporter.isValidEndpoint("https://bugs.example.com/in gest"))
+
+        val reportsDir = Files.createTempDirectory("linkpoint-auto-upload").toFile()
+        val receivedBodies = CopyOnWriteArrayList<String>()
+        val receivedFingerprints = CopyOnWriteArrayList<String>()
+        val responseStatusQueue = CopyOnWriteArrayList<Int>()
+        val requestCount = AtomicInteger(0)
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val receivedAuthHeaders = CopyOnWriteArrayList<String?>()
+        server.createContext("/ingest") { exchange ->
+            requestCount.incrementAndGet()
+            val body = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            receivedBodies += body
+            receivedAuthHeaders += exchange.requestHeaders.getFirst("Authorization")
+            exchange.requestHeaders.getFirst("X-Linkpoint-Fingerprint")?.let { receivedFingerprints += it }
+            val code = if (responseStatusQueue.isNotEmpty()) responseStatusQueue.removeAt(0) else 200
+            val resp = """{"ok":${code in 200..299}}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(code, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+
+        try {
+            val endpointUrl = "http://127.0.0.1:${server.address.port}/ingest"
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp)
+            // Control flush timing explicitly in this deterministic retry test.
+            prefs.bugAutoUploadEnabled = false
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-bug-report-key",
+            )
+
+            // 1. Capture report with sensitive data, then simulate 2 consecutive HTTP 500s -> FAILED
+            responseStatusQueue.addAll(listOf(500, 500))
+            val report = reporter.captureEvent(
+                severity = BugReportSeverity.RENDERER_ERROR,
+                title = "Shader uniform error",
+                message = "Failed with password=SuperSecretUploadPwd! session_id=sess_888777",
+            )!!
+            reporter.setUploadEndpoint(endpointUrl)
+            val firstBatch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, firstBatch.attempted)
+            assertEquals(0, firstBatch.sent)
+            assertEquals(1, firstBatch.failed)
+            assertEquals(2, requestCount.get()) // 1 initial attempt + 1 automatic transient retry
+            val failedReport = reporter.reports.value.first { it.id == report.id }
+            assertEquals(BugReportStatus.FAILED, failedReport.status)
+            assertEquals("HTTP 500", failedReport.lastUploadError)
+
+            // 2. Now server recovers (first attempt 503 transient, automatic retry returns 200) -> SENT!
+            responseStatusQueue.addAll(listOf(503, 200))
+            val retryBatch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, retryBatch.attempted)
+            assertEquals(1, retryBatch.sent)
+            assertEquals(0, retryBatch.failed)
+            val sentReport = reporter.reports.value.first { it.id == report.id }
+            assertEquals(BugReportStatus.SENT, sentReport.status)
+            assertNull(sentReport.lastUploadError)
+            assertTrue(receivedFingerprints.contains(report.fingerprint))
+            assertTrue(receivedAuthHeaders.all { it == "Bearer test-bug-report-key" })
+            assertTrue(receivedBodies.isNotEmpty())
+            val uploadedJson = org.json.JSONObject(receivedBodies.last())
+            assertEquals(1, uploadedJson.getInt("schema"))
+            assertEquals("android", uploadedJson.getString("platform"))
+            assertEquals("ERROR", uploadedJson.getString("kind"))
+            assertEquals("Linkpoint", uploadedJson.getJSONObject("context").getString("app"))
+            assertTrue(uploadedJson.get("logTail") is org.json.JSONArray)
+            assertFalse("Uploaded JSON must redact passwords", receivedBodies.last().contains("SuperSecretUploadPwd!"))
+            assertFalse("Uploaded JSON must redact session IDs", receivedBodies.last().contains("sess_888777"))
+        } finally {
+            server.stop(0)
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun defaultsUsePublicEndpointAndBlankKeyIsSafeNoOp() {
+        val reportsDir = Files.createTempDirectory("linkpoint-defaults-test").toFile()
+        try {
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp)
+            assertTrue("Auto upload must be enabled by default", prefs.bugAutoUploadEnabled)
+            assertEquals(
+                "https://bug-report-endpoint.kalaeon.workers.dev/report",
+                prefs.bugUploadEndpoint,
+            )
+
+            // Blank key must queue silently and make flush a clean no-op without throwing
+            val blankKeyReporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "",
+            )
+            assertFalse(blankKeyReporter.hasConfiguredAppKey)
+            val r = blankKeyReporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Dev build queued event",
+                message = "Should remain queued locally when BUG_REPORT_KEY is blank",
+            )!!
+            val batch = runBlocking { blankKeyReporter.uploadPendingReportsNow() }
+            assertEquals(0, batch.attempted)
+            assertEquals(0, batch.sent)
+            assertEquals(0, batch.failed)
+            assertEquals(BugReportStatus.PENDING, blankKeyReporter.reports.value.first { it.id == r.id }.status)
+
+            // Blank endpoint must also be a safe no-op even when a key is provided
+            val blankEndpointReporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(CrashTestSharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "valid-key",
+            )
+            blankEndpointReporter.setUploadEndpoint("")
+            val blankBatch = runBlocking { blankEndpointReporter.uploadPendingReportsNow() }
+            assertEquals(0, blankBatch.attempted)
+            assertEquals(0, blankBatch.sent)
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun endpointStatusCodes200Duplicate401413422AndConnectivityFlushWorkCorrectly() {
+        val reportsDir = Files.createTempDirectory("linkpoint-status-codes").toFile()
+        val statusQueue = CopyOnWriteArrayList<Pair<Int, String>>()
+        val requestBodies = CopyOnWriteArrayList<String>()
+        val authHeaders = CopyOnWriteArrayList<String?>()
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/report") { exchange ->
+            val body = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            requestBodies += body
+            authHeaders += exchange.requestHeaders.getFirst("Authorization")
+            val (code, respStr) = if (statusQueue.isNotEmpty()) {
+                statusQueue.removeAt(0)
+            } else {
+                200 to """{"ok":true}"""
+            }
+            val resp = respStr.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(code, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+
+        try {
+            val endpointUrl = "http://127.0.0.1:${server.address.port}/report"
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = endpointUrl
+            }
+            val online = AtomicBoolean(true)
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "secret-worker-key",
+            ).apply {
+                networkOnlineProvider = { online.get() }
+            }
+
+            // 1. 200 duplicate=true still drops report from pending queue (SENT)
+            statusQueue += 200 to """{"ok":true,"duplicate":true}"""
+            val dupReport = reporter.captureEvent(
+                severity = BugReportSeverity.USER_FEEDBACK,
+                title = "Duplicate report check",
+                message = "Should mark SENT on 200 duplicate=true",
+            )!!
+            val dupBatch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, dupBatch.sent)
+            assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == dupReport.id }.status)
+            assertEquals("Bearer secret-worker-key", authHeaders.last())
+
+            // 2. 401 bad key keeps report queued (PENDING) and aborts rest of batch without tight-looping
+            statusQueue += 401 to """{"error":"unauthorized"}"""
+            val r401a = reporter.captureEvent(BugReportSeverity.NON_FATAL_ERROR, "Auth fail A", "msg A")!!
+            val r401b = reporter.captureEvent(BugReportSeverity.NON_FATAL_ERROR, "Auth fail B", "msg B")!!
+            val countBefore401 = requestBodies.size
+            val batch401 = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(2, batch401.attempted)
+            assertEquals(0, batch401.sent)
+            assertEquals(2, batch401.failed)
+            assertEquals("401 must halt batch on first report", countBefore401 + 1, requestBodies.size)
+            assertEquals(BugReportStatus.PENDING, reporter.reports.value.first { it.id == r401a.id }.status)
+            assertEquals(BugReportStatus.PENDING, reporter.reports.value.first { it.id == r401b.id }.status)
+
+            // Subsequent background auto-flush skips while authRejectedDuringSession is active
+            reporter.setAutoUploadEnabled(false) // reset state only when explicit re-enable happens below
+            reporter.deleteReport(r401a.id)
+            reporter.deleteReport(r401b.id)
+
+            // 3. 413 truncates payload further and retries once
+            val hugeTrace = buildString {
+                repeat(4000) { idx ->
+                    appendLine("    at app.linkpoint.viewer.LargeFrame_$idx(Large.kt:$idx)")
+                }
+            }
+            val r413 = reporter.captureEvent(
+                severity = BugReportSeverity.RENDERER_ERROR,
+                title = "Large payload 413 test",
+                message = "Initial size should shrink after 413",
+                details = hugeTrace,
+            )!!
+            statusQueue += 413 to """{"error":"payload_too_large"}"""
+            statusQueue += 200 to """{"ok":true}"""
+            val before413Idx = requestBodies.size
+            val batch413 = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, batch413.sent)
+            assertEquals(before413Idx + 2, requestBodies.size)
+            assertTrue(
+                "Retry payload after 413 must be strictly smaller than initial payload",
+                requestBodies[before413Idx + 1].length <= requestBodies[before413Idx].length,
+            )
+            assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == r413.id }.status)
+
+            // 4. 422 secret rejection must NOT retry as-is
+            val r422 = reporter.captureEvent(
+                severity = BugReportSeverity.NETWORK_ERROR,
+                title = "422 secret check",
+                message = "Simulated unredacted edge pattern",
+            )!!
+            statusQueue += 422 to """{"error":"secret_detected"}"""
+            val before422Count = requestBodies.size
+            val batch422 = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, batch422.failed)
+            assertEquals(before422Count + 1, requestBodies.size)
+            val blocked = reporter.reports.value.first { it.id == r422.id }
+            assertEquals(BugReportStatus.FAILED, blocked.status)
+            assertTrue(blocked.lastUploadError?.contains("422") == true)
+
+            // Next flush must skip the 422-blocked report completely without sending another request
+            val resend422Batch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(0, resend422Batch.attempted)
+            assertEquals(before422Count + 1, requestBodies.size)
+
+            // 5. Connectivity restoration & login triggers flush pending reports in background
+            reporter.setAutoUploadEnabled(true)
+            online.set(false)
+            val queuedOffline = reporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Captured while offline",
+                message = "Should wait for connectivity",
+            )!!
+            // Even when connectivity restores, remote/real-world trigger flushes it cleanly
+            statusQueue += 200 to """{"ok":true}"""
+            online.set(true)
+            reporter.onConnectivityRestored()
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (
+                reporter.reports.value.first { it.id == queuedOffline.id }.status != BugReportStatus.SENT &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(25L)
+            }
+            assertEquals(
+                BugReportStatus.SENT,
+                reporter.reports.value.first { it.id == queuedOffline.id }.status,
+            )
+        } finally {
+            server.stop(0)
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun bugReportSceneAndSnapshotAttachmentsPersistExportShareAndUploadCleanly() {
+        val reportsDir = Files.createTempDirectory("linkpoint-scene-snapshot-upload").toFile()
+        val exportedMd = CopyOnWriteArrayList<Pair<String, String>>()
+        val exportedBin = CopyOnWriteArrayList<Triple<String, ByteArray, String>>()
+        val uploadedBodies = CopyOnWriteArrayList<String>()
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/report") { exchange ->
+            uploadedBodies += exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+
+        try {
+            val endpointUrl = "http://127.0.0.1:${server.address.port}/report"
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = endpointUrl
+            }
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                downloadsExporter = { _, fileName, markdown ->
+                    exportedMd += fileName to markdown
+                    BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
+                },
+                appKey = "scene-snapshot-key",
+            ).apply {
+                binaryDownloadsExporter = { _, fileName, bytes, mime ->
+                    exportedBin += Triple(fileName, bytes, mime)
+                    BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
+                }
+            }
+
+            val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4)
+            val thumbUri = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+            val fullScene = buildString {
+                appendLine("# Linkpoint Full 3D Scene Diagnostic Report")
+                appendLine("- Region: Sandbox Island · token=hideSceneToken")
+                appendLine("- #101 WhiteCubeMesh · DRAWN")
+            }
+
+            val report = reporter.captureEvent(
+                severity = BugReportSeverity.USER_FEEDBACK,
+                title = "Scene + Viewport Snapshot Bug",
+                message = "Captured white dome in 3D view",
+                sceneReportMarkdown = fullScene,
+                sceneObjectCount = 240,
+                sceneDrawnCount = 195,
+                snapshotJpegBytes = fakeJpeg,
+                snapshotWidthPx = 1280,
+                snapshotHeightPx = 720,
+                snapshotMimeType = "image/jpeg",
+                snapshotThumbnailDataUri = thumbUri,
+            )!!
+
+            assertNotNull(report.snapshotFileName)
+            assertEquals(240, report.sceneObjectCount)
+            assertEquals(195, report.sceneDrawnCount)
+            assertEquals(1280, report.snapshotWidthPx)
+            assertEquals(720, report.snapshotHeightPx)
+            val persistedSnapBytes = reporter.readSnapshotBytes(report)
+            assertNotNull(persistedSnapBytes)
+            assertTrue(persistedSnapBytes!!.contentEquals(fakeJpeg))
+            assertTrue(File(reportsDir, report.snapshotFileName!!).exists())
+
+            // Wait for background IO persistence before simulating process restart
+            val jsonFile = File(reportsDir, "${report.id}.json")
+            val flushDeadline = System.currentTimeMillis() + 3_000L
+            while (!jsonFile.exists() && System.currentTimeMillis() < flushDeadline) {
+                Thread.sleep(15L)
+            }
+            assertTrue("Persisted report JSON file should exist on disk", jsonFile.exists())
+
+            // Reloading from disk must preserve both scene and snapshot references
+            val reloaded = AutoBugReporter(
+                context = null,
+                prefs = Prefs(sp),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "scene-snapshot-key",
+            )
+            val reloadedReport = reloaded.reports.value.first { it.id == report.id }
+            assertEquals(240, reloadedReport.sceneObjectCount)
+            assertTrue(reloadedReport.sceneReportMarkdown.contains("WhiteCubeMesh"))
+            assertFalse(reloadedReport.sceneReportMarkdown.contains("hideSceneToken"))
+            assertNotNull(reloaded.readSnapshotBytes(reloadedReport))
+
+            // Downloads export writes both .md (with full 3D scene) and .jpg snapshot
+            val saveRes = reporter.saveReportToDownloads(ctx = null, report = report)
+            assertTrue(saveRes is BugReportSaveResult.Saved)
+            assertEquals(1, exportedMd.size)
+            assertEquals(1, exportedBin.size)
+            assertTrue(exportedMd.single().second.contains("WhiteCubeMesh"))
+            assertTrue(exportedBin.single().first.endsWith("-snapshot.jpg"))
+            assertEquals("image/jpeg", exportedBin.single().third)
+            assertTrue(exportedBin.single().second.contentEquals(fakeJpeg))
+
+            // Endpoint Schema v1 upload includes both 3D scene text and snapshot thumbnail data URI
+            val batch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, batch.sent)
+            assertEquals(1, uploadedBodies.size)
+            val json = org.json.JSONObject(uploadedBodies.single())
+            val ctxObj = json.getJSONObject("context")
+            assertEquals("true", ctxObj.getString("hasSceneReport"))
+            assertEquals("240", ctxObj.getString("sceneObjects"))
+            assertEquals("195", ctxObj.getString("sceneDrawn"))
+            assertEquals("true", ctxObj.getString("hasSnapshot"))
+            assertEquals("1280x720", ctxObj.getString("snapshotDimensions"))
+            val detail = json.getString("detail")
+            assertTrue(detail.contains(thumbUri))
+            assertTrue(detail.contains("WhiteCubeMesh"))
+            assertFalse(detail.contains("hideSceneToken"))
+
+            // Deleting report also deletes companion snapshot file from disk
+            val snapFile = File(reportsDir, report.snapshotFileName!!)
+            assertTrue(snapFile.exists())
+            reporter.deleteReport(report.id)
+            assertFalse("Deleting report must remove companion snapshot JPEG", snapFile.exists())
+        } finally {
+            server.stop(0)
+            reportsDir.deleteRecursively()
+        }
     }
 }

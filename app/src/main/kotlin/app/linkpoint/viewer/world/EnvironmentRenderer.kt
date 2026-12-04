@@ -80,26 +80,73 @@ class EnvironmentRenderer(
     private var starEntity = 0
     private var starVb: VertexBuffer? = null
     private var starIb: IndexBuffer? = null
+    private var skyInScene = false
+    private var waterInScene = false
+    private var skyLayerVisible = true
+    private var waterLayerVisible = true
     /** Whether the star field is currently in the scene: it is added on the
      * first successful bloom-texture bind and removed again if the bound id
      * moves to a map that has not landed yet, or while star_alpha is below
      * 0.001 — the viewer draws nothing with a null bloom texture and returns
      * early below the threshold (design §6, stars). */
     private var starInScene = false
+
+    val isSkyVisible: Boolean get() = skyInScene
+    val isCloudsActive: Boolean get() = cloudInScene
+    val isStarsActive: Boolean get() = starInScene
+    val isWaterVisible: Boolean get() = waterInScene
+
+    fun setLayerVisibility(showSky: Boolean, showWater: Boolean) {
+        skyLayerVisible = showSky
+        waterLayerVisible = showWater
+        if (skyEntity != 0) {
+            if (showSky && !skyInScene) {
+                scene.addEntity(skyEntity)
+                skyInScene = true
+            } else if (!showSky && skyInScene) {
+                scene.remove(skyEntity)
+                skyInScene = false
+            }
+        }
+        if (!showSky) {
+            if (cloudInScene && cloudEntity != 0) {
+                scene.remove(cloudEntity)
+                cloudInScene = false
+            }
+            if (starInScene && starEntity != 0) {
+                scene.remove(starEntity)
+                starInScene = false
+            }
+        }
+        if (waterEntity != 0) {
+            if (showWater && !waterInScene) {
+                scene.addEntity(waterEntity)
+                waterInScene = true
+            } else if (!showWater && waterInScene) {
+                scene.remove(waterEntity)
+                waterInScene = false
+            }
+        }
+    }
     /** Bloom-texture ids currently bound to uBloom / uBloomNext, so the bind
      * only re-issues when the bound id moves (same applied-id pattern as
      * WorldRenderer.refreshTextures). Null while the star field is off. */
     private var appliedBloom: UUID? = null
+    private var appliedBloomTex: Texture? = null
     private var appliedBloomNext: UUID? = null
+    private var appliedBloomNextTex: Texture? = null
     /** Sun/moon disc-texture ids currently bound to uSunTexture / uSunTextureNext /
      * uMoonTexture, so the bind only re-issues when the bound id moves (same
      * applied-id pattern as WorldRenderer.refreshTextures). Null while the
      * disc path is off. The moon binds the current texture only — the viewer
      * never cross-fades it (design §6, sun/moon discs). */
     private var appliedSun: UUID? = null
+    private var appliedSunTex: Texture? = null
     private var appliedSunNext: UUID? = null
+    private var appliedSunNextTex: Texture? = null
     private var appliedSunBlend = -1.0
     private var appliedMoon: UUID? = null
+    private var appliedMoonTex: Texture? = null
     private var sunDiscEnabled = false
     private var moonDiscEnabled = false
     /** Rainbow/halo texture ids currently bound to uRainbowTexture /
@@ -108,7 +155,9 @@ class EnvironmentRenderer(
      * term is off. Neither texture cross-fades — the viewer binds the current
      * texture only (design §6, halo/rainbow, W-8). */
     private var appliedRainbow: UUID? = null
+    private var appliedRainbowTex: Texture? = null
     private var appliedHalo: UUID? = null
+    private var appliedHaloTex: Texture? = null
     private var rainbowEnabled = false
     private var haloEnabled = false
     /** Whether the cloud renderable is currently in the scene: it is added on the first
@@ -120,7 +169,9 @@ class EnvironmentRenderer(
      * only re-issues when the bound id moves (same applied-id pattern as
      * WorldRenderer.refreshTextures). Null while the cloud layer is off. */
     private var appliedCloudNoise: UUID? = null
+    private var appliedCloudNoiseTex: Texture? = null
     private var appliedCloudNoiseNext: UUID? = null
+    private var appliedCloudNoiseNextTex: Texture? = null
     private var appliedCloudBlend = -1.0
     /**
      * Accumulated cloud scroll delta (LLEnvironment::mCloudScrollDelta, design §6):
@@ -135,7 +186,9 @@ class EnvironmentRenderer(
      * only re-issues when the bound id moves (same applied-id pattern as
      * WorldRenderer.refreshTextures). Null while the map path is off. */
     private var appliedNormalMap: UUID? = null
+    private var appliedNormalMapTex: Texture? = null
     private var appliedNormalMap2: UUID? = null
+    private var appliedNormalMap2Tex: Texture? = null
     private var normalMapEnabled = false
     /** Reflections cubemap currently bound to water.mat's uEnvironmentMap
      * (design §6, W-3, session 209), by texture identity — the cubemap is
@@ -238,9 +291,13 @@ class EnvironmentRenderer(
         skyMi.setParameter("uSunTexture", materials.white, materials.sampler)
         skyMi.setParameter("uSunTextureNext", materials.white, materials.sampler)
         skyMi.setParameter("uMoonTexture", materials.white, materials.sampler)
+        skyMi.setParameter("uRainbowTexture", materials.white, materials.sampler)
+        skyMi.setParameter("uHaloTexture", materials.white, materials.sampler)
         skyMi.setParameter("uSunBlend", 0f)
         skyMi.setParameter("uUseSunTexture", 0f)
         skyMi.setParameter("uUseMoonTexture", 0f)
+        skyMi.setParameter("uUseRainbowTexture", 0f)
+        skyMi.setParameter("uUseHaloTexture", 0f)
     }
 
     private fun buildSky() {
@@ -256,7 +313,10 @@ class EnvironmentRenderer(
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, skyMi)
             .culling(false).priority(0).castShadows(false).receiveShadows(false).build(engine, e)
-        scene.addEntity(e)
+        if (skyLayerVisible) {
+            scene.addEntity(e)
+            skyInScene = true
+        }
         skyEntity = e; skyVb = vb; skyIb = ib
     }
 
@@ -335,7 +395,10 @@ class EnvironmentRenderer(
             // region water never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, e)
-        scene.addEntity(e)
+        if (waterLayerVisible) {
+            scene.addEntity(e)
+            waterInScene = true
+        }
         waterEntity = e; waterVb = vb; waterIb = ib
     }
 
@@ -500,18 +563,26 @@ class EnvironmentRenderer(
         val nxt = if (s.waterNext.normalMap != s.water.normalMap) gpuTextures.get(s.waterNext.normalMap) else cur
         val bind = resolveWaterNormalBind(s.water.normalMap, s.waterNext.normalMap, cur != null, nxt != null)
         if (bind.useNormalMap) {
-            if (appliedNormalMap != bind.currentId) {
-                waterMi.setParameter("uNormalMap", cur!!.texture, materials.sampler)
+            val curTex = cur!!.texture
+            val nxtTex = (nxt ?: cur).texture
+            if (appliedNormalMap != bind.currentId || appliedNormalMapTex !== curTex) {
+                waterMi.setParameter("uNormalMap", curTex, materials.sampler)
                 appliedNormalMap = bind.currentId
+                appliedNormalMapTex = curTex
             }
-            if (appliedNormalMap2 != bind.nextId) {
-                waterMi.setParameter("uNormalMap2", (nxt ?: cur!!).texture, materials.sampler)
+            if (appliedNormalMap2 != bind.nextId || appliedNormalMap2Tex !== nxtTex) {
+                waterMi.setParameter("uNormalMap2", nxtTex, materials.sampler)
                 appliedNormalMap2 = bind.nextId
+                appliedNormalMap2Tex = nxtTex
             }
             if (!normalMapEnabled) { waterMi.setParameter("uUseNormalMap", 1f); normalMapEnabled = true }
         } else if (normalMapEnabled) {
+            waterMi.setParameter("uNormalMap", materials.white, materials.sampler)
+            waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
             waterMi.setParameter("uUseNormalMap", 0f)
-            normalMapEnabled = false; appliedNormalMap = null; appliedNormalMap2 = null
+            normalMapEnabled = false
+            appliedNormalMap = null; appliedNormalMapTex = null
+            appliedNormalMap2 = null; appliedNormalMap2Tex = null
         }
     }
 
@@ -578,18 +649,29 @@ class EnvironmentRenderer(
     }
 
     private fun bindCloudNoise(s: EnvSample) {
+        if (!skyLayerVisible) {
+            if (cloudInScene && cloudEntity != 0) {
+                scene.remove(cloudEntity)
+                cloudInScene = false
+            }
+            return
+        }
         val cur = gpuTextures.get(s.sky.cloudId)
         val nxt = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.get(s.skyNext.cloudId) else cur
         val bind = resolveCloudBind(s.sky.cloudId, s.skyNext.cloudId, cur != null, nxt != null, s.sky.cloudScrollRate, s.skyBlend)
         if (bind.bind) {
             if (!cloudInScene) { scene.addEntity(cloudEntity); cloudInScene = true }
-            if (appliedCloudNoise != bind.currentId) {
-                cloudMi.setParameter("uCloudNoise", cur!!.texture, materials.sampler)
+            val curTex = cur!!.texture
+            val nxtTex = (nxt ?: cur).texture
+            if (appliedCloudNoise != bind.currentId || appliedCloudNoiseTex !== curTex) {
+                cloudMi.setParameter("uCloudNoise", curTex, materials.sampler)
                 appliedCloudNoise = bind.currentId
+                appliedCloudNoiseTex = curTex
             }
-            if (appliedCloudNoiseNext != bind.nextId) {
-                cloudMi.setParameter("uCloudNoiseNext", (nxt ?: cur!!).texture, materials.sampler)
+            if (appliedCloudNoiseNext != bind.nextId || appliedCloudNoiseNextTex !== nxtTex) {
+                cloudMi.setParameter("uCloudNoiseNext", nxtTex, materials.sampler)
                 appliedCloudNoiseNext = bind.nextId
+                appliedCloudNoiseNextTex = nxtTex
             }
             if (appliedCloudBlend != bind.blendFactor) {
                 cloudMi.setParameter("uBlendFactor", bind.blendFactor.toFloat())
@@ -597,7 +679,12 @@ class EnvironmentRenderer(
             }
         } else if (cloudInScene) {
             scene.remove(cloudEntity)
-            cloudInScene = false; appliedCloudNoise = null; appliedCloudNoiseNext = null; appliedCloudBlend = -1.0
+            cloudMi.setParameter("uCloudNoise", materials.white, materials.sampler)
+            cloudMi.setParameter("uCloudNoiseNext", materials.white, materials.sampler)
+            cloudInScene = false
+            appliedCloudNoise = null; appliedCloudNoiseTex = null
+            appliedCloudNoiseNext = null; appliedCloudNoiseNextTex = null
+            appliedCloudBlend = -1.0
         }
     }
 
@@ -622,26 +709,41 @@ class EnvironmentRenderer(
      * constant rotation offset differs, which is unobservable.
      */
     private fun bindStarBloom(s: EnvSample, timeSeconds: Float) {
+        if (!skyLayerVisible) {
+            if (starInScene && starEntity != 0) {
+                scene.remove(starEntity)
+                starInScene = false
+            }
+            return
+        }
         val alpha = starAlpha(s.sky.starBrightness)
         val cur = gpuTextures.get(s.sky.bloomId)
         val nxt = if (s.skyNext.bloomId != s.sky.bloomId) gpuTextures.get(s.skyNext.bloomId) else cur
         val bind = resolveStarBind(s.sky.bloomId, s.skyNext.bloomId, cur != null, nxt != null, alpha)
         if (bind.bind) {
             if (!starInScene) { scene.addEntity(starEntity); starInScene = true }
-            if (appliedBloom != bind.currentId) {
-                starsMi.setParameter("uBloom", cur!!.texture, materials.sampler)
+            val curTex = cur!!.texture
+            val nxtTex = (nxt ?: cur).texture
+            if (appliedBloom != bind.currentId || appliedBloomTex !== curTex) {
+                starsMi.setParameter("uBloom", curTex, materials.sampler)
                 appliedBloom = bind.currentId
+                appliedBloomTex = curTex
             }
-            if (appliedBloomNext != bind.nextId) {
-                starsMi.setParameter("uBloomNext", (nxt ?: cur!!).texture, materials.sampler)
+            if (appliedBloomNext != bind.nextId || appliedBloomNextTex !== nxtTex) {
+                starsMi.setParameter("uBloomNext", nxtTex, materials.sampler)
                 appliedBloomNext = bind.nextId
+                appliedBloomNextTex = nxtTex
             }
             starsMi.setParameter("uCustomAlpha", alpha.toFloat())
             starsMi.setParameter("uStarTime", timeSeconds)
             starsMi.setParameter("uStarAngle", timeSeconds * 0.01f)
         } else if (starInScene) {
             scene.remove(starEntity)
-            starInScene = false; appliedBloom = null; appliedBloomNext = null
+            starsMi.setParameter("uBloom", materials.white, materials.sampler)
+            starsMi.setParameter("uBloomNext", materials.white, materials.sampler)
+            starInScene = false
+            appliedBloom = null; appliedBloomTex = null
+            appliedBloomNext = null; appliedBloomNextTex = null
         }
     }
 
@@ -674,13 +776,17 @@ class EnvironmentRenderer(
             else -> null
         }
         if (bind.bindSun) {
-            if (appliedSun != bind.sunCurrentId) {
-                skyMi.setParameter("uSunTexture", sunTexFor(bind.sunCurrentId)!!.texture, materials.sampler)
+            val sunTex = sunTexFor(bind.sunCurrentId)!!.texture
+            val sunNxt = sunTexFor(bind.sunNextId)!!.texture
+            if (appliedSun != bind.sunCurrentId || appliedSunTex !== sunTex) {
+                skyMi.setParameter("uSunTexture", sunTex, materials.sampler)
                 appliedSun = bind.sunCurrentId
+                appliedSunTex = sunTex
             }
-            if (appliedSunNext != bind.sunNextId) {
-                skyMi.setParameter("uSunTextureNext", sunTexFor(bind.sunNextId)!!.texture, materials.sampler)
+            if (appliedSunNext != bind.sunNextId || appliedSunNextTex !== sunNxt) {
+                skyMi.setParameter("uSunTextureNext", sunNxt, materials.sampler)
                 appliedSunNext = bind.sunNextId
+                appliedSunNextTex = sunNxt
             }
             if (appliedSunBlend != bind.sunBlend) {
                 skyMi.setParameter("uSunBlend", bind.sunBlend.toFloat())
@@ -688,18 +794,26 @@ class EnvironmentRenderer(
             }
             if (!sunDiscEnabled) { skyMi.setParameter("uUseSunTexture", 1f); sunDiscEnabled = true }
         } else if (sunDiscEnabled) {
+            skyMi.setParameter("uSunTexture", materials.white, materials.sampler)
+            skyMi.setParameter("uSunTextureNext", materials.white, materials.sampler)
             skyMi.setParameter("uUseSunTexture", 0f)
-            sunDiscEnabled = false; appliedSun = null; appliedSunNext = null; appliedSunBlend = -1.0
+            sunDiscEnabled = false
+            appliedSun = null; appliedSunTex = null
+            appliedSunNext = null; appliedSunNextTex = null
+            appliedSunBlend = -1.0
         }
         if (bind.bindMoon) {
-            if (appliedMoon != bind.moonCurrentId) {
-                skyMi.setParameter("uMoonTexture", moonCurTex!!.texture, materials.sampler)
+            val moonTex = moonCurTex!!.texture
+            if (appliedMoon != bind.moonCurrentId || appliedMoonTex !== moonTex) {
+                skyMi.setParameter("uMoonTexture", moonTex, materials.sampler)
                 appliedMoon = bind.moonCurrentId
+                appliedMoonTex = moonTex
             }
             if (!moonDiscEnabled) { skyMi.setParameter("uUseMoonTexture", 1f); moonDiscEnabled = true }
         } else if (moonDiscEnabled) {
+            skyMi.setParameter("uMoonTexture", materials.white, materials.sampler)
             skyMi.setParameter("uUseMoonTexture", 0f)
-            moonDiscEnabled = false; appliedMoon = null
+            moonDiscEnabled = false; appliedMoon = null; appliedMoonTex = null
         }
     }
 
@@ -728,29 +842,146 @@ class EnvironmentRenderer(
         skyMi.setParameter("uDropletRadius", bind.dropletRadius.toFloat())
         skyMi.setParameter("uIceLevel", bind.iceLevel.toFloat())
         if (bind.bindRainbow) {
-            if (appliedRainbow != bind.rainbowId) {
-                skyMi.setParameter("uRainbowTexture", rainbowTex!!.texture, materials.sampler)
+            val rTex = rainbowTex!!.texture
+            if (appliedRainbow != bind.rainbowId || appliedRainbowTex !== rTex) {
+                skyMi.setParameter("uRainbowTexture", rTex, materials.sampler)
                 appliedRainbow = bind.rainbowId
+                appliedRainbowTex = rTex
             }
             if (!rainbowEnabled) { skyMi.setParameter("uUseRainbowTexture", 1f); rainbowEnabled = true }
         } else if (rainbowEnabled) {
+            skyMi.setParameter("uRainbowTexture", materials.white, materials.sampler)
             skyMi.setParameter("uUseRainbowTexture", 0f)
-            rainbowEnabled = false; appliedRainbow = null
+            rainbowEnabled = false; appliedRainbow = null; appliedRainbowTex = null
         }
         if (bind.bindHalo) {
-            if (appliedHalo != bind.haloId) {
-                skyMi.setParameter("uHaloTexture", haloTex!!.texture, materials.sampler)
+            val hTex = haloTex!!.texture
+            if (appliedHalo != bind.haloId || appliedHaloTex !== hTex) {
+                skyMi.setParameter("uHaloTexture", hTex, materials.sampler)
                 appliedHalo = bind.haloId
+                appliedHaloTex = hTex
             }
             if (!haloEnabled) { skyMi.setParameter("uUseHaloTexture", 1f); haloEnabled = true }
         } else if (haloEnabled) {
+            skyMi.setParameter("uHaloTexture", materials.white, materials.sampler)
             skyMi.setParameter("uUseHaloTexture", 0f)
-            haloEnabled = false; appliedHalo = null
+            haloEnabled = false; appliedHalo = null; appliedHaloTex = null
+        }
+    }
+
+    /** Rebind or safely unbind any environment sampler referencing [oldTexture] before Filament destroys it. */
+    fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
+        val target = replacement ?: materials.white
+        if (appliedNormalMapTex === oldTexture || appliedNormalMap2Tex === oldTexture) {
+            if (appliedNormalMapTex === oldTexture) {
+                waterMi.setParameter("uNormalMap", target, materials.sampler)
+                appliedNormalMapTex = replacement
+                if (replacement == null) appliedNormalMap = null
+            }
+            if (appliedNormalMap2Tex === oldTexture) {
+                waterMi.setParameter("uNormalMap2", target, materials.sampler)
+                appliedNormalMap2Tex = replacement
+                if (replacement == null) appliedNormalMap2 = null
+            }
+            if (replacement == null && normalMapEnabled) {
+                waterMi.setParameter("uUseNormalMap", 0f)
+                normalMapEnabled = false
+            }
+        }
+        if (appliedCloudNoiseTex === oldTexture || appliedCloudNoiseNextTex === oldTexture) {
+            if (appliedCloudNoiseTex === oldTexture) {
+                cloudMi.setParameter("uCloudNoise", target, materials.sampler)
+                appliedCloudNoiseTex = replacement
+                if (replacement == null) appliedCloudNoise = null
+            }
+            if (appliedCloudNoiseNextTex === oldTexture) {
+                cloudMi.setParameter("uCloudNoiseNext", target, materials.sampler)
+                appliedCloudNoiseNextTex = replacement
+                if (replacement == null) appliedCloudNoiseNext = null
+            }
+            if (replacement == null && cloudInScene) {
+                scene.remove(cloudEntity)
+                cloudInScene = false
+                appliedCloudBlend = -1.0
+            }
+        }
+        if (appliedBloomTex === oldTexture || appliedBloomNextTex === oldTexture) {
+            if (appliedBloomTex === oldTexture) {
+                starsMi.setParameter("uBloom", target, materials.sampler)
+                appliedBloomTex = replacement
+                if (replacement == null) appliedBloom = null
+            }
+            if (appliedBloomNextTex === oldTexture) {
+                starsMi.setParameter("uBloomNext", target, materials.sampler)
+                appliedBloomNextTex = replacement
+                if (replacement == null) appliedBloomNext = null
+            }
+            if (replacement == null && starInScene) {
+                scene.remove(starEntity)
+                starInScene = false
+            }
+        }
+        if (appliedSunTex === oldTexture || appliedSunNextTex === oldTexture) {
+            if (appliedSunTex === oldTexture) {
+                skyMi.setParameter("uSunTexture", target, materials.sampler)
+                appliedSunTex = replacement
+                if (replacement == null) appliedSun = null
+            }
+            if (appliedSunNextTex === oldTexture) {
+                skyMi.setParameter("uSunTextureNext", target, materials.sampler)
+                appliedSunNextTex = replacement
+                if (replacement == null) appliedSunNext = null
+            }
+            if (replacement == null && sunDiscEnabled) {
+                skyMi.setParameter("uUseSunTexture", 0f)
+                sunDiscEnabled = false
+                appliedSunBlend = -1.0
+            }
+        }
+        if (appliedMoonTex === oldTexture) {
+            skyMi.setParameter("uMoonTexture", target, materials.sampler)
+            appliedMoonTex = replacement
+            if (replacement == null) {
+                appliedMoon = null
+                if (moonDiscEnabled) { skyMi.setParameter("uUseMoonTexture", 0f); moonDiscEnabled = false }
+            }
+        }
+        if (appliedRainbowTex === oldTexture) {
+            skyMi.setParameter("uRainbowTexture", target, materials.sampler)
+            appliedRainbowTex = replacement
+            if (replacement == null) {
+                appliedRainbow = null
+                if (rainbowEnabled) { skyMi.setParameter("uUseRainbowTexture", 0f); rainbowEnabled = false }
+            }
+        }
+        if (appliedHaloTex === oldTexture) {
+            skyMi.setParameter("uHaloTexture", target, materials.sampler)
+            appliedHaloTex = replacement
+            if (replacement == null) {
+                appliedHalo = null
+                if (haloEnabled) { skyMi.setParameter("uUseHaloTexture", 0f); haloEnabled = false }
+            }
         }
     }
 
     fun destroy() {
-        for (e in listOf(skyEntity, waterEntity, cloudEntity, starEntity)) if (e != 0) { scene.remove(e); engine.destroyEntity(e); EntityManager.get().destroy(e) }
+        if (skyEntity != 0) {
+            if (skyInScene) scene.remove(skyEntity)
+            engine.destroyEntity(skyEntity); EntityManager.get().destroy(skyEntity)
+        }
+        if (waterEntity != 0) {
+            if (waterInScene) scene.remove(waterEntity)
+            engine.destroyEntity(waterEntity); EntityManager.get().destroy(waterEntity)
+        }
+        if (cloudEntity != 0) {
+            if (cloudInScene) scene.remove(cloudEntity)
+            engine.destroyEntity(cloudEntity); EntityManager.get().destroy(cloudEntity)
+        }
+        if (starEntity != 0) {
+            if (starInScene) scene.remove(starEntity)
+            engine.destroyEntity(starEntity); EntityManager.get().destroy(starEntity)
+        }
+        skyInScene = false; waterInScene = false; cloudInScene = false; starInScene = false
         skyVb?.let { engine.destroyVertexBuffer(it) }; skyIb?.let { engine.destroyIndexBuffer(it) }
         waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
         cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }

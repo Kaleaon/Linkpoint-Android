@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -33,10 +34,13 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Automatic crash, native-exit/ANR, coroutine, renderer, and user bug-reporting engine.
@@ -47,8 +51,8 @@ import kotlinx.coroutines.launch
  * - On Android 11+ (API 30+), inspects [ActivityManager.getHistoricalProcessExitReasons] on startup
  *   to automatically capture native C++ (Filament / WebRTC) crashes and ANRs from the previous run.
  * - Deduplicates repeated errors via SHA-256 fingerprint, attaches sanitized breadcrumbs + mobile
- *   `.filamat` shader status, supports one-tap GitHub issue creation against `Kaleaon/Linkpoint-Android`,
- *   and optionally auto-uploads to a configured HTTPS endpoint.
+ *   `.filamat` shader status, and performs hands-off background Schema v1 POSTs with Bearer auth
+ *   to [DEFAULT_ENDPOINT] while keeping GitHub issue creation and Downloads export available.
  */
 class AutoBugReporter(
     private val context: Context?,
@@ -56,6 +60,8 @@ class AutoBugReporter(
     private val reportsDir: File,
     installDefaultHandler: Boolean = true,
     private val urlLauncher: ((Context?, String) -> Boolean)? = null,
+    private val downloadsExporter: ((Context?, String, String) -> BugReportSaveResult)? = null,
+    private val appKey: String = BuildConfig.BUG_REPORT_KEY,
 ) {
     constructor(
         context: Context,
@@ -66,6 +72,8 @@ class AutoBugReporter(
         reportsDir = File(context.filesDir, "bug_reports"),
         installDefaultHandler = true,
         urlLauncher = null,
+        downloadsExporter = null,
+        appKey = BuildConfig.BUG_REPORT_KEY,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -73,6 +81,9 @@ class AutoBugReporter(
     private val breadcrumbLock = Any()
     private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
     private val storeLock = Any()
+    private val uploadMutex = Mutex()
+    private val autoExportedReportIds = HashSet<String>()
+    @Volatile private var authRejectedDuringSession = false
 
     private val _reports = MutableStateFlow<List<BugReport>>(emptyList())
     val reports: StateFlow<List<BugReport>> = _reports.asStateFlow()
@@ -81,20 +92,51 @@ class AutoBugReporter(
     private val _pendingCrashPrompt = MutableStateFlow<BugReport?>(null)
     val pendingCrashPrompt: StateFlow<BugReport?> = _pendingCrashPrompt.asStateFlow()
 
+    private val _uploadingReports = MutableStateFlow(false)
+    val uploadingReports: StateFlow<Boolean> = _uploadingReports.asStateFlow()
+
+    private val _lastUploadSummary = MutableStateFlow<String?>(null)
+    val lastUploadSummary: StateFlow<String?> = _lastUploadSummary.asStateFlow()
+
+    private val _lastDownloadsExport = MutableStateFlow<String?>(null)
+    val lastDownloadsExport: StateFlow<String?> = _lastDownloadsExport.asStateFlow()
+
     val autoCaptureEnabled = MutableStateFlow(prefs.bugAutoCaptureEnabled)
     val autoUploadEnabled = MutableStateFlow(prefs.bugAutoUploadEnabled)
+    val autoSaveToDownloadsEnabled = MutableStateFlow(prefs.bugAutoSaveDownloadsEnabled)
     val uploadEndpoint = MutableStateFlow(prefs.bugUploadEndpoint)
+    val hasConfiguredAppKey: Boolean get() = appKey.isNotBlank()
 
-    /** Live context providers attached once [ViewerHost] finishes initializing. */
+    /** Optional binary Downloads exporter hook for Robolectric / JVM tests. */
+    @Volatile var binaryDownloadsExporter: ((Context?, String, ByteArray, String) -> BugReportSaveResult)? = null
+
+    /** Live context & connectivity providers attached once [ViewerHost] finishes initializing. */
     @Volatile var contextProvider: (() -> SessionContextSnapshot)? = null
+    @Volatile var networkOnlineProvider: () -> Boolean = { true }
 
     data class SessionContextSnapshot(
+        val gridName: String = "—",
+        val avatarName: String = "—",
         val regionName: String = "—",
         val connectionState: String = "—",
         val layoutPack: String = "—",
         val palette: String = "—",
         val telemetryLines: List<String> = emptyList(),
     )
+
+    data class UploadBatchResult(
+        val attempted: Int,
+        val sent: Int,
+        val failed: Int,
+    )
+
+    private sealed class UploadOutcome {
+        data object Sent : UploadOutcome()
+        data object AuthRejected : UploadOutcome()
+        data object DroppedTooLarge : UploadOutcome()
+        data object SecretRejected : UploadOutcome()
+        data class TransientFailure(val error: String) : UploadOutcome()
+    }
 
     val coroutineExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         Log.e(TAG, "Uncaught coroutine exception", throwable)
@@ -120,8 +162,14 @@ class AutoBugReporter(
             )
         }
         recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${BuildConfig.VERSION_NAME})")
-        if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
-            uploadPendingReportsAsync()
+        // Launch flush first so any crash queue persisted by a previous run uploads in the background.
+        if (autoUploadEnabled.value) {
+            uploadPendingReportsAsync("launch")
+        }
+        if (autoSaveToDownloadsEnabled.value) {
+            _pendingCrashPrompt.value?.let { pendingCrash ->
+                autoSaveReportToDownloadsAsync(pendingCrash)
+            }
         }
     }
 
@@ -134,17 +182,40 @@ class AutoBugReporter(
     fun setAutoUploadEnabled(enabled: Boolean) {
         prefs.bugAutoUploadEnabled = enabled
         autoUploadEnabled.value = enabled
+        authRejectedDuringSession = false
+        recordBreadcrumb("settings", "Automatic bug upload ${if (enabled) "enabled" else "disabled"}")
         if (enabled && isValidEndpoint(uploadEndpoint.value)) {
-            uploadPendingReportsAsync()
+            uploadPendingReportsAsync("settings")
         }
+    }
+
+    fun setAutoSaveToDownloadsEnabled(enabled: Boolean) {
+        prefs.bugAutoSaveDownloadsEnabled = enabled
+        autoSaveToDownloadsEnabled.value = enabled
+        recordBreadcrumb("settings", "Auto-save bug reports to Downloads ${if (enabled) "enabled" else "disabled"}")
     }
 
     fun setUploadEndpoint(url: String) {
         val trimmed = url.trim()
         prefs.bugUploadEndpoint = trimmed
         uploadEndpoint.value = trimmed
+        authRejectedDuringSession = false
         if (autoUploadEnabled.value && isValidEndpoint(trimmed)) {
-            uploadPendingReportsAsync()
+            uploadPendingReportsAsync("endpoint_updated")
+        }
+    }
+
+    /** Trigger a background flush after login completes (`ConnectionState.CONNECTED`). */
+    fun onLoginCompleted() {
+        if (autoUploadEnabled.value) {
+            uploadPendingReportsAsync("login")
+        }
+    }
+
+    /** Trigger a background flush when device internet connectivity returns. */
+    fun onConnectivityRestored() {
+        if (autoUploadEnabled.value) {
+            uploadPendingReportsAsync("connectivity")
         }
     }
 
@@ -186,9 +257,24 @@ class AutoBugReporter(
         message: String,
         details: String = "",
         userNotes: String = "",
+        sceneReportMarkdown: String = "",
+        sceneObjectCount: Int = 0,
+        sceneDrawnCount: Int = 0,
+        snapshotJpegBytes: ByteArray? = null,
+        snapshotWidthPx: Int = 0,
+        snapshotHeightPx: Int = 0,
+        snapshotMimeType: String? = null,
+        snapshotThumbnailDataUri: String? = null,
     ): BugReport? {
         if (!autoCaptureEnabled.value && severity != BugReportSeverity.USER_FEEDBACK) return null
+        val reportId = java.util.UUID.randomUUID().toString()
+        val storedSnapName = if (snapshotJpegBytes != null && snapshotJpegBytes.isNotEmpty()) {
+            writeSnapshotAttachmentFile(reportId, snapshotJpegBytes)
+        } else {
+            null
+        }
         val report = buildReport(
+            id = reportId,
             severity = severity,
             title = title,
             exceptionClass = null,
@@ -196,8 +282,51 @@ class AutoBugReporter(
             stackTrace = details,
             threadName = Thread.currentThread().name,
             userNotes = userNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotFileName = storedSnapName,
+            snapshotWidthPx = if (storedSnapName != null || !snapshotThumbnailDataUri.isNullOrBlank()) snapshotWidthPx else 0,
+            snapshotHeightPx = if (storedSnapName != null || !snapshotThumbnailDataUri.isNullOrBlank()) snapshotHeightPx else 0,
+            snapshotMimeType = if (storedSnapName != null || !snapshotThumbnailDataUri.isNullOrBlank()) (snapshotMimeType ?: "image/jpeg") else null,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
         )
         return persistAndPublish(report, syncToDisk = false)
+    }
+
+    /** Returns the verified local snapshot image file stored alongside a [BugReport], or null. */
+    fun snapshotFileFor(report: BugReport): File? {
+        val rawName = BugReportSanitizer.sanitizeReport(report).snapshotFileName ?: return null
+        val candidate = File(reportsDir, rawName)
+        return candidate.takeIf { it.parentFile?.absolutePath == reportsDir.absolutePath && it.exists() && it.isFile }
+    }
+
+    /** Reads the full-resolution companion snapshot JPEG bytes for [report], if present on disk. */
+    fun readSnapshotBytes(report: BugReport): ByteArray? =
+        runCatching { snapshotFileFor(report)?.readBytes() }.getOrNull()
+
+    private fun writeSnapshotAttachmentFile(reportId: String, bytes: ByteArray): String? {
+        return try {
+            reportsDir.mkdirs()
+            val fileName = "${reportId}.snapshot.jpg"
+            val target = File(reportsDir, fileName)
+            writeBytesDurably(target, bytes, forceSync = false)
+            fileName
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed writing snapshot attachment for $reportId", t)
+            null
+        }
+    }
+
+    private fun deleteReportFilesLocked(report: BugReport) {
+        File(reportsDir, "${report.id}.json").delete()
+        File(reportsDir, "${report.id}.snapshot.jpg").delete()
+        report.snapshotFileName?.let { safeName ->
+            val snapFile = File(reportsDir, safeName)
+            if (snapFile.parentFile?.absolutePath == reportsDir.absolutePath) {
+                snapFile.delete()
+            }
+        }
     }
 
     fun updateUserNotes(reportId: String, notes: String) {
@@ -332,6 +461,14 @@ class AutoBugReporter(
         summary: String,
         notes: String,
         maxEncodedUrlLength: Int = GitHubBugReportBuilder.DEFAULT_MAX_ENCODED_URL_LENGTH,
+        sceneReportMarkdown: String = "",
+        sceneObjectCount: Int = 0,
+        sceneDrawnCount: Int = 0,
+        snapshotJpegBytes: ByteArray? = null,
+        snapshotWidthPx: Int = 0,
+        snapshotHeightPx: Int = 0,
+        snapshotMimeType: String? = null,
+        snapshotThumbnailDataUri: String? = null,
     ): GitHubIssuePayload {
         val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${BuildConfig.VERSION_NAME}" }
         val cleanNotes = notes.trim()
@@ -340,6 +477,14 @@ class AutoBugReporter(
             title = cleanSummary,
             message = cleanNotes.ifBlank { cleanSummary },
             userNotes = cleanNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotJpegBytes = snapshotJpegBytes,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
         ) ?: buildReport(
             severity = BugReportSeverity.USER_FEEDBACK,
             title = cleanSummary,
@@ -348,6 +493,13 @@ class AutoBugReporter(
             stackTrace = "",
             threadName = Thread.currentThread().name,
             userNotes = cleanNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
         )
         return sendBugReportToGitHub(
             ctx = ctx,
@@ -359,7 +511,11 @@ class AutoBugReporter(
 
     fun deleteReport(reportId: String) {
         synchronized(storeLock) {
-            File(reportsDir, "$reportId.json").delete()
+            _reports.value.firstOrNull { it.id == reportId }?.let { deleteReportFilesLocked(it) }
+                ?: run {
+                    File(reportsDir, "$reportId.json").delete()
+                    File(reportsDir, "$reportId.snapshot.jpg").delete()
+                }
             val remaining = _reports.value.filterNot { it.id == reportId }
             _reports.value = remaining
             val nextPending = selectPendingCrash(remaining, preferredId = prefs.unacknowledgedCrashId)
@@ -377,56 +533,230 @@ class AutoBugReporter(
         }
     }
 
-    fun uploadPendingReportsAsync() {
+    fun uploadPendingReportsAsync(reason: String = "manual") {
         val endpoint = uploadEndpoint.value.trim()
-        if (!isValidEndpoint(endpoint)) return
+        if (!isValidEndpoint(endpoint) || appKey.isBlank()) return
+        if (authRejectedDuringSession && reason != "manual") return
         scope.launch {
-            val pending = _reports.value.filter {
-                it.status == BugReportStatus.PENDING || it.status == BugReportStatus.FAILED
+            flushPendingInternal(isManual = false)
+        }
+    }
+
+    /**
+     * Uploads all pending/retriable sanitized reports as Schema v1 JSON with `Authorization: Bearer`
+     * to the configured collector endpoint, updating [uploadingReports] and [lastUploadSummary].
+     */
+    suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
+
+    private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = uploadMutex.withLock {
+        val endpoint = uploadEndpoint.value.trim()
+        if (!isValidEndpoint(endpoint)) {
+            _lastUploadSummary.value = "Configure a valid HTTPS reporting endpoint first."
+            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+        }
+        if (appKey.isBlank()) {
+            _lastUploadSummary.value = "Ingest key not configured; reports remain safely queued on device."
+            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+        }
+        if (!isManual && authRejectedDuringSession) {
+            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+        }
+        if (!isManual && !networkOnlineProvider() && !isLoopbackEndpoint(endpoint)) {
+            _lastUploadSummary.value = "Offline — pending bug reports queued until connectivity returns."
+            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+        }
+        val currentVersion = currentAppVersionLabel()
+        val pending = _reports.value.filter { r ->
+            r.status == BugReportStatus.PENDING ||
+                (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
+        }
+        if (pending.isEmpty()) {
+            _lastUploadSummary.value = "All captured reports have already been sent."
+            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+        }
+        _uploadingReports.value = true
+        var sent = 0
+        var failed = 0
+        var haltedOnAuth = false
+        try {
+            for (index in pending.indices) {
+                val report = pending[index]
+                when (uploadSingleReport(report, endpoint)) {
+                    UploadOutcome.Sent -> {
+                        sent++
+                        authRejectedDuringSession = false
+                    }
+                    UploadOutcome.AuthRejected -> {
+                        authRejectedDuringSession = true
+                        haltedOnAuth = true
+                        failed += (pending.size - index)
+                        break
+                    }
+                    UploadOutcome.DroppedTooLarge,
+                    UploadOutcome.SecretRejected,
+                    is UploadOutcome.TransientFailure -> {
+                        failed++
+                    }
+                }
             }
-            for (report in pending) {
-                uploadSingleReport(report, endpoint)
+            val summary = when {
+                haltedOnAuth -> "Bug reporting key rejected (HTTP 401); reports remain queued."
+                failed == 0 -> "Sent $sent bug report(s) to reporting endpoint."
+                sent == 0 -> "Failed to send $failed bug report(s); queued to retry."
+                else -> "Sent $sent report(s); $failed remain queued."
             }
+            _lastUploadSummary.value = summary
+            Log.i(TAG, summary)
+            return@withLock UploadBatchResult(attempted = pending.size, sent = sent, failed = failed)
+        } finally {
+            _uploadingReports.value = false
         }
     }
 
     fun uploadReportNow(reportId: String) {
         val endpoint = uploadEndpoint.value.trim()
-        if (!isValidEndpoint(endpoint)) return
-        val report = _reports.value.firstOrNull { it.id == reportId } ?: return
-        scope.launch { uploadSingleReport(report, endpoint) }
-    }
-
-    private fun uploadSingleReport(report: BugReport, endpoint: String) {
-        try {
-            val conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", "Linkpoint-Android/${BuildConfig.VERSION_NAME}")
+        if (!isValidEndpoint(endpoint) || appKey.isBlank()) return
+        scope.launch {
+            uploadMutex.withLock {
+                val report = _reports.value.firstOrNull { it.id == reportId } ?: return@withLock
+                _uploadingReports.value = true
+                try {
+                    when (val outcome = uploadSingleReport(report, endpoint)) {
+                        UploadOutcome.Sent -> {
+                            authRejectedDuringSession = false
+                            _lastUploadSummary.value = "Sent report ${report.fingerprint} to reporting endpoint."
+                        }
+                        UploadOutcome.AuthRejected -> {
+                            authRejectedDuringSession = true
+                            _lastUploadSummary.value = "Bug reporting key rejected (HTTP 401); report remains queued."
+                        }
+                        UploadOutcome.SecretRejected -> {
+                            _lastUploadSummary.value = "Server rejected report ${report.fingerprint} (HTTP 422 secret check); will not retry as-is."
+                        }
+                        UploadOutcome.DroppedTooLarge -> {
+                            _lastUploadSummary.value = "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation)."
+                        }
+                        is UploadOutcome.TransientFailure -> {
+                            _lastUploadSummary.value = "Upload failed for report ${report.fingerprint} (${outcome.error})."
+                        }
+                    }
+                } finally {
+                    _uploadingReports.value = false
+                }
             }
-            val payload = BugReportFormatter.toJson(report).toByteArray(Charsets.UTF_8)
-            conn.outputStream.use { it.write(payload) }
-            val code = conn.responseCode
-            conn.disconnect()
-            if (code in 200..299) {
-                updateReportStatus(report.id, BugReportStatus.SENT, null)
-            } else {
-                updateReportStatus(report.id, BugReportStatus.FAILED, "HTTP $code")
-            }
-        } catch (t: Throwable) {
-            updateReportStatus(report.id, BugReportStatus.FAILED, t.message ?: t::class.simpleName)
         }
     }
 
-    private fun updateReportStatus(reportId: String, status: BugReportStatus, error: String?) {
+    private suspend fun uploadSingleReport(report: BugReport, endpoint: String): UploadOutcome {
+        val clean = BugReportSanitizer.sanitizeReport(report)
+        var maxPayloadBytes = BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES
+        var payload = BugReportFormatter.toEndpointV1Json(
+            report = clean,
+            maxBytes = maxPayloadBytes,
+        ).toByteArray(Charsets.UTF_8)
+        var lastError: String? = null
+        var retried413 = false
+        var attempt = 0
+        while (attempt < 2) {
+            attempt++
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    instanceFollowRedirects = false
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $appKey")
+                    setRequestProperty("User-Agent", "Linkpoint-Android/${BuildConfig.VERSION_NAME}")
+                    setRequestProperty("X-Linkpoint-Fingerprint", clean.fingerprint)
+                    setRequestProperty("X-Linkpoint-Severity", clean.severity.name)
+                }
+                conn.outputStream.use { it.write(payload) }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    Log.i(TAG, "Uploaded bug report ${clean.fingerprint} (${clean.severity.name}) -> HTTP $code")
+                    updateReportStatus(clean.id, BugReportStatus.SENT, null, rejectedAppVersion = null)
+                    return UploadOutcome.Sent
+                }
+                lastError = "HTTP $code"
+                Log.w(TAG, "Bug report upload ${clean.fingerprint} attempt $attempt returned $lastError")
+                when {
+                    code == 401 -> {
+                        // Config/key error: keep queued in PENDING/current status and stop retrying in a loop.
+                        val keepStatus = if (clean.status == BugReportStatus.SENT) BugReportStatus.PENDING else clean.status
+                        updateReportStatus(clean.id, keepStatus, "HTTP 401 (bad/missing app key)", rejectedAppVersion = null)
+                        return UploadOutcome.AuthRejected
+                    }
+                    code == 413 -> {
+                        if (!retried413) {
+                            retried413 = true
+                            maxPayloadBytes = BugReportFormatter.RETRY_413_PAYLOAD_BYTES
+                            payload = BugReportFormatter.toEndpointV1Json(
+                                report = clean,
+                                maxBytes = maxPayloadBytes,
+                                maxLogTailLines = 15,
+                            ).toByteArray(Charsets.UTF_8)
+                            attempt = 0 // allow the truncated retry attempt
+                            delay(150L)
+                            continue
+                        }
+                        Log.w(TAG, "Dropping report ${clean.fingerprint} after second HTTP 413")
+                        updateReportStatus(
+                            clean.id,
+                            BugReportStatus.DISMISSED,
+                            "HTTP 413 (exceeded 256 KB after truncation)",
+                            rejectedAppVersion = null,
+                        )
+                        return UploadOutcome.DroppedTooLarge
+                    }
+                    code == 422 -> {
+                        Log.w(TAG, "Server rejected report ${clean.fingerprint} with HTTP 422 (secret pattern); will not retry as-is")
+                        updateReportStatus(
+                            clean.id,
+                            BugReportStatus.FAILED,
+                            "HTTP 422 (secret pattern detected; fix redactor before resend)",
+                            rejectedAppVersion = currentAppVersionLabel(),
+                        )
+                        return UploadOutcome.SecretRejected
+                    }
+                    code >= 500 || code == 429 -> {
+                        if (attempt >= 2) break
+                    }
+                    else -> {
+                        break
+                    }
+                }
+            } catch (t: Throwable) {
+                lastError = BugReportSanitizer.sanitize(t.message ?: t::class.simpleName ?: "Upload error").take(160)
+                Log.w(TAG, "Bug report upload ${clean.fingerprint} attempt $attempt failed: $lastError")
+                if (attempt >= 2) break
+            } finally {
+                conn?.disconnect()
+            }
+            delay(300L)
+        }
+        val err = lastError ?: "Upload failed"
+        updateReportStatus(clean.id, BugReportStatus.FAILED, err, rejectedAppVersion = null)
+        return UploadOutcome.TransientFailure(err)
+    }
+
+    private fun updateReportStatus(
+        reportId: String,
+        status: BugReportStatus,
+        error: String?,
+        rejectedAppVersion: String? = null,
+    ) {
         synchronized(storeLock) {
             val updated = _reports.value.map { r ->
                 if (r.id == reportId) {
-                    r.copy(status = status, lastUploadError = error, reviewed = true)
-                        .also { writeReportFile(it, forceSync = true) }
+                    r.copy(
+                        status = status,
+                        lastUploadError = error,
+                        uploadRejectedAppVersion = rejectedAppVersion,
+                        reviewed = if (status == BugReportStatus.SENT || status == BugReportStatus.DISMISSED) true else r.reviewed,
+                    ).also { writeReportFile(it, forceSync = true) }
                 } else {
                     r
                 }
@@ -440,20 +770,257 @@ class AutoBugReporter(
         }
     }
 
-    /** Export a sanitized Markdown bug report via Android's FileProvider share sheet. */
+    /**
+     * Saves a sanitized Markdown copy of [report] into the device's `Downloads/Linkpoint` folder
+     * (Android 10+ via MediaStore, zero storage permissions) or returns
+     * [BugReportSaveResult.NeedsDocumentPicker] on Android 8–9 for the system Save dialog.
+     */
+    fun saveReportToDownloads(
+        ctx: Context?,
+        report: BugReport,
+        additionalNotes: String = "",
+        markAsReviewed: Boolean = true,
+    ): BugReportSaveResult {
+        if (additionalNotes.isNotBlank()) {
+            updateUserNotes(report.id, additionalNotes)
+        }
+        val latest = synchronized(storeLock) {
+            _reports.value.firstOrNull { it.id == report.id } ?: report
+        }
+        val clean = BugReportSanitizer.sanitizeReport(latest)
+        val fileName = BugReportExporter.buildReportFileName(clean)
+        val markdown = BugReportFormatter.toMarkdown(clean)
+        val result = exportMarkdown(ctx, fileName, markdown)
+        if (result is BugReportSaveResult.Saved) {
+            var finalResult: BugReportSaveResult.Saved = result
+            val snapshotBytes = readSnapshotBytes(clean)
+            if (snapshotBytes != null && snapshotBytes.isNotEmpty()) {
+                val snapFileName = BugReportExporter.buildSnapshotFileName(clean)
+                val snapRes = exportBinary(ctx, snapFileName, snapshotBytes, clean.snapshotMimeType ?: "image/jpeg")
+                if (snapRes is BugReportSaveResult.Saved) {
+                    finalResult = BugReportSaveResult.Saved(
+                        fileName = result.fileName,
+                        locationLabel = "${result.locationLabel} + ${snapRes.fileName}",
+                    )
+                }
+            }
+            _lastDownloadsExport.value = "Saved to ${finalResult.locationLabel}"
+            Log.i(TAG, "Saved bug report ${clean.fingerprint} to ${finalResult.locationLabel}")
+            if (markAsReviewed) {
+                markReviewed(clean.id)
+            }
+            return finalResult
+        }
+        return result
+    }
+
+    /** Exports every captured sanitized bug report into a single Markdown file in Downloads. */
+    fun saveAllReportsToDownloads(ctx: Context?): BugReportSaveResult {
+        val snapshot = synchronized(storeLock) { _reports.value.toList() }
+        if (snapshot.isEmpty()) {
+            return BugReportSaveResult.Failed("No captured bug reports to save.")
+        }
+        val fileName = BugReportExporter.buildBundleFileName()
+        val markdown = BugReportExporter.formatBundleMarkdown(snapshot)
+        val result = exportMarkdown(ctx, fileName, markdown)
+        if (result is BugReportSaveResult.Saved) {
+            _lastDownloadsExport.value = "Saved ${snapshot.size} report(s) to ${result.locationLabel}"
+            Log.i(TAG, "Exported ${snapshot.size} bug report(s) to ${result.locationLabel}")
+        }
+        return result
+    }
+
+    /**
+     * Exports a sanitized live session & telemetry log snapshot (breadcrumbs, network/error
+     * telemetry lines, session context, and mobile shader status) to `Downloads/Linkpoint`.
+     */
+    fun exportSessionLogToDownloads(
+        ctx: Context?,
+        extraDiagnosticsLines: List<String> = emptyList(),
+    ): BugReportSaveResult {
+        val ctxSnapshot = runCatching { contextProvider?.invoke() }.getOrNull() ?: SessionContextSnapshot()
+        val recentCrumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() }
+        val reportCount = synchronized(storeLock) { _reports.value.size }
+        val nowMs = System.currentTimeMillis()
+        val fileName = BugReportExporter.sanitizeFileName("linkpoint-session-log-$nowMs.md", "md")
+        val markdown = buildString {
+            appendLine("# Linkpoint Session & Developer Log")
+            appendLine()
+            appendLine("- **Version:** ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("- **Grid:** ${ctxSnapshot.gridName}")
+            appendLine("- **Region:** ${ctxSnapshot.regionName}")
+            appendLine("- **Connection:** ${ctxSnapshot.connectionState}")
+            appendLine("- **Layout / Palette:** ${ctxSnapshot.layoutPack} / ${ctxSnapshot.palette}")
+            appendLine("- **Captured Bug Reports on Device:** $reportCount")
+            appendLine("- **Auto-Capture / Auto-Export:** ${autoCaptureEnabled.value} / ${autoSaveToDownloadsEnabled.value}")
+            appendLine()
+            if (extraDiagnosticsLines.isNotEmpty()) {
+                appendLine("## Runtime & Render State")
+                for (line in extraDiagnosticsLines) {
+                    appendLine("- ${BugReportSanitizer.sanitize(line)}")
+                }
+                appendLine()
+            }
+            if (ctxSnapshot.telemetryLines.isNotEmpty()) {
+                appendLine("## Error Recovery & Network Telemetry")
+                for (line in ctxSnapshot.telemetryLines) {
+                    appendLine("- ${BugReportSanitizer.sanitize(line)}")
+                }
+                appendLine()
+            }
+            appendLine("## Recent Breadcrumbs (${recentCrumbs.size})")
+            if (recentCrumbs.isEmpty()) {
+                appendLine("- None recorded in current session.")
+            } else {
+                for (crumb in recentCrumbs) {
+                    appendLine("- [${crumb.timestampMs}] (${crumb.category}) ${BugReportSanitizer.sanitize(crumb.message)}")
+                }
+            }
+        }
+        val result = exportMarkdown(ctx, fileName, markdown)
+        if (result is BugReportSaveResult.Saved) {
+            _lastDownloadsExport.value = "Saved session log to ${result.locationLabel}"
+            Log.i(TAG, "Exported session log to ${result.locationLabel}")
+        }
+        return result
+    }
+
+    /** Creates a manual sanitized bug report and immediately saves it to Downloads. */
+    fun createAndSaveManualReportToDownloads(
+        ctx: Context?,
+        summary: String,
+        notes: String,
+        sceneReportMarkdown: String = "",
+        sceneObjectCount: Int = 0,
+        sceneDrawnCount: Int = 0,
+        snapshotJpegBytes: ByteArray? = null,
+        snapshotWidthPx: Int = 0,
+        snapshotHeightPx: Int = 0,
+        snapshotMimeType: String? = null,
+        snapshotThumbnailDataUri: String? = null,
+    ): Pair<BugReport, BugReportSaveResult> {
+        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${BuildConfig.VERSION_NAME}" }
+        val cleanNotes = notes.trim()
+        val created = captureEvent(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = cleanSummary,
+            message = cleanNotes.ifBlank { cleanSummary },
+            userNotes = cleanNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotJpegBytes = snapshotJpegBytes,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
+        ) ?: buildReport(
+            severity = BugReportSeverity.USER_FEEDBACK,
+            title = cleanSummary,
+            exceptionClass = null,
+            message = cleanNotes.ifBlank { cleanSummary },
+            stackTrace = "",
+            threadName = Thread.currentThread().name,
+            userNotes = cleanNotes,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
+        )
+        val result = saveReportToDownloads(ctx = ctx, report = created, additionalNotes = cleanNotes)
+        return created to result
+    }
+
+    private fun exportMarkdown(ctx: Context?, fileName: String, markdown: String): BugReportSaveResult {
+        downloadsExporter?.let { exporter ->
+            return exporter.invoke(ctx, fileName, markdown)
+        }
+        if (ctx == null) {
+            return BugReportSaveResult.Failed("Android context unavailable for Downloads export.")
+        }
+        return BugReportExporter.saveMarkdownToDownloads(ctx, fileName, markdown)
+    }
+
+    private fun exportBinary(
+        ctx: Context?,
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+    ): BugReportSaveResult {
+        binaryDownloadsExporter?.let { exporter ->
+            return exporter.invoke(ctx, fileName, bytes, mimeType)
+        }
+        if (ctx == null) {
+            return BugReportSaveResult.Failed("Android context unavailable for binary Downloads export.")
+        }
+        return BugReportExporter.saveBytesToDownloads(ctx, fileName, bytes, mimeType)
+    }
+
+    private fun autoSaveReportToDownloadsAsync(report: BugReport) {
+        if (!autoSaveToDownloadsEnabled.value) return
+        val shouldExport = synchronized(storeLock) {
+            autoExportedReportIds.add(report.id)
+        }
+        if (!shouldExport) return
+        scope.launch {
+            val result = saveReportToDownloads(
+                ctx = context,
+                report = report,
+                markAsReviewed = false,
+            )
+            if (result is BugReportSaveResult.Failed) {
+                Log.w(TAG, "Auto-save to Downloads skipped/failed for ${report.fingerprint}: ${result.reason}")
+            }
+        }
+    }
+
+    /** Export a sanitized Markdown bug report (plus companion snapshot JPEG if attached) via FileProvider share sheet. */
     fun shareReport(ctx: Context, report: BugReport) {
+        val clean = BugReportSanitizer.sanitizeReport(report)
         val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
-        val file = File(dir, "linkpoint-bug-${report.fingerprint}.md")
-        file.writeText(BugReportFormatter.toMarkdown(report))
-        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-        val intent = Intent(Intent.ACTION_SEND)
-            .setType("text/markdown")
-            .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] ${report.title}")
-            .putExtra(Intent.EXTRA_TEXT, BugReportFormatter.toMarkdown(report).take(2000))
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val mdFile = File(dir, "linkpoint-bug-${clean.fingerprint}.md")
+        val markdown = BugReportFormatter.toMarkdown(clean)
+        mdFile.writeText(markdown)
+        val mdUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", mdFile)
+
+        val snapSrc = snapshotFileFor(clean)
+        val snapUri: Uri? = if (snapSrc != null) {
+            val snapCopy = File(dir, "linkpoint-bug-${clean.fingerprint}-snapshot.jpg")
+            runCatching {
+                snapSrc.copyTo(snapCopy, overwrite = true)
+                FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", snapCopy)
+            }.getOrNull()
+        } else {
+            null
+        }
+
+        val intent = if (snapUri != null) {
+            val uris = arrayListOf(mdUri, snapUri)
+            Intent(Intent.ACTION_SEND_MULTIPLE)
+                .setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/markdown", "image/jpeg"))
+                .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] ${clean.title}")
+                .putExtra(Intent.EXTRA_TEXT, markdown.take(2000))
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .apply {
+                    clipData = ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
+                        addItem(ClipData.Item(snapUri))
+                    }
+                }
+        } else {
+            Intent(Intent.ACTION_SEND)
+                .setType("text/markdown")
+                .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] ${clean.title}")
+                .putExtra(Intent.EXTRA_TEXT, markdown.take(2000))
+                .putExtra(Intent.EXTRA_STREAM, mdUri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         ctx.startActivity(Intent.createChooser(intent, "Share Bug Report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        markReviewed(report.id)
+        markReviewed(clean.id)
     }
 
     fun copyReportToClipboard(ctx: Context, report: BugReport) {
@@ -584,14 +1151,21 @@ class AutoBugReporter(
                 threadName = "native/system",
                 timestampMs = info.timestampMs,
             )
-            persistAndPublish(report, syncToDisk = true)
+            val saved = persistAndPublish(report, syncToDisk = true)
+            if (autoSaveToDownloadsEnabled.value) {
+                autoSaveReportToDownloadsAsync(saved)
+            }
         }
         if (newestTs > lastSeenTs) {
             prefs.bugLastExitTimestampMs = newestTs
+            if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
+                uploadPendingReportsAsync()
+            }
         }
     }
 
     private fun buildReport(
+        id: String = java.util.UUID.randomUUID().toString(),
         severity: BugReportSeverity,
         title: String,
         exceptionClass: String?,
@@ -600,6 +1174,14 @@ class AutoBugReporter(
         threadName: String,
         userNotes: String = "",
         timestampMs: Long = System.currentTimeMillis(),
+        sceneReportMarkdown: String = "",
+        sceneObjectCount: Int = 0,
+        sceneDrawnCount: Int = 0,
+        snapshotFileName: String? = null,
+        snapshotWidthPx: Int = 0,
+        snapshotHeightPx: Int = 0,
+        snapshotMimeType: String? = null,
+        snapshotThumbnailDataUri: String? = null,
     ): BugReport {
         val cleanTitle = BugReportSanitizer.sanitize(title).take(160)
         val cleanException = exceptionClass?.let { BugReportSanitizer.sanitize(it).take(160) }
@@ -627,6 +1209,7 @@ class AutoBugReporter(
         val abiLabel = Build.SUPPORTED_ABIS?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "—"
 
         val rawReport = BugReport(
+            id = id,
             timestampMs = timestampMs,
             fingerprint = fp,
             severity = severity,
@@ -635,11 +1218,13 @@ class AutoBugReporter(
             message = cleanMsg,
             stackTrace = cleanStack,
             threadName = threadName.ifBlank { "—" },
-            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            appVersion = currentAppVersionLabel(),
             filamentVersion = MobileMaterialCompiler.FILAMENT_VERSION,
             androidVersion = androidVer,
             deviceModel = deviceLabel,
             abi = abiLabel,
+            gridName = snap.gridName,
+            avatarName = snap.avatarName,
             regionName = snap.regionName,
             connectionState = snap.connectionState,
             layoutPack = snap.layoutPack,
@@ -650,9 +1235,19 @@ class AutoBugReporter(
             userNotes = cleanNotes,
             status = BugReportStatus.PENDING,
             reviewed = severity == BugReportSeverity.USER_FEEDBACK,
+            sceneReportMarkdown = sceneReportMarkdown,
+            sceneObjectCount = sceneObjectCount,
+            sceneDrawnCount = sceneDrawnCount,
+            snapshotFileName = snapshotFileName,
+            snapshotWidthPx = snapshotWidthPx,
+            snapshotHeightPx = snapshotHeightPx,
+            snapshotMimeType = snapshotMimeType,
+            snapshotThumbnailDataUri = snapshotThumbnailDataUri,
         )
         return BugReportSanitizer.sanitizeReport(rawReport)
     }
+
+    private fun currentAppVersionLabel(): String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
     private fun persistAndPublish(incoming: BugReport, syncToDisk: Boolean): BugReport {
         val saved: BugReport
@@ -663,6 +1258,7 @@ class AutoBugReporter(
             }
             saved = if (matchIdx >= 0 && incoming.severity != BugReportSeverity.USER_FEEDBACK) {
                 val prev = existingList[matchIdx]
+                val hasIncomingSnap = incoming.snapshotFileName != null || incoming.snapshotThumbnailDataUri != null
                 prev.copy(
                     timestampMs = incoming.timestampMs,
                     occurrenceCount = prev.occurrenceCount + 1,
@@ -670,7 +1266,16 @@ class AutoBugReporter(
                     materialStatuses = incoming.materialStatuses,
                     telemetryLines = incoming.telemetryLines,
                     status = BugReportStatus.PENDING,
+                    uploadRejectedAppVersion = null,
                     reviewed = if (isCrashSeverity(incoming.severity)) false else prev.reviewed,
+                    sceneReportMarkdown = incoming.sceneReportMarkdown.ifBlank { prev.sceneReportMarkdown },
+                    sceneObjectCount = if (incoming.sceneReportMarkdown.isNotBlank()) incoming.sceneObjectCount else prev.sceneObjectCount,
+                    sceneDrawnCount = if (incoming.sceneReportMarkdown.isNotBlank()) incoming.sceneDrawnCount else prev.sceneDrawnCount,
+                    snapshotFileName = if (hasIncomingSnap) incoming.snapshotFileName else prev.snapshotFileName,
+                    snapshotWidthPx = if (hasIncomingSnap) incoming.snapshotWidthPx else prev.snapshotWidthPx,
+                    snapshotHeightPx = if (hasIncomingSnap) incoming.snapshotHeightPx else prev.snapshotHeightPx,
+                    snapshotMimeType = if (hasIncomingSnap) incoming.snapshotMimeType else prev.snapshotMimeType,
+                    snapshotThumbnailDataUri = if (hasIncomingSnap) incoming.snapshotThumbnailDataUri else prev.snapshotThumbnailDataUri,
                 ).also { existingList[matchIdx] = it }
             } else {
                 existingList.add(0, incoming)
@@ -680,7 +1285,7 @@ class AutoBugReporter(
             existingList.sortByDescending { it.timestampMs }
             while (existingList.size > MAX_STORED_REPORTS) {
                 val removed = existingList.removeAt(existingList.lastIndex)
-                File(reportsDir, "${removed.id}.json").delete()
+                deleteReportFilesLocked(removed)
             }
             _reports.value = existingList
             val unacknowledgedCrash = isUnacknowledgedCrash(saved)
@@ -700,15 +1305,23 @@ class AutoBugReporter(
         if (!shouldSyncNow) {
             scope.launch {
                 writeReportFile(saved, forceSync = false)
-                if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
-                    uploadSingleReport(saved, uploadEndpoint.value.trim())
+                if (autoSaveToDownloadsEnabled.value) {
+                    autoSaveReportToDownloadsAsync(saved)
+                }
+                if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value) && appKey.isNotBlank()) {
+                    flushPendingInternal(isManual = false)
                 }
             }
-        } else if (!syncToDisk && autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
-            scope.launch {
-                uploadSingleReport(saved, uploadEndpoint.value.trim())
+        } else if (!syncToDisk) {
+            // Non-crashing-thread high-severity capture (e.g. startup HistoricalExitRecord or ANR event): safe to trigger async flush.
+            if (autoSaveToDownloadsEnabled.value) {
+                autoSaveReportToDownloadsAsync(saved)
+            }
+            if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value) && appKey.isNotBlank()) {
+                uploadPendingReportsAsync("capture")
             }
         }
+        // NOTE: When syncToDisk == true (fatal UncaughtExceptionHandler on the dying thread), NEVER flush over the network here.
         return saved
     }
 
@@ -772,13 +1385,25 @@ class AutoBugReporter(
         private const val TAG = "AutoBugReporter"
         private const val MAX_BREADCRUMBS = 60
         private const val MAX_STORED_REPORTS = 50
+        const val DEFAULT_ENDPOINT = BugReportFormatter.DEFAULT_ENDPOINT
 
         fun isValidEndpoint(raw: String): Boolean {
             val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return false
-            return trimmed.startsWith("https://") ||
-                trimmed.startsWith("http://127.0.0.1") ||
-                trimmed.startsWith("http://localhost")
+            if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+            val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+            if (uri.userInfo != null) return false
+            val scheme = uri.scheme?.lowercase() ?: return false
+            val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+            return when (scheme) {
+                "https" -> host.contains('.') || host == "localhost"
+                "http" -> host == "127.0.0.1" || host == "localhost"
+                else -> false
+            }
+        }
+
+        private fun isLoopbackEndpoint(raw: String): Boolean {
+            val host = runCatching { URI(raw.trim()).host?.lowercase() }.getOrNull() ?: return false
+            return host == "127.0.0.1" || host == "localhost"
         }
     }
 }

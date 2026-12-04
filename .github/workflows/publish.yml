@@ -117,6 +117,7 @@ jobs:
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
         run: >-
           ./gradlew
           :core:test

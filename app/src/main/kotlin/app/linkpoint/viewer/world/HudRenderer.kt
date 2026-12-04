@@ -117,6 +117,18 @@ class HudRenderer(
         for ((localId, d) in members) session.scene.get(localId)?.let { host.refreshTextures(d, it, hud = true) }
     }
 
+    /** Clear cached applied-texture slots referencing [textureId] so HUD prims re-fetch evicted textures. */
+    fun invalidateAppliedTexture(textureId: java.util.UUID) {
+        for (d in members.values) {
+            for (i in d.applied.indices) {
+                if (d.applied[i] == textureId) d.applied[i] = null
+                if (d.appliedNormal[i] == textureId) d.appliedNormal[i] = null
+                if (d.appliedMr[i] == textureId) d.appliedMr[i] = null
+                if (d.appliedEmissive[i] == textureId) d.appliedEmissive[i] = null
+            }
+        }
+    }
+
     /** Draw the HUD over the world, inside the host's beginFrame/endFrame. */
     fun render(renderer: Renderer) {
         if (destroyed || builtForId == null || members.isEmpty()) return
@@ -351,7 +363,7 @@ class HudRenderer(
             val m = Geometry.transform(
                 p.position.x, p.position.y, p.position.z,
                 p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
-                p.obj.scale.x, p.obj.scale.y, p.obj.scale.z,
+                kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
             )
             val inst = tm.getInstance(d.entity)
             tm.setTransform(inst, m)
