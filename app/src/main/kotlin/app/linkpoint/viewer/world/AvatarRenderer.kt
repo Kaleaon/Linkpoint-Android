@@ -123,7 +123,12 @@ internal class AvatarRenderer(
                 val vpBytes = appState?.visualParams ?: ByteArray(0)
                 val morph = VisualParams.decode(vpBytes)
                 val player = AnimationPlayer()
-                val blended = stepAnimations(player, appState?.animations.orEmpty(), 0f)
+                val blended = stepAnimations(
+                    player,
+                    appState?.animations.orEmpty(),
+                    0f,
+                    baseRotations = AvatarRig.proceduralLocalRotations(motion, 0f),
+                )
                 val pose = AvatarRig.computePose(
                     avatarScaleZ = o.scale.z,
                     hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -187,7 +192,12 @@ internal class AvatarRenderer(
                 }
 
                 if (motionChanged || morphChanged || nowNanos - existing.lastSkinNanos >= cadence) {
-                    val blended = stepAnimations(existing.animPlayer, appState?.animations.orEmpty(), existing.phaseSeconds)
+                    val blended = stepAnimations(
+                        existing.animPlayer,
+                        appState?.animations.orEmpty(),
+                        existing.phaseSeconds,
+                        baseRotations = AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds),
+                    )
                     existing.pose = AvatarRig.computePose(
                         avatarScaleZ = o.scale.z,
                         hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -206,7 +216,12 @@ internal class AvatarRenderer(
         animeshStates.keys.retainAll(seenAnimesh)
     }
 
-    private fun stepAnimations(player: AnimationPlayer, animIds: List<UUID>, nowSec: Float): BlendedPose? {
+    private fun stepAnimations(
+        player: AnimationPlayer,
+        animIds: List<UUID>,
+        nowSec: Float,
+        baseRotations: Map<String, Quat> = emptyMap(),
+    ): BlendedPose? {
         val fetcher = animFetcher ?: return null
         player.syncActive(animIds, nowSec)
         if (player.trackIds().isEmpty()) return null
@@ -216,7 +231,7 @@ internal class AvatarRenderer(
             fetcher.peek(id)?.let { clips[id] = it }
         }
         if (clips.isEmpty()) return null
-        val pose = player.evaluate(nowSec) { clips[it] }
+        val pose = player.evaluate(nowSec, baseRotations = baseRotations) { clips[it] }
         return if (pose.rotations.isEmpty() && pose.positions.isEmpty()) null else pose
     }
 

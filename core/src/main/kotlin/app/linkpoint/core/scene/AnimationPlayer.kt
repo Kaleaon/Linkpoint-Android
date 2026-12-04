@@ -59,8 +59,20 @@ class AnimationPlayer {
     /**
      * Evaluate all loaded animations at [nowSec] using [resolve] to look up decoded [KeyframeAnim]s,
      * pruning finished non-looping / fully-eased-out tracks.
+     *
+     * [baseRotations] is the underlying procedural pose (see
+     * [AvatarRig.proceduralLocalRotations]): a partially-eased track cross-fades
+     * from the procedural rotation for each joint, not from bind pose — so a
+     * joint mid-ease-in sits between locomotion and the clip, and at full ease
+     * the clip wins exactly. Joints absent from [baseRotations] fall back to
+     * bind pose ([Quat.IDENTITY]); callers that pass no base keep the old
+     * bind-pose cross-fade.
      */
-    fun evaluate(nowSec: Float, resolve: (UUID) -> KeyframeAnim?): BlendedPose {
+    fun evaluate(
+        nowSec: Float,
+        baseRotations: Map<String, Quat> = emptyMap(),
+        resolve: (UUID) -> KeyframeAnim?,
+    ): BlendedPose {
         if (tracks.isEmpty()) return BlendedPose()
 
         data class Sample(
@@ -137,7 +149,11 @@ class AnimationPlayer {
                 if (remaining <= 1e-4f) break
                 val take = (c.weight * remaining).coerceIn(0f, remaining)
                 if (totalApplied <= 1e-4f) {
-                    acc = KeyframeAnim.slerpQuat(Quat.IDENTITY, c.rot, take)
+                    // First (highest-priority) contribution: cross-fade from the
+                    // underlying procedural pose, not from bind pose — a joint
+                    // mid-ease-in holds between locomotion and the clip.
+                    val base = baseRotations[joint] ?: Quat.IDENTITY
+                    acc = KeyframeAnim.slerpQuat(base, c.rot, take)
                 } else {
                     val ratio = take / (totalApplied + take)
                     acc = KeyframeAnim.slerpQuat(acc, c.rot, ratio)
