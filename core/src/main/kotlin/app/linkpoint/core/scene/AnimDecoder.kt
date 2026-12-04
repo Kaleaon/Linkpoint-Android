@@ -9,6 +9,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -91,7 +93,7 @@ data class KeyframeAnim(
         val span = b.time - a.time
         if (span <= 1e-6f) return b.rotation
         val alpha = ((t - a.time) / span).coerceIn(0f, 1f)
-        return nlerpQuat(a.rotation, b.rotation, alpha)
+        return slerpQuat(a.rotation, b.rotation, alpha)
     }
 
     /** Sample interpolated local position offset for [track] at timeline time [t], or null if no pos keys. */
@@ -121,6 +123,43 @@ data class KeyframeAnim(
     companion object {
         const val MAX_ANIM_POS_EXTENT = 5.0f
 
+        /**
+         * Spherical linear interpolation between unit quaternions [a] and [b] — the
+         * interpolation the official viewer (`LLKeyframeMotion`) uses for `.anim`
+         * rotation keys, giving constant angular velocity between keys. The previous
+         * normalized lerp ran fast near the keys and slow mid-span; the difference
+         * is small per key but accumulates across a multi-key track.
+         *
+         * Takes the shortest arc (negates [b] when the dot is negative, since q and
+         * -q are the same rotation). Falls back to [nlerpQuat] when the quaternions
+         * are near-identical, where sin(theta) ~ 0 would divide by ~0.
+         */
+        internal fun slerpQuat(a: Quat, b: Quat, t: Float): Quat {
+            var bx = b.x; var by = b.y; var bz = b.z; var bw = b.w
+            var dot = a.x * bx + a.y * by + a.z * bz + a.w * bw
+            if (dot < 0f) {
+                bx = -bx; by = -by; bz = -bz; bw = -bw
+                dot = -dot
+            }
+            if (dot > 1f - 1e-6f) {
+                return nlerpQuat(a, Quat(bx, by, bz, bw), t)
+            }
+            val theta = acos(dot.coerceIn(-1f, 1f))
+            val sinTheta = sin(theta)
+            val w0 = sin((1f - t) * theta) / sinTheta
+            val w1 = sin(t * theta) / sinTheta
+            return Quat(
+                a.x * w0 + bx * w1,
+                a.y * w0 + by * w1,
+                a.z * w0 + bz * w1,
+                a.w * w0 + bw * w1,
+            )
+        }
+
+        /**
+         * Normalized lerp between unit quaternions — kept as the near-identical
+         * fallback for [slerpQuat], not as a general interpolator.
+         */
         internal fun nlerpQuat(a: Quat, b: Quat, t: Float): Quat {
             var bx = b.x; var by = b.y; var bz = b.z; var bw = b.w
             val dot = a.x * bx + a.y * by + a.z * bz + a.w * bw

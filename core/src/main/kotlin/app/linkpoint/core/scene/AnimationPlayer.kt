@@ -137,10 +137,10 @@ class AnimationPlayer {
                 if (remaining <= 1e-4f) break
                 val take = (c.weight * remaining).coerceIn(0f, remaining)
                 if (totalApplied <= 1e-4f) {
-                    acc = KeyframeAnim.nlerpQuat(Quat.IDENTITY, c.rot, take)
+                    acc = KeyframeAnim.slerpQuat(Quat.IDENTITY, c.rot, take)
                 } else {
                     val ratio = take / (totalApplied + take)
-                    acc = KeyframeAnim.nlerpQuat(acc, c.rot, ratio)
+                    acc = KeyframeAnim.slerpQuat(acc, c.rot, ratio)
                 }
                 totalApplied += take
                 remaining -= take
