@@ -355,8 +355,9 @@ fragment {
         // view; and the transparent blend still composites the live
         // framebuffer behind the surface under the sampled colour, so a
         // faint un-offset ghost remains at low opacity. The stereoscopic
-        // preview has no refraction pass and samples the last mono-pass
-        // texture there (per-eye pass is a follow-up).
+        // preview renders its own per-eye refraction pass and binds that
+        // eye's texture before each eye's main render, so each half
+        // samples the scene from its own eye.
         if (materialParams.uUseRefraction > 0.5) {
             vec2 refractUv = getNormalizedViewportCoord().xy;
             vec2 offsetDir = normal.xy;

@@ -218,9 +218,27 @@ class WorldRenderer(
      * track, step (c)+(d)): renders the scene without water into a half-res
      * offscreen target for water.mat to sample later. Resized in
      * [surfaceChanged], rendered in [doFrame] before the main view, destroyed
-     * in [destroy]. The texture is unconsumed until the shader chunk lands.
+     * in [destroy]. water.mat samples it with the resolved R/D/P offset
+     * (see [app.linkpoint.core.scene.WaterPrimRefraction]); the texture is
+     * bound in [syncEnvironment].
      */
     private val refractionPass = RefractionPass(engine, scene, camera)
+    /**
+     * The per-eye refraction passes for the stereoscopic preview (same
+     * track): one [RefractionPass] per eye, each rendering the
+     * behind-water scene from its eye's pose into its own target at half
+     * the eye viewport — so the water in each half of the split screen
+     * samples the scene from its own eye instead of the last mono-pass
+     * texture. Same scene and camera as the mono pass (the pass reads
+     * whatever pose the camera holds when it renders); resized in
+     * [surfaceChanged], rendered + bound per eye in [doFrame], destroyed
+     * in [destroy]. The cubemap capture has no per-eye pass and keeps
+     * sampling the mono texture. Extra memory is two quarter-res
+     * targets; the pass render itself is unavoidable — each eye needs
+     * its own behind-water scene.
+     */
+    private val refractionPassLeft = RefractionPass(engine, scene, camera)
+    private val refractionPassRight = RefractionPass(engine, scene, camera)
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher)
@@ -737,6 +755,14 @@ class WorldRenderer(
         camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
         hudRenderer.setViewport(width, height)
         refractionPass.resize(width, height)
+        // Per-eye passes at the eye-viewport size: RefractionPass halves
+        // internally, so each eye target is half its eye viewport — the
+        // same half-res rule as the mono pass, at the stereo aspect
+        // (halfW / height) the camera is projected with in doFrame.
+        // No-op once sized; the passes are ready whenever the mono pass
+        // is, so the stereo branch never binds a null eye texture.
+        refractionPassLeft.resize(width / 2, height)
+        refractionPassRight.resize(width - width / 2, height)
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
         vsyncDirty = true
     }
@@ -789,12 +815,25 @@ class WorldRenderer(
                 val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                 val (leftEye, rightEye) = cameraRig.resolveStereoEyes(Vec3(targetX, targetY, targetZ))
                 camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+                // Per-eye refraction (Killer Frost water prims, Phase 5
+                // track): each eye renders its own behind-water scene
+                // first — the pass shares the main camera, so it renders
+                // whatever pose the camera holds — and the matching
+                // texture is bound before that eye's main render, so the
+                // water in each half samples the scene from its own eye.
+                // The binds land after update() and before each main
+                // render, so they win over the mono bind syncEnvironment
+                // applies (~1/s) for this frame; a null eye texture (pass
+                // not yet resized) leaves the current bind alone instead
+                // of switching refraction off for that eye.
                 view.viewport = Viewport(0, 0, halfW, viewportHeight)
                 camera.lookAt(
                     leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
                     leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
                     leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                 )
+                refractionPassLeft.render(renderer)
+                refractionPassLeft.texture?.let { bindWaterRefractionMap(it) }
                 renderer.render(view)
                 view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
                 camera.lookAt(
@@ -802,6 +841,8 @@ class WorldRenderer(
                     rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
                     rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                 )
+                refractionPassRight.render(renderer)
+                refractionPassRight.texture?.let { bindWaterRefractionMap(it) }
                 renderer.render(view)
                 lastStereoApplied = true
             } else {
@@ -809,13 +850,20 @@ class WorldRenderer(
                     view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
                     camera.setProjection(fovDegrees.toDouble(), aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     lastAppliedFov = fovDegrees.toDouble()
-                    lastStereoApplied = false
+                    if (lastStereoApplied) {
+                        // Leaving the stereo preview: the water materials
+                        // still hold the right-eye texture — restore the
+                        // mono texture now instead of waiting up to a
+                        // second for the next syncEnvironment.
+                        bindWaterRefractionMap(refractionPass.texture)
+                        lastStereoApplied = false
+                    }
                 }
                 // Refraction pass: the behind-water scene, rendered into the
-                // offscreen target before the main view. Mono path only — the
-                // stereoscopic preview and the cubemap capture do not get a
-                // pass yet (the texture is unconsumed; a per-eye pass is a
-                // follow-up for the shader-consumption chunk).
+                // offscreen target before the main view. Mono path only —
+                // the stereoscopic preview renders its own per-eye passes
+                // in the branch above, and the cubemap capture has none
+                // (it samples the mono texture).
                 refractionPass.render(renderer)
                 renderer.render(view)
                 hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
@@ -2430,6 +2478,22 @@ class WorldRenderer(
     private var lastEnv = 0L
     private val envStart = System.nanoTime()
 
+    /**
+     * Bind one refraction texture to the region water and every
+     * prim-water instance (the same two binds [syncEnvironment] applies
+     * for the mono pass). The per-eye binds in [doFrame] use this so a
+     * single call site owns the pair; both renderers identity-gate, so
+     * re-binding the texture already applied is a no-op, and binding
+     * the left eye then the right eye in one frame applies each in turn.
+     * A null texture binds the white placeholder with uUseRefraction 0
+     * (the renderers' policy) — the stereo branch never passes null,
+     * but the mono-restore bind may, before the first resize.
+     */
+    private fun bindWaterRefractionMap(texture: Texture?) {
+        environmentRenderer.bindRefractionMap(texture)
+        waterPrimRenderer.bindRefractionMap(texture)
+    }
+
     private fun syncEnvironment(now: Long) {
         if (now - lastEnv < 1_000_000_000L && lastEnv != 0L) return
         lastEnv = now
@@ -2485,9 +2549,11 @@ class WorldRenderer(
         // prim-water instance in the same sync, beside the cubemap bind
         // above. Independent of the IBL flag (the pass renders regardless),
         // so it rides outside the if/else; null until the first resize, so
-        // the water keeps the analytic refracted colour until then. The
-        // stereoscopic preview has no refraction pass — it samples the
-        // last mono-pass texture there (a per-eye pass is a follow-up).
+        // the water keeps the analytic refracted colour until then. This
+        // is the MONO bind: the stereoscopic preview re-binds per eye in
+        // doFrame (the left/right pass textures, before each eye's main
+        // render), and the mono branch restores this bind when leaving
+        // stereo — so this sync only ever (re)asserts the mono texture.
         environmentRenderer.bindRefractionMap(refractionPass.texture)
         waterPrimRenderer.bindRefractionMap(refractionPass.texture)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
@@ -2788,6 +2854,8 @@ class WorldRenderer(
         environmentRenderer.destroy()
         waterPrimRenderer.destroy()
         refractionPass.destroy()
+        refractionPassLeft.destroy()
+        refractionPassRight.destroy()
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         scene.remove(sunEntity)

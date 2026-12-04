@@ -21,15 +21,16 @@ import com.google.android.filament.Viewport
  * The target is half the viewport size (same aspect, so the main Camera's
  * projection stays valid) with its own depth texture — the pass renders a
  * full 3D scene, so it needs depth testing, not just a colour attachment.
- * The texture is NOT consumed by any shader yet: this chunk is the scaffold
- * only (layer assignment + View + target + frame-loop hook). Shader
- * consumption is the next chunk.
+ * water.mat samples the texture with the resolved R/D/P offset (see
+ * [app.linkpoint.core.scene.WaterPrimRefraction]); the caller binds it
+ * (see [app.linkpoint.viewer.world.WorldRenderer.bindWaterRefractionMap]).
  *
  * Labelled unverified until a device/CI run proves it (repo AGENTS.md:
- * only compile-verification exists for `app/.../world/`). The mono path
- * only renders the pass; the stereoscopic preview and the 360° cubemap
- * capture do not get a refraction pass yet — the texture is unconsumed, and
- * a per-eye pass is a follow-up for the shader-consumption chunk.
+ * only compile-verification exists for `app/.../world/`). WorldRenderer
+ * owns three instances of this class: one mono pass, and one per eye for
+ * the stereoscopic preview (each rendering from its eye's pose — the pass
+ * reads whatever pose the shared camera holds when it renders). The 360°
+ * cubemap capture has no pass and samples the mono texture.
  */
 class RefractionPass(
     private val engine: Engine,
