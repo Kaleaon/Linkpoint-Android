@@ -350,11 +350,13 @@ fragment {
         // applies to the sampled colour, and the fresnel mix with the sky
         // reflection, the glint and the opacity alpha are unchanged.
         // Known unverified points (no device run yet): the refraction
-        // texture is sampled raw — if the refraction View tone-maps its
-        // target, the sample is double-tone-mapped through the main
-        // view; and the transparent blend still composites the live
-        // framebuffer behind the surface under the sampled colour, so a
-        // faint un-offset ghost remains at low opacity. The stereoscopic
+        // texture is sampled raw — the refraction View runs
+        // post-processing OFF (RefractionPass), so the sample carries no
+        // ACES_LEGACY grade or FXAA and matches the directly-visible
+        // scene, which the main view never tone-maps either; and the
+        // transparent blend still composites the live framebuffer behind
+        // the surface under the sampled colour, so a faint un-offset
+        // ghost remains at low opacity. The stereoscopic
         // preview renders its own per-eye refraction pass and binds that
         // eye's texture before each eye's main render, so each half
         // samples the scene from its own eye.

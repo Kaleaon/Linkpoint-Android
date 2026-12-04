@@ -60,6 +60,21 @@ class RefractionPass(
         // explicit form of the default — it survives any later main-View
         // layer changes.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
+        // Post-processing OFF: this View renders into a half-res offscreen
+        // target that water.mat samples raw. Filament's default is post ON
+        // (View.h: "Enabled by default"), and the default tone-mapping
+        // operator is ACES_LEGACY (ColorGrading.h) — leaving it on would
+        // grade the sample (+ FXAA on the half-res target) while the
+        // directly-visible scene never gets that grade (the main View runs
+        // post OFF, LINEAR = no tone mapping when glow is on), so the
+        // refracted scene and the direct scene would disagree. View.h
+        // sanctions disabling it "when using custom render targets (see
+        // RenderTarget)". Setting LINEAR instead would be the wrong fix:
+        // it leaves FXAA/dithering/gamma-encoding running on the target.
+        // Same trunk convention as the main View (WorldRenderer.kt:549)
+        // and the HUD view (HudRenderer.kt:88): materials already output
+        // display-ready colour.
+        view.isPostProcessingEnabled = false
     }
 
     /**

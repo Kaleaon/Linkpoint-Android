@@ -36,10 +36,12 @@ import java.io.File
  *   opacity alpha are unchanged.
  *
  * Known unverified points (no device run yet, recorded in the .mat
- * comment): the refraction texture is sampled raw — if the refraction
- * View tone-maps its target, the sample is double-tone-mapped through
- * the main view — and the transparent blend still composites the live
- * framebuffer behind the surface under the sampled colour. The materials
+ * comment): the refraction texture is sampled raw — the refraction
+ * View runs post-processing OFF (RefractionPass disables it, so no
+ * ACES_LEGACY grade or FXAA on the half-res target) and the main view
+ * never tone-maps the sample either — and the transparent blend still
+ * composites the live framebuffer behind the surface under the sampled
+ * colour. The materials
  * dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials` by the
  * sandbox verify script; Gradle runs resolve it relative to the module
  * dir (`../materials`) or the repo root (`materials`). The underwater
@@ -183,6 +185,19 @@ class WaterRefractionMaterialTest {
             r.contains("waterMi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
         assertTrue("region renderer sets uRefractionDepth from the plan",
             r.contains("waterMi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+    }
+
+    @Test fun refractionPassDisablesPostProcessing() {
+        // The pass renders into a half-res offscreen target that
+        // water.mat samples raw: Filament's default post-processing
+        // would grade it with ACES_LEGACY (+ FXAA) while the
+        // directly-visible scene never gets that grade. The main View
+        // and the HUD view disable it for the same reason; LINEAR would
+        // be the wrong fix (it leaves FXAA/dithering/gamma-encoding
+        // running on the target).
+        val r = renderer("RefractionPass.kt")
+        assertTrue("refraction View disables post-processing",
+            r.contains("view.isPostProcessingEnabled = false"))
     }
 
     @Test fun worldRendererBindsRefractionTextureToBothWaters() {
