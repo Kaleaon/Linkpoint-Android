@@ -13,6 +13,7 @@ import app.linkpoint.core.env.resolveSunMoonBind
 import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
@@ -144,6 +145,17 @@ class EnvironmentRenderer(
     private var appliedEnvironmentMap: Texture? = null
     private var environmentMapEnabled = false
     /**
+     * Refraction texture currently bound to the region water's
+     * `uRefractionMap` (Killer Frost water prims, spec §3 R/D/P; Phase 5
+     * track, step (c)+(d)): the RefractionPass colour texture (the scene
+     * behind the water, water entities excluded). Same identity-gated
+     * pattern as [bindEnvironmentMap]; null until the first resize, so
+     * the region water keeps the analytic refracted colour until then.
+     * The flag flips only on a real bind/unbind, never per sync.
+     */
+    private var appliedRefractionMap: Texture? = null
+    private var refractionMapEnabled = false
+    /**
      * Displacer cuts for the region water (Killer Frost water prims, spec §3
      * `d`/`x`/`k`; Phase 5 track, step (c)+(d)): the latest world-space cut
      * geometries from [WorldRenderer.syncWaterPrims], stored here so
@@ -199,6 +211,11 @@ class EnvironmentRenderer(
         // source until then. See bindEnvironmentMap() for the bind policy.
         waterMi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
         waterMi.setParameter("uUseEnvironmentMap", 0f)
+        // Refraction texture (Killer Frost water prims, spec §3 R/D/P):
+        // white placeholder + analytic path until the first bind lands.
+        // See bindRefractionMap() for the bind policy.
+        waterMi.setParameter("uRefractionMap", materials.white, materials.sampler)
+        waterMi.setParameter("uUseRefraction", 0f)
         // Cloud noise samplers (design §6, clouds): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
         // them. See bindCloudNoise() for the bind policy.
@@ -398,6 +415,23 @@ class EnvironmentRenderer(
         waterMi.setParameter("uReflectionLod", WaterGlint.probeLod(rough, DynamicCubemap.levelsFor()).toFloat())
         val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
         waterMi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
+        // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P):
+        // the region water has no description, so the plan is the EEP
+        // water's a/b scales with the SIMPLE defaults (mode null, depth
+        // null → 1.0 m, dispersion null → 0); the eye side (camera below
+        // the region level) picks the active scale. Set unconditionally
+        // every sync like the other water uniforms; the shader only reads
+        // them while uUseRefraction is 1 (see bindRefractionMap). The
+        // underwater variant (underwater.mat) has no surface to refract
+        // through and does not consume R/D/P.
+        val refraction = WaterPrimRefraction.resolve(
+            w.scaleAbove.toFloat(), w.scaleBelow.toFloat(), null, null, null,
+            camera[2] < waterHeight,
+        )
+        waterMi.setParameter("uRefractionOffset", refraction.offsetScale)
+        waterMi.setParameter("uRefractionEta", refraction.eta ?: 0f)
+        waterMi.setParameter("uRefractionDispersion", refraction.dispersion)
+        waterMi.setParameter("uRefractionDepth", refraction.depthMeters)
 
         // Surfaces are lit by the one scene light (design §6, all-effects audit E-1):
         // lightDirection is sun / moon / straight down, lightDiffuse sun / moon / black.
@@ -518,6 +552,29 @@ class EnvironmentRenderer(
             environmentMapEnabled = false
         }
         appliedEnvironmentMap = texture
+    }
+
+    /**
+     * Bind the refraction texture into the region water instance
+     * (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step
+     * (c)+(d)). The caller is [WorldRenderer.syncEnvironment], beside
+     * the cubemap bind, so both water kinds always see the same texture:
+     * [texture] is `RefractionPass.texture`, or null before the first
+     * resize. A null bind leaves the analytic path in place (the flag
+     * stays 0, so the texture is never read). Rebinds only when the
+     * texture identity moves.
+     */
+    fun bindRefractionMap(texture: Texture?) {
+        if (texture === appliedRefractionMap) return
+        if (texture != null) {
+            waterMi.setParameter("uRefractionMap", texture, materials.sampler)
+            if (!refractionMapEnabled) { waterMi.setParameter("uUseRefraction", 1f); refractionMapEnabled = true }
+        } else if (refractionMapEnabled) {
+            waterMi.setParameter("uRefractionMap", materials.white, materials.sampler)
+            waterMi.setParameter("uUseRefraction", 0f)
+            refractionMapEnabled = false
+        }
+        appliedRefractionMap = texture
     }
 
     private fun bindCloudNoise(s: EnvSample) {

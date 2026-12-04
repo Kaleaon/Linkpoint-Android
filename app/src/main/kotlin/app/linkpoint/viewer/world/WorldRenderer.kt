@@ -2479,6 +2479,17 @@ class WorldRenderer(
             if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
             reflections.destroyRetired(engine)
         }
+        // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P;
+        // Phase 5 track, step (c)+(d)): the behind-water texture the
+        // RefractionPass renders — bound to the region water and every
+        // prim-water instance in the same sync, beside the cubemap bind
+        // above. Independent of the IBL flag (the pass renders regardless),
+        // so it rides outside the if/else; null until the first resize, so
+        // the water keeps the analytic refracted colour until then. The
+        // stereoscopic preview has no refraction pass — it samples the
+        // last mono-pass texture there (a per-eye pass is a follow-up).
+        environmentRenderer.bindRefractionMap(refractionPass.texture)
+        waterPrimRenderer.bindRefractionMap(refractionPass.texture)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the

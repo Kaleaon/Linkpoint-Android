@@ -71,6 +71,16 @@ class WaterPrimRefractionTest {
         assertEquals(1f / 1.33f, r.eta!!, 1e-6f)
     }
 
+    @Test fun iorEtaInvertsBelowWater() {
+        // Snell's law runs the other way under the surface: water-to-air
+        // eta is 1.33, not 1/1.33. The shader's refract() takes the plan's
+        // eta straight, so the resolver — not the shader — owns the side.
+        val below = plan(mode = RefractionMode.IOR, eyeBelow = true)
+        assertEquals(1.33f, below.eta!!, 1e-6f)
+        val above = plan(mode = RefractionMode.IOR, eyeBelow = false)
+        assertEquals(1f / 1.33f, above.eta!!, 1e-6f)
+    }
+
     @Test fun simpleModeExplicitHasNoEta() {
         val r = plan(mode = RefractionMode.SIMPLE)
         assertEquals(RefractionMode.SIMPLE, r.mode)

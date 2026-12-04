@@ -9,6 +9,7 @@ import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterPrimWind
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -69,7 +70,13 @@ import java.util.UUID
  * shimmer on the refracted colour (see the .mat comment for the trunk
  * choice). V rides as uVolumetric, the sun-direction brightening of the
  * underwater fog in underwater.mat (see the .mat comment for the trunk
- * choice) — the surface itself does not consume V.
+ * choice) — the surface itself does not consume V. R/D/P ride as the
+ * screen-space refraction in water.mat (see the .mat comment for the
+ * trunk choice): [bindRefractionMap] puts the RefractionPass texture on
+ * every live prim-water instance, and updateUniforms resolves the plan
+ * per sync (the eye side picks the active a/b scale, IOR inverts its
+ * eta under the surface) — so a prim's water shows the scene behind
+ * it, offset by the wave normal (or the Snell-refracted ray).
  *
  * Unverified until a device/CI run proves it: no Filament entity for a
  * water prim has ever rendered on screen.
@@ -150,6 +157,42 @@ class WaterPrimRenderer(
      * bind after a null bind is a no-change, never a re-set.
      */
     private var appliedEnvironmentMap: Texture? = null
+
+    /**
+     * Refraction texture currently bound to prim water's
+     * `uRefractionMap` (Killer Frost water prims, spec §3 R/D/P; Phase 5
+     * track, step (c)+(d)): the RefractionPass colour texture (the scene
+     * behind the water, water entities excluded). Same applied-id pattern
+     * as [bindEnvironmentMap]: the pass rebuilds its target as a fresh
+     * Texture object on resize, so an identity check is the rebind
+     * trigger. Null until the first resize — the water keeps the analytic
+     * refracted colour until then.
+     */
+    private var appliedRefractionMap: Texture? = null
+
+    /**
+     * Bind the refraction texture into every live prim-water instance
+     * (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step
+     * (c)+(d)). The caller is [WorldRenderer.syncEnvironment], beside
+     * the cubemap bind, so both water kinds always see the same texture:
+     * [texture] is `RefractionPass.texture`, or null before the first
+     * resize. A null bind leaves the analytic path in place (the flag
+     * stays 0, so the texture is never read). Rebinds only when the
+     * texture identity moves; a prim created after a bind starts in the
+     * bound state — see [create].
+     */
+    fun bindRefractionMap(texture: Texture?) {
+        if (texture === appliedRefractionMap) return
+        for (pw in prims.values) applyRefractionMapBind(pw.mi, texture)
+        appliedRefractionMap = texture
+    }
+
+    /** Apply one refraction bind to a single water material instance. */
+    private fun applyRefractionMapBind(mi: MaterialInstance, texture: Texture?) {
+        if (texture != null) mi.setParameter("uRefractionMap", texture, materials.sampler)
+        else mi.setParameter("uRefractionMap", materials.white, materials.sampler)
+        mi.setParameter("uUseRefraction", if (texture != null) 1f else 0f)
+    }
 
     /**
      * Bind the reflections cubemap into every live prim-water instance
@@ -343,6 +386,11 @@ class WaterPrimRenderer(
         mi.setParameter("uUseEnvironmentMap", 0f)
         val initialEnvBind = resolveEnvironmentMapBind(appliedEnvironmentMap, null)
         if (initialEnvBind.changed) applyEnvironmentMapBind(mi, initialEnvBind)
+        // Refraction texture: a prim created after the pass produced its
+        // first texture starts in the bound state; before that the white
+        // placeholder + flag 0 keep the analytic path. See
+        // bindRefractionMap() for the bind policy.
+        applyRefractionMapBind(mi, appliedRefractionMap)
         val (vb, ib) = buildBuffers(entry.geometry)
         val entity = EntityManager.get().create()
         val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
@@ -462,6 +510,21 @@ class WaterPrimRenderer(
         // default 0. Underwater.mat and the finite-box walls have no wave
         // terms and do not consume C.
         mi.setParameter("uCaustics", p.caustics ?: 0f)
+        // Screen-space refraction (spec §3 R/D/P): the resolved plan for
+        // this prim — the eye side (camera below the prim's level) picks
+        // the active a/b scale and inverts the IOR eta under the surface.
+        // Set unconditionally every sync like the other water uniforms;
+        // the shader only reads them while uUseRefraction is 1 (see
+        // bindRefractionMap). The underwater variant (underwater.mat) has
+        // no surface to refract through and does not consume R/D/P.
+        val refraction = WaterPrimRefraction.resolve(
+            p.refractionAbove, p.refractionBelow, p.refractionMode,
+            p.refractionDepth, p.dispersion, camera[2] < entry.plan.waterLevel,
+        )
+        mi.setParameter("uRefractionOffset", refraction.offsetScale)
+        mi.setParameter("uRefractionEta", refraction.eta ?: 0f)
+        mi.setParameter("uRefractionDispersion", refraction.dispersion)
+        mi.setParameter("uRefractionDepth", refraction.depthMeters)
         mi.setParameter("uWaterBlend", 0f)
         // Normal-map path (design §6, water normal maps): the description's
         // single normal map in both slots — no cross-fade, so the blend

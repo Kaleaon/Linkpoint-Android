@@ -111,7 +111,20 @@ material {
         // track, step (c)+(d)): see the fragment below. Default 0 — a prim
         // without the key, and the region water (which has no description),
         // render exactly as before.
-        { type : float,  name : uCaustics, default : 0.0 }
+        { type : float,  name : uCaustics, default : 0.0 },
+        // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P;
+        // Phase 5 track, step (c)+(d)): see the fragment below. The
+        // RefractionPass texture (the scene behind the water, water
+        // entities excluded) is sampled with the resolved R/D/P offset.
+        // uUseRefraction stays 0 until the first bind lands and the
+        // analytic fog tint below remains the refracted colour — the
+        // region water and a prim without a bind render exactly as before.
+        { type : sampler2d, name : uRefractionMap },
+        { type : float,  name : uUseRefraction, default : 0.0 },
+        { type : float,  name : uRefractionOffset, default : 0.0 },
+        { type : float,  name : uRefractionEta, default : 0.0 },
+        { type : float,  name : uRefractionDispersion, default : 0.0 },
+        { type : float,  name : uRefractionDepth, default : 1.0 }
     ]
 }
 
@@ -310,6 +323,56 @@ fragment {
         // refracted colour: the water's fog tint, lit by what reaches the surface
         vec3 refracted = pow(clamp(materialParams.uFogColor
             * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0), vec3(1.0 / 2.2));
+        // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P;
+        // Phase 5 track, step (c)+(d)): a trunk choice — the spec gives the
+        // keys and ranges but no formulas, and the resolved plan comes from
+        // WaterPrimRefraction (R = mode, a/b = offset scale by eye side,
+        // D = assumed water depth, P = dispersion). The fragment's screen
+        // UV is where this water fragment lands on screen
+        // (`getNormalizedViewportCoord().xy` — the builtin returns a vec3
+        // in this Filament version), so the sample is the scene behind
+        // the surface at that point, offset by the
+        // wave normal: SIMPLE mode offsets by normal.xy * the resolved
+        // scale; IOR mode refracts the view ray by Snell's law (eta from
+        // the plan — 1/1.33 above the surface, 1.33 below) and offsets by
+        // the refracted ray's xy, falling back to the wave normal on
+        // total internal reflection (refract returns the zero vector).
+        // Dispersion samples the three channels at the resolver's spread
+        // (1 + P, 1, 1 - P), so P = 0 samples all channels together and
+        // P = 1 spreads red and blue around green. The sample is the
+        // scene WITHOUT water fog, so it is fogged toward the analytic
+        // tint above by the refracted ray's path through the water column:
+        // 1 - exp(-fogDensity * 0.6 * D), the same exponential shape and
+        // the same 0.6 fog-path constant as the opacity term below, with
+        // the resolved depth D in place of the view-path length — murky
+        // water (or a deep D) keeps the analytic tint, clear shallow
+        // water shows the scene. The caustics modulation below still
+        // applies to the sampled colour, and the fresnel mix with the sky
+        // reflection, the glint and the opacity alpha are unchanged.
+        // Known unverified points (no device run yet): the refraction
+        // texture is sampled raw — if the refraction View tone-maps its
+        // target, the sample is double-tone-mapped through the main
+        // view; and the transparent blend still composites the live
+        // framebuffer behind the surface under the sampled colour, so a
+        // faint un-offset ghost remains at low opacity. The stereoscopic
+        // preview has no refraction pass and samples the last mono-pass
+        // texture there (per-eye pass is a follow-up).
+        if (materialParams.uUseRefraction > 0.5) {
+            vec2 refractUv = getNormalizedViewportCoord().xy;
+            vec2 offsetDir = normal.xy;
+            if (materialParams.uRefractionEta > 0.001) {
+                vec3 refr = refract(-viewDir, normal, materialParams.uRefractionEta);
+                if (dot(refr, refr) > 0.0001) offsetDir = refr.xy;
+            }
+            float refractOff = materialParams.uRefractionOffset;
+            float refractDisp = materialParams.uRefractionDispersion;
+            vec3 sampled;
+            sampled.r = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 + refractDisp)).r;
+            sampled.g = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff).g;
+            sampled.b = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 - refractDisp)).b;
+            float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * materialParams.uRefractionDepth);
+            refracted = mix(sampled, refracted, refractFog);
+        }
         // Caustics (Killer Frost water prims, spec §3 `C`, 0-10; Phase 5
         // track, step (c)+(d)): a trunk choice — the spec gives the key
         // and range but no formula, and the floor-projection form (light

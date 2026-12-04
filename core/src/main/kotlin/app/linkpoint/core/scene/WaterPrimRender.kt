@@ -86,10 +86,11 @@ object WaterPrimRender {
      * V is consumed as uVolumetric (sun-direction brightening of the
      * underwater fog in underwater.mat — the surface does not consume V);
      * R/D/P/a/b are resolved by WaterPrimRefraction into the
-     * refraction plan the screen-sample pass will consume — water.mat
-     * has no consumer for them yet (the trunk has no screen sample),
-     * and they are recorded here so the renderer can grow into them
-     * without a second parse.
+     * refraction plan the screen-sample pass consumes — water.mat samples
+     * the RefractionPass texture with the resolved offset (SIMPLE: wave
+     * normal; IOR: Snell-refracted ray), fogged toward the analytic tint
+     * by the resolved depth D, with the per-channel dispersion spread P
+     * (see the .mat comment for the trunk choices).
      */
     data class ResolvedWaterParams(
         val colour: Rgb,

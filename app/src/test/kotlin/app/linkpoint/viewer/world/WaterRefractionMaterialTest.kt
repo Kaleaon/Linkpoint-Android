@@ -1,0 +1,195 @@
+package app.linkpoint.viewer.world
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Screen-space refraction (Killer Frost water prims, spec §3 R/D/P; Phase 5
+ * track, step (c)+(d)): water.mat samples the RefractionPass texture — the
+ * scene behind the water, water entities excluded — with the resolved R/D/P
+ * offset, instead of the analytic fog tint.
+ *
+ * Trunk translation, pinned here (the spec gives the keys and ranges but no
+ * formulas; the resolved plan comes from WaterPrimRefraction):
+ *
+ * - the fragment's screen UV is where this water fragment lands on screen
+ *   (`getNormalizedViewportCoord()`), so the sample is the scene behind the
+ *   surface at that point, offset by the wave normal: SIMPLE mode offsets by
+ *   `normal.xy *` the resolved scale (a above the surface, b below it);
+ *   IOR mode refracts the view ray by Snell's law (`refract(-viewDir,
+ *   normal, eta)` — eta 1/1.33 above, 1.33 below) and offsets by the
+ *   refracted ray's xy, falling back to the wave normal on total internal
+ *   reflection (refract returns the zero vector);
+ * - dispersion samples the three channels at the resolver's spread
+ *   (1 + P, 1, 1 - P), so P = 0 samples all channels together and P = 1
+ *   spreads red and blue around green;
+ * - the sample is the scene WITHOUT water fog, so it is fogged toward the
+ *   analytic tint by the refracted ray's path through the water column:
+ *   `1 - exp(-fogDensity * 0.6 * D)`, the same exponential shape and the
+ *   same 0.6 fog-path constant as the opacity term, with the resolved
+ *   depth D in place of the view-path length — murky water (or a deep D)
+ *   keeps the analytic tint, clear shallow water shows the scene;
+ * - the whole block is gated on `uUseRefraction` (0 until the first bind
+ *   lands), and the caustics modulation below still applies to the sampled
+ *   colour; the fresnel mix with the sky reflection, the glint and the
+ *   opacity alpha are unchanged.
+ *
+ * Known unverified points (no device run yet, recorded in the .mat
+ * comment): the refraction texture is sampled raw — if the refraction
+ * View tone-maps its target, the sample is double-tone-mapped through
+ * the main view — and the transparent blend still composites the live
+ * framebuffer behind the surface under the sampled colour. The materials
+ * dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials` by the
+ * sandbox verify script; Gradle runs resolve it relative to the module
+ * dir (`../materials`) or the repo root (`materials`). The underwater
+ * variant (underwater.mat) has no surface to refract through and does
+ * not consume R/D/P.
+ */
+class WaterRefractionMaterialTest {
+
+    private fun materialsDir(): File {
+        val prop = System.getProperty("linkpoint.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { File(it) },
+            File("materials"),
+            File("../materials"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: throw AssertionError("materials dir not found; tried: ${candidates.joinToString()}")
+    }
+
+    private fun mat(name: String): String {
+        val f = File(materialsDir(), name)
+        assertTrue("$name missing under ${materialsDir()}", f.isFile)
+        return f.readText()
+    }
+
+    private val src get() = mat("water.mat")
+
+    private fun renderer(name: String): String {
+        // Resolved from the materials dir's parent (the repo root) in both
+        // the sandbox and Gradle layouts.
+        val f = File(materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/$name")
+        assertTrue("$name found under ${materialsDir().parentFile}", f.isFile)
+        return f.readText()
+    }
+
+    @Test fun refractionUniformsDeclared() {
+        assertTrue("uRefractionMap declared as sampler2d",
+            src.contains("{ type : sampler2d, name : uRefractionMap },"))
+        assertTrue("uUseRefraction declared as float with default 0.0",
+            src.contains("{ type : float,  name : uUseRefraction, default : 0.0 },"))
+        assertTrue("uRefractionOffset declared as float with default 0.0",
+            src.contains("{ type : float,  name : uRefractionOffset, default : 0.0 },"))
+        assertTrue("uRefractionEta declared as float with default 0.0",
+            src.contains("{ type : float,  name : uRefractionEta, default : 0.0 },"))
+        assertTrue("uRefractionDispersion declared as float with default 0.0",
+            src.contains("{ type : float,  name : uRefractionDispersion, default : 0.0 },"))
+        assertTrue("uRefractionDepth declared as float with default 1.0",
+            src.contains("{ type : float,  name : uRefractionDepth, default : 1.0 }"))
+    }
+
+    @Test fun refractionSampleUsesScreenUv() {
+        // The sample coordinate is the fragment's own screen position —
+        // the refraction texture holds the scene from this camera.
+        assertTrue("screen UV from getNormalizedViewportCoord",
+            src.contains("vec2 refractUv = getNormalizedViewportCoord().xy;"))
+    }
+
+    @Test fun simpleModeOffsetsByWaveNormal() {
+        // SIMPLE mode: the offset direction is the post-wake wave normal.
+        assertTrue("offset direction defaults to the wave normal",
+            src.contains("vec2 offsetDir = normal.xy;"))
+        assertTrue("green channel sampled at the base offset",
+            src.contains("sampled.g = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff).g;"))
+    }
+
+    @Test fun iorModeRefractsViewRay() {
+        // IOR mode: Snell's law on the view ray; the zero vector on total
+        // internal reflection falls back to the wave normal.
+        assertTrue("IOR path refracts the view ray",
+            src.contains("vec3 refr = refract(-viewDir, normal, materialParams.uRefractionEta);"))
+        assertTrue("zero refracted ray falls back to the wave normal",
+            src.contains("if (dot(refr, refr) > 0.0001) offsetDir = refr.xy;"))
+    }
+
+    @Test fun dispersionSpreadsChannels() {
+        // Per-channel spread (1 + P, 1, 1 - P) — the resolver's
+        // channelScales, applied at the sample.
+        assertTrue("red channel sampled at (1 + P) the offset",
+            src.contains("sampled.r = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 + refractDisp)).r;"))
+        assertTrue("blue channel sampled at (1 - P) the offset",
+            src.contains("sampled.b = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 - refractDisp)).b;"))
+    }
+
+    @Test fun depthFogsSampleTowardAnalyticTint() {
+        // The sample is fogged toward the analytic tint by the refracted
+        // ray's path through the water column (resolved depth D).
+        assertTrue("fog factor from density and depth",
+            src.contains("float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * materialParams.uRefractionDepth);"))
+        assertTrue("sample mixed toward the analytic tint by the fog factor",
+            src.contains("refracted = mix(sampled, refracted, refractFog);"))
+    }
+
+    @Test fun refractionBlockOrdering() {
+        // The block runs after the analytic refracted colour is defined
+        // (it replaces it) and before the caustics modulation (which
+        // still applies to the sampled colour).
+        val refractedAt = src.indexOf("vec3 refracted = pow(clamp(materialParams.uFogColor")
+        val blockAt = src.indexOf("if (materialParams.uUseRefraction > 0.5) {")
+        val causticAt = src.indexOf("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;")
+        assertTrue("refracted colour present", refractedAt >= 0)
+        assertTrue("refraction block present", blockAt >= 0)
+        assertTrue("caustics modulation present", causticAt >= 0)
+        assertTrue("refraction block after the analytic refracted colour", refractedAt < blockAt)
+        assertTrue("caustics modulation after the refraction block", blockAt < causticAt)
+    }
+
+    @Test fun useRefractionReadInExactlyOnePlace() {
+        // One gate — the block's if — and no other consumer in water.mat.
+        val uses = Regex("materialParams\\.uUseRefraction").findAll(src).count()
+        assertTrue("uUseRefraction read exactly once (the block gate), found $uses", uses == 1)
+    }
+
+    @Test fun primRendererBindsAndResolvesRefraction() {
+        val r = renderer("WaterPrimRenderer.kt")
+        assertTrue("prim renderer binds the refraction texture",
+            r.contains("fun bindRefractionMap(texture: Texture?)"))
+        assertTrue("prim renderer resolves the plan per sync",
+            r.contains("WaterPrimRefraction.resolve("))
+        assertTrue("prim renderer sets uRefractionOffset from the plan",
+            r.contains("mi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"))
+        assertTrue("prim renderer sets uRefractionEta from the plan",
+            r.contains("mi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"))
+        assertTrue("prim renderer sets uRefractionDispersion from the plan",
+            r.contains("mi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
+        assertTrue("prim renderer sets uRefractionDepth from the plan",
+            r.contains("mi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+    }
+
+    @Test fun regionRendererBindsAndResolvesRefraction() {
+        val r = renderer("EnvironmentRenderer.kt")
+        assertTrue("region renderer binds the refraction texture",
+            r.contains("fun bindRefractionMap(texture: Texture?)"))
+        assertTrue("region renderer resolves the plan per sync",
+            r.contains("WaterPrimRefraction.resolve("))
+        assertTrue("region renderer sets uRefractionOffset from the plan",
+            r.contains("waterMi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"))
+        assertTrue("region renderer sets uRefractionEta from the plan",
+            r.contains("waterMi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"))
+        assertTrue("region renderer sets uRefractionDispersion from the plan",
+            r.contains("waterMi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
+        assertTrue("region renderer sets uRefractionDepth from the plan",
+            r.contains("waterMi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+    }
+
+    @Test fun worldRendererBindsRefractionTextureToBothWaters() {
+        val r = renderer("WorldRenderer.kt")
+        assertTrue("region water bound in syncEnvironment",
+            r.contains("environmentRenderer.bindRefractionMap(refractionPass.texture)"))
+        assertTrue("prim water bound in syncEnvironment",
+            r.contains("waterPrimRenderer.bindRefractionMap(refractionPass.texture)"))
+    }
+}
