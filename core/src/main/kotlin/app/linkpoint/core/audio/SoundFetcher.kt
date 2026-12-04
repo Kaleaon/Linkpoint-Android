@@ -92,5 +92,19 @@ class SoundFetcher(
         }
     }
 
+    /** Drop completed cached sounds from RAM under OS memory pressure (disk cache retains Ogg bytes). */
+    fun trimMemory() = synchronized(lock) {
+        val it = entries.entries.iterator()
+        while (it.hasNext()) {
+            val (_, e) = it.next()
+            if (!e.result.isCompleted) continue
+            val s = e.result.getCompleted().getOrNull()
+            if (s != null) {
+                cachedBytes = (cachedBytes - s.bytes.size).coerceAtLeast(0L)
+                it.remove()
+            }
+        }
+    }
+
     fun clear() = synchronized(lock) { entries.clear(); cachedBytes = 0 }
 }

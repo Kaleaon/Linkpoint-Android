@@ -178,6 +178,13 @@ class Materials(private val engine: Engine, private val context: Context) {
             }
         }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
+    /**
+     * Screen-space clamp sampler for single-level offscreen targets such as
+     * [RefractionPass] (`uRefractionMap`): `CLAMP_TO_EDGE` prevents refracted
+     * UVs near viewport edges from wrapping to the opposite side of the screen,
+     * and `LINEAR` matches a 1-level target with no mipmap chain.
+     */
+    val clampLinearSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
 
     private val instances = HashMap<String, MaterialInstance>()
     /** Lit instances are cached separately from unlit ones: [relight] must never push the

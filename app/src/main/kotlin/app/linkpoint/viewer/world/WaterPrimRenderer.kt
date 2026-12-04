@@ -189,8 +189,8 @@ class WaterPrimRenderer(
 
     /** Apply one refraction bind to a single water material instance. */
     private fun applyRefractionMapBind(mi: MaterialInstance, texture: Texture?) {
-        if (texture != null) mi.setParameter("uRefractionMap", texture, materials.sampler)
-        else mi.setParameter("uRefractionMap", materials.white, materials.sampler)
+        if (texture != null) mi.setParameter("uRefractionMap", texture, materials.clampLinearSampler)
+        else mi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
         mi.setParameter("uUseRefraction", if (texture != null) 1f else 0f)
     }
 

@@ -754,6 +754,11 @@ class WorldRenderer(
         aspect = width.toDouble() / height.coerceAtLeast(1)
         camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
         hudRenderer.setViewport(width, height)
+        // Unbind before resizing so no water MaterialInstance retains a
+        // reference to a texture destroyed inside RefractionPass.resize(),
+        // then immediately rebind the new mono target instead of waiting up
+        // to ~1 s for the next throttled syncEnvironment().
+        bindWaterRefractionMap(null)
         refractionPass.resize(width, height)
         // Per-eye passes at the eye-viewport size: RefractionPass halves
         // internally, so each eye target is half its eye viewport — the
@@ -763,6 +768,7 @@ class WorldRenderer(
         // is, so the stereo branch never binds a null eye texture.
         refractionPassLeft.resize(width / 2, height)
         refractionPassRight.resize(width - width / 2, height)
+        bindWaterRefractionMap(refractionPass.texture)
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
         vsyncDirty = true
     }

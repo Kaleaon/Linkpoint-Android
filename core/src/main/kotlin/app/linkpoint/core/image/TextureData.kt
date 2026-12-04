@@ -104,6 +104,8 @@ class TextureFetcher(
     maxConcurrent: Int = 2,
     private val diskCache: DiskByteCache? = null,
     maxPreloadConcurrent: Int = 2,
+    private val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
+    private val maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
 ) {
     private val fullGate = Semaphore(maxConcurrent.coerceAtLeast(1))
     private val preloadGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
@@ -112,6 +114,13 @@ class TextureFetcher(
     private val fullCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
     private val mipCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
     private val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
+
+    /** Bounded LRU accounting for completed decoded pixels still awaiting GPU upload. */
+    private val decodedLock = Any()
+    private val fullDecodedLru = LinkedHashMap<UUID, Long>(32, 0.75f, true)
+    private var fullDecodedBytes = 0L
+    private val mipDecodedLru = LinkedHashMap<UUID, Long>(32, 0.75f, true)
+    private var mipDecodedBytes = 0L
 
     /** Small bounded in-memory raw J2K ring for preview->full promotion when [diskCache] is null. */
     private val rawMemLock = Any()
@@ -129,11 +138,25 @@ class TextureFetcher(
     /** Total number of textures promoted from a predictive preview mipmap to full resolution. */
     val upgradedToFullCount: Long get() = _upgradedToFullCount.get()
 
+    /** Current JVM heap bytes held by completed full-res decoded textures awaiting GPU upload. */
+    val decodedFullBytes: Long get() = synchronized(decodedLock) { fullDecodedBytes }
+
+    /** Current JVM heap bytes held by completed preview mipmaps awaiting GPU upload. */
+    val decodedMipBytes: Long get() = synchronized(decodedLock) { mipDecodedBytes }
+
     /** Full-resolution decoded texture, or null while downloading/decoding or failed. */
-    fun peek(id: UUID): TextureData? = fullCache[id]?.completedValueOrNull()
+    fun peek(id: UUID): TextureData? {
+        val value = fullCache[id]?.completedValueOrNull() ?: return null
+        synchronized(decodedLock) { fullDecodedLru[id] }
+        return value
+    }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
-    fun peekMip(id: UUID): TextureData? = mipCache[id]?.completedValueOrNull()
+    fun peekMip(id: UUID): TextureData? {
+        val value = mipCache[id]?.completedValueOrNull() ?: return null
+        synchronized(decodedLock) { mipDecodedLru[id] }
+        return value
+    }
 
     /** Returns full-resolution [TextureData] if ready, otherwise the predictive preview mipmap if ready. */
     fun peekBest(id: UUID): TextureData? = peek(id) ?: peekMip(id)
@@ -152,6 +175,7 @@ class TextureFetcher(
         val d = fullCache[id]
         if (d != null && d.isCompletedSuccess()) {
             fullCache.remove(id, d)
+            untrackFullDecoded(id)
         }
         releaseMip(id)
         synchronized(rawMemLock) { rawMemLru.remove(id) }
@@ -162,7 +186,34 @@ class TextureFetcher(
         val m = mipCache[id]
         if (m != null && m.isCompletedSuccess()) {
             mipCache.remove(id, m)
+            untrackMipDecoded(id)
         }
+    }
+
+    /**
+     * Evict completed decoded pixel buffers under OS memory pressure. Raw J2K codestreams remain
+     * in [diskCache], so any visible texture still needed can re-decode without hitting the network.
+     */
+    fun trimMemory() {
+        val fullIds: List<UUID>
+        val mipIds: List<UUID>
+        synchronized(decodedLock) {
+            fullIds = fullDecodedLru.keys.toList()
+            mipIds = mipDecodedLru.keys.toList()
+            fullDecodedLru.clear()
+            fullDecodedBytes = 0L
+            mipDecodedLru.clear()
+            mipDecodedBytes = 0L
+        }
+        for (id in fullIds) {
+            val d = fullCache[id]
+            if (d != null && d.isCompletedSuccess()) fullCache.remove(id, d)
+        }
+        for (id in mipIds) {
+            val m = mipCache[id]
+            if (m != null && m.isCompletedSuccess()) mipCache.remove(id, m)
+        }
+        synchronized(rawMemLock) { rawMemLru.clear() }
     }
 
     /** Number of full-resolution texture jobs currently in flight. */
@@ -193,10 +244,13 @@ class TextureFetcher(
                     val discard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
                     val img = J2kDecoder.decode(rawBytes, discardLevels = discard)
                     val data = TextureOps.fromImage(img, isPreviewMip = false)
-                    if (hadPreview || mipCache.remove(id) != null) {
+                    val removedMip = mipCache.remove(id)
+                    if (removedMip != null) untrackMipDecoded(id)
+                    if (hadPreview || removedMip != null) {
                         _upgradedToFullCount.incrementAndGet()
                     }
                     synchronized(rawMemLock) { rawMemLru.remove(id) }
+                    trackFullDecoded(id, TextureEviction.gpuBytes(data))
                     data
                 }
             }
@@ -237,15 +291,20 @@ class TextureFetcher(
                     val isPreview = mipDiscard > fullDiscard
                     val img = J2kDecoder.decode(rawBytes, discardLevels = mipDiscard)
                     val data = TextureOps.fromImage(img, isPreviewMip = isPreview)
+                    val byteCount = TextureEviction.gpuBytes(data)
                     if (isPreview) {
                         _preloadedMipCount.incrementAndGet()
                         if (diskCache == null) {
                             synchronized(rawMemLock) { rawMemLru[id] = rawBytes }
                         }
+                        trackMipDecoded(id, byteCount)
                     } else {
                         // Source texture is already <= targetMaxDimension: promote directly to fullCache
                         // so entering the viewport never triggers a redundant second decode.
-                        fullCache.putIfAbsent(id, kotlinx.coroutines.CompletableDeferred(Result.success(data)))
+                        if (fullCache.putIfAbsent(id, kotlinx.coroutines.CompletableDeferred(Result.success(data))) == null) {
+                            trackFullDecoded(id, byteCount)
+                        }
+                        trackMipDecoded(id, byteCount)
                         _preloadedMipCount.incrementAndGet()
                     }
                     data
@@ -265,7 +324,71 @@ class TextureFetcher(
         fullCache.clear()
         mipCache.clear()
         inFlightRaw.clear()
+        synchronized(decodedLock) {
+            fullDecodedLru.clear()
+            fullDecodedBytes = 0L
+            mipDecodedLru.clear()
+            mipDecodedBytes = 0L
+        }
         synchronized(rawMemLock) { rawMemLru.clear() }
+    }
+
+    private fun trackFullDecoded(id: UUID, byteCount: Long) {
+        val evicted = ArrayList<UUID>()
+        synchronized(decodedLock) {
+            fullDecodedLru.remove(id)?.let { fullDecodedBytes -= it }
+            fullDecodedLru[id] = byteCount
+            fullDecodedBytes += byteCount
+            if (maxDecodedCacheBytes > 0L && fullDecodedBytes > maxDecodedCacheBytes) {
+                val it = fullDecodedLru.entries.iterator()
+                while (fullDecodedBytes > maxDecodedCacheBytes && it.hasNext()) {
+                    val entry = it.next()
+                    if (entry.key == id) continue
+                    fullDecodedBytes -= entry.value
+                    evicted += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (victim in evicted) {
+            val d = fullCache[victim]
+            if (d != null && d.isCompletedSuccess()) fullCache.remove(victim, d)
+        }
+    }
+
+    private fun trackMipDecoded(id: UUID, byteCount: Long) {
+        val evicted = ArrayList<UUID>()
+        synchronized(decodedLock) {
+            mipDecodedLru.remove(id)?.let { mipDecodedBytes -= it }
+            mipDecodedLru[id] = byteCount
+            mipDecodedBytes += byteCount
+            if (maxMipCacheBytes > 0L && mipDecodedBytes > maxMipCacheBytes) {
+                val it = mipDecodedLru.entries.iterator()
+                while (mipDecodedBytes > maxMipCacheBytes && it.hasNext()) {
+                    val entry = it.next()
+                    if (entry.key == id) continue
+                    mipDecodedBytes -= entry.value
+                    evicted += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (victim in evicted) {
+            val m = mipCache[victim]
+            if (m != null && m.isCompletedSuccess()) mipCache.remove(victim, m)
+        }
+    }
+
+    private fun untrackFullDecoded(id: UUID) {
+        synchronized(decodedLock) {
+            fullDecodedLru.remove(id)?.let { fullDecodedBytes = (fullDecodedBytes - it).coerceAtLeast(0L) }
+        }
+    }
+
+    private fun untrackMipDecoded(id: UUID) {
+        synchronized(decodedLock) {
+            mipDecodedLru.remove(id)?.let { mipDecodedBytes = (mipDecodedBytes - it).coerceAtLeast(0L) }
+        }
     }
 
     private fun cacheKeyFor(id: UUID): String = "tex_$id"
@@ -317,6 +440,8 @@ class TextureFetcher(
         const val MIN_PRELOAD_MIP_DIM: Int = 32
         const val DEFAULT_PRELOAD_MIP_DIM: Int = 64
         const val AVATAR_PRELOAD_MIP_DIM: Int = 128
+        const val DEFAULT_MAX_DECODED_CACHE_BYTES: Long = 24L * 1024 * 1024
+        const val DEFAULT_MAX_MIP_CACHE_BYTES: Long = 6L * 1024 * 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
         private const val TIMEOUT_MS: Int = 60_000
         private val HEADERS = mapOf("Accept" to "image/x-j2c")

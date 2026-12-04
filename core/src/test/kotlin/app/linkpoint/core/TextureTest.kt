@@ -73,6 +73,52 @@ class TextureTest {
         scope.cancel()
     }
 
+    @Test fun fetcherEnforcesDecodedByteBudgetAndTrimMemory() = runBlocking {
+        val bytes = fixture("rev5.j2k")
+        val http = FakeHttp { _, _ -> HttpResponse(200, bytes) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // rev5.j2k is 61x37 -> ~12 KB decoded with mips; cap at 16 KB so only 1 texture fits in RAM.
+        val f = TextureFetcher(
+            http = http,
+            scope = scope,
+            capability = { "https://sim/gettexture" },
+            maxDecodedCacheBytes = 16_000L,
+        )
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        assertTrue(f.request(first))
+        val deadline1 = System.currentTimeMillis() + 5000
+        while (f.peek(first) == null && System.currentTimeMillis() < deadline1) delay(15)
+        assertNotNull(f.peek(first))
+        assertTrue(f.decodedFullBytes > 0L)
+
+        assertTrue(f.request(second))
+        val deadline2 = System.currentTimeMillis() + 5000
+        while (f.peek(second) == null && System.currentTimeMillis() < deadline2) delay(15)
+        assertNotNull(f.peek(second))
+        assertNull("oldest decoded texture should be evicted once budget exceeded", f.peek(first))
+        assertTrue("decodedFullBytes should stay bounded", f.decodedFullBytes <= 16_000L)
+
+        f.trimMemory()
+        assertNull(f.peek(second))
+        assertEquals(0L, f.decodedFullBytes)
+        assertEquals(0L, f.decodedMipBytes)
+        scope.cancel()
+    }
+
+    @Test fun faceDirectionIntoMatchesFaceDirection() {
+        val scratch = DoubleArray(3)
+        for (face in 0 until app.linkpoint.core.env.DynamicCubemap.FACE_COUNT) {
+            for (u in listOf(0.1, 0.5, 0.9)) {
+                for (v in listOf(0.2, 0.5, 0.8)) {
+                    val expected = app.linkpoint.core.env.DynamicCubemap.faceDirection(face, u, v)
+                    app.linkpoint.core.env.DynamicCubemap.faceDirectionInto(face, u, v, scratch)
+                    assertArrayEquals("face=$face u=$u v=$v", expected, scratch, 1e-12)
+                }
+            }
+        }
+    }
+
     // ---- sculpts --------------------------------------------------------------------------------
 
     /** A sphere sculpt map: rows run bottom to top in the image as stored, columns around the shape. */

@@ -91,6 +91,7 @@ class BackgroundAssetCacheEngine(
     )
 
     private val pendingWrites = ConcurrentHashMap<PendingKey, ByteArray>()
+    private val pendingWriteBytes = AtomicLong(0L)
     private val writeQueue = Channel<WriteRequest>(
         capacity = MAX_PENDING_WRITE_QUEUE,
         onBufferOverflow = BufferOverflow.SUSPEND,
@@ -135,7 +136,9 @@ class BackgroundAssetCacheEngine(
                         sweepSignals.trySend(false)
                     }
                 } finally {
-                    pendingWrites.remove(pk, req.data)
+                    if (pendingWrites.remove(pk, req.data)) {
+                        pendingWriteBytes.addAndGet(-req.data.size.toLong())
+                    }
                     publishTelemetry()
                 }
             }
@@ -345,6 +348,7 @@ class BackgroundAssetCacheEngine(
         monitorJob?.cancel(); monitorJob = null
         writerJob?.cancel(); writerJob = null
         pendingWrites.clear()
+        pendingWriteBytes.set(0L)
         _telemetry.update { it.copy(running = false, pendingWrites = 0) }
     }
 
@@ -371,17 +375,23 @@ class BackgroundAssetCacheEngine(
     ): Boolean {
         if (writerJob?.isActive != true) return false
         val limit = cache.maxBytes()
-        if (limit <= 0L || data.size.toLong() > limit) return false
+        val payloadSize = data.size.toLong()
+        if (limit <= 0L || payloadSize > limit) return false
+        if (pendingWriteBytes.get() + payloadSize > MAX_PENDING_WRITE_BYTES) return false
         val copy = data.copyOf()
         val pk = PendingKey(bucket, key)
-        pendingWrites[pk] = copy
+        val previous = pendingWrites.put(pk, copy)
+        if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
+        pendingWriteBytes.addAndGet(payloadSize)
         val sent = writeQueue.trySend(WriteRequest(bucket, cache, key, copy, timestampMs))
         if (sent.isSuccess) {
             publishTelemetry()
             return true
         }
         // Queue is temporarily saturated: remove pending marker so caller falls back to synchronous write.
-        pendingWrites.remove(pk, copy)
+        if (pendingWrites.remove(pk, copy)) {
+            pendingWriteBytes.addAndGet(-payloadSize)
+        }
         return false
     }
 
@@ -424,6 +434,7 @@ class BackgroundAssetCacheEngine(
         const val DEFAULT_PREFETCH_POLL_MS: Long = 1_500L
         const val DEFAULT_WRITE_PURGE_THRESHOLD_BYTES: Long = 8L * 1024L * 1024L // check disk after every 8 MiB written
         const val MAX_PENDING_WRITE_QUEUE: Int = 128
+        const val MAX_PENDING_WRITE_BYTES: Long = 12L * 1024L * 1024L
         const val DEFAULT_PREFETCH_MAX_AVATARS: Int = 24
 
         private val BAKED_SLOTS_TO_PREFETCH = intArrayOf(

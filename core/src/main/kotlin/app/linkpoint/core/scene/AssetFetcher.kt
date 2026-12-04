@@ -29,8 +29,10 @@ class MeshFetcher(
     capability: () -> String?,
     maxConcurrent: Int = 4,
     diskCache: DiskByteCache? = null,
+    maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
+    private val maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
 ) {
-    /** Raw asset bytes, downloaded once per id. */
+    /** Raw asset bytes, downloaded once per id and bounded in RAM (persisted in [diskCache]). */
     private val downloads = CapabilityAssetCache(
         http = http,
         scope = scope,
@@ -42,20 +44,30 @@ class MeshFetcher(
         timeoutMs = 60_000,
         diskCache = diskCache,
         cacheKeyPrefix = "mesh",
+        maxCachedBytes = maxRawCacheBytes,
+        sizeOf = { it.size.toLong() },
     ) { it }
 
     /** Decoded meshes, one job per (id, preferred LOD); a null LOD means highest available. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String?>, Deferred<Result<LlMesh.Decoded>>>()
+    private val decodedLruLock = Any()
+    private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Unit>(64, 0.75f, true)
 
     /** The decoded mesh at the requested LOD if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
         val key = id to preferredLod
         val done = decoded[key]
-        if (done != null) return done.completedValueOrNull()
+        if (done != null) {
+            val value = done.completedValueOrNull()
+            if (value != null) synchronized(decodedLruLock) { decodedLru[key] }
+            return value
+        }
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
         val bytes = downloads.peek(id) ?: return null
         val result = runCatching { LlMesh.decode(bytes, preferredLod) }
-        decoded.putIfAbsent(key, CompletableDeferred(result))
+        if (decoded.putIfAbsent(key, CompletableDeferred(result)) == null && result.isSuccess) {
+            trackDecodedKey(key)
+        }
         return result.getOrNull()
     }
 
@@ -68,7 +80,11 @@ class MeshFetcher(
             return it
         }
         val job = scope.async(start = CoroutineStart.LAZY) {
-            download.await().mapCatching { LlMesh.decode(it) }
+            download.await().mapCatching {
+                val mesh = LlMesh.decode(it)
+                trackDecodedKey(key)
+                mesh
+            }
         }
         val prior = decoded.putIfAbsent(key, job)
         if (prior != null) {
@@ -96,7 +112,10 @@ class MeshFetcher(
         for ((id, rawBytes) in downloads.completedEntries()) {
             if (!result.containsKey(id)) {
                 runCatching { LlMesh.decode(rawBytes) }.getOrNull()?.let { dec ->
-                    decoded.putIfAbsent(id to null, CompletableDeferred(Result.success(dec)))
+                    val key = id to null
+                    if (decoded.putIfAbsent(key, CompletableDeferred(Result.success(dec))) == null) {
+                        trackDecodedKey(key)
+                    }
                     result[id] = dec
                 }
             }
@@ -104,9 +123,46 @@ class MeshFetcher(
         return result
     }
 
+    /** Drop completed raw and decoded meshes from RAM under OS memory pressure. */
+    fun trimMemory() {
+        downloads.trimMemory()
+        val snapshot = decoded.entries.toList()
+        for ((key, deferred) in snapshot) {
+            if (deferred.completedValueOrNull() != null) decoded.remove(key, deferred)
+        }
+        synchronized(decodedLruLock) { decodedLru.clear() }
+    }
+
+    private fun trackDecodedKey(key: Pair<UUID, String?>) {
+        if (maxDecodedEntries <= 0) return
+        val evicted = ArrayList<Pair<UUID, String?>>()
+        synchronized(decodedLruLock) {
+            decodedLru[key] = Unit
+            if (decodedLru.size > maxDecodedEntries) {
+                val it = decodedLru.entries.iterator()
+                while (decodedLru.size > maxDecodedEntries && it.hasNext()) {
+                    val entry = it.next()
+                    if (entry.key == key) continue
+                    evicted += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (victim in evicted) {
+            val d = decoded[victim]
+            if (d != null && d.completedValueOrNull() != null) decoded.remove(victim, d)
+        }
+    }
+
     fun clear() {
         downloads.clear()
         decoded.clear()
+        synchronized(decodedLruLock) { decodedLru.clear() }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_RAW_MESH_CACHE_BYTES: Long = 12L * 1024 * 1024
+        const val DEFAULT_MAX_DECODED_MESH_ENTRIES: Int = 192
     }
 }
 
@@ -146,6 +202,8 @@ class MaterialFetcher(
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
+    fun trimMemory() = cache.trimMemory()
+
     fun clear() = cache.clear()
 }
 
@@ -159,6 +217,7 @@ class SculptFetcher(
     capability: () -> String?,
     private val maxDimension: Int = 64,
     diskCache: DiskByteCache? = null,
+    maxCachedBytes: Long = DEFAULT_MAX_SCULPT_CACHE_BYTES,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -172,6 +231,8 @@ class SculptFetcher(
         dispatcher = Dispatchers.Default,
         diskCache = diskCache,
         cacheKeyPrefix = "sculpt",
+        maxCachedBytes = maxCachedBytes,
+        sizeOf = { it.data.size.toLong() },
     ) { body ->
         J2kDecoder.decode(body, J2kHeader.discardLevelsFor(body, maxDimension))
     }
@@ -185,5 +246,11 @@ class SculptFetcher(
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
     fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()
 
+    fun trimMemory() = cache.trimMemory()
+
     fun clear() = cache.clear()
+
+    companion object {
+        const val DEFAULT_MAX_SCULPT_CACHE_BYTES: Long = 4L * 1024 * 1024
+    }
 }

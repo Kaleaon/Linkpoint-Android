@@ -283,7 +283,9 @@ class ViewerHost(
                 requestMesh = { meshes.request(it) },
                 requestMaterial = { materials.request(it) },
                 peekMaterial = { materials.peek(it) },
-                requestTexture = { textures.request(it) },
+                // Warm raw J2K into disk cache + lightweight 128px preview instead of decoding
+                // full 512px RGBA8 bitmaps into JVM heap for off-screen avatars.
+                requestTexture = { textures.requestMip(it, TextureFetcher.AVATAR_PRELOAD_MIP_DIM) },
                 requestSculpt = { sculpts.request(it) },
                 requestAnim = { animations.request(it) },
             ),
@@ -878,5 +880,19 @@ class ViewerHost(
                 "(revNormals=${summary.reversedNormalsCount}, invUV=${summary.invertedUvsCount}, negScale=${summary.negativeScalingCount})",
         )
         return summary
+    }
+
+    /**
+     * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
+     * Raw assets remain persisted in [caches] so visible assets reload without re-downloading.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        textures.trimMemory()
+        sculpts.trimMemory()
+        if (aggressive) {
+            meshes.trimMemory()
+            materials.trimMemory()
+            sounds.trimMemory()
+        }
     }
 }

@@ -144,18 +144,30 @@ object DynamicCubemap {
 
     /** Sky direction for texel (u, v) on [face], OpenGL cubemap convention (see header). */
     fun faceDirection(face: Int, u: Double, v: Double): DoubleArray {
+        val out = DoubleArray(3)
+        faceDirectionInto(face, u, v, out)
+        return out
+    }
+
+    /** Zero-allocation version of [faceDirection] writing the normalized direction into [out]. */
+    fun faceDirectionInto(face: Int, u: Double, v: Double, out: DoubleArray) {
         val sc = 2.0 * u - 1.0
         val tc = 2.0 * v - 1.0
-        val d = when (face) {
-            FACE_POS_X -> doubleArrayOf(1.0, -tc, -sc)
-            FACE_NEG_X -> doubleArrayOf(-1.0, -tc, sc)
-            FACE_POS_Y -> doubleArrayOf(sc, 1.0, tc)
-            FACE_NEG_Y -> doubleArrayOf(sc, -1.0, -tc)
-            FACE_POS_Z -> doubleArrayOf(sc, -tc, 1.0)
-            else -> doubleArrayOf(-sc, -tc, -1.0) // FACE_NEG_Z
+        val x: Double
+        val y: Double
+        val z: Double
+        when (face) {
+            FACE_POS_X -> { x = 1.0; y = -tc; z = -sc }
+            FACE_NEG_X -> { x = -1.0; y = -tc; z = sc }
+            FACE_POS_Y -> { x = sc; y = 1.0; z = tc }
+            FACE_NEG_Y -> { x = sc; y = -1.0; z = -tc }
+            FACE_POS_Z -> { x = sc; y = -tc; z = 1.0 }
+            else -> { x = -sc; y = -tc; z = -1.0 } // FACE_NEG_Z
         }
-        val len = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-        return doubleArrayOf(d[0] / len, d[1] / len, d[2] / len)
+        val invLen = 1.0 / sqrt(x * x + y * y + z * z)
+        out[0] = x * invLen
+        out[1] = y * invLen
+        out[2] = z * invLen
     }
 
     /**
@@ -176,13 +188,16 @@ object DynamicCubemap {
             val s = size shr level
             Array(FACE_COUNT) { FloatArray(s * s * 3) }
         }
-        // Level 0: the sky function, linearised.
+        // Level 0: the sky function, linearised (reuses scratch arrays — zero per-texel heap allocs).
+        val dir = DoubleArray(3)
         val disp = DoubleArray(3)
+        val invSize = 1.0 / size
         for (face in 0 until FACE_COUNT) {
             val dst = data[0][face]
             for (y in 0 until size) {
+                val v = (y + 0.5) * invSize
                 for (x in 0 until size) {
-                    val dir = faceDirection(face, (x + 0.5) / size, (y + 0.5) / size)
+                    faceDirectionInto(face, (x + 0.5) * invSize, v, dir)
                     DynamicSH.skyRadiance(sky, state, dir[0], dir[1], dir[2], disp)
                     val i = (y * size + x) * 3
                     dst[i] = DynamicSH.srgbToLinear(disp[0]).toFloat()

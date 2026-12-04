@@ -214,7 +214,7 @@ class EnvironmentRenderer(
         // Refraction texture (Killer Frost water prims, spec §3 R/D/P):
         // white placeholder + analytic path until the first bind lands.
         // See bindRefractionMap() for the bind policy.
-        waterMi.setParameter("uRefractionMap", materials.white, materials.sampler)
+        waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
         waterMi.setParameter("uUseRefraction", 0f)
         // Cloud noise samplers (design §6, clouds): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
@@ -567,10 +567,10 @@ class EnvironmentRenderer(
     fun bindRefractionMap(texture: Texture?) {
         if (texture === appliedRefractionMap) return
         if (texture != null) {
-            waterMi.setParameter("uRefractionMap", texture, materials.sampler)
+            waterMi.setParameter("uRefractionMap", texture, materials.clampLinearSampler)
             if (!refractionMapEnabled) { waterMi.setParameter("uUseRefraction", 1f); refractionMapEnabled = true }
         } else if (refractionMapEnabled) {
-            waterMi.setParameter("uRefractionMap", materials.white, materials.sampler)
+            waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
             waterMi.setParameter("uUseRefraction", 0f)
             refractionMapEnabled = false
         }

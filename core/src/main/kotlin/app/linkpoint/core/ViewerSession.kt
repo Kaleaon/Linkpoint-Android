@@ -376,13 +376,13 @@ class ViewerSession(
     private fun checkObjectMedia() {
         val cap = _capabilities.value["ObjectMedia"] ?: return
         var launched = 0
-        for (obj in scene.snapshot()) {
-            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) break
-            val fullId = obj.fullId ?: continue
-            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: continue
-            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) continue
-            if (mediaFetchJobs[fullId]?.isActive == true) continue
-            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) continue
+        scene.forEachObject { obj ->
+            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) return@forEachObject
+            val fullId = obj.fullId ?: return@forEachObject
+            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: return@forEachObject
+            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) return@forEachObject
+            if (mediaFetchJobs[fullId]?.isActive == true) return@forEachObject
+            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) return@forEachObject
             launched++
             mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
         }
@@ -427,14 +427,17 @@ class ViewerSession(
     private fun checkWaterPrimMarkers() {
         val c = circuit
         var launched = 0
-        val live = HashSet<UUID>()
-        for (obj in scene.snapshot()) {
-            val id = obj.fullId ?: continue
-            live += id
+        val needPrune = waterPrimTracker.markedCount > 0 || _waterPrims.value.isNotEmpty()
+        val live = if (needPrune) HashSet<UUID>() else null
+        scene.forEachObject { obj ->
+            val id = obj.fullId ?: return@forEachObject
+            live?.add(id)
+            val isMarker = WaterPrim.isWaterMarker(obj.text)
+            if (!isMarker && !waterPrimTracker.isMarked(id)) return@forEachObject
             val attached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
-            when (val e = waterPrimTracker.note(id, WaterPrim.isWaterMarker(obj.text), !attached && !obj.isAvatar)) {
+            when (val e = waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
                 is WaterPrimTracker.Event.Fetch -> {
-                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) continue
+                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) return@forEachObject
                     launched++
                     waterPrimTracker.markFetched(id)
                     c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, id))
@@ -443,10 +446,12 @@ class ViewerSession(
                 WaterPrimTracker.Event.None -> Unit
             }
         }
-        if (_waterPrims.value.keys.any { it !in live }) {
-            _waterPrims.update { it.filterKeys { k -> k in live } }
+        if (live != null) {
+            if (_waterPrims.value.keys.any { it !in live }) {
+                _waterPrims.update { it.filterKeys { k -> k in live } }
+            }
+            waterPrimTracker.prune(live)
         }
-        waterPrimTracker.prune(live)
     }
 
     private val _viewerTime = MutableStateFlow<ViewerTime?>(null)
@@ -649,8 +654,8 @@ class ViewerSession(
 
     /** Drop impls for objects that left the region (the viewer's cleanUpMediaImpls). */
     private fun pruneMediaImpls() {
-        val known = scene.snapshot().mapNotNull { it.fullId }.toSet()
-        mediaImpls.keys.removeAll { (id, _) -> id !in known }
+        if (mediaImpls.isEmpty()) return
+        mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }
     }
 
     /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */

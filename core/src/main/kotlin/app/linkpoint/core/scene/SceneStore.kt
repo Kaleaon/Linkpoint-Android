@@ -14,6 +14,10 @@ class SceneStore {
     val size: Int get() = objects.size
     fun get(localId: Long): SimObject? = objects[localId]
     fun snapshot(): List<SimObject> = objects.values.toList()
+    /** Iterate live scene objects without allocating a snapshot list copy. */
+    fun forEachObject(action: (SimObject) -> Unit) {
+        for (obj in objects.values) action(obj)
+    }
     /** Objects that currently have a sound, without copying the whole scene (called several times a second). */
     fun withSound(): List<SimObject> = objects.values.filter { it.sound != null }
     /** The object with this full id (e.g. our own avatar), without copying the whole scene. */

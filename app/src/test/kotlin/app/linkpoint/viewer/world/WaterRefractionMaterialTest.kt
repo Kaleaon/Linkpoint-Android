@@ -207,4 +207,48 @@ class WaterRefractionMaterialTest {
         assertTrue("prim water bound in syncEnvironment",
             r.contains("waterPrimRenderer.bindRefractionMap(refractionPass.texture)"))
     }
+
+    @Test fun refractionSamplerClampsToEdgeWithoutMipmaps() {
+        val m = renderer("Materials.kt")
+        assertTrue(
+            "Materials defines clampLinearSampler with LINEAR + CLAMP_TO_EDGE",
+            m.contains(
+                "val clampLinearSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)",
+            ),
+        )
+        val env = renderer("EnvironmentRenderer.kt")
+        val prim = renderer("WaterPrimRenderer.kt")
+        assertTrue(
+            "EnvironmentRenderer binds uRefractionMap with clampLinearSampler",
+            env.contains("waterMi.setParameter(\"uRefractionMap\", texture, materials.clampLinearSampler)"),
+        )
+        assertTrue(
+            "EnvironmentRenderer never binds uRefractionMap with repeating mipmap sampler",
+            !env.contains("setParameter(\"uRefractionMap\", texture, materials.sampler)") &&
+                !env.contains("setParameter(\"uRefractionMap\", materials.white, materials.sampler)"),
+        )
+        assertTrue(
+            "WaterPrimRenderer binds uRefractionMap with clampLinearSampler",
+            prim.contains("mi.setParameter(\"uRefractionMap\", texture, materials.clampLinearSampler)"),
+        )
+        assertTrue(
+            "WaterPrimRenderer never binds uRefractionMap with repeating mipmap sampler",
+            !prim.contains("setParameter(\"uRefractionMap\", texture, materials.sampler)") &&
+                !prim.contains("setParameter(\"uRefractionMap\", materials.white, materials.sampler)"),
+        )
+    }
+
+    @Test fun surfaceChangedUnbindsAndRebindsRefractionMap() {
+        val r = renderer("WorldRenderer.kt")
+        val start = r.indexOf("override fun surfaceChanged(")
+        val end = r.indexOf("override fun surfaceDestroyed(")
+        assertTrue("surfaceChanged present", start >= 0 && end > start)
+        val body = r.substring(start, end)
+        val unbindAt = body.indexOf("bindWaterRefractionMap(null)")
+        val resizeAt = body.indexOf("refractionPass.resize(width, height)")
+        val resizeRightAt = body.indexOf("refractionPassRight.resize(width - width / 2, height)")
+        val rebindAt = body.indexOf("bindWaterRefractionMap(refractionPass.texture)")
+        assertTrue("unbinds before resize", unbindAt in 0 until resizeAt)
+        assertTrue("rebinds mono refraction target after resizing passes", rebindAt > resizeRightAt)
+    }
 }
