@@ -12,12 +12,35 @@ import org.w3c.dom.Node
  * struct -> Map<String, Any?>, array -> List<Any?>.
  */
 object XmlRpc {
+    data class MethodCall(val method: String, val parameters: List<Any?>)
+
     fun methodCall(method: String, struct: Map<String, Any?>): String {
         val sb = StringBuilder("<?xml version=\"1.0\"?>\n<methodCall>\n<methodName>")
         sb.append(escape(method)).append("</methodName>\n<params>\n<param>\n")
         writeValue(sb, struct)
         sb.append("\n</param>\n</params>\n</methodCall>\n")
         return sb.toString()
+    }
+
+    fun methodResponse(value: Any?): String = buildString {
+        append("<?xml version=\"1.0\"?><methodResponse><params><param>")
+        writeValue(this, value)
+        append("</param></params></methodResponse>")
+    }
+
+    fun parseMethodCall(xml: String): MethodCall {
+        val doc = parseDocument(xml)
+        val root = doc.documentElement
+        require(root.tagName == "methodCall") { "Not an XML-RPC method call" }
+        val method = kids(root).firstOrNull { it.tagName == "methodName" }?.textContent
+            ?: throw IllegalArgumentException("No XML-RPC method name")
+        val params = kids(root).firstOrNull { it.tagName == "params" }
+        val values = params?.let { p ->
+            kids(p).filter { it.tagName == "param" }.map { param ->
+                parseValue(kids(param).first { it.tagName == "value" })
+            }
+        }.orEmpty()
+        return MethodCall(method, values)
     }
 
     private fun writeValue(sb: StringBuilder, v: Any?) {
@@ -51,6 +74,19 @@ object XmlRpc {
 
     /** Parse a methodResponse. Returns the single result value; throws [Fault] for a fault response. */
     fun parseResponse(xml: String): Any? {
+        val root = parseDocument(xml).documentElement
+        require(root.tagName == "methodResponse") { "Not an XML-RPC response" }
+        val fault = kids(root).firstOrNull { it.tagName == "fault" }
+        if (fault != null) {
+            val value = kids(fault).first { it.tagName == "value" }.let(::parseValue) as? Map<*, *>
+            throw Fault((value?.get("faultCode") as? Int) ?: 0, value?.get("faultString")?.toString() ?: "Unknown fault")
+        }
+        val params = kids(root).firstOrNull { it.tagName == "params" } ?: throw IllegalArgumentException("No params in response")
+        val param = kids(params).first { it.tagName == "param" }
+        return parseValue(kids(param).first { it.tagName == "value" })
+    }
+
+    private fun parseDocument(xml: String): org.w3c.dom.Document {
         val factory = DocumentBuilderFactory.newInstance()
         for ((feature, value) in listOf(
             "http://apache.org/xml/features/disallow-doctype-decl" to true,
@@ -60,21 +96,11 @@ object XmlRpc {
             try { factory.setFeature(feature, value) } catch (_: Exception) { /* parser does not support it */ }
         }
         factory.isExpandEntityReferences = false
-        val doc = try {
+        return try {
             factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
         } catch (e: Exception) {
             throw IllegalArgumentException("The server's response was not valid XML", e)
         }
-        val root = doc.documentElement
-        require(root.tagName == "methodResponse") { "Not an XML-RPC response" }
-        val fault = kids(root).firstOrNull { it.tagName == "fault" }
-        if (fault != null) {
-            val value = parseValue(kids(fault).first { it.tagName == "value" }) as? Map<*, *>
-            throw Fault((value?.get("faultCode") as? Int) ?: 0, value?.get("faultString")?.toString() ?: "Unknown fault")
-        }
-        val params = kids(root).firstOrNull { it.tagName == "params" } ?: throw IllegalArgumentException("No params in response")
-        val param = kids(params).first { it.tagName == "param" }
-        return parseValue(kids(param).first { it.tagName == "value" })
     }
 
     private fun kids(e: Element): List<Element> {

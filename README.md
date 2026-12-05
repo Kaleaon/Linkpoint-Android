@@ -59,17 +59,34 @@ Joe's calls.
 - Verified end-to-end against **real OpenSim 0.9.3**: login (incl. MFA),
   teleports, region crossing, chat/IM, inventory, sounds, and a
   15,000-object OAR stress run; the JPEG2000 decoder is bit-exact against
-  OpenJPEG. **210 core tests.**
+  OpenJPEG. **214 core tests.**
 - **Running against Second Life** (first live-grid login Nov 28, 2026) and
   **on physical devices**: the published APKs are in the hands of several
   testers, who report the app — the Filament 3D view included — works well.
+- **Local Region** is an experimental, single-region simulator hosted by the
+  Android app. It supports Linkpoint login, a fixed terrain and starter prims,
+  nearby chat, and a small starter inventory. Resident names and inventory
+  identities persist on the host device. LAN sharing uses an invite code and
+  is limited to the same private network; it is not internet hosting.
+  General OpenSim scripts, physics, user-built content, and region crossings
+  are not implemented yet.
+
+To host it, open **Settings & appearance → Your Local Region**, enable the
+region, and choose **Device only** or **Share on Wi-Fi/LAN**. On the host,
+select **On-device Local Region** from the login screen's grid list. In LAN
+mode, send visitors the displayed login URL and invite code; they add the URL
+as a custom grid and enter the code as their password. The code is shared
+rather than tied to individual accounts, so anyone who knows it can choose a
+resident name. Hosting uses plain HTTP and UDP, so only share it on a trusted
+local network. The foreground notification must remain active while visitors
+are connected.
 
 ## Layout
 
 ```
-core/       pure JVM library: protocol, decoders, geometry, session state
-app/        Android app: Compose UI, Filament renderer, foreground service
-mockgrid/   runnable fake grid for development (also used by the tests)
+core/       pure JVM library: protocol, decoders, geometry, session state, local-grid server
+app/        Android app: Compose UI, Filament renderer, foreground services, local-grid controls
+mockgrid/   JVM fake grid used only by protocol tests; not bundled in the app
 materials/  Filament material sources (.mat)
 tools/      OpenJPEG fixture generator, environment-test reference script
 docs/       provenance, the new-version design, the imported README

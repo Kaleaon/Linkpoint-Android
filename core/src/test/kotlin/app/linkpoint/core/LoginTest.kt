@@ -37,6 +37,13 @@ class LoginTest {
         assertThrows(IllegalArgumentException::class.java) { LoginClient.parseName("a<b c") }
     }
 
+    @Test fun onDeviceGridReplacesLegacyMockPreset() {
+        assertTrue(Grid.LOCAL in Grid.ALL)
+        assertFalse(Grid.ALL.any { it.key == Grid.LEGACY_MOCK_KEY })
+        assertEquals(Grid.LOCAL, Grid.byKey(Grid.LEGACY_MOCK_KEY))
+        assertEquals("http://127.0.0.1:19000/login", Grid.LOCAL.loginUrl)
+    }
+
     @Test fun startLocationIsValidated() {
         assertEquals("home", LoginClient.normalizeStart("first"))
         assertEquals("last", LoginClient.normalizeStart("garbage"))

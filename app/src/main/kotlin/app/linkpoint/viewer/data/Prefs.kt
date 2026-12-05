@@ -23,7 +23,12 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit().putString("layout", v).apply()
     var gridKey: String
-        get() = sp.getString("grid", "agni") ?: "agni"
+        get() {
+            val stored = sp.getString("grid", "agni") ?: "agni"
+            if (stored != Grid.LEGACY_MOCK_KEY) return stored
+            sp.edit().putString("grid", Grid.LOCAL.key).apply()
+            return Grid.LOCAL.key
+        }
         set(v) = sp.edit().putString("grid", v).apply()
     var rememberedName: String
         get() = sp.getString("name", "") ?: ""
@@ -34,6 +39,20 @@ class Prefs(private val sp: SharedPreferences) {
     var startLocation: String
         get() = sp.getString("start", "last") ?: "last"
         set(v) = sp.edit().putString("start", v).apply()
+    var localGridEnabled: Boolean
+        get() = sp.getBoolean("local_grid_enabled", false)
+        set(v) = sp.edit().putBoolean("local_grid_enabled", v).apply()
+    var localGridShareable: Boolean
+        get() = sp.getBoolean("local_grid_shareable", false)
+        set(v) = sp.edit().putBoolean("local_grid_shareable", v).apply()
+    val localGridAccessCode: String
+        get() {
+            secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }?.let { return it }
+            val generated = java.security.SecureRandom().nextInt(100_000_000).toString().padStart(8, '0')
+            secrets.put(LOCAL_GRID_ACCESS_CODE, generated)
+            return secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Secure storage is unavailable for the local region invite code")
+        }
 
     // Sound, music, parcel media, and local UI feedback sounds.
     var masterMuted: Boolean
@@ -151,6 +170,10 @@ class Prefs(private val sp: SharedPreferences) {
     fun clearAllSavedPasswords() = secrets.removeWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
 
     fun savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
+
+    private companion object {
+        const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
+    }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
     fun saveCustomGrids(list: List<Grid>) = sp.edit().putString("custom_grids", Grid.encodeCustomList(list)).apply()
