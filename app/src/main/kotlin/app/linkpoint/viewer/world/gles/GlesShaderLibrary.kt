@@ -226,7 +226,7 @@ object GlesShaderCatalog {
                 out vec3 vWorldPos;
                 out vec3 vNormal;
                 out vec2 vUv;
-                $normalTransform
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
@@ -317,7 +317,7 @@ object GlesShaderCatalog {
                 out vec3 vWorldPos;
                 out vec3 vNormal;
                 out vec2 vUv;
-                $normalTransform
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     int j0 = int(clamp(aJoints.x, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
                     int j1 = int(clamp(aJoints.y, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
@@ -615,7 +615,7 @@ object GlesShaderCatalog {
                 varying vec3 vWorldPos;
                 varying vec3 vNormal;
                 varying vec2 vUv;
-                $normalTransform
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
@@ -702,7 +702,7 @@ object GlesShaderCatalog {
                 varying vec3 vWorldPos;
                 varying vec3 vNormal;
                 varying vec2 vUv;
-                $normalTransform
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     int j0 = int(clamp(aJoints.x, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
                     int j1 = int(clamp(aJoints.y, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));

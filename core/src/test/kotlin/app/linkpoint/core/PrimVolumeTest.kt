@@ -134,12 +134,13 @@ class PrimVolumeTest {
     @Test fun circularPathAppliesRadiusOffsetAndSkew() {
         val baseline = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0)).faces.first { it.faceIndex == 1 }
         val offset = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, radiusOffset = 0.5f)).faces.first { it.faceIndex == 1 }
+        val unskewedBounds = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0)).bounds()!!
         val skew = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, skew = 0.4f)).bounds()!!
         val shear = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, shearX = 0.4f, shearY = -0.3f)).faces.first { it.faceIndex == 1 }
         assertFalse("radius offset should change the path radius over its length", baseline.positions.contentEquals(offset.positions))
         assertFalse("circular-path shear should change path vertices", baseline.positions.contentEquals(shear.positions))
-        near(skew[2], -0.36f)
-        near(skew[5], 0.36f)
+        near(skew[2], unskewedBounds[2] - 0.2f)
+        near(skew[5], unskewedBounds[5] + 0.2f)
     }
 
     @Test fun cutSpherePathGetsEndCaps() {
