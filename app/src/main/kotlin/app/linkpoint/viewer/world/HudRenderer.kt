@@ -21,6 +21,8 @@ import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
+import com.google.android.filament.MaterialInstance
+import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.View
@@ -97,6 +99,18 @@ class HudRenderer(
         hudView.viewport = Viewport(0, 0, width, height)
         aspect = width.toFloat() / height.coerceAtLeast(1)
         hudCamera.setProjection(Camera.Projection.ORTHO, -aspect.toDouble(), aspect.toDouble(), -1.0, 1.0, 0.1, 10.0)
+    }
+
+    /** Record all live [MaterialInstance] bindings held by displayed HUD prims. */
+    fun collectActiveMaterialInstances(out: MutableSet<MaterialInstance>, rm: RenderableManager) {
+        if (destroyed) return
+        for (d in members.values) {
+            val ri = rm.getInstance(d.entity)
+            if (ri == 0) continue
+            for (i in d.faces.indices) {
+                out.add(rm.getMaterialInstanceAt(ri, i))
+            }
+        }
     }
 
     /** Reconcile the HUD scene with the session state. Called every frame from the render thread. */

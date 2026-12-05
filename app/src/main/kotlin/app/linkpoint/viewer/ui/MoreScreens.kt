@@ -82,6 +82,14 @@ private enum class MoreScreen(
 fun MoreScreen(host: ViewerHost) {
     var screen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
     var returnScreen by rememberSaveable { mutableStateOf<MoreScreen?>(null) }
+    val openSettingsRequested by host.openSettingsRequested.collectAsState()
+    LaunchedEffect(openSettingsRequested) {
+        if (openSettingsRequested) {
+            returnScreen = null
+            screen = MoreScreen.SETTINGS
+            host.openSettingsRequested.value = false
+        }
+    }
     val s = screen
     val navigateBack: () -> Unit = {
         val parent = returnScreen

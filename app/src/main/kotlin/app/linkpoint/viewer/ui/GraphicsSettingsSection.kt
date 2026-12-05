@@ -43,9 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -61,6 +63,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -105,6 +108,8 @@ internal fun GraphicsSettingsPanel(
     val vsyncMode by host.vsyncMode.collectAsState()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val renderEngineBackend by host.renderEngineBackend.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     val maxArc by host.maxAvatarComplexity.collectAsState()
@@ -389,6 +394,75 @@ internal fun GraphicsSettingsPanel(
 
         when (selectedTab) {
             GraphicsSettingsTab.GENERAL -> {
+                ThemedSectionTitle("3D Render Engine")
+                Text(
+                    text = "Switch between Filament PBR and Linkpoint's Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (engine in RenderEngineBackend.entries) {
+                        ThemedRadioRow(
+                            title = engine.label,
+                            summary = engine.summary,
+                            selected = renderEngineBackend == engine,
+                            onClick = { host.setRenderEngineBackend(engine) },
+                            modifier = Modifier.testTag("settings_render_engine_${engine.key}"),
+                        )
+                    }
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (renderBackendStatus.fallbackOccurred) {
+                        cs.tertiaryContainer.copy(alpha = 0.85f)
+                    } else {
+                        cs.surfaceVariant.copy(alpha = 0.55f)
+                    },
+                    contentColor = if (renderBackendStatus.fallbackOccurred) {
+                        cs.onTertiaryContainer
+                    } else {
+                        cs.onSurfaceVariant
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (renderBackendStatus.fallbackOccurred) {
+                            cs.tertiary.copy(alpha = 0.45f)
+                        } else {
+                            cs.outlineVariant.copy(alpha = 0.55f)
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_render_engine_status"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.render_engine_status_gpu,
+                                renderBackendStatus.detectedGlesLabel,
+                                renderBackendStatus.activeBackend.label,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        val fallbackReason = renderBackendStatus.fallbackReason
+                        if (renderBackendStatus.fallbackOccurred && !fallbackReason.isNullOrBlank()) {
+                            Text(
+                                text = fallbackReason,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedLabeledSlider(
                     label = "Draw Distance",
                     summary = "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)",

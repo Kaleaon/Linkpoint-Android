@@ -1,0 +1,827 @@
+package app.linkpoint.viewer.world.gles
+
+import android.graphics.Rect
+import android.opengl.GLES20
+import android.opengl.Matrix
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.env.starAlpha
+import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.world.Geometry
+import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.VirtualWorldNode
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Sky dome, 256x256 terrain heightmap + 4-band splat composition, animated region/prim water,
+ * camera-facing billboard particles + 3D sky beacon, and orthographic worn HUD pass for the
+ * OpenGL ES 3.0/2.0 viewer engine.
+ */
+internal class GlesEnvironmentPasses(
+    private val textures: GlesTextureCache,
+    private val isEs3: Boolean,
+) {
+    // ---- Sky dome ----
+    private var skyVbo = 0
+    private var skyIbo = 0
+    private var skyIndexCount = 0
+    private var horizonColor = floatArrayOf(0.55f, 0.72f, 0.92f)
+    private var zenithColor = floatArrayOf(0.18f, 0.36f, 0.74f)
+    private var sunDir = floatArrayOf(0.4f, 0.3f, 0.85f)
+    private var sunColor = floatArrayOf(1.0f, 0.95f, 0.85f)
+    private var moonDir = floatArrayOf(-0.4f, -0.3f, -0.85f)
+    private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
+    private var starIntensity = 0f
+    private var waterNormalGlId = 0
+    private var waterFresnel = floatArrayOf(0.4f, 0.25f)
+    private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
+
+    // ---- Terrain ----
+    private var terrainMesh: GlesMeshBuffer? = null
+    private var terrainCompTex = 0
+    private var terrainShownVersion = -1
+    private var terrainLastBuildNanos = 0L
+    private val detailGlIds = IntArray(4)
+    private val detailApplied = BooleanArray(4)
+
+    // ---- Water ----
+    private var waterVbo = 0
+    private var waterIbo = 0
+    private val waterModelMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+
+    // ---- Particles + Sky Beacon ----
+    private var particleVbo = 0
+    private var particleIbo = 0
+    private val particleStride = 12 + 16 + 8 // pos3f + color4f + uv2f
+    private val maxParticles = 1536
+    private val particleData = ByteBuffer.allocateDirect(maxParticles * 4 * particleStride).order(ByteOrder.nativeOrder())
+
+    val isTerrainReady: Boolean get() = terrainMesh != null
+    val isCloudsActive: Boolean get() = cloudTint[3] > 0.02f
+    val isStarsActive: Boolean get() = starIntensity > 0.02f
+
+    fun initGpuResources() {
+        buildSkyDome()
+        buildWaterPlane()
+        buildParticleBuffers()
+    }
+
+    fun updateEnvironment(sample: EnvSample, waterHeight: Float, camera: FloatArray, lighting: Lighting) {
+        val sky = sample.sky
+        val st = sample.state
+        val horizon = Env.toneMapSky(Env.atmosphereColor(sky, st, doubleArrayOf(1.0, 0.0, 0.05)))
+        val zenith = Env.toneMapSky(Env.atmosphereColor(sky, st, doubleArrayOf(0.0, 0.0, 1.0)))
+        horizonColor = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat())
+        zenithColor = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat())
+        sunDir = floatArrayOf(st.sunDirection[0].toFloat(), st.sunDirection[1].toFloat(), st.sunDirection[2].toFloat())
+        sunColor = floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
+        moonDir = floatArrayOf(st.moonDirection[0].toFloat(), st.moonDirection[1].toFloat(), st.moonDirection[2].toFloat())
+        val cloudCov = sky.cloudPosDensity1[2].toFloat().coerceIn(0f, 1f)
+        cloudTint = floatArrayOf(
+            sky.cloudColor[0].toFloat().coerceIn(0f, 1.5f),
+            sky.cloudColor[1].toFloat().coerceIn(0f, 1.5f),
+            sky.cloudColor[2].toFloat().coerceIn(0f, 1.5f),
+            cloudCov,
+        )
+        starIntensity = starAlpha(sky.starBrightness).toFloat().coerceIn(0f, 1f)
+
+        val w = sample.water
+        waterFresnel[0] = w.fresnelScale.toFloat()
+        waterFresnel[1] = w.fresnelOffset.toFloat()
+        waterWaveDirs[0] = w.wave1Direction[0].toFloat()
+        waterWaveDirs[1] = w.wave1Direction[1].toFloat()
+        waterWaveDirs[2] = w.wave2Direction[0].toFloat()
+        waterWaveDirs[3] = w.wave2Direction[1].toFloat()
+        waterNormalGlId = textures.get(w.normalMap)?.glId ?: 0
+
+        lighting.lightDir = floatArrayOf(st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
+        lighting.lightColor = sunColor
+        lighting.ambient = floatArrayOf(
+            sample.ambientColor[0].toFloat().coerceAtLeast(0.18f),
+            sample.ambientColor[1].toFloat().coerceAtLeast(0.18f),
+            sample.ambientColor[2].toFloat().coerceAtLeast(0.20f),
+        )
+        lighting.sky = horizonColor
+        val eyeBelow = WaterFog.cameraUnderWater(camera[2].toDouble(), waterHeight.toDouble())
+        lighting.fogColor = floatArrayOf(w.fogColor[0].toFloat(), w.fogColor[1].toFloat(), w.fogColor[2].toFloat())
+        lighting.fogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow).toFloat()
+        lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
+        lighting.waterHeight = waterHeight
+    }
+
+    fun updateTerrain(h: Heightmap, info: TerrainInfo?, gridX: Int, gridY: Int, nowNanos: Long) {
+        if (info != null) {
+            for (i in 0..3) {
+                val id = info.detailTextureIds[i]
+                if (id == FaceAppearance.NULL_ID) continue
+                val tex = textures.get(id)
+                if (tex != null) {
+                    detailGlIds[i] = tex.glId
+                    detailApplied[i] = true
+                }
+            }
+        }
+        if (h.version == terrainShownVersion || h.patchCount == 0) return
+        if (nowNanos - terrainLastBuildNanos < 1_000_000_000L && !h.isComplete) return
+        terrainShownVersion = h.version
+        terrainLastBuildNanos = nowNanos
+
+        val n = Heightmap.SIZE
+        val heights = h.heights.copyOf()
+        val values = if (info != null) {
+            TerrainComposition.compose(heights, n, TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0))
+        } else {
+            FloatArray(n * n) { 1.5f }
+        }
+        val bytes = TerrainComposition.toBytes(values)
+        uploadTerrainComposition(n, bytes)
+
+        // Subsample 256x256 -> 128x128 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
+        val step = if (isEs3) 1 else 2
+        val cols = (n - 1) / step + 1
+        val pos = FloatArray(cols * cols * 3)
+        val nrm = FloatArray(cols * cols * 3)
+        val uv = FloatArray(cols * cols * 2)
+        for (gj in 0 until cols) {
+            val j = (gj * step).coerceAtMost(n - 1)
+            for (gi in 0 until cols) {
+                val i = (gi * step).coerceAtMost(n - 1)
+                val k = gj * cols + gi
+                val hk = j * n + i
+                pos[k * 3] = i.toFloat()
+                pos[k * 3 + 1] = j.toFloat()
+                pos[k * 3 + 2] = heights[hk]
+                val hl = heights[j * n + maxOf(i - 1, 0)]
+                val hr = heights[j * n + minOf(i + 1, n - 1)]
+                val hd = heights[maxOf(j - 1, 0) * n + i]
+                val hu = heights[minOf(j + 1, n - 1) * n + i]
+                val dx = (hr - hl) / (minOf(i + 1, n - 1) - maxOf(i - 1, 0)).coerceAtLeast(1)
+                val dy = (hu - hd) / (minOf(j + 1, n - 1) - maxOf(j - 1, 0)).coerceAtLeast(1)
+                val len = sqrt(dx * dx + dy * dy + 1f)
+                nrm[k * 3] = -dx / len
+                nrm[k * 3 + 1] = -dy / len
+                nrm[k * 3 + 2] = 1f / len
+                uv[k * 2] = i / (n - 1f)
+                uv[k * 2 + 1] = j / (n - 1f)
+            }
+        }
+        val idx = IntArray((cols - 1) * (cols - 1) * 6)
+        var t = 0
+        for (j in 0 until cols - 1) {
+            for (i in 0 until cols - 1) {
+                val a = j * cols + i; val b = a + 1; val c = a + cols; val d = c + 1
+                idx[t++] = a; idx[t++] = b; idx[t++] = d
+                idx[t++] = a; idx[t++] = d; idx[t++] = c
+            }
+        }
+        val built = GlesGeometryBuilder.uploadStatic(MeshFace(0, pos, nrm, uv, idx), isEs3 = isEs3)
+        if (built != null) {
+            terrainMesh?.destroy()
+            terrainMesh = built
+        }
+    }
+
+    fun drawSky(program: GlesProgram?, viewRotProj: FloatArray, timeSeconds: Float) {
+        if (program == null || skyVbo == 0 || skyIbo == 0) return
+        GLES20.glDepthMask(false)
+        GLES20.glDepthFunc(GLES20.GL_LEQUAL)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        program.use()
+        GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewRotProj, 0)
+        GLES20.glUniform3fv(program.uniform("uHorizonColor"), 1, horizonColor, 0)
+        GLES20.glUniform3fv(program.uniform("uZenithColor"), 1, zenithColor, 0)
+        GLES20.glUniform3fv(program.uniform("uSunDir"), 1, sunDir, 0)
+        GLES20.glUniform3fv(program.uniform("uSunColor"), 1, sunColor, 0)
+        GLES20.glUniform3fv(program.uniform("uMoonDir"), 1, moonDir, 0)
+        GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
+        GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
+        GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
+
+        val locPos = program.attrib("aPosition")
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, skyVbo)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, skyIbo)
+        if (locPos >= 0) {
+            GLES20.glEnableVertexAttribArray(locPos)
+            GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, 12, 0)
+        }
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, skyIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+        if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+        GLES20.glDepthMask(true)
+    }
+
+    fun drawTerrain(program: GlesProgram?, viewProj: FloatArray, lighting: Lighting, cameraPos: FloatArray) {
+        val mesh = terrainMesh ?: return
+        if (program == null) return
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        program.use()
+        GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
+        GLES20.glUniform1f(program.uniform("uTileScale"), 256f / TerrainComposition.DETAIL_TILE_METRES)
+        GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
+        GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
+        GLES20.glUniform3fv(program.uniform("uAmbientColor"), 1, lighting.ambient, 0)
+        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, if (cameraPos[2] < lighting.waterHeight) lighting.fogColor else lighting.sky, 0)
+        GLES20.glUniform1f(program.uniform("uFogDensity"), lighting.fogDensity)
+        GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
+        GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (terrainCompTex != 0) terrainCompTex else textures.whiteTextureId)
+        GLES20.glUniform1i(program.uniform("uComposition"), 0)
+
+        for (i in 0..3) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1 + i)
+            val glId = if (detailApplied[i] && detailGlIds[i] != 0) detailGlIds[i] else textures.whiteTextureId
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glId)
+            GLES20.glUniform1i(program.uniform("uDetail$i"), 1 + i)
+            val fb = TerrainComposition.FALLBACK_COLORS[i]
+            GLES20.glUniform3f(program.uniform("uFallback$i"), fb[0], fb[1], fb[2])
+        }
+        GLES20.glUniform4f(
+            program.uniform("uDetailUse"),
+            if (detailApplied[0]) 1f else 0f,
+            if (detailApplied[1]) 1f else 0f,
+            if (detailApplied[2]) 1f else 0f,
+            if (detailApplied[3]) 1f else 0f,
+        )
+        GlesGeometryBuilder.drawMesh(program, mesh)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    }
+
+    fun drawWater(
+        program: GlesProgram?,
+        viewProj: FloatArray,
+        waterHeight: Float,
+        timeSeconds: Float,
+        lighting: Lighting,
+        cameraPos: FloatArray,
+        waterPrims: List<Pair<GlesMeshBuffer, FloatArray>>,
+    ) {
+        if (program == null) return
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+
+        program.use()
+        GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
+        GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
+        GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
+        GLES20.glUniform1f(program.uniform("uWaterHeight"), waterHeight)
+        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, lighting.fogColor, 0)
+        GLES20.glUniform1f(program.uniform("uFogDensity"), lighting.fogDensity)
+        GLES20.glUniform3fv(program.uniform("uSkyColor"), 1, lighting.sky, 0)
+        GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
+        GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
+        GLES20.glUniform2fv(program.uniform("uFresnelParams"), 1, waterFresnel, 0)
+        GLES20.glUniform4fv(program.uniform("uWaveDirs"), 1, waterWaveDirs, 0)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        val hasNorm = waterNormalGlId != 0
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (hasNorm) waterNormalGlId else textures.whiteTextureId)
+        GLES20.glUniform1i(program.uniform("uNormalMap"), 0)
+        GLES20.glUniform1f(program.uniform("uUseNormalMap"), if (hasNorm) 1f else 0f)
+
+        // 1. Region water plane
+        if (waterVbo != 0 && waterIbo != 0) {
+            Matrix.setIdentityM(waterModelMatrix, 0)
+            waterModelMatrix[14] = waterHeight
+            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, waterModelMatrix, 0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, waterVbo)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
+            val locPos = program.attrib("aPosition")
+            val locUv = program.attrib("aUv")
+            if (locPos >= 0) {
+                GLES20.glEnableVertexAttribArray(locPos)
+                GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, 20, 0)
+            }
+            if (locUv >= 0) {
+                GLES20.glEnableVertexAttribArray(locUv)
+                GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, 20, 12)
+            }
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
+            if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
+            if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        }
+
+        // 2. Marked water prims (Killer Frost / studio water prims)
+        for ((mesh, modelMat) in waterPrims) {
+            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, modelMat, 0)
+            GlesGeometryBuilder.drawMesh(program, mesh)
+        }
+
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    fun drawParticlesAndBeacon(
+        program: GlesProgram?,
+        viewProj: FloatArray,
+        sprites: List<ParticleSprite>,
+        beacon: WorldBeacon?,
+        rx: Float, ry: Float, rz: Float,
+        ux: Float, uy: Float, uz: Float,
+    ) {
+        if (program == null || particleVbo == 0 || particleIbo == 0) return
+        val extraQuads = if (beacon != null) 1 else 0
+        val count = minOf(sprites.size, maxParticles - extraQuads)
+        val totalQuads = count + extraQuads
+        if (totalQuads <= 0) return
+
+        particleData.clear()
+        for (i in 0 until count) {
+            val s = sprites[i]
+            val hx = s.sizeX * 0.5f
+            val hy = s.sizeY * 0.5f
+            putQuad(
+                s.x - rx * hx - ux * hy, s.y - ry * hx - uy * hy, s.z - rz * hx - uz * hy,
+                s.x + rx * hx - ux * hy, s.y + ry * hx - uy * hy, s.z + rz * hx - uz * hy,
+                s.x + rx * hx + ux * hy, s.y + ry * hx + uy * hy, s.z + rz * hx + uz * hy,
+                s.x - rx * hx + ux * hy, s.y - ry * hx + uy * hy, s.z - rz * hx + uz * hy,
+                s.r, s.g, s.b, s.a,
+            )
+        }
+        if (beacon != null) {
+            val bx = beacon.position.x
+            val by = beacon.position.y
+            val bz = beacon.position.z
+            val halfW = 0.22f
+            val topZ = bz + 96f
+            putQuad(
+                bx - rx * halfW, by - ry * halfW, bz,
+                bx + rx * halfW, by + ry * halfW, bz,
+                bx + rx * halfW, by + ry * halfW, topZ,
+                bx - rx * halfW, by - ry * halfW, topZ,
+                1.0f, 0.35f, 0.25f, 0.72f,
+            )
+        }
+        particleData.flip()
+
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+
+        program.use()
+        GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+        GLES20.glUniform1i(program.uniform("uTex"), 0)
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
+        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
+
+        val locPos = program.attrib("aPosition")
+        val locCol = program.attrib("aColor")
+        val locUv = program.attrib("aUv")
+        if (locPos >= 0) {
+            GLES20.glEnableVertexAttribArray(locPos)
+            GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, particleStride, 0)
+        }
+        if (locCol >= 0) {
+            GLES20.glEnableVertexAttribArray(locCol)
+            GLES20.glVertexAttribPointer(locCol, 4, GLES20.GL_FLOAT, false, particleStride, 12)
+        }
+        if (locUv >= 0) {
+            GLES20.glEnableVertexAttribArray(locUv)
+            GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, particleStride, 28)
+        }
+
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, totalQuads * 6, GLES20.GL_UNSIGNED_SHORT, 0)
+
+        if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
+        if (locCol >= 0) GLES20.glDisableVertexAttribArray(locCol)
+        if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    private fun putQuad(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float,
+        x3: Float, y3: Float, z3: Float,
+        r: Float, g: Float, b: Float, a: Float,
+    ) {
+        particleData.putFloat(x0).putFloat(y0).putFloat(z0).putFloat(r).putFloat(g).putFloat(b).putFloat(a).putFloat(0f).putFloat(0f)
+        particleData.putFloat(x1).putFloat(y1).putFloat(z1).putFloat(r).putFloat(g).putFloat(b).putFloat(a).putFloat(1f).putFloat(0f)
+        particleData.putFloat(x2).putFloat(y2).putFloat(z2).putFloat(r).putFloat(g).putFloat(b).putFloat(a).putFloat(1f).putFloat(1f)
+        particleData.putFloat(x3).putFloat(y3).putFloat(z3).putFloat(r).putFloat(g).putFloat(b).putFloat(a).putFloat(0f).putFloat(1f)
+    }
+
+    private fun uploadTerrainComposition(size: Int, bytes: ByteArray) {
+        if (terrainCompTex == 0) {
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            terrainCompTex = ids[0]
+        }
+        if (terrainCompTex == 0) return
+        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, terrainCompTex)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, size, size, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, buf)
+    }
+
+    private fun buildSkyDome() {
+        val (verts, idx) = buildIcosphere(2)
+        skyIndexCount = idx.size
+        val vBuf = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        val iBuf = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        skyVbo = ids[0]; skyIbo = ids[1]
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, skyVbo)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vBuf.remaining(), vBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, skyIbo)
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, iBuf.remaining(), iBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    private fun buildWaterPlane() {
+        val lo = 128f - 1536f; val hi = 128f + 1536f
+        val verts = floatArrayOf(
+            lo, lo, 0f, 0f, 0f,
+            hi, lo, 0f, 1f, 0f,
+            hi, hi, 0f, 1f, 1f,
+            lo, hi, 0f, 0f, 1f,
+        )
+        val idx = shortArrayOf(0, 1, 2, 0, 2, 3)
+        val vBuf = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        val iBuf = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it) }; b.flip() }
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        waterVbo = ids[0]; waterIbo = ids[1]
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, waterVbo)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vBuf.remaining(), vBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, iBuf.remaining(), iBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    private fun buildParticleBuffers() {
+        val idx = ByteBuffer.allocateDirect(maxParticles * 6 * 2).order(ByteOrder.nativeOrder())
+        for (q in 0 until maxParticles) {
+            val b = q * 4
+            idx.putShort(b.toShort()).putShort((b + 1).toShort()).putShort((b + 2).toShort())
+            idx.putShort(b.toShort()).putShort((b + 2).toShort()).putShort((b + 3).toShort())
+        }
+        idx.flip()
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        particleVbo = ids[0]; particleIbo = ids[1]
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, maxParticles * 4 * particleStride, null, GLES20.GL_DYNAMIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, idx.remaining(), idx, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    fun destroy() {
+        terrainMesh?.destroy(); terrainMesh = null
+        if (terrainCompTex != 0) { GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0); terrainCompTex = 0 }
+        val bufs = intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo).filter { it != 0 }.toIntArray()
+        if (bufs.isNotEmpty()) GLES20.glDeleteBuffers(bufs.size, bufs, 0)
+        skyVbo = 0; skyIbo = 0; waterVbo = 0; waterIbo = 0; particleVbo = 0; particleIbo = 0
+    }
+
+    private fun buildIcosphere(subdivisions: Int): Pair<FloatArray, IntArray> {
+        val t = ((1.0 + sqrt(5.0)) / 2.0).toFloat()
+        val verts = mutableListOf(
+            -1f, t, 0f, 1f, t, 0f, -1f, -t, 0f, 1f, -t, 0f,
+            0f, -1f, t, 0f, 1f, t, 0f, -1f, -t, 0f, 1f, -t,
+            t, 0f, -1f, t, 0f, 1f, -t, 0f, -1f, -t, 0f, 1f,
+        )
+        fun normalizeAt(i: Int) {
+            val x = verts[i * 3]; val y = verts[i * 3 + 1]; val z = verts[i * 3 + 2]
+            val l = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
+            verts[i * 3] = x / l; verts[i * 3 + 1] = y / l; verts[i * 3 + 2] = z / l
+        }
+        for (i in 0 until verts.size / 3) normalizeAt(i)
+        var faces = mutableListOf(
+            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11,
+            1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9,
+            4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+        )
+        repeat(subdivisions) {
+            val midCache = HashMap<Long, Int>()
+            fun midpoint(a: Int, b: Int): Int {
+                val key = (minOf(a, b).toLong() shl 32) or maxOf(a, b).toLong()
+                return midCache.getOrPut(key) {
+                    val idx = verts.size / 3
+                    verts += (verts[a * 3] + verts[b * 3]) * 0.5f
+                    verts += (verts[a * 3 + 1] + verts[b * 3 + 1]) * 0.5f
+                    verts += (verts[a * 3 + 2] + verts[b * 3 + 2]) * 0.5f
+                    normalizeAt(idx)
+                    idx
+                }
+            }
+            val next = ArrayList<Int>(faces.size * 4)
+            var i = 0
+            while (i < faces.size) {
+                val v0 = faces[i]; val v1 = faces[i + 1]; val v2 = faces[i + 2]
+                val a = midpoint(v0, v1); val b = midpoint(v1, v2); val c = midpoint(v2, v0)
+                next.addAll(listOf(v0, a, c, v1, b, a, v2, c, b, a, b, c))
+                i += 3
+            }
+            faces = next
+        }
+        return verts.toFloatArray() to faces.toIntArray()
+    }
+}
+
+/**
+ * Orthographic worn-HUD pass for the OpenGL ES engine: clears only the depth buffer over the
+ * rendered 3D world, applies [HudLayout.fitMatrix], handles HUD taps via [HudLayout.pick], and
+ * projects TalkBack [VirtualWorldNode] rectangles.
+ */
+internal class GlesHudPass(
+    private val session: ViewerSession,
+    private val meshes: MeshFetcher,
+    private val sculpts: SculptFetcher,
+    private val textures: GlesTextureCache,
+    private val isEs3: Boolean,
+) {
+    private data class HudMember(
+        val obj: SimObject,
+        val placement: HudPrimPlacement,
+        val faces: List<GlesMeshBuffer>,
+        val apps: List<FaceAppearance?>,
+        val localMatrix: FloatArray,
+    )
+
+    private var builtForId: Long? = null
+    private var builtFingerprint: Int = 0
+    private var incomplete: Boolean = false
+    private var extents: HudExtents? = null
+    private val members = ArrayList<HudMember>()
+    private val orthoProj = FloatArray(16)
+    private val combinedModel = FloatArray(16)
+    private var aspect: Float = 1f
+
+    fun setViewport(width: Int, height: Int) {
+        aspect = (width.toFloat() / height.coerceAtLeast(1)).coerceAtLeast(0.1f)
+        Matrix.orthoM(orthoProj, 0, -aspect, aspect, -1f, 1f, -10f, 10f)
+    }
+
+    fun syncAndDraw(
+        program: GlesProgram?,
+        displayedHudId: Long?,
+        hudScaleFactor: Float,
+        hudOffsetX: Float,
+        hudOffsetY: Float,
+    ) {
+        if (displayedHudId == null) {
+            if (builtForId != null) clearMembers()
+            return
+        }
+        val rootObj = session.scene.get(displayedHudId)
+        if (rootObj == null) {
+            if (builtForId != null) clearMembers()
+            return
+        }
+        val ms = session.scene.members(rootObj)
+        val fp = fingerprint(rootObj, ms)
+        if (displayedHudId != builtForId || fp != builtFingerprint || incomplete) {
+            rebuild(rootObj, ms, fp)
+        }
+        val ext = extents ?: return
+        if (program == null || members.isEmpty()) return
+
+        // Lumiya's classic HUD pass: clear depth only so the HUD draws cleanly over the 3D scene.
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(true)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+
+        val fit = HudLayout.fitMatrix(ext, hudScaleFactor, hudOffsetX, hudOffsetY)
+        program.use()
+        GLES20.glUniformMatrix4fv(program.uniform("uOrthoProj"), 1, false, orthoProj, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1i(program.uniform("uTex"), 0)
+
+        for (m in members) {
+            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+            Matrix.multiplyMM(combinedModel, 0, fit, 0, m.localMatrix, 0)
+            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, combinedModel, 0)
+            for (i in m.faces.indices) {
+                val buf = m.faces[i]
+                val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                val c = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
+                if (c[3] < 0.01f) continue
+                val texId = if (app?.hasTexture == true) app.textureId else null
+                val tex = texId?.let { textures.get(it) }
+                if (tex?.isFullyTransparent == true) continue
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex?.glId ?: textures.whiteTextureId)
+                GLES20.glUniform4f(program.uniform("uColor"), c[0], c[1], c[2], c[3])
+                GLES20.glUniform4f(
+                    program.uniform("uUvTransform"),
+                    app?.repeatU ?: 1f,
+                    app?.repeatV ?: 1f,
+                    app?.offsetU ?: 0f,
+                    app?.offsetV ?: 0f,
+                )
+                val rot = app?.rotation ?: 0f
+                GLES20.glUniform2f(program.uniform("uUvRot"), cos(rot), sin(rot))
+                GLES20.glUniform1f(program.uniform("uAlphaCutoff"), 0.01f)
+                GlesGeometryBuilder.drawMesh(program, buf)
+            }
+        }
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    fun onTap(
+        displayedHudId: Long?,
+        hudScaleFactor: Float,
+        hudOffsetX: Float,
+        hudOffsetY: Float,
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): Boolean {
+        val id = displayedHudId ?: return false
+        val rootObj = session.scene.get(id) ?: return false
+        val ext = extents ?: return false
+        val ndcX = 2f * x / viewWidth.coerceAtLeast(1) - 1f
+        val ndcY = 1f - 2f * y / viewHeight.coerceAtLeast(1)
+        val (origin, dir) = HudLayout.pickRay(ndcX, ndcY, aspect, ext, hudScaleFactor, hudOffsetX, hudOffsetY)
+        val prims = members.mapNotNull { m ->
+            val faces = cpuFacesFor(m.obj) ?: return@mapNotNull null
+            HudPickPrim(m.obj.localId, m.placement, m.obj.scale, faces, faces.map { m.obj.textures?.face(it.faceIndex) })
+        }
+        val hit = HudLayout.pick(origin, dir, prims) ?: return false
+        val point = AttachmentPoint.of(rootObj.attachmentPoint) ?: return false
+        val position = HudLayout.touchPosition(point, x, y, viewWidth.toFloat())
+        session.touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st)
+        return true
+    }
+
+    fun virtualNodes(
+        displayedHudId: Long?,
+        hudScaleFactor: Float,
+        hudOffsetX: Float,
+        hudOffsetY: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): List<VirtualWorldNode> {
+        if (displayedHudId == null || viewWidth <= 0 || viewHeight <= 0) return emptyList()
+        val root = session.scene.get(displayedHudId) ?: return emptyList()
+        val ext = extents ?: return emptyList()
+        val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
+        val fit = HudLayout.fitMatrix(ext, hudScaleFactor, hudOffsetX, hudOffsetY)
+        val rootLabel = root.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
+            ?: AttachmentPoint.of(root.attachmentPoint)?.let { "HUD ${it.name}" }
+            ?: "HUD"
+        val out = ArrayList<VirtualWorldNode>(members.size)
+        val corners = floatArrayOf(-0.5f, 0.5f)
+        val minTargetPx = minOf(36, viewWidth, viewHeight).coerceAtLeast(1)
+        for ((idx, m) in members.withIndex()) {
+            val live = session.scene.get(m.obj.localId) ?: m.obj
+            val s = live.scale
+            var minPx = Float.MAX_VALUE; var maxPx = -Float.MAX_VALUE
+            var minPy = Float.MAX_VALUE; var maxPy = -Float.MAX_VALUE
+            var frontZ = -Float.MAX_VALUE
+            for (sx in corners) for (sy in corners) for (sz in corners) {
+                val pt = m.placement.position + m.placement.rotation.rotate(Vec3(sx * s.x, sy * s.y, sz * s.z))
+                val vp = HudLayout.applyMatrix(fit, pt)
+                val px = ((vp.x / safeAspect) + 1f) * 0.5f * viewWidth
+                val py = (1f - vp.y) * 0.5f * viewHeight
+                if (px < minPx) minPx = px; if (px > maxPx) maxPx = px
+                if (py < minPy) minPy = py; if (py > maxPy) maxPy = py
+                if (vp.z > frontZ) frontZ = vp.z
+            }
+            if (maxPx < 0f || minPx > viewWidth || maxPy < 0f || minPy > viewHeight) continue
+            val cx = ((minPx + maxPx) * 0.5f).coerceIn(0f, viewWidth.toFloat())
+            val cy = ((minPy + maxPy) * 0.5f).coerceIn(0f, viewHeight.toFloat())
+            var left = minPx.roundToInt().coerceIn(0, viewWidth - 1)
+            var right = maxPx.roundToInt().coerceIn(left + 1, viewWidth)
+            var top = minPy.roundToInt().coerceIn(0, viewHeight - 1)
+            var bottom = maxPy.roundToInt().coerceIn(top + 1, viewHeight)
+            if (right - left < minTargetPx) {
+                left = (cx.roundToInt() - minTargetPx / 2).coerceIn(0, (viewWidth - minTargetPx).coerceAtLeast(0))
+                right = (left + minTargetPx).coerceAtMost(viewWidth)
+            }
+            if (bottom - top < minTargetPx) {
+                top = (cy.roundToInt() - minTargetPx / 2).coerceIn(0, (viewHeight - minTargetPx).coerceAtLeast(0))
+                bottom = (top + minTargetPx).coerceAtMost(viewHeight)
+            }
+            val name = live.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
+            val hover = live.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(64)
+            val label = buildString {
+                append(hover ?: name ?: "$rootLabel Button")
+                if (members.size > 1) append(" (${idx + 1})")
+            }
+            out += VirtualWorldNode(
+                virtualId = app.linkpoint.viewer.world.WorldSurfaceView.hudVirtualId(live.localId),
+                boundsInParent = Rect(left, top, right, bottom),
+                label = label,
+                roleDescription = "HUD control",
+                isHudPrim = true,
+                localId = live.localId,
+                centerXPx = cx,
+                centerYPx = cy,
+                hitPriority = frontZ,
+            )
+        }
+        return out
+    }
+
+    private fun rebuild(rootObj: SimObject, ms: List<SimObject>, fp: Int) {
+        clearMembers()
+        builtForId = rootObj.localId
+        builtFingerprint = fp
+        incomplete = false
+        val pls = ms.mapNotNull { o ->
+            session.scene.relativeTransform(o, rootObj)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
+        }
+        extents = HudLayout.extents(pls)
+        for (p in pls) {
+            val faces = cpuFacesFor(p.obj)
+            if (faces == null) {
+                incomplete = true
+                continue
+            }
+            val mask = Geometry.mirrorMask(p.obj.scale.x, p.obj.scale.y, p.obj.scale.z)
+            val uploaded = faces.mapNotNull { f ->
+                GlesGeometryBuilder.uploadStatic(if (mask != 0) Geometry.mirrorFace(f, mask) else f, isEs3 = isEs3)
+            }
+            if (uploaded.isEmpty()) continue
+            val m = Geometry.transform(
+                p.position.x, p.position.y, p.position.z,
+                p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
+                kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
+            )
+            members += HudMember(
+                obj = p.obj,
+                placement = p,
+                faces = uploaded,
+                apps = uploaded.map { p.obj.textures?.face(it.faceIndex) },
+                localMatrix = m,
+            )
+        }
+    }
+
+    private fun cpuFacesFor(o: SimObject): List<MeshFace>? {
+        val s = o.sculpt
+        if (s != null) {
+            if (s.kind == SculptKind.MESH) {
+                meshes.request(s.assetId)
+                return meshes.peek(s.assetId, MeshLod.selectLodName(1f, 1f, 2f))?.faces
+            }
+            if (!sculpts.request(s.assetId)) return null
+            val img = sculpts.peek(s.assetId) ?: return null
+            return listOf(Sculpt.build(img, s.type))
+        }
+        if (o.pcode != PCode.PRIM) return null
+        return PrimVolume.build(o.params).faces
+    }
+
+    private fun fingerprint(root: SimObject, ms: List<SimObject>): Int {
+        var h = root.localId.hashCode()
+        for (o in ms) {
+            h = h * 31 + o.localId.hashCode()
+            h = h * 31 + o.position.hashCode()
+            h = h * 31 + o.rotation.hashCode()
+            h = h * 31 + o.scale.hashCode()
+        }
+        return h
+    }
+
+    fun clearMembers() {
+        for (m in members) for (f in m.faces) f.destroy()
+        members.clear()
+        extents = null
+        builtForId = null
+        builtFingerprint = 0
+        incomplete = false
+    }
+
+    fun destroy() = clearMembers()
+}

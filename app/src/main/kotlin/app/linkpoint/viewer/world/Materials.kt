@@ -193,36 +193,55 @@ class Materials(private val engine: Engine, private val context: Context) {
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
         val cacheKind: CacheKind,
-        val cacheKey: String,
+        val cacheKey: MaterialCacheKey,
         val textureParam: String,
         val useFlagParam: String?,
     )
 
-    private val instances = HashMap<String, MaterialInstance>()
+    private val instances = HashMap<UnlitMaterialKey, MaterialInstance>()
     /** Lit instances are cached separately from unlit ones: [relight] must never push the
      * hand-rolled light parameters into a lit instance (it has no such parameters). */
-    private val litInstances = HashMap<String, MaterialInstance>()
+    private val litInstances = HashMap<LitMaterialKey, MaterialInstance>()
     /** Masked lit instances are cached separately from opaque lit ones: a masked
      * instance carries its own threshold and must never be shared with an opaque face. */
-    private val litMaskedInstances = HashMap<String, MaterialInstance>()
+    private val litMaskedInstances = HashMap<LitMaterialKey, MaterialInstance>()
     /** GPU hardware-skinned lit instances backed by mobile-compiled `prim_lit_skinned.filamat`. */
-    private val litSkinnedInstances = HashMap<String, MaterialInstance>()
+    private val litSkinnedInstances = HashMap<LitSkinnedMaterialKey, MaterialInstance>()
 
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
     private val textureBindings = IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>()
-    /** Instances removed from lookup maps after a bound texture changed/evicted, still kept alive until [destroy]. */
+    /** Instances removed from lookup maps after a bound texture changed/evicted, reclaimed once detached from all renderables. */
     private val retiredInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredLitMaskedInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private var currentProjectorTexture: Texture? = null
+    private var lastAppliedProjector: SpotProjector? = null
+    private var hasAppliedProjector: Boolean = false
+
+    // Cached fog/eye state so stationary cameras skip per-frame uniform broadcasts across all blend/masked instances.
+    private var lastFogReady: Boolean = false
+    private val lastFogColor = FloatArray(3)
+    private var lastFogDensity: Float = 0f
+    private var lastFogKS: Float = 0f
+    private var lastFogWaterHeight: Float = 0f
+    private val lastFogEye = FloatArray(3)
+
+    // Cached amblit state applied automatically to newly created lit/masked instances.
+    private var lastAmblitReady: Boolean = false
+    private var lastAmblitGrey: Float = 0f
+    private val lastAmblitDir = floatArrayOf(0f, 0f, 1f)
+    private var lastAmblitWeight: Float = 0f
+
+    /** Count of retired MaterialInstances waiting for safe reclamation. */
+    val retiredInstanceCount: Int get() = retiredInstances.size
 
     private fun trackTextureBinding(
         texture: Texture?,
         mi: MaterialInstance,
         cacheKind: CacheKind,
-        cacheKey: String,
+        cacheKey: MaterialCacheKey,
         textureParam: String,
         useFlagParam: String?,
     ) {
@@ -231,25 +250,63 @@ class Materials(private val engine: Engine, private val context: Context) {
             .add(BoundTextureSlot(mi, cacheKind, cacheKey, textureParam, useFlagParam))
     }
 
-    private fun retireFromCache(kind: CacheKind, key: String, mi: MaterialInstance) {
+    private fun retireFromCache(kind: CacheKind, key: MaterialCacheKey, mi: MaterialInstance) {
         val removed = when (kind) {
-            CacheKind.UNLIT -> if (instances[key] === mi) { instances.remove(key); true } else false
-            CacheKind.LIT -> if (litInstances[key] === mi) { litInstances.remove(key); true } else false
-            CacheKind.LIT_MASKED -> if (litMaskedInstances[key] === mi) { litMaskedInstances.remove(key); true } else false
-            CacheKind.LIT_SKINNED -> if (litSkinnedInstances[key] === mi) { litSkinnedInstances.remove(key); true } else false
+            CacheKind.UNLIT -> if (key is UnlitMaterialKey && instances[key] === mi) { instances.remove(key); true } else false
+            CacheKind.LIT -> if (key is LitMaterialKey && litInstances[key] === mi) { litInstances.remove(key); true } else false
+            CacheKind.LIT_MASKED -> if (key is LitMaterialKey && litMaskedInstances[key] === mi) { litMaskedInstances.remove(key); true } else false
+            CacheKind.LIT_SKINNED -> if (key is LitSkinnedMaterialKey && litSkinnedInstances[key] === mi) { litSkinnedInstances.remove(key); true } else false
         }
         if (removed) {
             retiredInstances.add(mi)
             when (kind) {
                 CacheKind.UNLIT -> {
                     retiredUnlitInstances.add(mi)
-                    if (key.startsWith("true|")) retiredUnlitBlendInstances.add(mi)
+                    if (key is UnlitMaterialKey && key.blend) retiredUnlitBlendInstances.add(mi)
                 }
                 CacheKind.LIT -> retiredLitInstances.add(mi)
                 CacheKind.LIT_MASKED -> retiredLitMaskedInstances.add(mi)
                 CacheKind.LIT_SKINNED -> Unit
             }
         }
+    }
+
+    /**
+     * Safely destroy retired [MaterialInstance] objects that are no longer referenced by any live
+     * renderable entity in [activeInstances], preventing native heap growth across long sessions
+     * with texture eviction or preview-mip promotion.
+     */
+    fun reclaimUnusedRetired(activeInstances: Set<MaterialInstance>): Int {
+        if (retiredInstances.isEmpty()) return 0
+        var reclaimed = 0
+        val toDestroy = ArrayList<MaterialInstance>()
+        val it = retiredInstances.iterator()
+        while (it.hasNext()) {
+            val mi = it.next()
+            if (mi !in activeInstances) {
+                it.remove()
+                retiredLitInstances.remove(mi)
+                retiredLitMaskedInstances.remove(mi)
+                retiredUnlitInstances.remove(mi)
+                retiredUnlitBlendInstances.remove(mi)
+                toDestroy.add(mi)
+                reclaimed++
+            }
+        }
+        if (toDestroy.isNotEmpty()) {
+            val deadSet = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
+            deadSet.addAll(toDestroy)
+            val tbIt = textureBindings.entries.iterator()
+            while (tbIt.hasNext()) {
+                val entry = tbIt.next()
+                entry.value.removeAll { it.instance in deadSet }
+                if (entry.value.isEmpty()) tbIt.remove()
+            }
+            for (mi in toDestroy) {
+                engine.destroyMaterialInstance(mi)
+            }
+        }
+        return reclaimed
     }
 
     /**
@@ -294,7 +351,7 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
     fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
-        val key = "$blend|${app.color.joinToString(",")}|${app.glow}|${app.fullbright}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}"
+        val key = UnlitMaterialKey.of(app, texture?.nativeObject ?: 0L, blend)
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
@@ -306,6 +363,9 @@ class Materials(private val engine: Engine, private val context: Context) {
                 mi.setParameter("uTexture", texture ?: white, sampler)
                 trackTextureBinding(texture, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
                 applyLight(mi, light)
+                if (blend && lastFogReady) {
+                    applyPrimWaterFog(mi, lastFogColor, lastFogDensity, lastFogKS, lastFogWaterHeight, lastFogEye)
+                }
             }
         }
     }
@@ -359,21 +419,23 @@ class Materials(private val engine: Engine, private val context: Context) {
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
-        // The TE glow is part of the key (design §6, E-5; the MAP_EMISSIVE
-        // batching analogue — llvovolume.cpp:6127–6137 carries the emissive
-        // attribute on every vertex buffer when any face glows, so glowing
-        // and non-glowing faces stay in one batch): a glowing face must never
-        // share a lit instance with a non-glowing one, or the glow would leak.
-        val key = "lit|${app.glow}|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}|${resolved.doubleSided}"
+        val key = LitMaterialKey.ofOpaque(
+            app = app,
+            textureNative = texture?.nativeObject ?: 0L,
+            resolved = resolved,
+            khrBase = k,
+            normalNative = normalTexture?.nativeObject ?: 0L,
+            khrNormal = kn,
+            mrNative = mrTexture?.nativeObject ?: 0L,
+            khrMr = km,
+            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+            khrEmissive = ke,
+        )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
                 applyLitParams(mi, CacheKind.LIT, key, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
-                // TE glow as the emissive additive (design §6, E-5; the
-                // viewer's both-passes shape — the face stays lit and the
-                // glow only adds, llvovolume.cpp:6940–6950). Set here, not in
-                // applyLitParams: the masked sibling declares no uGlow
-                // (glowing masks never reach it — litVariant routes them UNLIT).
                 mi.setParameter("uGlow", app.glow)
+                applyCachedLitGlobals(mi, includeFog = false)
             }
         }
     }
@@ -401,11 +463,24 @@ class Materials(private val engine: Engine, private val context: Context) {
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
-        val key = "litMasked|$cutoff|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${k.offsetU}|${k.offsetV}|${k.scaleU}|${k.scaleV}|${k.rotation}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${kn.offsetU}|${kn.offsetV}|${kn.scaleU}|${kn.scaleV}|${kn.rotation}|${mrTexture?.nativeObject}|${km.offsetU}|${km.offsetV}|${km.scaleU}|${km.scaleV}|${km.rotation}|${emissiveTexture?.nativeObject}|${ke.offsetU}|${ke.offsetV}|${ke.scaleU}|${ke.scaleV}|${ke.rotation}|${resolved.doubleSided}"
+        val key = LitMaterialKey.ofMasked(
+            app = app,
+            textureNative = texture?.nativeObject ?: 0L,
+            resolved = resolved,
+            khrBase = k,
+            normalNative = normalTexture?.nativeObject ?: 0L,
+            khrNormal = kn,
+            mrNative = mrTexture?.nativeObject ?: 0L,
+            khrMr = km,
+            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+            khrEmissive = ke,
+            cutoff = cutoff,
+        )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
                 applyLitParams(mi, CacheKind.LIT_MASKED, key, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
                 mi.setMaskThreshold(cutoff)
+                applyCachedLitGlobals(mi, includeFog = true)
             }
         }
     }
@@ -423,7 +498,7 @@ class Materials(private val engine: Engine, private val context: Context) {
      * instance.
      */
     private fun applyLitParams(
-        mi: MaterialInstance, cacheKind: CacheKind, cacheKey: String,
+        mi: MaterialInstance, cacheKind: CacheKind, cacheKey: MaterialCacheKey,
         app: FaceAppearance, texture: Texture?, resolved: ResolvedPbr,
         khr: TextureTransform, kn: TextureTransform, km: TextureTransform, ke: TextureTransform,
         normalTexture: Texture?, mrTexture: Texture?, emissiveTexture: Texture?,
@@ -487,9 +562,42 @@ class Materials(private val engine: Engine, private val context: Context) {
      * object directly (`materialF` non-BLEND never calls
      * `applySkyAndWaterFog`).
      */
+    private fun applyCachedLitGlobals(mi: MaterialInstance, includeFog: Boolean) {
+        if (hasAppliedProjector) {
+            applyProjectorToInstance(mi, lastAppliedProjector, currentProjectorTexture)
+        }
+        if (lastAmblitReady) {
+            mi.setParameter("uAmblitGrey", lastAmblitGrey)
+            mi.setParameter("uAmblitLightDir", lastAmblitDir[0], lastAmblitDir[1], lastAmblitDir[2])
+            mi.setParameter("uAmblitWeight", lastAmblitWeight)
+        }
+        if (includeFog && lastFogReady) {
+            applyPrimWaterFog(mi, lastFogColor, lastFogDensity, lastFogKS, lastFogWaterHeight, lastFogEye)
+        }
+    }
+
     fun refog(l: Lighting, eye: FloatArray) {
+        if (lastFogReady &&
+            kotlin.math.abs(lastFogColor[0] - l.fogColor[0]) < 1e-4f &&
+            kotlin.math.abs(lastFogColor[1] - l.fogColor[1]) < 1e-4f &&
+            kotlin.math.abs(lastFogColor[2] - l.fogColor[2]) < 1e-4f &&
+            kotlin.math.abs(lastFogDensity - l.fogDensity) < 1e-4f &&
+            kotlin.math.abs(lastFogKS - l.fogKS) < 1e-4f &&
+            kotlin.math.abs(lastFogWaterHeight - l.waterHeight) < 1e-4f &&
+            kotlin.math.abs(lastFogEye[0] - eye[0]) < 1e-3f &&
+            kotlin.math.abs(lastFogEye[1] - eye[1]) < 1e-3f &&
+            kotlin.math.abs(lastFogEye[2] - eye[2]) < 1e-3f
+        ) {
+            return
+        }
+        lastFogReady = true
+        lastFogColor[0] = l.fogColor[0]; lastFogColor[1] = l.fogColor[1]; lastFogColor[2] = l.fogColor[2]
+        lastFogDensity = l.fogDensity
+        lastFogKS = l.fogKS
+        lastFogWaterHeight = l.waterHeight
+        lastFogEye[0] = eye[0]; lastFogEye[1] = eye[1]; lastFogEye[2] = eye[2]
         for ((key, mi) in instances) {
-            if (key.startsWith("true|")) applyFogParams(mi, l, eye)
+            if (key.blend) applyFogParams(mi, l, eye)
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l, eye)
         for (mi in litMaskedInstances.values) applyFogParams(mi, l, eye)
@@ -497,11 +605,7 @@ class Materials(private val engine: Engine, private val context: Context) {
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting, eye: FloatArray) {
-        applyPrimWaterFog(
-            mi,
-            floatArrayOf(l.fogColor[0], l.fogColor[1], l.fogColor[2]),
-            l.fogDensity, l.fogKS, l.waterHeight, eye,
-        )
+        applyPrimWaterFog(mi, lastFogColor, l.fogDensity, l.fogKS, l.waterHeight, eye)
     }
 
     /**
@@ -565,54 +669,59 @@ class Materials(private val engine: Engine, private val context: Context) {
      */
     fun reproject(projector: SpotProjector?, texture: Texture?) {
         val active = projector != null && texture != null
-        val use = if (active) 1f else 0f
-        currentProjectorTexture = if (active) texture else null
+        val effectiveProjector = if (active) projector else null
+        val effectiveTexture = if (active) texture else null
+        if (hasAppliedProjector && lastAppliedProjector == effectiveProjector && currentProjectorTexture === effectiveTexture) {
+            return
+        }
+        hasAppliedProjector = true
+        lastAppliedProjector = effectiveProjector
+        currentProjectorTexture = effectiveTexture
         forEachLitAndMaskedInstance { mi ->
-            mi.setParameter("uUseProjector", use)
-            if (projector == null || texture == null) {
-                mi.setParameter("uProjMap", white, sampler)
-                return@forEachLitAndMaskedInstance
-            }
-            mi.setParameter("uProjOrigin", projector.origin.x, projector.origin.y, projector.origin.z)
-            mi.setParameter("uProjAxis", projector.axis.x, projector.axis.y, projector.axis.z)
-            mi.setParameter("uProjRight", projector.right.x, projector.right.y, projector.right.z)
-            mi.setParameter("uProjUp", projector.up.x, projector.up.y, projector.up.z)
-            mi.setParameter("uProjTanHalfFov", projector.tanHalfFov)
-            mi.setParameter("uProjAspect", projector.aspect)
-            mi.setParameter("uProjNear", projector.near)
-            mi.setParameter("uProjRange", projector.range)
-            mi.setParameter("uProjFocus", projector.focus)
-            mi.setParameter("uProjAmbiance", projector.ambiance)
-            mi.setParameter("uProjLod", projector.projLod)
-            mi.setParameter("uProjColor", projector.colorR, projector.colorG, projector.colorB)
-            mi.setParameter("uProjFalloff", projector.falloff)
-            mi.setParameter("uProjSize", projector.size)
-            mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
-            mi.setParameter("uProjShadow", 1f)
-            mi.setParameter("uProjMap", texture, sampler)
+            applyProjectorToInstance(mi, effectiveProjector, effectiveTexture)
         }
     }
 
-    /**
-     * The analytic amblit term (design §6, E-6 remainder; session 262): pushes the
-     * per-frame amblit uniforms into every cached lit and lit-masked instance, for
-     * the `postLightingColor` additive in prim_lit.mat / prim_lit_mask.mat.
-     * [grey] is the frame's non-classic amblit grey (`Amblit.amblitGreyPerFrame`),
-     * [lightDir] the sample's light direction (unit, Z up) for the per-fragment
-     * normal factor, [weight] the mix weight (1 − s, 0 at the default probe
-     * scale — the additive vanishes and the material is pure probe). The
-     * IndirectLight intensity carries the other half of the mix (the `s²`
-     * probe weight), so the two are resolved from one [Amblit.resolveBind]
-     * and can never disagree. Instances created after this call start with
-     * the material defaults (grey 0, weight 0 — the additive vanishes) until
-     * the next sync; `WorldRenderer.syncEnvironment` calls this on the ~1/s
-     * environment cadence, so the lag is at most one sync (the same contract
-     * as [reproject]). The bind is unconditional on the dynamic-sky IBL flag:
-     * amblit is the analytic ambient the viewer always applies (softenLightF),
-     * independent of whether a probe exists — with the IBL off and s < 1 the
-     * faces keep the amblit half and lose only the probe half.
-     */
+    private fun applyProjectorToInstance(mi: MaterialInstance, projector: SpotProjector?, texture: Texture?) {
+        if (projector == null || texture == null) {
+            mi.setParameter("uUseProjector", 0f)
+            mi.setParameter("uProjMap", white, sampler)
+            return
+        }
+        mi.setParameter("uUseProjector", 1f)
+        mi.setParameter("uProjOrigin", projector.origin.x, projector.origin.y, projector.origin.z)
+        mi.setParameter("uProjAxis", projector.axis.x, projector.axis.y, projector.axis.z)
+        mi.setParameter("uProjRight", projector.right.x, projector.right.y, projector.right.z)
+        mi.setParameter("uProjUp", projector.up.x, projector.up.y, projector.up.z)
+        mi.setParameter("uProjTanHalfFov", projector.tanHalfFov)
+        mi.setParameter("uProjAspect", projector.aspect)
+        mi.setParameter("uProjNear", projector.near)
+        mi.setParameter("uProjRange", projector.range)
+        mi.setParameter("uProjFocus", projector.focus)
+        mi.setParameter("uProjAmbiance", projector.ambiance)
+        mi.setParameter("uProjLod", projector.projLod)
+        mi.setParameter("uProjColor", projector.colorR, projector.colorG, projector.colorB)
+        mi.setParameter("uProjFalloff", projector.falloff)
+        mi.setParameter("uProjSize", projector.size)
+        mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
+        mi.setParameter("uProjShadow", 1f)
+        mi.setParameter("uProjMap", texture, sampler)
+    }
+
     fun reamblit(grey: Float, lightDir: FloatArray, weight: Float) {
+        if (lastAmblitReady &&
+            kotlin.math.abs(lastAmblitGrey - grey) < 1e-4f &&
+            kotlin.math.abs(lastAmblitDir[0] - lightDir[0]) < 1e-4f &&
+            kotlin.math.abs(lastAmblitDir[1] - lightDir[1]) < 1e-4f &&
+            kotlin.math.abs(lastAmblitDir[2] - lightDir[2]) < 1e-4f &&
+            kotlin.math.abs(lastAmblitWeight - weight) < 1e-4f
+        ) {
+            return
+        }
+        lastAmblitReady = true
+        lastAmblitGrey = grey
+        lastAmblitDir[0] = lightDir[0]; lastAmblitDir[1] = lightDir[1]; lastAmblitDir[2] = lightDir[2]
+        lastAmblitWeight = weight
         forEachLitAndMaskedInstance { mi ->
             mi.setParameter("uAmblitGrey", grey)
             mi.setParameter("uAmblitLightDir", lightDir[0], lightDir[1], lightDir[2])
@@ -635,7 +744,14 @@ class Materials(private val engine: Engine, private val context: Context) {
     ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
-        val key = "skinned|${app.glow}|${app.color.joinToString(",")}|${texture?.nativeObject}|${app.repeatU}|${app.repeatV}|${app.offsetU}|${app.offsetV}|${app.rotation}|${resolved.roughness}|${resolved.metallic}|${resolved.baseColor.joinToString(",")}|${resolved.emissive.joinToString(",")}|${normalTexture?.nativeObject}|${mrTexture?.nativeObject}|${emissiveTexture?.nativeObject}|${resolved.doubleSided}"
+        val key = LitSkinnedMaterialKey.of(
+            app = app,
+            textureNative = texture?.nativeObject ?: 0L,
+            resolved = resolved,
+            normalNative = normalTexture?.nativeObject ?: 0L,
+            mrNative = mrTexture?.nativeObject ?: 0L,
+            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+        )
         return litSkinnedInstances.getOrPut(key) {
             mat.createInstance().also { mi ->
                 mi.setParameter("baseColorMap", texture ?: white, sampler)

@@ -84,7 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.WorldRenderEngine
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -116,7 +116,7 @@ private val diagExportTimeFmt: DateTimeFormatter =
 @Composable
 fun WorldDiagnosticsPanel(
     host: ViewerHost,
-    renderer: WorldRenderer,
+    renderer: WorldRenderEngine,
     filter: RenderDebugFilter,
     snapshot: SceneDiagnosticsSnapshot?,
     activeTab: DiagnosticsTab,

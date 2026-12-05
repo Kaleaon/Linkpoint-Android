@@ -29,6 +29,9 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -253,6 +256,18 @@ class ViewerHost(
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
+    /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
+    val renderEngineBackend = MutableStateFlow(
+        RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+    )
+    /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
+    val renderBackendStatus = MutableStateFlow(
+        RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
+            RenderBackendProbe.evaluatePreFlight(renderEngineBackend.value, major, minor)
+        },
+    )
+    /** One-shot request for MoreScreen to open Settings directly (e.g. from the fallback notice). */
+    val openSettingsRequested = MutableStateFlow(false)
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
     /** Performance Monitor overlay toggle on WorldScreen. */
@@ -807,6 +822,28 @@ class ViewerHost(
     fun setKeepWorldSceneInBackground(enabled: Boolean) {
         prefs.keepWorldSceneInBackground = enabled
         keepWorldSceneInBackground.value = enabled
+    }
+
+    fun setRenderEngineBackend(backend: RenderEngineBackend) {
+        prefs.renderEngineBackendKey = backend.key
+        renderEngineBackend.value = backend
+        val cur = renderBackendStatus.value
+        renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+            requested = backend,
+            glesMajor = cur.detectedGlesMajor,
+            glesMinor = cur.detectedGlesMinor,
+        )
+    }
+
+    fun updateRenderBackendStatus(status: RenderBackendStatus) {
+        renderBackendStatus.value = status
+    }
+
+    fun dismissRenderFallbackNotice() {
+        val cur = renderBackendStatus.value
+        if (!cur.noticeDismissed) {
+            renderBackendStatus.value = cur.copy(noticeDismissed = true)
+        }
     }
 
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot =

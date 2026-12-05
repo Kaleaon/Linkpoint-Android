@@ -1,0 +1,259 @@
+package app.linkpoint.viewer.world.shared
+
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderOptimization
+
+/**
+ * Prioritized visible draw candidate produced by [SharedSceneCuller] for both Filament and
+ * OpenGL ES backends.
+ */
+data class SceneDrawCandidate(
+    val obj: SimObject,
+    val pos: Vec3,
+    val rot: Quat,
+    val distSq: Float,
+    val priorityTier: Int,
+    val ownerAvatar: SimObject? = null,
+    val attachRoot: SimObject? = null,
+)
+
+/**
+ * Output of a single backend-agnostic visibility, frustum-culling, and streaming-priority pass.
+ */
+data class SceneCullingResult(
+    val candidates: List<SceneDrawCandidate>,
+    val avatarsCount: Int,
+    val attachmentsCount: Int,
+    val culledCount: Int,
+    val culledAvatarIds: Set<Long>,
+)
+
+/**
+ * Unified 2-pass visibility culler and streaming-priority sorter shared by Filament and OpenGL ES.
+ *
+ * - Pass 1 evaluates avatars against draw distance, frustum bounds (beyond an 8 m near-camera guard),
+ *   and [RenderDebugFilter], recording culled avatar IDs so their attachments are skipped cheaply.
+ * - Pass 2 evaluates non-HUD body attachments (skipping JellyDolled or culled owners) and world
+ *   prims/meshes/sculpts (excluding water-hidden prims), then sorts by [WorldRenderOptimization.avatarStreamingPriorityTier]
+ *   followed by ascending distance squared.
+ */
+object SharedSceneCuller {
+    const val NEAR_GUARD_DIST_SQ = 64f // 8 m near-camera frustum guard
+    const val AVATAR_FRUSTUM_RADIUS = 2.5f
+
+    fun collectCandidates(
+        all: List<SimObject>,
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        drawDistanceMeters: Float,
+        culler: FrustumCuller?,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        isMouselook: Boolean,
+        waterHiddenLocalIds: Set<Long>,
+        isJellyDolled: (Long) -> Boolean,
+    ): SceneCullingResult {
+        val maxDistSq = drawDistanceMeters * drawDistanceMeters
+        val candidates = ArrayList<SceneDrawCandidate>(all.size.coerceAtMost(2048))
+        val culledAvatarIds = HashSet<Long>()
+        var avatars = 0
+        var attachments = 0
+        var culled = 0
+
+        // Pass 1: avatars
+        for (o in all) {
+            if (!o.isAvatar) continue
+            val wt = scene.worldTransform(o) ?: continue
+            avatars++
+            val dx = wt.first.x - camX
+            val dy = wt.first.y - camY
+            val dz = wt.first.z - camZ
+            val d2 = dx * dx + dy * dy + dz * dz
+            val isIsolated = filter.isolatedLocalId == o.localId
+            if (!isIsolated && d2 > maxDistSq) {
+                culledAvatarIds += o.localId
+                continue
+            }
+            if (!isIsolated && o.localId != selfLocalId && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                culledAvatarIds += o.localId
+                culled++
+                continue
+            }
+            val isSelfAv = o.localId == selfLocalId
+            if (!filter.shouldDrawObject(
+                    localId = o.localId,
+                    isAvatar = true,
+                    isSelfAvatar = isSelfAv,
+                    isAttachment = false,
+                    isSelfAttachment = false,
+                    isMesh = false,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = isMouselook,
+                )
+            ) {
+                continue
+            }
+            val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                isAvatar = true,
+                isSelfAvatar = isSelfAv,
+                isBodyAttachment = false,
+                isSelfAttachment = false,
+                distSq = d2,
+            )
+            candidates += SceneDrawCandidate(o, wt.first, wt.second, d2, priorityTier = tier)
+        }
+
+        // Pass 2: body attachments and world prims/meshes/sculpts
+        for (o in all) {
+            if (o.isAvatar) continue
+            if (o.localId in waterHiddenLocalIds && filter.isolatedLocalId != o.localId) continue
+            val attachRoot = scene.attachmentRoot(o)
+            val isMeshObj = o.sculpt?.kind == SculptKind.MESH
+            val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
+            val isPrimObj = !isMeshObj && !isSculptObj
+            val isIsolated = filter.isolatedLocalId == o.localId
+
+            if (attachRoot != null) {
+                if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
+                val ownerAvatar = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: continue
+                if (!isIsolated && isJellyDolled(ownerAvatar.localId)) continue
+                if (!isIsolated && ownerAvatar.localId in culledAvatarIds) {
+                    culled++
+                    continue
+                }
+                val avatarWt = scene.worldTransform(ownerAvatar) ?: continue
+                attachments++
+                val dx = avatarWt.first.x - camX
+                val dy = avatarWt.first.y - camY
+                val dz = avatarWt.first.z - camZ
+                val d2 = dx * dx + dy * dy + dz * dz
+                if (!isIsolated && d2 > maxDistSq) continue
+                val isSelfAtt = ownerAvatar.localId == selfLocalId
+                if (!filter.shouldDrawObject(
+                        localId = o.localId,
+                        isAvatar = false,
+                        isSelfAvatar = false,
+                        isAttachment = true,
+                        isSelfAttachment = isSelfAtt,
+                        isMesh = isMeshObj,
+                        isSculpt = isSculptObj,
+                        isPrim = isPrimObj,
+                        isMouselook = isMouselook,
+                    )
+                ) {
+                    continue
+                }
+                val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isBodyAttachment = true,
+                    isSelfAttachment = isSelfAtt,
+                    distSq = d2,
+                )
+                candidates += SceneDrawCandidate(
+                    obj = o,
+                    pos = avatarWt.first,
+                    rot = avatarWt.second,
+                    distSq = d2,
+                    priorityTier = tier,
+                    ownerAvatar = ownerAvatar,
+                    attachRoot = attachRoot,
+                )
+                continue
+            }
+
+            val wt = scene.worldTransform(o) ?: continue
+            val dx = wt.first.x - camX
+            val dy = wt.first.y - camY
+            val dz = wt.first.z - camZ
+            val d2 = dx * dx + dy * dy + dz * dz
+            if (!isIsolated && d2 > maxDistSq) continue
+            val radius = (0.5f * o.scale.length()).coerceAtLeast(1f)
+            if (!isIsolated && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(wt.first, radius)) {
+                culled++
+                continue
+            }
+            if (!filter.shouldDrawObject(
+                    localId = o.localId,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = false,
+                    isSelfAttachment = false,
+                    isMesh = isMeshObj,
+                    isSculpt = isSculptObj,
+                    isPrim = isPrimObj,
+                    isMouselook = isMouselook,
+                )
+            ) {
+                continue
+            }
+            candidates += SceneDrawCandidate(o, wt.first, wt.second, d2, priorityTier = 2)
+        }
+
+        candidates.sortWith(compareBy<SceneDrawCandidate> { it.priorityTier }.thenBy { it.distSq })
+        return SceneCullingResult(
+            candidates = candidates,
+            avatarsCount = avatars,
+            attachmentsCount = attachments,
+            culledCount = culled,
+            culledAvatarIds = culledAvatarIds,
+        )
+    }
+}
+
+/**
+ * Shared local-light candidate scorer and capper used by both Filament (`WorldRenderer.syncLights`)
+ * and OpenGL ES (`GlesWorldRenderer.syncLights`).
+ *
+ * Scores lights by effective reach relative to camera distance (`distanceSq - radius²` bias plus
+ * intensity weighting) so nearby bright lights win deterministically when a dense region exposes
+ * dozens of light-bearing prims.
+ */
+object LocalLightBudgeter {
+    const val DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS = 24
+    const val DEFAULT_GLES_MAX_LOCAL_LIGHTS = 8
+
+    /**
+     * Select up to [maxLights] highest-priority lights within [maxRangeMeters] of [cameraPos].
+     * Preserves deterministic ordering (best-scored first, tie-broken by [idOf]).
+     */
+    fun <T> selectTopLights(
+        candidates: List<T>,
+        cameraPos: Vec3,
+        maxLights: Int,
+        maxRangeMeters: Float,
+        idOf: (T) -> Long,
+        posOf: (T) -> Vec3,
+        radiusOf: (T) -> Float,
+        intensityOf: (T) -> Float,
+    ): List<T> {
+        if (candidates.isEmpty() || maxLights <= 0) return emptyList()
+        val scored = ArrayList<Pair<Float, T>>(candidates.size)
+        for (c in candidates) {
+            val radius = radiusOf(c)
+            val intensity = intensityOf(c)
+            if (radius <= 0.05f || intensity <= 0.001f) continue
+            val p = posOf(c)
+            val dx = p.x - cameraPos.x
+            val dy = p.y - cameraPos.y
+            val dz = p.z - cameraPos.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            val reach = maxRangeMeters + radius
+            if (distSq > reach * reach) continue
+            // Lower score = higher priority: reward closer lights, larger radius, and higher intensity.
+            val effectiveDistSq = (distSq - radius * radius * 0.5f).coerceAtLeast(0f)
+            val score = effectiveDistSq / intensity.coerceAtLeast(0.1f)
+            scored += score to c
+        }
+        if (scored.size <= maxLights) {
+            scored.sortWith(compareBy<Pair<Float, T>> { it.first }.thenBy { idOf(it.second) })
+            return scored.map { it.second }
+        }
+        scored.sortWith(compareBy<Pair<Float, T>> { it.first }.thenBy { idOf(it.second) })
+        return scored.take(maxLights).map { it.second }
+    }
+}

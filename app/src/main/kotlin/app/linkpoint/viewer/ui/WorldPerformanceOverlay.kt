@@ -95,7 +95,7 @@ internal fun WorldPerformanceMonitorOverlay(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "PERF MONITOR · $fpsText/${stats.targetFps} FPS · $frameTimeText",
+                    text = "PERF [${stats.engineLabel}] · $fpsText/${stats.targetFps} FPS · $frameTimeText",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,

@@ -1,0 +1,390 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import java.io.File
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Unit tests for the OpenGL ES -> Filament improvements and unified rendering core:
+ * [NativeBufferPool], [TextureUploadBudget], [MaterialCacheKey]s, [RenderBackendProbe],
+ * [LocalLightBudgeter], [SharedSceneCuller], [SharedAvatarPoseCoordinator], and engine/UI
+ * wiring guardrails.
+ */
+class FilamentSharedCoreTest {
+
+    private fun readAppSource(relPath: String): String {
+        val candidates = listOf(File(relPath), File("app", relPath))
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
+    @Test
+    fun nativeBufferPoolBucketsAndReusesPowerOfTwoSlabs() {
+        val pool = NativeBufferPool(
+            minSlabBytes = 1024,
+            maxRetainedSlabBytes = 16 * 1024,
+            maxTotalRetainedBytes = 32 * 1024L,
+        )
+        val first = pool.acquire(1500)
+        assertTrue(first.isDirect)
+        assertEquals(2048, first.capacity())
+        assertEquals(1500, first.limit())
+        assertEquals(0L, pool.hitCount)
+        assertEquals(1L, pool.missCount)
+
+        pool.release(first)
+        assertEquals(1, pool.pooledCount)
+        assertEquals(2048L, pool.pooledBytes)
+
+        val second = pool.acquire(1800)
+        assertSame(first, second)
+        assertEquals(1800, second.limit())
+        assertEquals(1L, pool.hitCount)
+        assertEquals(1L, pool.missCount)
+        assertEquals(0, pool.pooledCount)
+    }
+
+    @Test
+    fun nativeBufferPoolBypassesOversizedSlabsAndEvictsOnCap() {
+        val pool = NativeBufferPool(
+            minSlabBytes = 1024,
+            maxRetainedSlabBytes = 4096,
+            maxTotalRetainedBytes = 4096L,
+        )
+        val oversized = pool.acquire(8192)
+        assertEquals(8192, oversized.capacity())
+        assertEquals(1L, pool.oversizedAllocations)
+        pool.release(oversized)
+        assertEquals(0, pool.pooledCount)
+
+        val slabA = pool.acquire(4096)
+        val slabB = pool.acquire(2048)
+        pool.release(slabA)
+        assertEquals(4096L, pool.pooledBytes)
+        pool.release(slabB)
+        assertTrue("Pool must stay within maxTotalRetainedBytes", pool.pooledBytes <= 4096L)
+        assertEquals(2048L, pool.pooledBytes)
+
+        pool.clear()
+        assertEquals(0, pool.pooledCount)
+        assertEquals(0L, pool.pooledBytes)
+    }
+
+    @Test
+    fun nativeBufferPoolWithScratchReleasesEvenOnException() {
+        val pool = NativeBufferPool(minSlabBytes = 1024, maxRetainedSlabBytes = 8192, maxTotalRetainedBytes = 16384L)
+        val thrown = runCatching {
+            pool.withScratch(1200) { buf ->
+                assertEquals(1200, buf.limit())
+                throw IllegalStateException("boom")
+            }
+        }.exceptionOrNull()
+        assertNotNull(thrown)
+        assertEquals(1, pool.pooledCount)
+        assertEquals(2048L, pool.pooledBytes)
+    }
+
+    @Test
+    fun textureUploadBudgetEnforcesCountAndByteCapsWithoutStarvingLargeTextures() {
+        val budget = TextureUploadBudget(
+            maxUploadsPerFrame = 4,
+            maxPreloadUploadsPerFrame = 2,
+            maxBytesPerFrame = 2L * 1024L * 1024L,
+        )
+        budget.beginFrame()
+
+        // A single 4 MiB texture must still be admitted when uploadsThisFrame == 0 so it never starves.
+        assertTrue(budget.canUpload(4L * 1024L * 1024L))
+        budget.recordUpload(4L * 1024L * 1024L)
+        assertFalse("Subsequent uploads must defer once byte cap is exceeded", budget.canUpload(1024L))
+        assertFalse("Preloads must defer once byte cap is exceeded", budget.canPreload(1024L))
+        budget.markDeferred()
+        assertTrue(budget.deferredThisFrame)
+
+        // Reset next frame and verify preload & count caps.
+        budget.beginFrame()
+        assertFalse(budget.deferredThisFrame)
+        assertTrue(budget.canPreload(256L * 1024L))
+        budget.recordUpload(256L * 1024L)
+        assertTrue(budget.canPreload(256L * 1024L))
+        budget.recordUpload(256L * 1024L)
+        assertFalse("Preload cap reached at 2 uploads", budget.canPreload(256L * 1024L))
+        assertTrue("Foreground upload still permitted under 4-upload cap", budget.canUpload(256L * 1024L))
+    }
+
+    @Test
+    fun materialCacheKeysDistinguishOpaqueMaskedAndTransformState() {
+        val texId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val faceA = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 0.5f, 0.25f, 1f),
+            repeatU = 2f,
+            repeatV = 3f,
+            glow = 0.2f,
+            offsetU = 0.1f,
+            offsetV = -0.1f,
+            rotation = 0.5f,
+            fullbright = false,
+        )
+        val faceB = faceA.copy(color = floatArrayOf(1f, 0.5f, 0.25f, 1f))
+        val faceGlow = faceA.copy(glow = 0.6f)
+
+        val unlitA = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false)
+        val unlitB = UnlitMaterialKey.of(faceB, textureNative = 42L, blend = false)
+        val unlitBlend = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = true)
+        val unlitGlow = UnlitMaterialKey.of(faceGlow, textureNative = 42L, blend = false)
+
+        assertEquals(unlitA, unlitB)
+        assertEquals(unlitA.hashCode(), unlitB.hashCode())
+        assertNotEquals(unlitA, unlitBlend)
+        assertNotEquals(unlitA, unlitGlow)
+
+        val pbr = ResolvedPbr.resolve(null, null)
+        val xform = TextureTransform()
+        val shiftedXform = TextureTransform(offsetU = 0.25f)
+        val opaqueA = LitMaterialKey.ofOpaque(faceA, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform)
+        val opaqueB = LitMaterialKey.ofOpaque(faceB, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform)
+        val opaqueShifted = LitMaterialKey.ofOpaque(faceA, 10L, pbr, shiftedXform, 0L, xform, 0L, xform, 0L, xform)
+        val masked = LitMaterialKey.ofMasked(faceA, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, cutoff = 0.5f)
+
+        assertEquals(opaqueA, opaqueB)
+        assertNotEquals(opaqueA, opaqueShifted)
+        assertNotEquals(opaqueA, masked)
+
+        val skinnedA = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 1L, 2L, 3L)
+        val skinnedB = LitSkinnedMaterialKey.of(faceB, 10L, pbr, 1L, 2L, 3L)
+        val skinnedDiff = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 99L, 2L, 3L)
+        assertEquals(skinnedA, skinnedB)
+        assertNotEquals(skinnedA, skinnedDiff)
+    }
+
+    @Test
+    fun renderBackendProbeDecodesVersionsAndTriggersAutoFallback() {
+        assertEquals(3 to 2, RenderBackendProbe.decodeGlEsVersion(0x00030002))
+        assertEquals(3 to 0, RenderBackendProbe.decodeGlEsVersion(0x00030000))
+        assertEquals(2 to 0, RenderBackendProbe.decodeGlEsVersion(0x00020000))
+        assertEquals(0 to 0, RenderBackendProbe.decodeGlEsVersion(0))
+
+        // OpenGL ES 2.0 device requesting Filament must fall back cleanly to OpenGL ES with banner visible.
+        val es2Fallback = RenderBackendProbe.evaluatePreFlight(RenderEngineBackend.FILAMENT, 2, 0)
+        assertEquals(RenderEngineBackend.FILAMENT, es2Fallback.requestedBackend)
+        assertEquals(RenderEngineBackend.OPENGL_ES, es2Fallback.activeBackend)
+        assertTrue(es2Fallback.fallbackOccurred)
+        assertTrue(es2Fallback.showFallbackBanner)
+        assertEquals("OpenGL ES 2.0", es2Fallback.detectedGlesLabel)
+        assertNotNull(es2Fallback.fallbackReason)
+
+        // Dismissing the banner hides it while keeping fallbackOccurred true for Settings status.
+        val dismissed = es2Fallback.copy(noticeDismissed = true)
+        assertTrue(dismissed.fallbackOccurred)
+        assertFalse(dismissed.showFallbackBanner)
+
+        // OpenGL ES 3.0+ device requesting Filament proceeds without fallback.
+        val es3Ok = RenderBackendProbe.evaluatePreFlight(RenderEngineBackend.FILAMENT, 3, 2)
+        assertEquals(RenderEngineBackend.FILAMENT, es3Ok.activeBackend)
+        assertFalse(es3Ok.fallbackOccurred)
+        assertFalse(es3Ok.showFallbackBanner)
+        assertNull(es3Ok.fallbackReason)
+
+        // Runtime Filament init error triggers auto-fallback with diagnostic detail.
+        val runtimeFallback = RenderBackendProbe.buildInitFailureFallback(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 0,
+            error = IllegalStateException("EGL_BAD_CONFIG"),
+        )
+        assertEquals(RenderEngineBackend.OPENGL_ES, runtimeFallback.activeBackend)
+        assertTrue(runtimeFallback.fallbackOccurred)
+        assertTrue(runtimeFallback.showFallbackBanner)
+        assertTrue(runtimeFallback.fallbackReason.orEmpty().contains("EGL_BAD_CONFIG"))
+    }
+
+    @Test
+    fun localLightBudgeterSelectsNearestBrightestWithinFilamentAndGlesCaps() {
+        data class TestLight(val id: Long, val pos: Vec3, val radius: Float, val intensity: Float)
+
+        val cam = Vec3(100f, 100f, 25f)
+        val lights = (1..40).map { i ->
+            TestLight(
+                id = i.toLong(),
+                pos = Vec3(100f + i * 2f, 100f, 25f),
+                radius = 10f,
+                intensity = 1f,
+            )
+        } + listOf(
+            TestLight(id = 100L, pos = Vec3(101f, 100f, 25f), radius = 0f, intensity = 1f),
+            TestLight(id = 101L, pos = Vec3(101f, 100f, 25f), radius = 10f, intensity = 0f),
+            TestLight(id = 102L, pos = Vec3(400f, 100f, 25f), radius = 5f, intensity = 2f),
+        )
+
+        val filamentLights = LocalLightBudgeter.selectTopLights(
+            candidates = lights,
+            cameraPos = cam,
+            maxLights = LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS,
+            maxRangeMeters = 96f,
+            idOf = { it.id },
+            posOf = { it.pos },
+            radiusOf = { it.radius },
+            intensityOf = { it.intensity },
+        )
+        assertEquals(24, filamentLights.size)
+        assertEquals(1L, filamentLights.first().id)
+        assertEquals(24L, filamentLights.last().id)
+
+        val glesLights = LocalLightBudgeter.selectTopLights(
+            candidates = lights,
+            cameraPos = cam,
+            maxLights = LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS,
+            maxRangeMeters = 96f,
+            idOf = { it.id },
+            posOf = { it.pos },
+            radiusOf = { it.radius },
+            intensityOf = { it.intensity },
+        )
+        assertEquals(8, glesLights.size)
+        assertEquals(1L, glesLights.first().id)
+        assertEquals(8L, glesLights.last().id)
+    }
+
+    @Test
+    fun sharedSceneCullerAppliesDrawDistanceFrustumWaterHiddenAndPriorityOrder() {
+        val scene = SceneStore()
+        val camPose = CameraPose(
+            eye = Vec3(100f, 100f, 25f),
+            center = Vec3(100f, 120f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val culler = FrustumCuller.fromCamera(camPose, aspect = 1.5f, near = 0.1f, far = 256f)
+
+        val selfAvatar = SimObject(localId = 1L, pcode = PCode.AVATAR, position = Vec3(100f, 80f, 25f)) // behind camera, self must never frustum-cull
+        val otherAvatarVisible = SimObject(localId = 2L, pcode = PCode.AVATAR, position = Vec3(100f, 115f, 25f))
+        val otherAvatarBehind = SimObject(localId = 3L, pcode = PCode.AVATAR, position = Vec3(100f, 70f, 25f))
+        val primVisibleNear = SimObject(localId = 10L, pcode = PCode.PRIM, position = Vec3(100f, 110f, 25f))
+        val primVisibleFar = SimObject(localId = 11L, pcode = PCode.PRIM, position = Vec3(100f, 130f, 25f))
+        val primBeyondDrawDist = SimObject(localId = 12L, pcode = PCode.PRIM, position = Vec3(100f, 250f, 25f))
+        val primWaterHidden = SimObject(localId = 13L, pcode = PCode.PRIM, position = Vec3(100f, 112f, 25f))
+
+        val result = SharedSceneCuller.collectCandidates(
+            all = listOf(
+                primVisibleFar,
+                primVisibleNear,
+                primBeyondDrawDist,
+                primWaterHidden,
+                otherAvatarBehind,
+                otherAvatarVisible,
+                selfAvatar,
+            ),
+            scene = scene,
+            camX = camPose.eye.x,
+            camY = camPose.eye.y,
+            camZ = camPose.eye.z,
+            drawDistanceMeters = 96f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = 1L,
+            isMouselook = false,
+            waterHiddenLocalIds = setOf(13L),
+            isJellyDolled = { false },
+        )
+
+        val ids = result.candidates.map { it.obj.localId }
+        assertTrue("Self avatar must stay visible even behind camera", 1L in ids)
+        assertTrue("In-frustum other avatar must be visible", 2L in ids)
+        assertFalse("Behind-camera other avatar must be frustum culled", 3L in ids)
+        assertTrue("Culled avatar ID must be recorded", 3L in result.culledAvatarIds)
+        assertFalse("Prim beyond draw distance must be excluded", 12L in ids)
+        assertFalse("Water-hidden prim must be excluded", 13L in ids)
+
+        // Self avatar (tier 0) precedes other avatar (tier 1) which precedes world prims (tier 2, sorted near -> far).
+        assertEquals(listOf(1L, 2L, 10L, 11L), ids)
+    }
+
+    @Test
+    fun sharedAvatarPoseCoordinatorInitializesAndAdvancesPoseRevision() {
+        val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        val scene = SceneStore()
+        val avId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val avatarStanding = SimObject(
+            localId = 50L,
+            fullId = avId,
+            pcode = PCode.AVATAR,
+            position = Vec3(100f, 100f, 25f),
+            scale = Vec3(0.45f, 0.6f, 1.8f),
+        )
+
+        coordinator.updatePoses(
+            all = listOf(avatarStanding),
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = avId,
+        )
+        val initial = coordinator.stateFor(50L)
+        assertNotNull(initial)
+        assertEquals(1L, initial!!.poseRevision)
+
+        // Advance past idle cadence and verify pose revision increments cleanly.
+        coordinator.updatePoses(
+            all = listOf(avatarStanding.copy(position = Vec3(102f, 100f, 25f))),
+            scene = scene,
+            dt = 0.25f,
+            nowNanos = 1_250_000_000L,
+            ownAvatarId = avId,
+        )
+        assertTrue(coordinator.stateFor(50L)!!.poseRevision > 1L)
+
+        coordinator.clear()
+        assertNull(coordinator.stateFor(50L))
+    }
+
+    @Test
+    fun filamentAndGlesEnginesShareUnifiedCoreWarmupAndFallbackUi() {
+        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val geometry = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Geometry.kt")
+        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+
+        assertTrue("WorldRenderer must use SharedSceneCuller", worldRenderer.contains("SharedSceneCuller.collectCandidates("))
+        assertTrue("WorldRenderer must use LocalLightBudgeter", worldRenderer.contains("LocalLightBudgeter.selectTopLights("))
+        assertTrue("WorldRenderer must use SharedSceneDiagnostics", worldRenderer.contains("SharedSceneDiagnostics.buildSnapshot("))
+        assertTrue("WorldRenderer must allocate 1x1 headlessSwapChain for warmup", worldRenderer.contains("headlessSwapChain"))
+        assertTrue("WorldRenderer must reclaim retired MaterialInstances", worldRenderer.contains("reclaimUnusedRetiredMaterials"))
+
+        assertTrue("GlesWorldRenderer must use SharedAvatarPoseCoordinator", glesRenderer.contains("SharedAvatarPoseCoordinator("))
+        assertTrue("GlesWorldRenderer must use SharedSceneCuller", glesRenderer.contains("SharedSceneCuller.collectCandidates("))
+        assertTrue("GlesWorldRenderer must use LocalLightBudgeter", glesRenderer.contains("LocalLightBudgeter.selectTopLights("))
+        assertTrue("GlesWorldRenderer must support backgroundWarmupEnabled", glesRenderer.contains("override var backgroundWarmupEnabled"))
+
+        assertTrue("Geometry must pool tangent-frame scratch buffers via NativeBufferPool", geometry.contains("NativeBufferPool("))
+        assertTrue("Materials must use structural MaterialCacheKey maps", materials.contains("MaterialCacheKey"))
+        assertTrue("Materials must reclaim retired instances", materials.contains("fun reclaimUnusedRetired("))
+
+        assertTrue("WorldScreen must render auto-fallback banner with testTag", worldScreen.contains("render_fallback_banner"))
+        assertTrue("WorldScreen must sync keepWorldSceneInBackground into backgroundWarmupEnabled", worldScreen.contains("backgroundWarmupEnabled"))
+        assertTrue("GraphicsSettingsSection must display live GPU/fallback status card", graphics.contains("settings_render_engine_status"))
+    }
+}

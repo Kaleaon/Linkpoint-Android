@@ -46,10 +46,17 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     private val usedThisFrame = HashSet<UUID>()
     private var frame = 0L
     private var bytesUsed = 0L
-    private var uploadsThisFrame = 0
-    /** True when at least one already-decoded texture was deferred by [MAX_UPLOADS_PER_FRAME] this frame. */
-    var uploadsDeferredThisFrame: Boolean = false
-        private set
+    private val uploadBudget = TextureUploadBudget(
+        maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
+        maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
+        maxBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
+    )
+    /** True when at least one already-decoded texture was deferred by the per-frame count/byte budget. */
+    val uploadsDeferredThisFrame: Boolean
+        get() = uploadBudget.deferredThisFrame
+    /** Total decoded texture bytes uploaded on the current frame. */
+    val bytesUploadedThisFrame: Long
+        get() = uploadBudget.bytesUploadedThisFrame
     /** Configurable GPU texture VRAM cap in bytes (updated live from Settings -> VRAM Budget). */
     @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
 
@@ -85,7 +92,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         private set
 
     /** Called once per frame so a burst of arrivals does not stall one frame. */
-    fun beginFrame() { uploadsThisFrame = 0; uploadsDeferredThisFrame = false; usedThisFrame.clear(); frame++ }
+    fun beginFrame() { uploadBudget.beginFrame(); usedThisFrame.clear(); frame++ }
 
     /** Inspect an already-uploaded GPU texture without triggering a fetch or upload. */
     fun peekResident(id: UUID): GpuTexture? = mediaTextures[id] ?: textures[id]
@@ -96,14 +103,14 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
 
     /**
      * Proactively upload an already-decoded predictive preview mipmap onto the GPU when spare
-     * per-frame upload budget remains, so the texture is immediately ready the frame it enters view.
+     * per-frame count & byte upload budget remains, so the texture is ready before viewport entry.
      */
     fun warmPreviewMip(id: UUID): Boolean {
         if (mediaTextures.containsKey(id) || textures.containsKey(id)) return false
-        if (uploadsThisFrame >= MAX_PRELOAD_UPLOADS_PER_FRAME) return false
         val mip = fetcher.peekMip(id) ?: return false
-        uploadsThisFrame++
         val b = TextureEviction.gpuBytes(mip)
+        if (!uploadBudget.canPreload(b)) return false
+        uploadBudget.recordUpload(b)
         evictFor(b)
         textures[id] = upload(mip)
         lastUsed[id] = frame
@@ -131,12 +138,12 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
             fetcher.request(id)
             val fullData = fetcher.peek(id)
             if (fullData != null) {
-                if (uploadsThisFrame >= MAX_UPLOADS_PER_FRAME) {
-                    uploadsDeferredThisFrame = true
+                val newBytes = TextureEviction.gpuBytes(fullData)
+                if (!uploadBudget.canUpload(newBytes)) {
+                    uploadBudget.markDeferred()
                     return existing
                 }
-                uploadsThisFrame++
-                val newBytes = TextureEviction.gpuBytes(fullData)
+                uploadBudget.recordUpload(newBytes)
                 val oldBytes = bytes[id] ?: 0L
                 evictFor((newBytes - oldBytes).coerceAtLeast(0L))
                 val upgraded = upload(fullData)
@@ -153,12 +160,12 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         }
         if (!fetcher.request(id)) return null
         val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
-        if (uploadsThisFrame >= MAX_UPLOADS_PER_FRAME) {
-            uploadsDeferredThisFrame = true
+        val b = TextureEviction.gpuBytes(data)
+        if (!uploadBudget.canUpload(b)) {
+            uploadBudget.markDeferred()
             return null
         }
-        uploadsThisFrame++
-        val b = TextureEviction.gpuBytes(data)
+        uploadBudget.recordUpload(b)
         evictFor(b)
         return upload(data).also {
             textures[id] = it
@@ -295,7 +302,8 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
     }
 
     private companion object {
-        const val MAX_UPLOADS_PER_FRAME = 6
+        const val MAX_UPLOADS_PER_FRAME = 8
         const val MAX_PRELOAD_UPLOADS_PER_FRAME = 4
+        const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
     }
 }

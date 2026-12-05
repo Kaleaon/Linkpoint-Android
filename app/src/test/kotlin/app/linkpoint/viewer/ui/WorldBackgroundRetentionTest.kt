@@ -104,7 +104,7 @@ class WorldBackgroundRetentionTest {
         assertTrue(worldSrc.contains("isActive: Boolean = true"))
         assertTrue(worldSrc.contains("if (isActive) View.VISIBLE else View.GONE"))
         assertTrue(worldSrc.contains("BackHandler(enabled = isActive &&"))
-        assertTrue(worldSrc.contains("DisposableEffect(owner, isActive, renderer)"))
+        assertTrue(worldSrc.contains("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)"))
         assertTrue(worldSrc.contains("DisposableEffect(renderer)"))
         assertTrue(worldSrc.contains("LaunchedEffect(isActive)"))
 

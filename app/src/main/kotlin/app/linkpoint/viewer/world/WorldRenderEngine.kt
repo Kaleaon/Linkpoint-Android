@@ -1,0 +1,109 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
+import java.util.UUID
+
+/**
+ * Selectable 3D rendering backend for Linkpoint's World viewport.
+ */
+enum class RenderEngineBackend(
+    val key: String,
+    val label: String,
+    val shortLabel: String,
+    val summary: String,
+) {
+    FILAMENT(
+        key = "filament",
+        label = "Filament (PBR)",
+        shortLabel = "Filament",
+        summary = "Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom",
+    ),
+    OPENGL_ES(
+        key = "opengl_es",
+        label = "OpenGL ES (Lumiya)",
+        shortLabel = "OpenGL ES",
+        summary = "Lightweight GLES 3.0 (with ES 2.0 fallback) shader & draw-list engine modeled on Lumiya",
+    ),
+    ;
+
+    companion object {
+        val DEFAULT: RenderEngineBackend = FILAMENT
+
+        fun byKey(key: String?): RenderEngineBackend =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
+ * Shared contract implemented by both Linkpoint's Filament renderer ([WorldRenderer])
+ * and the Lumiya-inspired OpenGL ES 3.0/2.0 renderer (`GlesWorldRenderer`).
+ */
+interface WorldRenderEngine {
+    val backend: RenderEngineBackend
+    val cameraRig: CameraRig
+    var yaw: Float
+    var pitch: Float
+    var distance: Float
+    var fovDegrees: Float
+
+    var dynamicSkyIbl: Boolean
+    var shadowDetail: Int
+    var shadowResolutionScale: Float
+    var glowOn: Boolean
+    var gpuSkinningEnabled: Boolean
+    var stereoPreviewEnabled: Boolean
+    var drawDistanceMeters: Float
+    var maxDrawnObjects: Int
+    var lodFactor: Float
+    var dynamicResolutionEnabled: Boolean
+    var batterySaverEnabled: Boolean
+    var vsyncMode: VSyncMode
+    var hapticsEnabled: Boolean
+    var predictiveTexturePreloadingEnabled: Boolean
+    var backgroundWarmupEnabled: Boolean
+
+    var activeBeacon: WorldBeacon?
+    var cubemapPoseOverride: CameraPose?
+    var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
+    var onWorldPick: ((PickHit) -> Unit)?
+    var diagnosticPickMode: Boolean
+    var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
+    var renderDebugFilter: RenderDebugFilter
+
+    val stats: WorldStats
+    val wornHuds: List<HudOption>
+    val displayedHudId: Long?
+
+    fun setVramBudgetMb(mb: Int)
+    fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
+    fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
+
+    fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
+    fun resetRenderDebugFilter(preserveMouselookPref: Boolean = true)
+
+    fun selectHud(id: Long?)
+    fun adjustHudScale(delta: Float)
+    fun nudgeHudOffset(deltaX: Float, deltaY: Float)
+    fun resetHudLayout()
+
+    fun currentEyePosition(): Vec3
+    fun pickCenter(): PickHit?
+    fun captureSceneDiagnostics(
+        includeMeshIntegrityCheck: Boolean = true,
+        includeAllRegionObjects: Boolean = false,
+    ): SceneDiagnosticsSnapshot
+
+    fun attach(sv: WorldSurfaceView)
+    fun start()
+    fun stop()
+    fun destroy()
+}

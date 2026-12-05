@@ -66,56 +66,75 @@ object Geometry {
         return MeshFace(f.faceIndex, p, n, f.uvs, idx, f.skinJoints, f.skinWeights)
     }
 
+    /** Pooled direct scratch slabs for synchronous SurfaceOrientation packing (avoids 5 native allocations per mesh/skin update). */
+    private val scratchPool = NativeBufferPool(
+        minSlabBytes = 4 * 1024,
+        maxRetainedSlabBytes = 2 * 1024 * 1024,
+        maxTotalRetainedBytes = 8L * 1024L * 1024L,
+    )
+
+    /** Release retained native scratch slabs when tearing down the renderer. */
+    fun releaseScratchBuffers() {
+        scratchPool.clear()
+    }
+
     private fun packVertices(f: MeshFace): Pair<ByteBuffer, Box> {
         val n = f.vertexCount
-        val quats = ByteBuffer.allocateDirect(n * 4 * 2).order(ByteOrder.nativeOrder())
-        val normals = ByteBuffer.allocateDirect(n * 12).order(ByteOrder.nativeOrder()).also { b ->
-            b.asFloatBuffer().put(f.normals, 0, minOf(f.normals.size, n * 3))
-        }
-        val so = run {
-            val triCount = f.indices.size / 3
-            if (triCount > 0 && f.uvs.size >= n * 2 && f.positions.size >= n * 3) {
-                val posBuf = ByteBuffer.allocateDirect(n * 12).order(ByteOrder.nativeOrder()).also { b ->
-                    b.asFloatBuffer().put(f.positions, 0, n * 3)
+        val quats = scratchPool.acquire(n * 4 * 2)
+        val normals = scratchPool.acquire(n * 12)
+        var posBuf: ByteBuffer? = null
+        var uvBuf: ByteBuffer? = null
+        var triBuf: ByteBuffer? = null
+        try {
+            normals.asFloatBuffer().put(f.normals, 0, minOf(f.normals.size, n * 3))
+            val so = run {
+                val triCount = f.indices.size / 3
+                if (triCount > 0 && f.uvs.size >= n * 2 && f.positions.size >= n * 3) {
+                    val p = scratchPool.acquire(n * 12).also { posBuf = it }
+                    p.asFloatBuffer().put(f.positions, 0, n * 3)
+                    val u = scratchPool.acquire(n * 8).also { uvBuf = it }
+                    u.asFloatBuffer().put(f.uvs, 0, n * 2)
+                    val t = scratchPool.acquire(triCount * 12).also { triBuf = it }
+                    t.asIntBuffer().put(f.indices, 0, triCount * 3)
+                    runCatching<SurfaceOrientation> {
+                        SurfaceOrientation.Builder()
+                            .vertexCount(n)
+                            .normals(normals.asFloatBuffer())
+                            .positions(p.asFloatBuffer())
+                            .uvs(u.asFloatBuffer())
+                            .triangleCount(triCount)
+                            .triangles_uint32(t.asIntBuffer())
+                            .build()
+                    }.getOrNull()
+                } else {
+                    null
                 }
-                val uvBuf = ByteBuffer.allocateDirect(n * 8).order(ByteOrder.nativeOrder()).also { b ->
-                    b.asFloatBuffer().put(f.uvs, 0, n * 2)
-                }
-                val triBuf = ByteBuffer.allocateDirect(triCount * 12).order(ByteOrder.nativeOrder()).also { b ->
-                    b.asIntBuffer().put(f.indices, 0, triCount * 3)
-                }
-                runCatching<SurfaceOrientation> {
-                    SurfaceOrientation.Builder()
-                        .vertexCount(n)
-                        .normals(normals.asFloatBuffer())
-                        .positions(posBuf.asFloatBuffer())
-                        .uvs(uvBuf.asFloatBuffer())
-                        .triangleCount(triCount)
-                        .triangles_uint32(triBuf.asIntBuffer())
-                        .build()
-                }.getOrNull()
-            } else {
-                null
-            }
-        } ?: SurfaceOrientation.Builder().vertexCount(n).normals(normals.asFloatBuffer()).build()
-        so.getQuatsAsShort(quats.asShortBuffer())
-        so.destroy()
+            } ?: SurfaceOrientation.Builder().vertexCount(n).normals(normals.asFloatBuffer()).build()
+            so.getQuatsAsShort(quats.asShortBuffer())
+            so.destroy()
 
-        val data = ByteBuffer.allocateDirect(n * STRIDE).order(ByteOrder.nativeOrder())
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
-        for (i in 0 until n) {
-            val x = f.positions[i * 3]; val y = f.positions[i * 3 + 1]; val z = f.positions[i * 3 + 2]
-            data.putFloat(x).putFloat(y).putFloat(z)
-            data.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
-            data.putFloat(f.uvs[i * 2]).putFloat(f.uvs[i * 2 + 1])
-            if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
-            if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+            val data = ByteBuffer.allocateDirect(n * STRIDE).order(ByteOrder.nativeOrder())
+            var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+            for (i in 0 until n) {
+                val x = f.positions[i * 3]; val y = f.positions[i * 3 + 1]; val z = f.positions[i * 3 + 2]
+                data.putFloat(x).putFloat(y).putFloat(z)
+                data.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
+                data.putFloat(f.uvs[i * 2]).putFloat(f.uvs[i * 2 + 1])
+                if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
+                if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+            }
+            data.flip()
+            val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
+            val h = floatArrayOf(((maxX - minX) / 2).coerceAtLeast(1e-4f), ((maxY - minY) / 2).coerceAtLeast(1e-4f), ((maxZ - minZ) / 2).coerceAtLeast(1e-4f))
+            return data to Box(c[0], c[1], c[2], h[0], h[1], h[2])
+        } finally {
+            scratchPool.release(triBuf)
+            scratchPool.release(uvBuf)
+            scratchPool.release(posBuf)
+            scratchPool.release(normals)
+            scratchPool.release(quats)
         }
-        data.flip()
-        val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
-        val h = floatArrayOf(((maxX - minX) / 2).coerceAtLeast(1e-4f), ((maxY - minY) / 2).coerceAtLeast(1e-4f), ((maxZ - minZ) / 2).coerceAtLeast(1e-4f))
-        return data to Box(c[0], c[1], c[2], h[0], h[1], h[2])
     }
 
     private fun buildIndexBuffer(engine: Engine, f: MeshFace): IndexBuffer {

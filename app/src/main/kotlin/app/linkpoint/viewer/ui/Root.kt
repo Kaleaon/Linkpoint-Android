@@ -185,17 +185,26 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         if (tab == Tab.WORLD) worldVisited = true
     }
 
-    // movableContentOf moves the live WorldScreen (and its Filament WorldRenderer) seamlessly
+    // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across tab swaps (IM/Chat/Map/More), split-cockpit toggles, layout packs, and rotations!
+    // Keying by renderEngineBackend ensures changing Filament <-> OpenGL ES cleanly tears down
+    // the previous engine and SurfaceView and mounts the newly selected backend.
     val worldViewport = remember(host) {
         movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
-            WorldScreen(
-                host = host,
-                isActive = isWorldVisible,
-                zenMode = isZen,
-                onToggleZen = toggleZen,
-                onFocusChat = focusChat,
-            )
+            val renderEngineBackend by host.renderEngineBackend.collectAsState()
+            key(renderEngineBackend) {
+                WorldScreen(
+                    host = host,
+                    isActive = isWorldVisible,
+                    zenMode = isZen,
+                    onToggleZen = toggleZen,
+                    onFocusChat = focusChat,
+                    onOpenGraphicsSettings = {
+                        host.openSettingsRequested.value = true
+                        tab = Tab.MORE
+                    },
+                )
+            }
         }
     }
 

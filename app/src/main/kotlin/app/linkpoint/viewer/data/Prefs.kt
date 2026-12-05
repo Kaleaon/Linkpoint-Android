@@ -478,5 +478,13 @@ class Prefs(private val sp: SharedPreferences) {
     var keepWorldSceneInBackground: Boolean
         get() = sp.getBoolean("keep_world_scene_in_background", true)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
+
+    /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
+    var renderEngineBackendKey: String
+        get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
+        set(v) = sp.edit {
+            putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
+        }
 }
 

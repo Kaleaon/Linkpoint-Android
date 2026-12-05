@@ -14,8 +14,18 @@ import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
+import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
+import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
+import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
+import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import com.google.android.filament.*
 import java.nio.ByteBuffer
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -73,6 +83,8 @@ data class WorldStats(
     val predictiveUpgradedMips: Int = 0,
     /** Average measured frame interval in milliseconds across the latest FPS window. */
     val frameTimeMs: Float = 0f,
+    /** Human-readable active 3D backend badge (e.g., `Filament`, `GLES 3.0`, `GLES 2.0`). */
+    val engineLabel: String = "Filament",
 )
 
 /**
@@ -90,7 +102,9 @@ class WorldRenderer(
     animFetcher: AnimFetcher? = null,
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
 ) :
-    SurfaceHolder.Callback, Choreographer.FrameCallback {
+    WorldRenderEngine, SurfaceHolder.Callback, Choreographer.FrameCallback {
+
+    override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
     private val engine: Engine = Engine.create(Engine.Backend.OPENGL)
     private val renderer: Renderer = engine.createRenderer()
@@ -99,6 +113,9 @@ class WorldRenderer(
     private val cameraEntity = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     private var swapChain: SwapChain? = null
+    private var headlessSwapChain: SwapChain? = null
+    private var lastBackgroundWarmupNanos: Long = 0L
+    private var lastRetiredReclaimNanos: Long = 0L
     private val materials = Materials(engine, context)
     private val gpuTextures = GpuTextures(engine, textureFetcher)
     private val textureFetcherRef = textureFetcher
@@ -171,16 +188,6 @@ class WorldRenderer(
         val appliedInvisibleTex = BooleanArray(faces.size)
         val appliedFaceAlpha = FloatArray(faces.size) { 1f }
     }
-
-    private data class DrawCandidate(
-        val obj: SimObject,
-        val worldPos: Vec3,
-        val worldRot: Quat,
-        val distSq: Float,
-        val priorityTier: Int = 2,
-        val ownerAvatar: SimObject? = null,
-        val attachRoot: SimObject? = null,
-    )
 
     private val drawn = HashMap<Long, Drawn>()
     private val scratchTx = FloatArray(16)
@@ -296,30 +303,30 @@ class WorldRenderer(
     private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
 
     /** Unified CameraRig driving Orbit, Mouselook, Focus, Free Pan, Bookmarks, and OpenXR Stereo. */
-    val cameraRig = CameraRig()
-    var yaw: Float
+    override val cameraRig = CameraRig()
+    override var yaw: Float
         get() = cameraRig.yaw
         set(v) { cameraRig.yaw = v }
-    var pitch: Float
+    override var pitch: Float
         get() = cameraRig.pitch
         set(v) { cameraRig.pitch = v }
-    var distance: Float
+    override var distance: Float
         get() = cameraRig.distance
         set(v) { cameraRig.distance = v }
-    var fovDegrees: Float
+    override var fovDegrees: Float
         get() = cameraRig.fovDegrees
         set(v) { cameraRig.fovDegrees = v.coerceIn(25f, 110f) }
 
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
-    @Volatile var stereoPreviewEnabled: Boolean = false
+    @Volatile override var stereoPreviewEnabled: Boolean = false
     /** Active 3D Area Search beacon rendered as a translucent glowing sky column. */
-    @Volatile var activeBeacon: WorldBeacon? = null
+    @Volatile override var activeBeacon: WorldBeacon? = null
     /** Optional 360-degree cubemap face pose override while capturing a panorama. */
-    @Volatile var cubemapPoseOverride: CameraPose? = null
+    @Volatile override var cubemapPoseOverride: CameraPose? = null
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
-    @Volatile var onWorldPick: ((PickHit) -> Unit)? = null
+    @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
     /** Non-destructive live render visibility filter controlled by the Developer Mode 3D Inspector. */
-    @Volatile var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
+    @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
         set(value) {
             if (field != value) {
                 field = value
@@ -329,31 +336,31 @@ class WorldRenderer(
             }
         }
     /** When true, taps on the 3D viewport cast a multi-hit diagnostic ray including self avatar & attachments. */
-    @Volatile var diagnosticPickMode: Boolean = false
+    @Volatile override var diagnosticPickMode: Boolean = false
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
-    @Volatile var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
+    @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
-    fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
+    override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         renderDebugFilter = transform(renderDebugFilter)
     }
 
-    fun resetRenderDebugFilter(preserveMouselookPref: Boolean = true) {
+    override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) {
         val mouselookPref = if (preserveMouselookPref) renderDebugFilter.hideSelfInMouselook else true
         renderDebugFilter = RenderDebugFilter(hideSelfInMouselook = mouselookPref)
     }
 
     /** Configure GPU texture VRAM cap in megabytes. */
-    fun setVramBudgetMb(mb: Int) {
+    override fun setVramBudgetMb(mb: Int) {
         gpuTextures.budgetBytes = mb.coerceIn(64, 1024).toLong() * 1024L * 1024L
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
-    fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
+    override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
         avatarRenderer.maxAvatarComplexity = maxArc
         avatarRenderer.avatarOverrides = overrides
     }
 
-    fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
+    override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
     private var lastAppliedFov = 60.0
     private var lastStereoApplied = false
@@ -373,7 +380,7 @@ class WorldRenderer(
     private var beaconUsesCustomFilamat = false
     private var beaconAddedToScene = false
     /** Optional listener notified of camera eye/center each frame for Ears-at-Camera 3D audio. */
-    @Volatile var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
+    @Volatile override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
 
     /**
      * Dynamic-sky IBL flag (design §6; Settings → Graphics, default on). Written from
@@ -382,7 +389,9 @@ class WorldRenderer(
      * IndirectLight and the cubemap skybox down, on rebuilds them on the next sync —
      * so no cross-thread teardown ever happens.
      */
-    @Volatile var dynamicSkyIbl: Boolean = true
+    @Volatile override var dynamicSkyIbl: Boolean = true
+    /** Keep a 1x1 headless SwapChain ticking at ~2 Hz while backgrounded so uploads stay warm. */
+    @Volatile override var backgroundWarmupEnabled: Boolean = true
     /**
      * Shadow detail (design §6, E-7 sun shadows + E-3 spot shadows;
      * Settings → Graphics): the viewer's `RenderShadowDetail` — 0 None,
@@ -392,11 +401,11 @@ class WorldRenderer(
      * collects ViewerHost.shadowDetail); read on the render thread in
      * [syncLights] (spots) and [syncEnvironment] (sun).
      */
-    @Volatile var shadowDetail: Int = SHADOW_DETAIL_DEFAULT
+    @Volatile override var shadowDetail: Int = SHADOW_DETAIL_DEFAULT
     /** Directional sun/moon shadow-map resolution multiplier (0.5x..1.5x). */
-    @Volatile var shadowResolutionScale: Float = SHADOW_RESOLUTION_SCALE_DEFAULT
+    @Volatile override var shadowResolutionScale: Float = SHADOW_RESOLUTION_SCALE_DEFAULT
     /** Hardware GPU bone skinning toggle (uses mobile-compiled `prim_lit_skinned.filamat`). */
-    @Volatile var gpuSkinningEnabled: Boolean = true
+    @Volatile override var gpuSkinningEnabled: Boolean = true
 
     /**
      * Glow / bloom (design §6, E-5; Settings → Graphics): the viewer's
@@ -405,13 +414,13 @@ class WorldRenderer(
      * collects ViewerHost.glowOn); read on the render thread in
      * [syncEnvironment] via [syncGlow].
      */
-    @Volatile var glowOn: Boolean = GLOW_DEFAULT
+    @Volatile override var glowOn: Boolean = GLOW_DEFAULT
 
     @Volatile private var dynamicResDirty: Boolean = true
     @Volatile private var forceSync: Boolean = false
 
     /** Live configurable draw distance in meters (Settings → Graphics). */
-    @Volatile var drawDistanceMeters: Float = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS
+    @Volatile override var drawDistanceMeters: Float = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS
         set(value) {
             val clamped = WorldRenderOptimization.clampDrawDistance(value)
             if (field != clamped) {
@@ -422,7 +431,7 @@ class WorldRenderer(
         }
 
     /** Live configurable max drawn object budget (Settings → Graphics). */
-    @Volatile var maxDrawnObjects: Int = WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS
+    @Volatile override var maxDrawnObjects: Int = WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS
         set(value) {
             val clamped = WorldRenderOptimization.clampMaxObjects(value)
             if (field != clamped) {
@@ -433,7 +442,7 @@ class WorldRenderer(
         }
 
     /** Hardware-timed Filament dynamic resolution scaling (reduces GPU fill-rate under load). */
-    @Volatile var dynamicResolutionEnabled: Boolean = true
+    @Volatile override var dynamicResolutionEnabled: Boolean = true
         set(value) {
             if (field != value) {
                 field = value
@@ -442,7 +451,7 @@ class WorldRenderer(
         }
 
     /** Battery Saver mode: caps 3D render resolution (50%–72%) and frame rate to 30 FPS. */
-    @Volatile var batterySaverEnabled: Boolean = false
+    @Volatile override var batterySaverEnabled: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
@@ -454,7 +463,7 @@ class WorldRenderer(
         }
 
     /** V-Sync & frame pacing policy (`Adaptive`, `Strict`, `Low Latency`). */
-    @Volatile var vsyncMode: VSyncMode = VSyncMode.DEFAULT
+    @Volatile override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
         set(value) {
             if (field != value) {
                 field = value
@@ -465,10 +474,10 @@ class WorldRenderer(
         }
 
     /** Tactile haptic feedback flag synchronized from Settings → Controls & Input. */
-    @Volatile var hapticsEnabled: Boolean = true
+    @Volatile override var hapticsEnabled: Boolean = true
 
     /** Predictive frustum mipmap preloading toggle synchronized from Settings → Graphics. */
-    @Volatile var predictiveTexturePreloadingEnabled: Boolean = true
+    @Volatile override var predictiveTexturePreloadingEnabled: Boolean = true
         set(value) {
             if (field != value) {
                 field = value
@@ -485,14 +494,14 @@ class WorldRenderer(
      * The worn HUD currently displayed, or null. Written by [selectHud] (UI thread
      * and the sync below); read on the render thread. Lumiya displays ONE HUD.
      */
-    @Volatile var displayedHudId: Long? = null; private set
+    @Volatile override var displayedHudId: Long? = null; private set
     /** The user's HUD scale factor (Lumiya's hudScaleFactor; 1 = Lumiya's default fit). */
     @Volatile var hudScaleFactor: Float = 1f
     /** The user's HUD pan, in view units: X is screen-horizontal (feeds HUD y), Y screen-vertical (feeds HUD z). */
     @Volatile var hudOffsetX: Float = 0f
     @Volatile var hudOffsetY: Float = 0f
     /** The worn HUDs the picker offers, refreshed on the object sync cadence. */
-    @Volatile var wornHuds: List<HudOption> = emptyList(); private set
+    @Volatile override var wornHuds: List<HudOption> = emptyList(); private set
     private var lastWornHudIds: Set<Long> = emptySet()
     private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
 
@@ -500,7 +509,7 @@ class WorldRenderer(
      * Display [id] (null hides the HUD). Switching HUDs resets the scale and
      * offsets, exactly as Lumiya's displayHUD does.
      */
-    fun selectHud(id: Long?) {
+    override fun selectHud(id: Long?) {
         if (id == displayedHudId) return
         displayedHudId = id
         hudScaleFactor = 1f
@@ -510,7 +519,7 @@ class WorldRenderer(
     }
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
-    fun adjustHudScale(delta: Float) {
+    override fun adjustHudScale(delta: Float) {
         val next = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
         if (next != hudScaleFactor) {
             hudScaleFactor = next
@@ -520,14 +529,14 @@ class WorldRenderer(
     }
 
     /** Single-pointer HUD pan adjustment in view units. */
-    fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
+    override fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
         hudOffsetX = (hudOffsetX + deltaX).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
         hudOffsetY = (hudOffsetY + deltaY).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
         attachedSurface?.invalidateVirtualNodes()
     }
 
     /** Reset displayed HUD scale and pan offsets to default centered fit. */
-    fun resetHudLayout() {
+    override fun resetHudLayout() {
         hudScaleFactor = 1f
         hudOffsetX = 0f
         hudOffsetY = 0f
@@ -579,7 +588,7 @@ class WorldRenderer(
     @Volatile private var lastRenderedFrameNanos = 0L
     private var frames = 0
     private var fpsClock = 0L
-    @Volatile var stats = WorldStats(); private set
+    @Volatile override var stats = WorldStats(); private set
     private var started = false
     private var aspect = 1.0
 
@@ -730,7 +739,7 @@ class WorldRenderer(
 
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
-    fun attach(sv: WorldSurfaceView) {
+    override fun attach(sv: WorldSurfaceView) {
         attachedSurface = sv
         displayPowerMonitor.updateDisplay(sv.display)
         vsyncDirty = true
@@ -811,7 +820,7 @@ class WorldRenderer(
         return true
     }
 
-    fun start() {
+    override fun start() {
         if (!started) {
             started = true
             lastRenderedFrameNanos = 0L
@@ -822,7 +831,7 @@ class WorldRenderer(
         }
     }
 
-    fun stop() {
+    override fun stop() {
         started = false
         lastFrame = 0L
         lastRenderedFrameNanos = 0L
@@ -834,6 +843,9 @@ class WorldRenderer(
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!destroyed) {
+            headlessSwapChain?.let { engine.destroySwapChain(it) }
+            headlessSwapChain = null
+            lastBackgroundWarmupNanos = 0L
             swapChain = engine.createSwapChain(holder.surface)
             appliedSurfaceFrameRate = -1f
             vsyncDirty = true
@@ -872,12 +884,43 @@ class WorldRenderer(
         appliedSurfaceFrameRate = -1f
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
+        if (backgroundWarmupEnabled && !batterySaverEnabled && headlessSwapChain == null) {
+            headlessSwapChain = runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
+            lastBackgroundWarmupNanos = 0L
+        }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!started) return
         Choreographer.getInstance().postFrameCallback(this)
-        val sc = swapChain ?: return
+        val sc = swapChain
+        if (sc == null) {
+            if (backgroundWarmupEnabled && !batterySaverEnabled) {
+                if (headlessSwapChain == null) {
+                    headlessSwapChain = runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
+                }
+                val hsc = headlessSwapChain ?: return
+                if (lastBackgroundWarmupNanos == 0L || frameTimeNanos - lastBackgroundWarmupNanos >= BACKGROUND_WARMUP_INTERVAL_NS) {
+                    val dt = if (lastBackgroundWarmupNanos == 0L) {
+                        0.05f
+                    } else {
+                        ((frameTimeNanos - lastBackgroundWarmupNanos) / 1e9f).coerceIn(0f, 0.25f)
+                    }
+                    lastBackgroundWarmupNanos = frameTimeNanos
+                    lastFrame = frameTimeNanos
+                    update(dt, frameTimeNanos)
+                    // Pump a 1x1 headless frame window so Filament flushes pending texture and
+                    // geometry uploads without executing main viewport or refraction render passes.
+                    if (renderer.beginFrame(hsc, frameTimeNanos)) {
+                        renderer.endFrame()
+                    }
+                }
+            } else if (headlessSwapChain != null) {
+                headlessSwapChain?.let { engine.destroySwapChain(it) }
+                headlessSwapChain = null
+            }
+            return
+        }
         syncVSyncAndDisplayInfo()
         val decision = currentVSyncDecision
         if (!AdaptiveVSyncController.shouldRenderFrame(
@@ -1022,7 +1065,7 @@ class WorldRenderer(
     }
 
     /** Cast a picking ray straight through the center reticle (Mouselook / Gamepad interact). */
-    fun pickCenter(): PickHit? {
+    override fun pickCenter(): PickHit? {
         val pose = lastCameraPose
         val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, aspect.toFloat().coerceAtLeast(0.2f))
         return WorldPicker.pick(
@@ -1055,7 +1098,7 @@ class WorldRenderer(
     }
 
     /** Current world eye position (used by 360-degree panorama cubemap capture). */
-    fun currentEyePosition(): Vec3 = lastCameraPose.eye
+    override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     private fun update(dt: Float, now: Long) {
         elapsedSeconds += dt
@@ -1179,130 +1222,30 @@ class WorldRenderer(
             readyAttachmentIds = drawn.keys,
         )
         val keep = HashSet<Long>()
-        var avatars = 0; var attachments = 0; var pending = 0; var failed = 0; var skippedSculpts = 0; var culled = 0
+        var pending = 0; var failed = 0; var skippedSculpts = 0
         val culler = frustumCuller
         val drawDist = drawDistanceMeters
-        val maxDistSq = drawDist * drawDist
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
-        val culledAvatarIds = HashSet<Long>()
-        val candidates = ArrayList<DrawCandidate>()
-
-        // Pass 1: evaluate avatars first so culledAvatarIds is ready before body attachments.
-        for (o in all) {
-            if (!o.isAvatar) continue
-            avatars++
-            val wt = session.scene.worldTransform(o) ?: continue
-            val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
-            val d2 = dx * dx + dy * dy + dz * dz
-            val isIsolated = filter.isolatedLocalId == o.localId
-            if (!isIsolated && d2 > maxDistSq) {
-                culledAvatarIds += o.localId
-                continue
-            }
-            if (!isIsolated && o.localId != selfLocalId && culler != null && d2 > 64f && !culler.intersectsSphere(wt.first, AVATAR_CULL_RADIUS)) {
-                culledAvatarIds += o.localId
-                culled++
-                continue
-            }
-            val isSelfAv = o.localId == selfLocalId
-            if (!filter.shouldDrawObject(
-                    localId = o.localId,
-                    isAvatar = true,
-                    isSelfAvatar = isSelfAv,
-                    isAttachment = false,
-                    isSelfAttachment = false,
-                    isMesh = false,
-                    isSculpt = false,
-                    isPrim = false,
-                    isMouselook = isMouselook,
-                )
-            ) {
-                continue
-            }
-            val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
-                isAvatar = true,
-                isSelfAvatar = isSelfAv,
-                isBodyAttachment = false,
-                isSelfAttachment = false,
-                distSq = d2,
-            )
-            candidates += DrawCandidate(o, wt.first, wt.second, d2, priorityTier = tier)
-        }
-
-        // Pass 2: attachments and world prims/meshes.
-        for (o in all) {
-            if (o.isAvatar) continue
-            val attachRoot = session.scene.attachmentRoot(o)
-            val isMeshObj = o.sculpt?.kind == SculptKind.MESH
-            val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
-            val isPrimObj = !isMeshObj && !isSculptObj
-            val isIsolated = filter.isolatedLocalId == o.localId
-            if (attachRoot != null) {
-                if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
-                val ownerAvatar = session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: continue
-                // Skip attachments for JellyDolled or off-screen frustum-culled avatars (unless isolated for inspection).
-                if (!isIsolated && avatarRenderer.isJellyDolled(ownerAvatar.localId)) continue
-                if (!isIsolated && ownerAvatar.localId in culledAvatarIds) {
-                    culled++
-                    continue
-                }
-                val avatarWt = session.scene.worldTransform(ownerAvatar) ?: continue
-                attachments++
-                val dx = avatarWt.first.x - camPos[0]; val dy = avatarWt.first.y - camPos[1]; val dz = avatarWt.first.z - camPos[2]
-                val d2 = dx * dx + dy * dy + dz * dz
-                if (!isIsolated && d2 > maxDistSq) continue
-                val isSelfAtt = ownerAvatar.localId == selfLocalId
-                if (!filter.shouldDrawObject(
-                        localId = o.localId,
-                        isAvatar = false,
-                        isSelfAvatar = false,
-                        isAttachment = true,
-                        isSelfAttachment = isSelfAtt,
-                        isMesh = isMeshObj,
-                        isSculpt = isSculptObj,
-                        isPrim = isPrimObj,
-                        isMouselook = isMouselook,
-                    )
-                ) {
-                    continue
-                }
-                val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
-                    isAvatar = false,
-                    isSelfAvatar = false,
-                    isBodyAttachment = true,
-                    isSelfAttachment = isSelfAtt,
-                    distSq = d2,
-                )
-                candidates += DrawCandidate(o, avatarWt.first, avatarWt.second, d2, priorityTier = tier, ownerAvatar = ownerAvatar, attachRoot = attachRoot)
-                continue
-            }
-            val wt = session.scene.worldTransform(o) ?: continue
-            val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
-            val d2 = dx * dx + dy * dy + dz * dz
-            if (!isIsolated && d2 > maxDistSq) continue
-            // Perspective frustum culling beyond an 8m near-camera guard radius.
-            if (!isIsolated && culler != null && d2 > 64f && !culler.intersectsSphere(wt.first, meshRadius(o).coerceAtLeast(1f))) {
-                culled++
-                continue
-            }
-            if (!filter.shouldDrawObject(
-                    localId = o.localId,
-                    isAvatar = false,
-                    isSelfAvatar = false,
-                    isAttachment = false,
-                    isSelfAttachment = false,
-                    isMesh = isMeshObj,
-                    isSculpt = isSculptObj,
-                    isPrim = isPrimObj,
-                    isMouselook = isMouselook,
-                )
-            ) {
-                continue
-            }
-            candidates += DrawCandidate(o, wt.first, wt.second, d2, priorityTier = 2)
-        }
-        candidates.sortWith(compareBy<DrawCandidate> { it.priorityTier }.thenBy { it.distSq })
+        val culling = SharedSceneCuller.collectCandidates(
+            all = all,
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = drawDist,
+            culler = culler,
+            filter = filter,
+            selfLocalId = selfLocalId,
+            isMouselook = isMouselook,
+            // Water prims stay in `drawn` with hidden faces so touch/edit picking continues working.
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = avatarRenderer::isJellyDolled,
+        )
+        val candidates = culling.candidates
+        val avatars = culling.avatarsCount
+        val attachments = culling.attachmentsCount
+        val culled = culling.culledCount
         animatedDrawnIds.clear()
         flexDrawnIds.clear()
         texAnimDrawnIds.clear()
@@ -1476,20 +1419,20 @@ class WorldRenderer(
             refreshTextures(d, o)
             when {
                 o.isAvatar -> {
-                    applyTransformIfChanged(d, c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, 1f, 1f, 1f)
+                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
                 }
                 d.isAnimesh && d.riggedDecoded != null -> {
                     // Rigged Animesh bakes o.scale.z into AvatarRig.computePose; keep entity transform unit-scaled.
-                    applyTransformIfChanged(d, c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, 1f, 1f, 1f)
+                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
                 }
                 c.ownerAvatar != null && c.attachRoot != null -> {
                     val tr = avatarRenderer.attachmentWorldTransform(
-                        c.ownerAvatar, c.worldPos, c.worldRot, c.attachRoot, o, session.scene, d.isRiggedAttachment,
+                        c.ownerAvatar, c.pos, c.rot, c.attachRoot, o, session.scene, d.isRiggedAttachment,
                     ) ?: continue
                     applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
                 }
                 else -> {
-                    applyTransformIfChanged(d, c.worldPos.x, c.worldPos.y, c.worldPos.z, c.worldRot.x, c.worldRot.y, c.worldRot.z, c.worldRot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
+                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
                 }
             }
         }
@@ -1521,6 +1464,10 @@ class WorldRenderer(
         if (now - lastA11yTargetsSyncNs >= A11Y_SYNC_INTERVAL_NS) {
             lastA11yTargetsSyncNs = now
             nearbyInteractiveTargets = selectInteractiveTargets(candidates)
+        }
+        if (materials.retiredInstanceCount >= RETIRED_RECLAIM_THRESHOLD && now - lastRetiredReclaimNanos >= RETIRED_RECLAIM_INTERVAL_NS) {
+            lastRetiredReclaimNanos = now
+            reclaimUnusedRetiredMaterials()
         }
         stats = stats.copy(
             objectsInRegion = all.size,
@@ -1673,7 +1620,7 @@ class WorldRenderer(
      * interactive/named/scripted root objects from the already-sorted [candidates] list (<= 1 Hz)
      * so 15,000-object scenes never stall TalkBack exploration on the UI thread.
      */
-    private fun selectInteractiveTargets(candidates: List<DrawCandidate>): List<InteractiveSceneTarget> {
+    private fun selectInteractiveTargets(candidates: List<SceneDrawCandidate>): List<InteractiveSceneTarget> {
         val prioritized = ArrayList<InteractiveSceneTarget>(MAX_VIRTUAL_SCENE_NODES)
         val fallbackPrims = ArrayList<InteractiveSceneTarget>(MAX_VIRTUAL_SCENE_NODES)
         val self = ownLocalId
@@ -1694,8 +1641,8 @@ class WorldRenderer(
                 val avName = knownName ?: hoverText ?: "Resident #${o.localId}"
                 prioritized += InteractiveSceneTarget(
                     obj = o,
-                    worldPos = c.worldPos,
-                    worldRot = c.worldRot,
+                    worldPos = c.pos,
+                    worldRot = c.rot,
                     distMeters = dist,
                     label = "$avName, Resident, ${"%.1f".format(dist)} meters",
                     roleDesc = "Resident",
@@ -1709,8 +1656,8 @@ class WorldRenderer(
                 val suffix = if (scripted) "Interactive object" else "Object"
                 val target = InteractiveSceneTarget(
                     obj = o,
-                    worldPos = c.worldPos,
-                    worldRot = c.worldRot,
+                    worldPos = c.pos,
+                    worldRot = c.rot,
                     distMeters = dist,
                     label = "$detail, $suffix, ${"%.1f".format(dist)} meters",
                     roleDesc = suffix,
@@ -2134,7 +2081,17 @@ class WorldRenderer(
             candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
             o.lightImage?.let { projectorInputs[o.localId] = Triple(wt.second, o.scale, it) }
         }
-        val faded = lightFader.update(candidates, cam, LIGHT_FAR_CLIP, deferred = true, frameIntervalSeconds = dt)
+        val budgetedCandidates = LocalLightBudgeter.selectTopLights(
+            candidates = candidates,
+            cameraPos = cam,
+            maxLights = LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS,
+            maxRangeMeters = LIGHT_FAR_CLIP,
+            idOf = { it.localId },
+            posOf = { it.position },
+            radiusOf = { it.params.radius },
+            intensityOf = { it.params.intensity },
+        )
+        val faded = lightFader.update(budgetedCandidates, cam, LIGHT_FAR_CLIP, deferred = true, frameIntervalSeconds = dt)
         val specs = resolveFilamentLights(faded.map {
             NearbyLight(it.localId, it.position, it.params, it.distance, it.rotation, it.lightImage)
         })
@@ -2335,7 +2292,7 @@ class WorldRenderer(
     internal fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
 
     /** `RenderVolumeLODFactor` (viewer default 1.0, wired from Settings → Graphics). */
-    @Volatile var lodFactor: Float = WorldRenderOptimization.DEFAULT_LOD_FACTOR
+    @Volatile override var lodFactor: Float = WorldRenderOptimization.DEFAULT_LOD_FACTOR
         set(value) {
             val clamped = WorldRenderOptimization.clampLodFactor(value)
             if (field != clamped) {
@@ -3337,397 +3294,78 @@ class WorldRenderer(
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
-    private data class PendingRayTarget(
-        val entity: RayTestableEntity,
-        val obj: SimObject?,
-        val distMeters: Float,
-    )
-
-    private fun buildDiagnosticRayTargetsOnMainThread(pose: CameraPose, fov: Float): List<PendingRayTarget> {
-        val fwd = normalizeVec(pose.center - pose.eye)
-        val all = session.scene.snapshot()
-        val byId = all.associateBy { it.localId }
-        val me = session.selfId
-        val selfLocalId = ownLocalId ?: me?.let { id -> all.firstOrNull { it.isAvatar && it.fullId == id }?.localId }
-        val targets = ArrayList<PendingRayTarget>(drawn.size)
-        for ((localId, d) in drawn.entries) {
-            val o = byId[localId] ?: continue
-            val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
-            val ownerAv = when {
-                o.isAvatar -> o
-                d.ownerAvatarLocalId != null -> byId[d.ownerAvatarLocalId]
-                attachRoot != null -> byId[attachRoot.parentId]
-                else -> null
+    private fun reclaimUnusedRetiredMaterials() {
+        val active = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
+        for (d in drawn.values) {
+            val ri = rm.getInstance(d.entity)
+            if (ri == 0) continue
+            for (i in d.faces.indices) {
+                active.add(rm.getMaterialInstanceAt(ri, i))
             }
-            val trueScale = if (o.isAvatar) Vec3(1f, 1f, 1f) else o.scale
-            val diag = buildDiagnosticsForObject(
-                o = o,
-                d = d,
-                pose = pose,
-                fwd = fwd,
-                fov = fov,
-                culler = frustumCuller,
-                selfLocalId = selfLocalId,
-                attachRoot = attachRoot,
-                ownerAvatar = ownerAv,
-                renderState = "DRAWN",
-                worldCenter = d.worldCenterPos,
-                worldRot = d.worldCenterRot,
-                scale = trueScale,
-                halfExtents = d.worldHalfExtents,
-                includeMeshCheck = false,
-            )
-            val rayTestable = RayTestableEntity(
-                diagnostics = diag,
-                worldCenter = d.worldCenterPos,
-                worldRot = d.worldCenterRot,
-                scale = trueScale,
-                boundingHalfExtents = d.worldHalfExtents,
-                faces = null,
-            )
-            targets += PendingRayTarget(rayTestable, o, diag.distanceMeters)
         }
-        return targets
+        hudRenderer.collectActiveMaterialInstances(active, rm)
+        if (!beaconUsesCustomFilamat) {
+            beaconMaterial?.let { active.add(it) }
+        }
+        materials.reclaimUnusedRetired(active)
     }
 
-    /**
-     * Captures all currently drawn entities and all in-sight / proximate / culled scene objects,
-     * auto-labeling likely viewport blockers, white/untextured shaders, zero-alpha faces,
-     * attachments, and geometry anomalies for live UI inspection and Markdown export.
-     */
-    fun captureSceneDiagnostics(
-        includeMeshIntegrityCheck: Boolean = true,
-        includeAllRegionObjects: Boolean = false,
-    ): SceneDiagnosticsSnapshot {
-        val pose = lastCameraPose
-        val fwd = normalizeVec(pose.center - pose.eye)
-        val fov = fovDegrees
-        val drawDist = drawDistanceMeters
-        val maxDistSq = drawDist * drawDist
-        val region = session.region.value
-        val all = session.scene.snapshot()
-        val byId = all.associateBy { it.localId }
-        val me = session.selfId
-        val selfLocalId = ownLocalId ?: me?.let { id -> all.firstOrNull { it.isAvatar && it.fullId == id }?.localId }
-        val filter = renderDebugFilter
-        val culler = frustumCuller
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-
-        val results = ArrayList<SceneObjectDiagnostics>(if (includeAllRegionObjects) all.size + 16 else drawn.size + 32)
-        val seenLocalIds = HashSet<Long>(if (includeAllRegionObjects) all.size + 16 else drawn.size + 32)
-        var avatarsCount = 0
-        var attachmentsCount = 0
-
-        // 1. Every live rendered entity first (guaranteed inclusion even if behind camera or enclosing eye).
+    private fun toDiagnosticDrawnMap(): Map<Long, DiagnosticDrawnRecord> {
+        val map = HashMap<Long, DiagnosticDrawnRecord>(drawn.size)
         for ((localId, d) in drawn.entries) {
-            val o = byId[localId] ?: continue
-            val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
-            val ownerAv = when {
-                o.isAvatar -> o
-                d.ownerAvatarLocalId != null -> byId[d.ownerAvatarLocalId]
-                attachRoot != null -> byId[attachRoot.parentId]
-                else -> null
+            val skinningMode = when {
+                d.appliedJellyDoll -> "JellyDoll"
+                d.isGpuSkinned -> "GPU"
+                d.isRiggedAttachment || (d.isAnimesh && d.riggedDecoded != null) -> "CPU"
+                d.geometryKind == "AvatarBody" -> "AvatarCPU"
+                else -> "Static"
             }
-            if (o.isAvatar) avatarsCount++
-            if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) attachmentsCount++
-            seenLocalIds += localId
-            val trueScale = if (o.isAvatar) Vec3(1f, 1f, 1f) else o.scale
-            results += buildDiagnosticsForObject(
-                o = o,
-                d = d,
-                pose = pose,
-                fwd = fwd,
-                fov = fov,
-                culler = culler,
-                selfLocalId = selfLocalId,
-                attachRoot = attachRoot,
-                ownerAvatar = ownerAv,
-                renderState = "DRAWN",
-                worldCenter = d.worldCenterPos,
-                worldRot = d.worldCenterRot,
-                scale = trueScale,
-                halfExtents = d.worldHalfExtents,
-                includeMeshCheck = includeMeshIntegrityCheck,
-                includeAllFaces = includeAllRegionObjects,
-            )
-        }
-
-        // 2. Include in-sight, proximate, inside-bounds, filtered, pending, or failed objects (or ALL objects when full scene capture is requested).
-        for (o in all) {
-            val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
-            val isHudAttachment = attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)
-            if (isHudAttachment && !includeAllRegionObjects) continue
-            val ownerAv = if (attachRoot != null) byId[attachRoot.parentId]?.takeIf { it.isAvatar } else null
-            if (o.localId in seenLocalIds) continue
-            if (o.isAvatar) avatarsCount++
-            if (attachRoot != null && !isHudAttachment) attachmentsCount++
-
-            val computedWt = if (attachRoot != null && ownerAv != null && !isHudAttachment) {
-                val avWt = session.scene.worldTransform(ownerAv)
-                if (avWt != null) {
-                    avatarRenderer.attachmentWorldTransform(ownerAv, avWt.first, avWt.second, attachRoot, o, session.scene, isRigged = false)
-                        ?.let { it.first to it.second } ?: avWt
-                } else {
-                    session.scene.worldTransform(o)
-                }
-            } else {
-                session.scene.worldTransform(o)
-            }
-            if (computedWt == null && !includeAllRegionObjects) continue
-            val wt = computedWt ?: (o.position to o.rotation)
-
-            val center = wt.first
-            val rot = wt.second
-            val scale = if (o.isAvatar) Vec3(1f, 1f, 1f) else o.scale
-            val halfExtents = if (o.isAvatar) {
-                Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
-            } else {
-                Vec3(
-                    maxOf(0.05f, abs(scale.x) * 0.5f),
-                    maxOf(0.05f, abs(scale.y) * 0.5f),
-                    maxOf(0.05f, abs(scale.z) * 0.5f),
-                )
-            }
-            val radius = halfExtents.length()
-            val dVec = center - pose.eye
-            val d2 = dVec.x * dVec.x + dVec.y * dVec.y + dVec.z * dVec.z
-            val coverage = SceneDiagnosticsAnalyzer.estimateScreenCoverage(
-                eye = pose.eye,
-                forward = fwd,
-                fovYDegrees = fov,
-                center = center,
-                radius = radius,
-                halfExtents = halfExtents,
-                worldRot = rot,
-            )
-            val inFrustum = culler?.intersectsSphere(center, radius.coerceAtLeast(1f)) != false
-            val isProximate = d2 <= 625f // within 25m
-            val isSpecialState = o.isAvatar ||
-                (attachRoot != null && ownerAv?.localId == selfLocalId) ||
-                o.particles != null ||
-                o.localId in filter.hiddenLocalIds ||
-                o.localId == filter.isolatedLocalId
-            val withinDrawView = d2 <= maxDistSq && inFrustum
-            if (!includeAllRegionObjects && !coverage.cameraInsideBounds && !isProximate && !withinDrawView && !isSpecialState) continue
-
-            val isMeshObj = o.sculpt?.kind == SculptKind.MESH
-            val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
-            val isPrimObj = !o.isAvatar && !isMeshObj && !isSculptObj
-            val isSelfAv = o.isAvatar && o.localId == selfLocalId
-            val isSelfAtt = attachRoot != null && ownerAv?.localId == selfLocalId
-            val passesFilter = filter.shouldDrawObject(
-                localId = o.localId,
-                isAvatar = o.isAvatar,
-                isSelfAvatar = isSelfAv,
-                isAttachment = attachRoot != null,
-                isSelfAttachment = isSelfAtt,
-                isMesh = isMeshObj,
-                isSculpt = isSculptObj,
-                isPrim = isPrimObj,
-                isMouselook = isMouselook,
-            )
-            val renderState = when {
-                isHudAttachment -> if (displayedHudId == o.localId) "DRAWN_HUD" else "HUD_ATTACHMENT"
-                computedWt == null -> "UNRESOLVED_PARENT_TRANSFORM"
-                !passesFilter -> "HIDDEN_BY_FILTER"
-                ownerAv != null && avatarRenderer.isJellyDolled(ownerAv.localId) -> "SKIPPED_OWNER_JELLYDOLL"
-                isMeshObj -> if (meshes.failure(o.sculpt!!.assetId) != null) "FAILED_MESH" else "PENDING_MESH"
-                isSculptObj -> if (sculpts.failure(o.sculpt!!.assetId) != null) "FAILED_SCULPT" else "PENDING_SCULPT"
-                o.particles != null -> "PARTICLE_EMITTER"
-                !inFrustum -> "FRUSTUM_CULLED"
-                d2 > maxDistSq -> "BEYOND_DRAW_DISTANCE"
-                else -> "NOT_DRAWN_BUDGET"
-            }
-
-            results += buildDiagnosticsForObject(
-                o = o,
-                d = null,
-                pose = pose,
-                fwd = fwd,
-                fov = fov,
-                culler = culler,
-                selfLocalId = selfLocalId,
-                attachRoot = attachRoot,
-                ownerAvatar = ownerAv,
-                renderState = renderState,
-                worldCenter = center,
-                worldRot = rot,
-                scale = scale,
-                halfExtents = halfExtents,
-                includeMeshCheck = includeMeshIntegrityCheck,
-                includeAllFaces = includeAllRegionObjects,
-            )
-        }
-
-        results.sortWith(
-            compareByDescending<SceneObjectDiagnostics> { it.suspectScore }
-                .thenByDescending { it.screenFillPercent }
-                .thenBy { it.distanceMeters },
-        )
-
-        val missingNameCap = if (includeAllRegionObjects) 500 else 100
-        val missingNameRequests = results
-            .asSequence()
-            .filter { it.rawSimName == null }
-            .mapNotNull { diag ->
-                val obj = byId[diag.localId] ?: return@mapNotNull null
-                if (obj.isAvatar && obj.fullId == null) null else (diag.localId to obj.fullId)
-            }
-            .distinctBy { it.first }
-            .take(missingNameCap)
-            .toList()
-
-        return SceneDiagnosticsSnapshot(
-            timestampMs = System.currentTimeMillis(),
-            regionName = region?.name ?: "Unknown Region",
-            cameraEye = pose.eye,
-            cameraLookAt = pose.center,
-            cameraMode = cameraRig.mode.label,
-            fovDegrees = fov,
-            drawDistanceMeters = drawDist,
-            waterHeight = region?.waterHeight ?: 20f,
-            filter = filter,
-            drawnCount = drawn.size,
-            inSightTotalCount = results.size,
-            regionObjectCount = all.size,
-            avatarsCount = avatarsCount,
-            attachmentsCount = attachmentsCount,
-            particlesCount = stats.particles,
-            lightsCount = lightEntities.size,
-            skyEnabled = environmentRenderer.isSkyVisible,
-            cloudsActive = environmentRenderer.isCloudsActive,
-            starsActive = environmentRenderer.isStarsActive,
-            terrainActive = terrain.isVisibleInScene,
-            waterActive = environmentRenderer.isWaterVisible,
-            materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
-            objects = results,
-            missingNameRequests = missingNameRequests,
-        )
-    }
-
-    private fun buildDiagnosticsForObject(
-        o: SimObject,
-        d: Drawn?,
-        pose: CameraPose,
-        fwd: Vec3,
-        fov: Float,
-        culler: FrustumCuller?,
-        selfLocalId: Long?,
-        attachRoot: SimObject?,
-        ownerAvatar: SimObject?,
-        renderState: String,
-        worldCenter: Vec3,
-        worldRot: Quat,
-        scale: Vec3,
-        halfExtents: Vec3,
-        includeMeshCheck: Boolean,
-        includeAllFaces: Boolean = false,
-    ): SceneObjectDiagnostics {
-        val radius = halfExtents.length().coerceAtLeast(0.05f)
-        val coverage = SceneDiagnosticsAnalyzer.estimateScreenCoverage(
-            eye = pose.eye,
-            forward = fwd,
-            fovYDegrees = fov,
-            center = worldCenter,
-            radius = radius,
-            halfExtents = halfExtents,
-            worldRot = worldRot,
-        )
-        val inFrustum = coverage.cameraInsideBounds || (culler?.intersectsSphere(worldCenter, radius.coerceAtLeast(1f)) != false)
-        val isSelfAv = o.isAvatar && o.localId == selfLocalId
-        val isBodyAtt = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)
-        val isSelfAtt = isBodyAtt && ownerAvatar?.localId == selfLocalId
-        val category = when {
-            o.isAvatar -> if (isSelfAv) SceneObjectCategory.SELF_AVATAR else SceneObjectCategory.OTHER_AVATAR
-            o.localId in waterHiddenLocalIds -> SceneObjectCategory.WATER_PRIM
-            attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint) -> SceneObjectCategory.SELF_ATTACHMENT
-            isBodyAtt -> if (isSelfAtt) SceneObjectCategory.SELF_ATTACHMENT else SceneObjectCategory.OTHER_ATTACHMENT
-            d == null && o.particles != null && o.sculpt == null -> SceneObjectCategory.PARTICLE_EMITTER
-            o.sculpt?.kind == SculptKind.SCULPT -> SceneObjectCategory.WORLD_SCULPT
-            o.sculpt?.kind == SculptKind.MESH -> SceneObjectCategory.WORLD_MESH
-            else -> SceneObjectCategory.WORLD_PRIM
-        }
-        val attachmentPointName = d?.attachmentPointName ?: attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
-        val geomKind = d?.geometryKind ?: when {
-            o.isAvatar -> "AvatarBody"
-            o.sculpt?.kind == SculptKind.MESH -> "LLMesh"
-            o.sculpt != null -> "Sculpt"
-            else -> "Prim"
-        }
-        val assetStr = d?.meshAssetId ?: o.sculpt?.assetId?.toString()
-        val lodStr = d?.meshLod ?: if (o.sculpt?.kind == SculptKind.MESH) {
-            MeshLod.selectLodName(coverage.distanceMeters, meshRadius(o), lodFactor)
-        } else null
-
-        val skinningMode = when {
-            d?.appliedJellyDoll == true -> "JellyDoll"
-            d?.isGpuSkinned == true -> "GPU"
-            d?.isRiggedAttachment == true || (d?.isAnimesh == true && d.riggedDecoded != null) -> "CPU"
-            o.isAvatar -> "AvatarCPU"
-            else -> "Static"
-        }
-
-        val props = session.objectPropertiesFor(o.localId, o.fullId)
-        val known = o.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
-        val rawSimName = props?.name?.trim()?.takeIf { it.isNotEmpty() } ?: known
-        val ownerName = ownerAvatar?.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
-            ?: o.ownerId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
-        val displayName = SceneDiagnosticsAnalyzer.buildAutoDisplayName(
-            localId = o.localId,
-            rawSimName = rawSimName,
-            hoverText = o.text,
-            category = category,
-            attachmentPointName = attachmentPointName,
-            ownerName = ownerName,
-            geometryKind = geomKind,
-            params = o.params,
-        )
-
-        var meshAnomalySummary: String? = null
-        if (includeMeshCheck && (includeAllFaces || coverage.cameraInsideBounds || coverage.screenFillPercent >= 5f || coverage.distanceMeters <= 25f || isSelfAv || isSelfAtt || scale.x <= 0f || scale.y <= 0f || scale.z <= 0f)) {
-            val s = o.sculpt
-            if (s != null && s.kind == SculptKind.MESH) {
-                val decoded = meshes.peek(s.assetId, lodStr ?: "high_lod")
-                if (decoded != null) {
-                    val report = MeshAssetDiagnostics.analyzeDecodedMesh(
-                        assetId = s.assetId.toString(),
-                        name = displayName,
-                        decoded = decoded,
-                        localId = o.localId,
-                        objectScale = o.scale,
-                        textures = o.textures,
-                    )
-                    if (!report.isHealthy) meshAnomalySummary = report.summaryMessage
-                }
-            } else if (s != null && s.kind == SculptKind.SCULPT) {
-                val img = sculpts.peek(s.assetId)
-                if (img != null) {
-                    val face = Sculpt.build(img, s.type)
-                    val report = MeshAssetDiagnostics.analyzeAsset(
-                        assetId = s.assetId.toString(),
-                        name = displayName,
-                        sourceKind = MeshAssetSourceKind.SCULPT,
-                        lod = "${img.width}x${img.height}",
-                        faces = listOf(face),
-                        localId = o.localId,
-                        objectScale = o.scale,
-                        textures = o.textures,
-                        sculptType = s.type,
-                    )
-                    if (!report.isHealthy) meshAnomalySummary = report.summaryMessage
-                }
-            }
-        }
-
-        val facesDiag = ArrayList<DrawnFaceDiagnostics>()
-        if (d != null) {
+            val faceSnaps = ArrayList<DiagnosticFaceSnapshot>(d.faces.size)
             for (i in d.faces.indices) {
                 val f = d.faces[i]
-                val app = d.apps.getOrNull(i) ?: faceApp(o, f)
+                faceSnaps += DiagnosticFaceSnapshot(
+                    faceIndex = f.faceIndex,
+                    appearance = d.apps.getOrNull(i),
+                    shaderPath = d.appliedShaderPath.getOrElse(i) { "unknown" },
+                    hidden = d.appliedHidden.getOrElse(i) { false },
+                    alpha = d.appliedFaceAlpha.getOrElse(i) { 1f },
+                    textureId = d.applied.getOrNull(i),
+                    isBom = d.appliedIsBom.getOrElse(i) { false },
+                    pbrAlphaMode = d.appliedPbrAlpha.getOrNull(i),
+                )
+            }
+            map[localId] = DiagnosticDrawnRecord(
+                localId = localId,
+                worldCenterPos = d.worldCenterPos,
+                worldCenterRot = d.worldCenterRot,
+                appliedScale = d.appliedScale,
+                worldHalfExtents = d.worldHalfExtents,
+                attachmentPointName = d.attachmentPointName,
+                geometryKind = d.geometryKind,
+                meshAssetId = d.meshAssetId,
+                meshLod = d.meshLod,
+                skinningMode = skinningMode,
+                faces = faceSnaps,
+            )
+        }
+        return map
+    }
+
+    private fun buildFilamentFacesDiag(
+        o: SimObject,
+        d: DiagnosticDrawnRecord?,
+        includeAllFaces: Boolean,
+    ): List<DrawnFaceDiagnostics> {
+        val facesDiag = ArrayList<DrawnFaceDiagnostics>()
+        val live = if (d != null) drawn[o.localId] else null
+        if (live != null) {
+            for (i in live.faces.indices) {
+                val f = live.faces[i]
+                val app = live.apps.getOrNull(i) ?: faceApp(o, f)
                 val pbr = if (o.isAvatar) null else resolvePbrNoFetch(o, f.faceIndex)
-                val texId = d.applied[i] ?: (if (app?.hasTexture == true) app.textureId else null)
+                val texId = live.applied[i] ?: (if (app?.hasTexture == true) app.textureId else null)
                 val resident = texId?.let { gpuTextures.peekResident(it) }
-                val isInv = d.appliedInvisibleTex[i] || AvatarTextureSlots.isInvisibleTexture(texId)
+                val isInv = live.appliedInvisibleTex[i] || AvatarTextureSlots.isInvisibleTexture(texId)
                 val texState = when {
                     texId == null -> "none"
                     isInv -> "invisible_uuid"
@@ -3737,11 +3375,11 @@ class WorldRenderer(
                     else -> "resident"
                 }
                 val rgba = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
-                val alphaVal = if (i < d.appliedFaceAlpha.size) d.appliedFaceAlpha[i] else rgba.getOrElse(3) { 1f }
+                val alphaVal = if (i < live.appliedFaceAlpha.size) live.appliedFaceAlpha[i] else rgba.getOrElse(3) { 1f }
                 facesDiag += DrawnFaceDiagnostics(
                     faceIndex = f.faceIndex,
-                    shaderPath = d.appliedShaderPath.getOrElse(i) { "unknown" },
-                    hidden = d.appliedHidden.getOrElse(i) { false },
+                    shaderPath = live.appliedShaderPath.getOrElse(i) { "unknown" },
+                    hidden = live.appliedHidden.getOrElse(i) { false },
                     colorR = rgba.getOrElse(0) { 1f },
                     colorG = rgba.getOrElse(1) { 1f },
                     colorB = rgba.getOrElse(2) { 1f },
@@ -3752,8 +3390,8 @@ class WorldRenderer(
                     repeatV = app?.repeatV ?: 1f,
                     textureId = texId?.toString(),
                     textureState = texState,
-                    isBom = d.appliedIsBom.getOrElse(i) { false },
-                    pbrAlphaMode = d.appliedPbrAlpha[i] ?: pbr?.alphaMode?.name,
+                    isBom = live.appliedIsBom.getOrElse(i) { false },
+                    pbrAlphaMode = live.appliedPbrAlpha[i] ?: pbr?.alphaMode?.name,
                     isInvisibleTexUuid = isInv,
                 )
             }
@@ -3765,7 +3403,11 @@ class WorldRenderer(
                 for (fi in faceIndices) {
                     val app = te.face(fi)
                     val pbr = if (o.isAvatar) null else resolvePbrNoFetch(o, fi)
-                    val texId = effectiveBaseColorTexture(pbr, if (app.hasTexture) app.textureId else null, o.mediaTextureIds.getOrNull(fi)?.takeUnless { it == FaceAppearance.NULL_ID })
+                    val texId = effectiveBaseColorTexture(
+                        pbr,
+                        if (app.hasTexture) app.textureId else null,
+                        o.mediaTextureIds.getOrNull(fi)?.takeUnless { it == FaceAppearance.NULL_ID },
+                    )
                     val isInv = AvatarTextureSlots.isInvisibleTexture(texId)
                     val resident = texId?.let { gpuTextures.peekResident(it) }
                     val texState = when {
@@ -3773,6 +3415,7 @@ class WorldRenderer(
                         isInv -> "invisible_uuid"
                         resident == null -> if (textureFetcherRef.failure(texId) != null) "failed" else "pending"
                         resident.isPreviewMip -> "preview_mip"
+                        resident.isFullyTransparent -> "loaded_fully_transparent"
                         else -> "resident"
                     }
                     facesDiag += DrawnFaceDiagnostics(
@@ -3796,65 +3439,77 @@ class WorldRenderer(
                 }
             }
         }
+        return facesDiag
+    }
 
-        val (classifiedLabels, classifiedScore) = SceneDiagnosticsAnalyzer.classifyLabels(
-            category = category,
-            renderState = renderState,
-            scale = scale,
-            boundingRadius = radius,
-            coverage = coverage,
-            rawSimName = rawSimName,
-            skinningMode = skinningMode,
-            geometryKind = geomKind,
-            meshAnomalySummary = meshAnomalySummary,
-            faces = facesDiag,
-            pcode = o.pcode,
+    private fun peekDiagnosticTextureInfo(id: UUID): DiagnosticTextureInfo? =
+        gpuTextures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+
+    private fun buildDiagnosticRayTargetsOnMainThread(pose: CameraPose, fov: Float): List<SharedPendingRayTarget> {
+        val me = session.selfId
+        val selfLocalId = ownLocalId ?: me?.let { id -> session.scene.snapshot().firstOrNull { it.isAvatar && it.fullId == id }?.localId }
+        return SharedSceneDiagnostics.buildDiagnosticRayTargets(
+            session = session,
+            drawn = toDiagnosticDrawnMap(),
+            pose = pose,
+            fov = fov,
+            culler = frustumCuller,
+            selfLocalId = selfLocalId,
+            lodFactor = lodFactor,
+            waterHiddenLocalIds = waterHiddenLocalIds,
+            peekResidentTexture = ::peekDiagnosticTextureInfo,
+            textureFetcher = textureFetcherRef,
+            meshes = meshes,
+            sculpts = sculpts,
+            extraFaceBuilder = ::buildFilamentFacesDiag,
         )
-        val finalLabels = if (o.particles != null && SceneDiagnosticLabel.PARTICLE_EMITTER !in classifiedLabels) {
-            (classifiedLabels + SceneDiagnosticLabel.PARTICLE_EMITTER)
-                .sortedWith(compareByDescending<SceneDiagnosticLabel> { it.isSuspect }.thenByDescending { it.weight })
-        } else {
-            classifiedLabels
-        }
-        val finalScore = if (finalLabels.size > classifiedLabels.size) {
-            classifiedScore + SceneDiagnosticLabel.PARTICLE_EMITTER.weight
-        } else {
-            classifiedScore
-        }
+    }
 
-        return SceneObjectDiagnostics(
-            localId = o.localId,
-            fullId = o.fullId?.toString(),
-            displayName = displayName,
-            rawSimName = rawSimName,
-            hoverText = o.text,
-            category = category,
-            renderState = renderState,
-            ownerAvatarId = ownerAvatar?.localId ?: o.parentId.takeIf { it != 0L },
-            ownerName = ownerName,
-            attachmentPointName = attachmentPointName,
-            worldPos = worldCenter,
-            worldRot = worldRot,
-            scale = scale,
-            boundingRadius = radius,
-            distanceMeters = coverage.distanceMeters,
-            screenFillPercent = coverage.screenFillPercent,
-            inFrustum = inFrustum,
-            cameraInsideBounds = coverage.cameraInsideBounds,
-            geometryKind = geomKind,
-            assetId = assetStr,
-            lod = lodStr,
-            skinningMode = skinningMode,
-            meshAnomalySummary = meshAnomalySummary,
-            labels = finalLabels,
-            suspectScore = finalScore,
-            faces = facesDiag,
+    /**
+     * Captures all currently drawn entities and all in-sight / proximate / culled scene objects,
+     * auto-labeling likely viewport blockers, white/untextured shaders, zero-alpha faces,
+     * attachments, and geometry anomalies for live UI inspection and Markdown export.
+     */
+    override fun captureSceneDiagnostics(
+        includeMeshIntegrityCheck: Boolean,
+        includeAllRegionObjects: Boolean,
+    ): SceneDiagnosticsSnapshot {
+        val me = session.selfId
+        val selfLocalId = ownLocalId ?: me?.let { id -> session.scene.snapshot().firstOrNull { it.isAvatar && it.fullId == id }?.localId }
+        return SharedSceneDiagnostics.buildSnapshot(
+            session = session,
+            drawn = toDiagnosticDrawnMap(),
+            pose = lastCameraPose,
+            fov = fovDegrees,
+            cameraModeLabel = cameraRig.mode.label,
+            drawDist = drawDistanceMeters,
+            culler = frustumCuller,
+            filter = renderDebugFilter,
+            selfLocalId = selfLocalId,
+            lodFactor = lodFactor,
+            particlesCount = stats.particles,
+            lightsCount = lightEntities.size,
+            skyEnabled = environmentRenderer.isSkyVisible,
+            cloudsActive = environmentRenderer.isCloudsActive,
+            starsActive = environmentRenderer.isStarsActive,
+            terrainActive = terrain.isVisibleInScene,
+            waterActive = environmentRenderer.isWaterVisible,
+            materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
+            waterHiddenLocalIds = waterHiddenLocalIds,
+            isJellyDolled = avatarRenderer::isJellyDolled,
+            peekResidentTexture = ::peekDiagnosticTextureInfo,
+            textureFetcher = textureFetcherRef,
+            meshes = meshes,
+            sculpts = sculpts,
+            includeMeshIntegrityCheck = includeMeshIntegrityCheck,
+            includeAllRegionObjects = includeAllRegionObjects,
+            extraFaceBuilder = ::buildFilamentFacesDiag,
         )
     }
 
     // ---- teardown ------------------------------------------------------------------------------
 
-    fun destroy() {
+    override fun destroy() {
         if (destroyed) return
         destroyed = true
         pickGeneration.incrementAndGet()
@@ -3911,8 +3566,11 @@ class WorldRenderer(
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
         gpuTextures.destroy()
+        headlessSwapChain?.let { engine.destroySwapChain(it) }
+        headlessSwapChain = null
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
+        Geometry.releaseScratchBuffers()
         engine.destroyView(view); engine.destroyScene(scene); engine.destroyRenderer(renderer)
         engine.destroyCameraComponent(cameraEntity); EntityManager.get().destroy(cameraEntity)
         engine.destroy()
@@ -3921,7 +3579,6 @@ class WorldRenderer(
     private companion object {
         const val AVATAR_SKIN_DISTANCE = 48f
         const val AVATAR_GPU_SKIN_DISTANCE = 96f
-        const val AVATAR_CULL_RADIUS = 2.0f
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
         const val PARTICLE_DISTANCE = 96f
         const val MAX_CREATE_PER_SYNC = 40
@@ -3930,6 +3587,11 @@ class WorldRenderer(
         const val MAX_VIRTUAL_SCENE_NODES = 20
         const val MAX_A11Y_SCENE_DISTANCE = 64f
         const val A11Y_SYNC_INTERVAL_NS = 1_000_000_000L
+        /** Background headless SwapChain warmup interval (~2 Hz) when the 3D surface is off-screen. */
+        const val BACKGROUND_WARMUP_INTERVAL_NS = 500_000_000L
+        /** Periodic reclamation sweep interval for retired MaterialInstances no longer bound to any entity. */
+        const val RETIRED_RECLAIM_INTERVAL_NS = 5_000_000_000L
+        const val RETIRED_RECLAIM_THRESHOLD = 16
         const val FLAG_OBJECT_SCRIPTED = 0x00000004L
         /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
         const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS

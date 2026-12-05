@@ -3,6 +3,11 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -34,9 +39,11 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
@@ -55,6 +62,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -106,9 +114,13 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import androidx.compose.material.icons.filled.EmojiPeople
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.SnapshotCapture
-import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import java.util.UUID
@@ -126,13 +138,17 @@ fun WorldScreen(
     zenMode: Boolean = false,
     onToggleZen: () -> Unit = {},
     onFocusChat: () -> Unit = {},
+    onOpenGraphicsSettings: () -> Unit = {},
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
     val hostWindowView = LocalView.current
     val scope = rememberCoroutineScope()
-    val renderer = remember {
-        WorldRenderer(
+    val renderEngineBackend by host.renderEngineBackend.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsState()
+    val engineSelection = remember(renderEngineBackend) {
+        RenderBackendProbe.createEngineWithFallback(
+            requested = renderEngineBackend,
             context = ctx,
             session = host.session,
             meshes = host.meshes,
@@ -141,9 +157,14 @@ fun WorldScreen(
             materialFetcher = host.materials,
             animFetcher = host.animations,
             predictivePreloader = host.predictivePreloader,
-        ).also { r ->
-            r.onCameraPoseUpdated = host.soundController::updateCameraPose
+        ).also { (engine, _) ->
+            engine.onCameraPoseUpdated = host.soundController::updateCameraPose
         }
+    }
+    val renderer: WorldRenderEngine = engineSelection.first
+    val initialBackendStatus = engineSelection.second
+    LaunchedEffect(renderer, initialBackendStatus) {
+        host.updateRenderBackendStatus(initialBackendStatus)
     }
 
     var surfaceViewRef by remember { mutableStateOf<WorldSurfaceView?>(null) }
@@ -184,6 +205,8 @@ fun WorldScreen(
     LaunchedEffect(vsyncMode) { renderer.vsyncMode = vsyncMode }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     LaunchedEffect(predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    LaunchedEffect(keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val preloadTelemetry by host.predictivePreloadTelemetry.collectAsState()
@@ -412,11 +435,12 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner, isActive, renderer) {
+    DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         fun syncActiveState(resumed: Boolean) {
-            val shouldRun = isActive && resumed
-            host.worldInput.worldActive = shouldRun
-            if (shouldRun) {
+            val shouldRenderVisible = isActive && resumed
+            val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
+            host.worldInput.worldActive = shouldRenderVisible
+            if (shouldRenderVisible) {
                 host.worldInput.viewportFocused = viewportHoldsFocus
                 renderer.start()
             } else {
@@ -424,7 +448,13 @@ fun WorldScreen(
                 host.session.setMovement(0, 0)
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
-                renderer.stop()
+                if (shouldWarmInBackground) {
+                    // Keep Choreographer ticking while SurfaceView is GONE so the 1x1 headless
+                    // SwapChain / EGL pbuffer warms pending uploads at ~2 Hz.
+                    renderer.start()
+                } else {
+                    renderer.stop()
+                }
             }
         }
         val obs = LifecycleEventObserver { _, e ->
@@ -832,7 +862,7 @@ fun WorldScreen(
                                     else -> ""
                                 }
                                 Text(
-                                    "${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
+                                    "[${stats.engineLabel}] ${stats.drawn}/${stats.objectsInRegion} objs$cullSuffix · ${stats.fps} fps$syncSuffix · ${stats.vramUsedMb}MB",
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
@@ -848,6 +878,79 @@ fun WorldScreen(
                                         "loading: ${stats.meshesPending} meshes, ${stats.texturesPending} textures",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Automatic Filament -> OpenGL ES fallback notice banner (dismissible)
+                    AnimatedVisibility(
+                        visible = renderBackendStatus.showFallbackBanner,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.tertiaryContainer.copy(alpha = 0.94f),
+                            contentColor = cs.onTertiaryContainer,
+                            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .widthIn(max = 460.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .testTag("render_fallback_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Info,
+                                    contentDescription = null,
+                                    tint = cs.onTertiaryContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.render_fallback_title),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = renderBackendStatus.fallbackReason
+                                            ?: "Running on OpenGL ES (${renderBackendStatus.detectedGlesLabel}).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        host.dismissRenderFallbackNotice()
+                                        onOpenGraphicsSettings()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("render_fallback_settings_button"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.render_fallback_settings_action),
+                                        color = cs.onTertiaryContainer,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { host.dismissRenderFallbackNotice() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("render_fallback_dismiss_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
+                                        tint = cs.onTertiaryContainer,
                                     )
                                 }
                             }
@@ -1004,6 +1107,19 @@ fun WorldScreen(
                                     .testTag("world_rlva_badge"),
                             )
                         }
+                        ThemedHudChip(
+                            label = "Gestures",
+                            icon = Icons.Filled.EmojiPeople,
+                            active = activeTool == ActiveWorldTool.GESTURES,
+                            accent = cs.secondary,
+                            onClick = {
+                                selectedPick = null
+                                activeTool = if (activeTool == ActiveWorldTool.GESTURES) ActiveWorldTool.NONE else ActiveWorldTool.GESTURES
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_gestures_chip"),
+                        )
                     }
                 }
             }
@@ -1471,6 +1587,15 @@ fun WorldScreen(
                             .fillMaxWidth(),
                     )
                     ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.GESTURES -> WorldGesturesSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier

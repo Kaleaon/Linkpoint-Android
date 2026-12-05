@@ -18,4 +18,8 @@
     <string name="error_recovery_reconnecting">Network disconnected. Reconnecting automatically…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
     <string name="action_retry">Retry</string>
+    <string name="render_fallback_title">Switched to OpenGL ES</string>
+    <string name="render_fallback_settings_action">Graphics Settings</string>
+    <string name="render_fallback_dismiss_cd">Dismiss render fallback notice</string>
+    <string name="render_engine_status_gpu">Detected GPU: %1$s · Active: %2$s</string>
 </resources>
