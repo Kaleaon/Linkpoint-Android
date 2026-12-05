@@ -4,7 +4,7 @@ import java.util.UUID
 
 /** Shape parameters of a prim, already scaled to their natural units. */
 data class PrimParams(
-    /** 0x10 line, 0x20 circle, 0x30 circle2 (sphere-like), other values are treated as a line. */
+    /** 0x10 line, 0x20 circle, 0x30 alternating circle2, other values are treated as a line. */
     val pathCurve: Int = 0x10,
     /** Low nibble: 0 circle, 1 square, 2 isosceles triangle, 3 equilateral, 4 right triangle, 5 half circle. High nibble: hole shape. */
     val profileCurve: Int = 1,

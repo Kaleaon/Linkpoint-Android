@@ -91,9 +91,8 @@ class PrimMesh(val faces: List<MeshFace>) {
  * shear and revolutions. Faces are numbered 0 top, 1..m outer sides, m+1 bottom, then inner side
  * and profile cuts.
  *
- * Approximations (not checked against the official viewer): hole-size scaling on circular paths
- * uses a fixed torus proportion, radius offset and skew are ignored, and a half-circle (sphere)
- * profile with path cuts is left open rather than capped.
+ * The circular-path hole-size mapping remains an approximation. Profile cuts on a half-circle
+ * (sphere) profile still do not get their own end faces.
  */
 object PrimVolume {
     private class V2(val x: Float, val y: Float)
@@ -251,7 +250,8 @@ object PrimVolume {
         val b = p.pathBegin.coerceIn(0f, 0.99f)
         val e = p.pathEnd.coerceIn(b + 0.01f, 1f)
         val twistSpan = abs(p.twist - p.twistBegin) * PI.toFloat()
-        val circle = (p.pathCurve and 0xF0) == 0x20 || (p.pathCurve and 0xF0) == 0x30
+        val circle2 = (p.pathCurve and 0xF0) == 0x30
+        val circle = (p.pathCurve and 0xF0) == 0x20 || circle2
         if (!circle) {
             val n = 2 + ceil(twistSpan / (PI / 12)).toInt().coerceAtMost(48)
             val steps = (0 until n).map { k ->
@@ -272,17 +272,28 @@ object PrimVolume {
             // Torus proportion: default hole size (1.0, 0.25) gives a ring of outer radius 0.5 and tube radius 0.16.
             tubeX = (0.32f * p.pathScaleX).coerceIn(0.02f, 1f); tubeY = (1.28f * p.pathScaleY).coerceIn(0.02f, 1f); r0 = 0.5f - tubeX / 2f
         }
+        val radiusStart = r0 * if (p.radiusOffset < 0f) 1f + p.radiusOffset else 1f
+        val radiusEnd = r0 * if (p.radiusOffset > 0f) 1f - p.radiusOffset else 1f
         val steps = (0 until n).map { k ->
             val t = b + (e - b) * k / (n - 1)
             val a = (2.0 * PI * rev * t).toFloat()
             val c = cos(a); val s = sin(a)
+            val radius = radiusStart + (radiusEnd - radiusStart) * t
+            val alternateOffset = if (circle2 && k % 2 == 0) 0.5f else if (circle2) -0.5f else 0f
             Step(
-                r0 * c, r0 * s, 0f, c, s, 0f, 0f, 0f, 1f,
+                radius * c + p.shearY * radius * s,
+                radius * s,
+                (t - 0.5f) * p.skew + p.shearX * radius * s + alternateOffset,
+                c, s, 0f, 0f, 0f, 1f,
                 tubeX * taperScale(p.taperX, t), tubeY * taperScale(p.taperY, t),
                 (p.twistBegin + (p.twist - p.twistBegin) * t) * PI.toFloat(), t,
             )
         }
-        val closedRing = b <= 1e-4f && e >= 0.9999f && abs(rev - 1f) < 1e-3f
+        val closedRing =
+            b <= 1e-4f && e >= 0.9999f && abs(rev - 1f) < 1e-3f &&
+                abs(p.radiusOffset) < 1e-3f && abs(p.skew) < 1e-3f &&
+                abs(p.taperX) < 1e-3f && abs(p.taperY) < 1e-3f &&
+                abs(p.twist - p.twistBegin) < 1e-3f && (!circle2 || p.pathScaleX >= 0.99f)
         return Triple(steps, closedRing, true)
     }
 
@@ -373,8 +384,8 @@ object PrimVolume {
             }
         }
 
-        // Caps: only for line paths and cut circular paths, and not for the open half-circle profile.
-        if (!closedRing && !prof.halfCircle) {
+        // Close open path ends, including cut half-circle profiles.
+        if (!closedRing) {
             val m = prof.outerFaces
             for ((faceIdx, k, up) in listOf(Triple(0, rows - 1, true), Triple(m + 1, 0, false))) {
                 val outwardUp = if (isCirclePath) !up else up
@@ -383,9 +394,9 @@ object PrimVolume {
                 val ring = prof.loops[0]
                 fun addPt(pt: V2): Int { val q = place(step, pt.x, pt.y); return fb.add(q[0], q[1], q[2], pt.x + 0.5f, pt.y + 0.5f) }
                 if (!prof.hollow) {
-                    val centre = if (prof.open) ring.pts[0] else V2(0f, 0f)
+                    val centre = if (prof.open && !prof.halfCircle) ring.pts[0] else V2(0f, 0f)
                     val c = addPt(centre)
-                    val start = if (prof.open) 1 else 0
+                    val start = if (prof.open && !prof.halfCircle) 1 else 0
                     val ids = (start until ring.pts.size).map { addPt(ring.pts[it]) }
                     val last = if (ring.closed && !prof.open) ids.size else ids.size - 1
                     for (i in 0 until last) {

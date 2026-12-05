@@ -169,10 +169,46 @@ data class FlexibleParams(
             outPos[i + 1] += bendY * bend
             outPos[i + 2] += bendZ * bend * 0.5f
         }
+        val outNormals = FloatArray(n * 3)
+        var tri = 0
+        while (tri + 2 < face.indices.size) {
+            val ia = face.indices[tri]
+            val ib = face.indices[tri + 1]
+            val ic = face.indices[tri + 2]
+            if (ia in 0 until n && ib in 0 until n && ic in 0 until n) {
+                val a = ia * 3; val b = ib * 3; val c = ic * 3
+                val abx = outPos[b] - outPos[a]; val aby = outPos[b + 1] - outPos[a + 1]; val abz = outPos[b + 2] - outPos[a + 2]
+                val acx = outPos[c] - outPos[a]; val acy = outPos[c + 1] - outPos[a + 1]; val acz = outPos[c + 2] - outPos[a + 2]
+                val nx = aby * acz - abz * acy
+                val ny = abz * acx - abx * acz
+                val nz = abx * acy - aby * acx
+                outNormals[a] += nx; outNormals[a + 1] += ny; outNormals[a + 2] += nz
+                outNormals[b] += nx; outNormals[b + 1] += ny; outNormals[b + 2] += nz
+                outNormals[c] += nx; outNormals[c + 1] += ny; outNormals[c + 2] += nz
+            }
+            tri += 3
+        }
+        for (v in 0 until n) {
+            val i = v * 3
+            val length = kotlin.math.sqrt(outNormals[i] * outNormals[i] + outNormals[i + 1] * outNormals[i + 1] + outNormals[i + 2] * outNormals[i + 2])
+            if (length > 1e-12f) {
+                outNormals[i] /= length
+                outNormals[i + 1] /= length
+                outNormals[i + 2] /= length
+            } else {
+                val oldX = face.normals.getOrElse(i) { 0f }
+                val oldY = face.normals.getOrElse(i + 1) { 0f }
+                val oldZ = face.normals.getOrElse(i + 2) { 1f }
+                val oldLength = kotlin.math.sqrt(oldX * oldX + oldY * oldY + oldZ * oldZ).coerceAtLeast(1e-12f)
+                outNormals[i] = oldX / oldLength
+                outNormals[i + 1] = oldY / oldLength
+                outNormals[i + 2] = oldZ / oldLength
+            }
+        }
         return MeshFace(
             faceIndex = face.faceIndex,
             positions = outPos,
-            normals = face.normals,
+            normals = outNormals,
             uvs = face.uvs,
             indices = face.indices,
             skinJoints = face.skinJoints,

@@ -33,6 +33,15 @@ object GlesShaderCatalog {
     const val MAX_POINT_LIGHTS: Int = 8
     const val MAX_GPU_BONES_ES3: Int = 64
     const val MAX_GPU_BONES_ES2: Int = 24
+    private val normalTransform = """
+        vec3 transformNormal(mat4 transform, vec3 normal) {
+            vec3 x = transform[0].xyz;
+            vec3 y = transform[1].xyz;
+            vec3 z = transform[2].xyz;
+            float determinantSign = sign(dot(x, cross(y, z)));
+            return normalize(determinantSign * (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z));
+        }
+    """.trimIndent()
 
     fun shaderPair(id: GlesShaderProgramId, useEs3: Boolean): GlesShaderPair =
         if (useEs3) es3Source(id) else es2Source(id)
@@ -217,10 +226,11 @@ object GlesShaderCatalog {
                 out vec3 vWorldPos;
                 out vec3 vNormal;
                 out vec2 vUv;
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
-                    vNormal = normalize(mat3(uModel) * aNormal);
+                     vNormal = transformNormal(uModel, aNormal);
                     vec2 centered = aUv - vec2(0.5);
                     vec2 rotated = vec2(
                         centered.x * uUvRot.x - centered.y * uUvRot.y,
@@ -307,6 +317,7 @@ object GlesShaderCatalog {
                 out vec3 vWorldPos;
                 out vec3 vNormal;
                 out vec2 vUv;
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     int j0 = int(clamp(aJoints.x, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
                     int j1 = int(clamp(aJoints.y, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
@@ -318,10 +329,10 @@ object GlesShaderCatalog {
                         uBones[j2] * aWeights.z +
                         uBones[j3] * aWeights.w;
                     vec4 skinnedPos = skinMat * vec4(aPosition, 1.0);
-                    vec3 skinnedNrm = normalize(mat3(skinMat) * aNormal);
+                    vec3 skinnedNrm = transformNormal(skinMat, aNormal);
                     vec4 wp = uModel * skinnedPos;
                     vWorldPos = wp.xyz;
-                    vNormal = normalize(mat3(uModel) * skinnedNrm);
+                    vNormal = transformNormal(uModel, skinnedNrm);
                     vec2 centered = aUv - vec2(0.5);
                     vec2 rotated = vec2(
                         centered.x * uUvRot.x - centered.y * uUvRot.y,
@@ -604,10 +615,11 @@ object GlesShaderCatalog {
                 varying vec3 vWorldPos;
                 varying vec3 vNormal;
                 varying vec2 vUv;
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
-                    vNormal = normalize(mat3(uModel) * aNormal);
+                   vNormal = transformNormal(uModel, aNormal);
                     vec2 centered = aUv - vec2(0.5);
                     vec2 rotated = vec2(
                         centered.x * uUvRot.x - centered.y * uUvRot.y,
@@ -690,6 +702,7 @@ object GlesShaderCatalog {
                 varying vec3 vWorldPos;
                 varying vec3 vNormal;
                 varying vec2 vUv;
+                ${normalTransform.prependIndent("                ")}
                 void main() {
                     int j0 = int(clamp(aJoints.x, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
                     int j1 = int(clamp(aJoints.y, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
@@ -702,7 +715,7 @@ object GlesShaderCatalog {
                         uBones[j3] * aWeights.w;
                     vec4 wp = uModel * (skinMat * vec4(aPosition, 1.0));
                     vWorldPos = wp.xyz;
-                    vNormal = normalize(mat3(uModel) * normalize(mat3(skinMat) * aNormal));
+                    vNormal = transformNormal(uModel, transformNormal(skinMat, aNormal));
                     vec2 centered = aUv - vec2(0.5);
                     vec2 rotated = vec2(
                         centered.x * uUvRot.x - centered.y * uUvRot.y,
