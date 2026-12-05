@@ -125,7 +125,7 @@ internal fun panelHeaderColors(
 
 /**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
- * adapts natively to all Linkpoint Layout Packs (`LCARS`, `Metro`, `Terminal`, `Rule & Rail`,
+ * adapts natively to all Linkpoint Layout Packs (`LCARS`, `Metro`, `Terminal`, `Art Deco`,
  * `Press`, `Polished / Glass`, `Orbital HUD`, `Compact Dock`) and all Ktheme palettes without a single hardcoded color.
  */
 @Composable
@@ -355,7 +355,7 @@ fun ThemedToolPanel(
             }
 
             NavChrome.LEFT_RAIL -> {
-                // Rule & Rail: hairline left accent rule + uppercase tracked header
+                // Art Deco: hairline left accent rule + uppercase tracked header
                 Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     Box(Modifier.width(3.dp).fillMaxHeight().background(accentColor))
                     Column(modifier = Modifier.weight(1f)) {

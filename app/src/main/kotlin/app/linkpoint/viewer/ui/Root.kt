@@ -919,7 +919,7 @@ private fun TerminalWireframeShell(
 }
 
 /**
- * 3. Sweep Console (LCARS): authentic split-frame elbow geometry on a pure-black void
+ * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
  */
 @Composable
@@ -1230,7 +1230,7 @@ private fun MetroPivotShell(
     }
 }
 
-/** 5. Rule & Rail: persistent architectural left rail separated by crisp 1dp hairline rules. */
+/** 5. Art Deco: persistent architectural left rail separated by crisp 1dp hairline rules. */
 @Composable
 private fun RuleAndRailShell(
     title: String,

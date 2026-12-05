@@ -84,6 +84,22 @@ class ThemeAndLayoutTest {
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey(null))
     }
 
+    /**
+     * Design D219 (W10): layout display names follow the canonical JSON short forms —
+     * Metro, Pip-Boy, Terminal, LCARS — and the D186 leftover "Rule & Rail" is "Art Deco".
+     * Keys ("lcars", "rule_rail") are stable identifiers and must NOT change; only the
+     * user-facing display names follow the design repo.
+     */
+    @Test
+    fun layoutDisplayNamesFollowDesignD219CanonicalNames() {
+        assertEquals("LCARS", LayoutPacks.LCARS.name)
+        assertEquals("lcars", LayoutPacks.LCARS.key)
+        assertEquals("Art Deco", LayoutPacks.RULE_RAIL.name)
+        assertEquals("rule_rail", LayoutPacks.RULE_RAIL.key)
+        assertEquals("Terminal", LayoutPacks.TERMINAL.name)
+        assertEquals("Metro", LayoutPacks.METRO.name)
+    }
+
     @Test
     fun everyPaletteByLayoutCombinationMeetsWcagContrastAndCompletesAllM3Slots() {
         val m3DefaultPurple = Color(0xFF6750A4)

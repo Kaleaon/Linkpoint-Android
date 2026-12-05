@@ -47,7 +47,7 @@ enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
 /**
  * Adaptive Tablet & Foldable Split-Screen Cockpit supporting pane docked beside the live 3D
  * `WorldScreen`. Styled via [ThemedHudChip] and [LocalLinkpointLayout] so it matches all 6
- * Linkpoint Layout Packs (`LCARS`, `Metro`, `Terminal`, `Rule & Rail`, `Press`, `Polished`).
+ * Linkpoint Layout Packs (`LCARS`, `Metro`, `Terminal`, `Art Deco`, `Press`, `Polished`).
  */
 @Composable
 fun AdaptiveSplitCockpitPane(

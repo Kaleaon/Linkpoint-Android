@@ -93,7 +93,7 @@ object LayoutPacks {
 
     val LCARS = LayoutPack(
         key = "lcars",
-        name = "Sweep Console",
+        name = "LCARS",
         subtitle = "LCARS split-frame elbow rail on pure-black void",
         navChrome = NavChrome.LCARS_SPLIT_FRAME,
         cornerSmall = 12.dp,
@@ -127,7 +127,7 @@ object LayoutPacks {
 
     val RULE_RAIL = LayoutPack(
         key = "rule_rail",
-        name = "Rule & Rail",
+        name = "Art Deco",
         subtitle = "Architectural side rail, fine hairline rules, crisp corners",
         navChrome = NavChrome.LEFT_RAIL,
         cornerSmall = 4.dp,
