@@ -397,6 +397,146 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun fittedMeshCollisionVolumesCancelScaleForCentimeterAndVolumeOnlyMeshes() {
+        val pose = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, hoverZ = 0f, motion = AvatarMotionPose.STAND, phaseSeconds = 0f)
+        val mChestWorld = pose.jointMatrix("mChest")!!
+        val chestDef = AvatarRig.JOINTS.first { it.name == "CHEST" }
+        val chestWorld = pose.jointMatrix("CHEST")!!
+        val upperBackDef = AvatarRig.JOINTS.first { it.name == "UPPER_BACK" }
+        val upperBackWorld = pose.jointMatrix("UPPER_BACK")!!
+        val pecDef = AvatarRig.JOINTS.first { it.name == "LEFT_PEC" }
+        val pecWorld = pose.jointMatrix("LEFT_PEC")!!
+        val neckDef = AvatarRig.JOINTS.first { it.name == "NECK" }
+        val neckWorld = pose.jointMatrix("NECK")!!
+
+        fun diagScale4(s: Float) = floatArrayOf(
+            s, 0f, 0f, 0f,
+            0f, s, 0f, 0f,
+            0f, 0f, s, 0f,
+            0f, 0f, 0f, 1f,
+        )
+
+        fun scaledFittedIbm(world: FloatArray, scale: Vec3, unit: Float): FloatArray {
+            val ix = unit / scale.x
+            val iy = unit / scale.y
+            val iz = unit / scale.z
+            val tx = world[12] / unit
+            val ty = world[13] / unit
+            val tz = world[14] / unit
+            return floatArrayOf(
+                ix, 0f, 0f, 0f,
+                0f, iy, 0f, 0f,
+                0f, 0f, iz, 0f,
+                -tx * ix, -ty * iy, -tz * iz, 1f,
+            )
+        }
+
+        fun scaledUnitIbm(world: FloatArray, unit: Float): FloatArray {
+            val tx = world[12] / unit
+            val ty = world[13] / unit
+            val tz = world[14] / unit
+            return floatArrayOf(
+                unit, 0f, 0f, 0f,
+                0f, unit, 0f, 0f,
+                0f, 0f, unit, 0f,
+                -tx * unit, -ty * unit, -tz * unit, 1f,
+            )
+        }
+
+        // 1. Centimeter-authored fitted mesh (u = 0.01, bindShape = 100) mixing m* bone + collision volumes + "BACK" alias.
+        val cmMixedSkin = LlMesh.MeshSkin(
+            bindShape = diagScale4(100f),
+            jointNames = listOf("mChest", "CHEST", "LEFT_PEC", "BACK"),
+            inverseBind = listOf(
+                scaledUnitIbm(mChestWorld, 0.01f),
+                scaledFittedIbm(chestWorld, chestDef.scale, 0.01f),
+                scaledFittedIbm(pecWorld, pecDef.scale, 0.01f),
+                scaledFittedIbm(upperBackWorld, upperBackDef.scale, 0.01f),
+            ),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val cmMixedPal = MeshSkinner.palette(cmMixedSkin, pose)
+        for (j in cmMixedPal.indices) {
+            val m = cmMixedPal[j]
+            assertEquals("cm-mixed joint $j X scale", 1f, m[0], 1e-3f)
+            assertEquals("cm-mixed joint $j Y scale", 1f, m[5], 1e-3f)
+            assertEquals("cm-mixed joint $j Z scale", 1f, m[10], 1e-3f)
+            assertEquals("cm-mixed joint $j tx", 0f, m[12], 1e-3f)
+            assertEquals("cm-mixed joint $j ty", 0f, m[13], 1e-3f)
+            assertEquals("cm-mixed joint $j tz", 0f, m[14], 1e-3f)
+        }
+
+        // 2. Collision-volume-only cm-authored fitted mesh (zero m* bones): CHEST anisotropy infers u = 0.01 for LEFT_PEC too.
+        val cmVolOnlySkin = LlMesh.MeshSkin(
+            bindShape = diagScale4(100f),
+            jointNames = listOf("CHEST", "LEFT_PEC"),
+            inverseBind = listOf(
+                scaledFittedIbm(chestWorld, chestDef.scale, 0.01f),
+                scaledFittedIbm(pecWorld, pecDef.scale, 0.01f),
+            ),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val cmVolOnlyPal = MeshSkinner.palette(cmVolOnlySkin, pose)
+        for (j in cmVolOnlyPal.indices) {
+            val m = cmVolOnlyPal[j]
+            assertEquals("cm-vol-only joint $j X scale", 1f, m[0], 1e-3f)
+            assertEquals("cm-vol-only joint $j Y scale", 1f, m[5], 1e-3f)
+            assertEquals("cm-vol-only joint $j Z scale", 1f, m[10], 1e-3f)
+        }
+
+        // 3. Single isotropic collision volume (NECK) in cm space cancels via combined ibm * bindShape check.
+        val cmNeckOnlySkin = LlMesh.MeshSkin(
+            bindShape = diagScale4(100f),
+            jointNames = listOf("NECK"),
+            inverseBind = listOf(scaledFittedIbm(neckWorld, neckDef.scale, 0.01f)),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val cmNeckPal = MeshSkinner.palette(cmNeckOnlySkin, pose)[0]
+        assertEquals("cm-neck X scale", 1f, cmNeckPal[0], 1e-3f)
+        assertEquals("cm-neck Y scale", 1f, cmNeckPal[5], 1e-3f)
+        assertEquals("cm-neck Z scale", 1f, cmNeckPal[10], 1e-3f)
+
+        // 4. Unit-IBM collision volume scaled up (u = 100, bindShape = 0.01) must NOT be falsely shrunk.
+        val unitScaledSkin = LlMesh.MeshSkin(
+            bindShape = diagScale4(0.01f),
+            jointNames = listOf("mChest", "CHEST"),
+            inverseBind = listOf(
+                scaledUnitIbm(mChestWorld, 100f),
+                scaledUnitIbm(chestWorld, 100f),
+            ),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val unitScaledPal = MeshSkinner.palette(unitScaledSkin, pose)
+        for (j in unitScaledPal.indices) {
+            val m = unitScaledPal[j]
+            assertEquals("unit-scaled joint $j X scale", 1f, m[0], 1e-3f)
+            assertEquals("unit-scaled joint $j Y scale", 1f, m[5], 1e-3f)
+            assertEquals("unit-scaled joint $j Z scale", 1f, m[10], 1e-3f)
+        }
+
+        // 5. Malformed row-3 entries in bindShape/inverseBind are always sanitized to affine (0, 0, 0, 1).
+        val badRow3Bind = diagScale4(1f).also {
+            it[3] = 0.25f; it[7] = -0.5f; it[11] = 0.1f; it[15] = 0.1f
+        }
+        val badRow3Skin = LlMesh.MeshSkin(
+            bindShape = badRow3Bind,
+            jointNames = listOf("mChest"),
+            inverseBind = listOf(scaledUnitIbm(mChestWorld, 1f)),
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+        val sanitized = MeshSkinner.palette(badRow3Skin, pose)[0]
+        assertEquals(0f, sanitized[3], 1e-6f)
+        assertEquals(0f, sanitized[7], 1e-6f)
+        assertEquals(0f, sanitized[11], 1e-6f)
+        assertEquals(1f, sanitized[15], 1e-6f)
+    }
+
+    @Test
     fun proceduralPelvisOffsetSuppressedWhenAnimDrivesPelvis() {
         val stand = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
         val proceduralSit = AvatarRig.computePose(avatarScaleZ = AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.SIT)

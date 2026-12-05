@@ -273,4 +273,24 @@ class CapabilityAssetCacheTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun textureFetcherRequestAvatarProgressivePromotesToFullTexture() = runBlocking {
+        val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
+        val texId = UUID.randomUUID()
+        val http = RecordingHttp { HttpResponse(200, checker128) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
+            assertTrue(fetcher.requestAvatarProgressive(texId))
+            withTimeout(5_000) {
+                while (fetcher.peek(texId) == null) delay(10)
+            }
+            val full = fetcher.peek(texId)!!
+            assertEquals(128, full.width)
+            assertEquals(128, full.height)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

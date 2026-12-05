@@ -36,6 +36,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
@@ -798,7 +799,10 @@ class ViewerSession(
         circuit?.send(msg)
     }
 
-    fun startTeleportSession(destination: String): TeleportSessionState {
+    fun startTeleportSession(
+        destination: String,
+        presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
+    ): TeleportSessionState {
         val state = TeleportSessionState(
             active = true,
             destination = destination,
@@ -806,7 +810,8 @@ class ViewerSession(
             stepPercent = 15,
             statusText = "Resolving $destination...",
             startedAt = clock(),
-            attemptId = nextTeleportAttemptId()
+            attemptId = nextTeleportAttemptId(),
+            presentationMode = presentationMode,
         )
         _teleportSession.value = state
         return state
@@ -873,6 +878,7 @@ class ViewerSession(
 
     fun completeTeleportSession(regionName: String? = null) {
         val cur = _teleportSession.value ?: return
+        val dismissDelayMs = if (cur.presentationMode == TeleportPresentationMode.SILENT_LOCAL) 0L else 180L
         _teleportSession.value = cur.copy(
             phase = TeleportPhase.COMPLETED,
             stepPercent = 100,
@@ -881,7 +887,7 @@ class ViewerSession(
             completedAt = clock()
         )
         scope.launch {
-            delay(500)
+            if (dismissDelayMs > 0L) delay(dismissDelayMs)
             _teleportSession.value = null
         }
     }
@@ -1563,14 +1569,21 @@ class ViewerSession(
                 TerrainDecoder.decode(m.data).patches.forEach(heightmap::put)
             } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
             is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
-            is Incoming.AvatarAppearance -> scene.applyAvatarAppearance(
-                avatarId = m.avatarId,
-                textureEntryBytes = m.textureEntry,
-                visualParams = m.visualParams,
-                appearanceVersion = m.appearanceVersion,
-                cofVersion = m.cofVersion,
-                hoverHeight = m.hoverHeight,
-            )
+            is Incoming.AvatarAppearance -> {
+                val effectiveHover = if (m.avatarId == selfId && localHoverHeightOverride != null) {
+                    app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, localHoverHeightOverride!!)
+                } else {
+                    m.hoverHeight
+                }
+                scene.applyAvatarAppearance(
+                    avatarId = m.avatarId,
+                    textureEntryBytes = m.textureEntry,
+                    visualParams = m.visualParams,
+                    appearanceVersion = m.appearanceVersion,
+                    cofVersion = m.cofVersion,
+                    hoverHeight = effectiveHover,
+                )
+            }
             is Incoming.AvatarAnimation -> scene.applyAvatarAnimation(m.avatarId, m.animations)
             is Incoming.SoundTrigger -> {
                 if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) ||
@@ -3046,6 +3059,8 @@ class ViewerSession(
         return true
     }
 
+    @Volatile private var localHoverHeightOverride: Float? = null
+
     /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84). */
     fun syncAvatarAppearance(visualParams: ByteArray) {
         requireConnected()
@@ -3059,6 +3074,36 @@ class ViewerSession(
             ),
         )
         system("Synced body shape appearance to grid")
+    }
+
+    /**
+     * Immediately apply a quick hover-height adjustment (in meters, clamped to [-0.50, +0.50])
+     * to the local avatar in the scene and optionally sync `VisualParams.IDX_HOVER` to the grid.
+     */
+    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
+        val clamped = zMeters.coerceIn(-0.5f, 0.5f)
+        localHoverHeightOverride = clamped
+        val myId = selfId ?: return
+        scene.setAvatarHoverHeight(myId, clamped)
+        if (!syncToGrid || _state.value != ConnectionState.CONNECTED || circuit == null) return
+        val existingParams = scene.avatarAppearance(myId)?.visualParams
+        val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
+            existingParams.copyOf()
+        } else {
+            VisualParams.defaultParams()
+        }
+        // Map [-0.50m, +0.50m] linearly onto [0, 255] with 0.00m -> 128.
+        val normalized = ((clamped + 0.5f)).coerceIn(0f, 1f)
+        params[VisualParams.IDX_HOVER] = kotlin.math.round(normalized * 255f).toInt().coerceIn(0, 255).toByte()
+        val serial = appearanceSerial.getAndIncrement()
+        circuit?.send(
+            Messages.agentSetAppearance(
+                agentId = agentId,
+                sessionId = sessionId,
+                serialNum = serial,
+                visualParams = params,
+            ),
+        )
     }
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
@@ -4892,38 +4937,86 @@ class ViewerSession(
 
     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
 
-    /** Teleport to a region by name. Looks the region up on the grid map first; throws if it is unknown. */
+    /**
+     * Returns true when [regionName] matches the region the avatar currently stands in and we hold
+     * a valid region handle, enabling an Aurora-style zero-screen instant intra-region jump.
+     */
+    fun isSameRegionDestination(regionName: String): Boolean {
+        val cur = _region.value ?: return false
+        val target = regionName.trim()
+        return cur.handle != 0L && !cur.name.isNullOrBlank() && cur.name.equals(target, ignoreCase = true)
+    }
+
+    /**
+     * Instant same-region teleport (Aurora-Viewer fast local jump): skips MapNameRequest,
+     * child-circuit settling, and any loading overlay while preserving all GPU/scene state.
+     */
+    fun teleportLocal(x: Float, y: Float, z: Float): Boolean {
+        requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        val cur = _region.value ?: return false
+        if (cur.handle == 0L) return false
+        sendTeleportRequest(
+            Messages.teleportLocationRequest(
+                agentId,
+                sessionId,
+                cur.handle,
+                x.coerceIn(0f, 256f),
+                y.coerceIn(0f, 256f),
+                z.coerceIn(0f, 4096f),
+            ),
+        )
+        return true
+    }
+
+    /**
+     * Teleport to a region by name.
+     * - Same-region destinations take the zero-screen fast path directly via `TeleportLocationRequest`.
+     * - Cross-region destinations look up the grid handle and show a lightweight non-blocking banner.
+     */
     suspend fun teleport(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 30f) {
         requireConnected()
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return
         }
+        val trimmed = regionName.trim()
+        if (isSameRegionDestination(trimmed) && teleportLocal(x, y, z)) {
+            return
+        }
         // Session 236: capture this attempt's epoch — the lookup failures below must not
         // clobber a newer retry's session if one started while this lookup was in flight.
-        val attempt = startTeleportSession(regionName.trim()).attemptId
+        val attempt = startTeleportSession(trimmed, TeleportPresentationMode.BANNER_REMOTE).attemptId
         val wait = CompletableDeferred<List<MapBlockInfo>>().also { mapReply = it }
-        circuit!!.send(Messages.mapNameRequest(agentId, sessionId, regionName.trim()))
+        circuit!!.send(Messages.mapNameRequest(agentId, sessionId, trimmed))
         val blocks = try {
             withTimeoutOrNull(15_000) { wait.await() } ?: throw java.io.IOException("The grid did not answer the region lookup")
         } catch (e: Exception) {
             failTeleportSession(e.message ?: "The grid did not answer the region lookup", attemptId = attempt)
             throw e
         }
-        val block = blocks.firstOrNull { it.name.equals(regionName.trim(), true) }
+        val block = blocks.firstOrNull { it.name.equals(trimmed, true) }
         if (block == null) {
             val err = IllegalArgumentException("No region named \"$regionName\"")
             failTeleportSession(err.message ?: "No region named \"$regionName\"", attemptId = attempt)
             throw err
         }
         val handle = ((block.x * 256L) shl 32) or (block.y * 256L)
+        if (_region.value?.handle == handle && handle != 0L) {
+            cancelTeleportSession()
+            sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, x, y, z))
+            return
+        }
         settleChildren()
         sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, x, y, z))
     }
 
     fun teleportHome() {
         requireConnected()
-        startTeleportSession("Home")
+        startTeleportSession("Home", TeleportPresentationMode.BANNER_REMOTE)
         scope.launch { settleChildren(); sendTeleportRequest(Messages.teleportHome(agentId, sessionId)) }
     }
 

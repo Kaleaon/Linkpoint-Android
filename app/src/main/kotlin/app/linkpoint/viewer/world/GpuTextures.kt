@@ -5,6 +5,11 @@ import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureEntry
+import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
@@ -39,7 +44,11 @@ class GpuTexture(
  * the asset textures — the impl registry bounds them instead — and they carry no mip
  * chain (levels = 1, like the viewer's per-update recreated texture).
  */
-class GpuTextures(private val engine: Engine, private val fetcher: TextureFetcher) {
+class GpuTextures(
+    private val engine: Engine,
+    private val fetcher: TextureFetcher,
+    private val sharedPool: SharedRenderResourcePool? = null,
+) {
     private val textures = HashMap<UUID, GpuTexture>()
     private val lastUsed = HashMap<UUID, Long>()
     private val bytes = HashMap<UUID, Long>()
@@ -51,6 +60,7 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
     )
+    private val loadQueue = PriorityTextureLoadQueue()
     /** True when at least one already-decoded texture was deferred by the per-frame count/byte budget. */
     val uploadsDeferredThisFrame: Boolean
         get() = uploadBudget.deferredThisFrame
@@ -92,7 +102,143 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         private set
 
     /** Called once per frame so a burst of arrivals does not stall one frame. */
-    fun beginFrame() { uploadBudget.beginFrame(); usedThisFrame.clear(); frame++ }
+    fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
+        if (budget != null) {
+            uploadBudget.beginFrame(
+                timeBudgetNs = budget.uploadTimeBudgetNs,
+                maxUploads = budget.maxUploadsPerFrame,
+                maxPreloadUploads = budget.maxPreloadUploadsPerFrame,
+                maxBytes = budget.maxUploadBytesPerFrame,
+            )
+        } else {
+            uploadBudget.beginFrame()
+        }
+        usedThisFrame.clear()
+        frame++
+        sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = true)
+    }
+
+    /** Enqueue a needed texture into the deduplicated distance/priority load queue and async streamer. */
+    fun enqueuePriority(
+        id: UUID,
+        priorityTier: Int,
+        distanceSq: Float,
+        targetMaxDimension: Int = fetcher.maxDimension,
+        highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+    ) {
+        loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+        sharedPool?.requestTextureAsync(
+            fetcher = fetcher,
+            id = id,
+            priorityTier = priorityTier,
+            distanceSq = distanceSq,
+            targetMaxDimension = targetMaxDimension,
+            highPriority = highPriority,
+            prepareTopDownSlab = true,
+            enqueueGpuUploadIfPooled = false,
+        )
+    }
+
+    /** Drain highest-priority ready textures within this frame's count, byte, and ns time budget. */
+    fun drainPriorityQueue(maxItems: Int = MAX_UPLOADS_PER_FRAME): Int =
+        drainPriorityQueueAndCollectUploaded(maxItems).size
+
+    /**
+     * Drain decoded visible textures from the shared async stream queue and local load queue into
+     * GPU memory before issuing draw calls, returning all newly uploaded/promoted texture IDs.
+     */
+    fun drainPriorityQueueAndCollectUploaded(
+        maxItems: Int = MAX_UPLOADS_PER_FRAME,
+        maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
+    ): Set<UUID> {
+        if (maxItems <= 0) return emptySet()
+        val uploadedIds = HashSet<UUID>()
+        val streamer = sharedPool?.textureStreamer
+        var remaining = maxItems
+        if (streamer != null) {
+            streamer.drainReadyForGpu(
+                maxItems = remaining,
+                maxPriorityTier = maxPriorityTier,
+                shouldContinue = { !uploadBudget.deferredThisFrame && (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L)) },
+                consumer = { req, entry ->
+                    val uploaded = tryUploadSharedEntry(req, entry)
+                    if (uploaded) {
+                        uploadedIds.add(req.id)
+                        remaining = (remaining - 1).coerceAtLeast(0)
+                    }
+                    !uploadBudget.deferredThisFrame && remaining > 0
+                },
+            )
+        }
+        if (remaining > 0 && !uploadBudget.deferredThisFrame) {
+            loadQueue.drainBudgeted(
+                maxItems = remaining,
+                maxPriorityTier = maxPriorityTier,
+                shouldContinue = { !uploadBudget.deferredThisFrame && (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L)) },
+                consumer = { req ->
+                    val prev = textures[req.id]
+                    val res = get(req.id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
+                    if (res != null && (prev == null || res !== prev)) {
+                        uploadedIds.add(req.id)
+                    }
+                    !uploadBudget.deferredThisFrame
+                },
+            )
+        }
+        return uploadedIds
+    }
+
+    /** Warm already-decoded predictive preview mipmaps onto the GPU strictly within spare preload budget. */
+    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int {
+        if (maxItems <= 0) return 0
+        val streamer = sharedPool?.textureStreamer ?: return 0
+        return streamer.drainReadyForGpu(
+            maxItems = maxItems,
+            maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+            shouldContinue = { uploadBudget.canPreload(0L) },
+            consumer = { req, entry ->
+                tryUploadSharedEntry(req, entry)
+                uploadBudget.canPreload(0L)
+            },
+        )
+    }
+
+    private fun tryUploadSharedEntry(req: PriorityTextureLoadQueue.Request, entry: SharedTextureEntry): Boolean {
+        val id = req.id
+        if (mediaTextures.containsKey(id)) return false
+        val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
+        val existing = textures[id]
+        if (existing != null) {
+            lastUsed[id] = frame
+            usedThisFrame += id
+            if (!existing.isPreviewMip || entry.data.isPreviewMip) return false
+            val upgraded = promoteFromPreview(id, existing, entry.data, entry)
+            if (upgraded === existing && uploadBudget.deferredThisFrame) {
+                sharedPool?.textureStreamer?.requeueReadyForGpu(req)
+                return false
+            }
+            return upgraded !== existing
+        }
+        val b = TextureEviction.gpuBytes(entry.data)
+        val allowed = if (isPrefetchTier) {
+            uploadBudget.canPreload(b)
+        } else {
+            uploadBudget.canUpload(b)
+        }
+        if (!allowed) {
+            if (!isPrefetchTier) uploadBudget.markDeferred()
+            sharedPool?.textureStreamer?.requeueReadyForGpu(req)
+            return false
+        }
+        uploadBudget.recordUpload(b)
+        evictFor(b)
+        textures[id] = upload(id, entry.data, entry)
+        lastUsed[id] = frame
+        usedThisFrame += id
+        bytes[id] = b
+        bytesUsed += b
+        return true
+    }
 
     /** Inspect an already-uploaded GPU texture without triggering a fetch or upload. */
     fun peekResident(id: UUID): GpuTexture? = mediaTextures[id] ?: textures[id]
@@ -107,16 +253,20 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
      */
     fun warmPreviewMip(id: UUID): Boolean {
         if (mediaTextures.containsKey(id) || textures.containsKey(id)) return false
-        val mip = fetcher.peekMip(id) ?: return false
+        val pooled = sharedPool?.peekTexture(id)
+        val mip = pooled?.data ?: fetcher.peekMip(id) ?: return false
         val b = TextureEviction.gpuBytes(mip)
         if (!uploadBudget.canPreload(b)) return false
         uploadBudget.recordUpload(b)
         evictFor(b)
-        textures[id] = upload(mip)
+        val entry = pooled ?: sharedPool?.putTexture(id, mip)
+        textures[id] = upload(id, mip, entry)
         lastUsed[id] = frame
         bytes[id] = b
         bytesUsed += b
-        if (mip.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
+        if (pooled == null) {
+            if (mip.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
+        }
         return true
     }
 
@@ -127,38 +277,88 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
      * [TextureFetcher]), returns it immediately while triggering/completing full-resolution
      * promotion in place so avatars and world objects never flash gray before sharpening.
      */
-    fun get(id: UUID): GpuTexture? {
+    fun get(
+        id: UUID,
+        highPriority: Boolean = false,
+        targetMaxDimension: Int = fetcher.maxDimension,
+    ): GpuTexture? {
         mediaTextures[id]?.let { mediaLastUsed[id] = System.currentTimeMillis(); return it }
         val existing = textures[id]
         if (existing != null) {
             lastUsed[id] = frame
             usedThisFrame += id
             if (!existing.isPreviewMip) return existing
+            val pooledFull = sharedPool?.peekTexture(id)?.takeUnless { it.data.isPreviewMip }
+            if (pooledFull != null) {
+                return promoteFromPreview(id, existing, pooledFull.data, pooledFull)
+            }
             // Preview mip is resident: ensure full-resolution decode is running and promote in place once ready.
-            fetcher.request(id)
+            if (targetMaxDimension < fetcher.maxDimension && !highPriority) {
+                fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+            } else {
+                fetcher.request(id, highPriority = highPriority)
+            }
             val fullData = fetcher.peek(id)
             if (fullData != null) {
-                val newBytes = TextureEviction.gpuBytes(fullData)
-                if (!uploadBudget.canUpload(newBytes)) {
-                    uploadBudget.markDeferred()
-                    return existing
-                }
-                uploadBudget.recordUpload(newBytes)
-                val oldBytes = bytes[id] ?: 0L
-                evictFor((newBytes - oldBytes).coerceAtLeast(0L))
-                val upgraded = upload(fullData)
-                onBeforeDestroyTexture?.invoke(id, existing.texture, upgraded.texture)
-                engine.destroyTexture(existing.texture)
-                textures[id] = upgraded
-                bytes[id] = newBytes
-                bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
-                fetcher.release(id)
-                upgradedOnGpuCount++
+                val entry = sharedPool?.putTexture(id, fullData)
+                val upgraded = promoteFromPreview(id, existing, fullData, entry)
+                if (upgraded !== existing) fetcher.release(id)
                 return upgraded
             }
             return existing
         }
-        if (!fetcher.request(id)) return null
+
+        val pooled = sharedPool?.getTexture(id)
+        if (pooled != null) {
+            val data = pooled.data
+            if (data.isPreviewMip) {
+                if (highPriority) {
+                    fetcher.requestAvatarProgressive(id)
+                } else {
+                    fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+                }
+                val fullData = fetcher.peek(id)
+                if (fullData != null) {
+                    val fullBytes = TextureEviction.gpuBytes(fullData)
+                    if (!uploadBudget.canUpload(fullBytes)) {
+                        uploadBudget.markDeferred()
+                        return null
+                    }
+                    uploadBudget.recordUpload(fullBytes)
+                    evictFor(fullBytes)
+                    val entry = sharedPool.putTexture(id, fullData)
+                    return upload(id, fullData, entry).also {
+                        textures[id] = it
+                        lastUsed[id] = frame
+                        usedThisFrame += id
+                        bytes[id] = fullBytes
+                        bytesUsed += fullBytes
+                        fetcher.release(id)
+                    }
+                }
+            }
+            val b = TextureEviction.gpuBytes(data)
+            if (!uploadBudget.canUpload(b)) {
+                uploadBudget.markDeferred()
+                return null
+            }
+            uploadBudget.recordUpload(b)
+            evictFor(b)
+            return upload(id, data, pooled).also {
+                textures[id] = it
+                lastUsed[id] = frame
+                usedThisFrame += id
+                bytes[id] = b
+                bytesUsed += b
+            }
+        }
+
+        val queued = when {
+            highPriority -> fetcher.requestAvatarProgressive(id)
+            targetMaxDimension < fetcher.maxDimension -> fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+            else -> fetcher.request(id, highPriority = false)
+        }
+        if (!queued) return null
         val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
         val b = TextureEviction.gpuBytes(data)
         if (!uploadBudget.canUpload(b)) {
@@ -167,7 +367,8 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         }
         uploadBudget.recordUpload(b)
         evictFor(b)
-        return upload(data).also {
+        val entry = sharedPool?.putTexture(id, data)
+        return upload(id, data, entry).also {
             textures[id] = it
             lastUsed[id] = frame
             usedThisFrame += id
@@ -175,6 +376,30 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
             bytesUsed += b
             if (data.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
         }
+    }
+
+    private fun promoteFromPreview(
+        id: UUID,
+        existing: GpuTexture,
+        fullData: TextureData,
+        entry: SharedTextureEntry?,
+    ): GpuTexture {
+        val newBytes = TextureEviction.gpuBytes(fullData)
+        if (!uploadBudget.canUpload(newBytes)) {
+            uploadBudget.markDeferred()
+            return existing
+        }
+        uploadBudget.recordUpload(newBytes)
+        val oldBytes = bytes[id] ?: 0L
+        evictFor((newBytes - oldBytes).coerceAtLeast(0L))
+        val upgraded = upload(id, fullData, entry)
+        onBeforeDestroyTexture?.invoke(id, existing.texture, upgraded.texture)
+        engine.destroyTexture(existing.texture)
+        textures[id] = upgraded
+        bytes[id] = newBytes
+        bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
+        upgradedOnGpuCount++
+        return upgraded
     }
 
     fun failed(id: UUID): Boolean = fetcher.failure(id) != null
@@ -264,8 +489,8 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         }
     }
 
-    private fun upload(d: TextureData): GpuTexture {
-        val levels = d.levels.size.coerceAtLeast(1)
+    private fun upload(id: UUID, d: TextureData, entry: SharedTextureEntry?): GpuTexture {
+        val levels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
         val usage = if (levels > 1) {
             Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE
         } else {
@@ -279,22 +504,19 @@ class GpuTextures(private val engine: Engine, private val fetcher: TextureFetche
         // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
         // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance).
         val base = d.levels[0]
-        val rowBytes = d.width * 4
-        val buf = ByteBuffer.allocateDirect(base.size).order(ByteOrder.nativeOrder())
-        if (d.height > 1 && base.size == rowBytes * d.height) {
-            for (y in d.height - 1 downTo 0) {
-                buf.put(base, y * rowBytes, rowBytes)
-            }
-        } else {
-            buf.put(base)
+        val buf = entry?.duplicateFilamentTopDownLevel0()?.order(ByteOrder.nativeOrder())?.also {
+            it.clear()
+            it.limit(base.size.coerceAtMost(it.capacity()))
+        } ?: SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d).also { fresh ->
+            sharedPool?.attachFilamentTopDownLevel0(id, d, fresh.duplicate().order(ByteOrder.nativeOrder()))
         }
-        buf.flip()
         t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
         if (levels > 1) t.generateMipmaps(engine)
         return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent, isPreviewMip = d.isPreviewMip)
     }
 
     fun destroy() {
+        loadQueue.clear()
         for (t in textures.values) engine.destroyTexture(t.texture)
         textures.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
         for (t in mediaTextures.values) engine.destroyTexture(t.texture)

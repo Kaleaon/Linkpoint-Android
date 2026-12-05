@@ -100,6 +100,7 @@ internal fun GraphicsSettingsPanel(
     val shadowScale by host.shadowResolutionScale.collectAsState()
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val auroraSettings by host.auroraSettings.collectAsState()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
     val lodFactor by host.lodFactor.collectAsState()
@@ -550,6 +551,13 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setGpuSkinningEnabled(it) },
                     modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
                 )
+                ThemedSwitchRow(
+                    title = "Progressive Avatar Load-In",
+                    summary = "Streams your avatar, nearby residents, and worn attachments ahead of world scenery",
+                    checked = auroraSettings.progressiveAvatarStreaming,
+                    onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
+                    modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
+                )
             }
 
             GraphicsSettingsTab.LIGHTING -> {
@@ -606,6 +614,62 @@ internal fun GraphicsSettingsPanel(
                     checked = glowOn,
                     onCheckedChange = { host.setGlowOn(it) },
                     modifier = Modifier.testTag("settings_glow_toggle"),
+                )
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedSectionTitle("Aurora Atmosphere & Shaders")
+                ThemedSwitchRow(
+                    title = "Sun & Moon God Rays",
+                    summary = "Crepuscular radial light shafts around the sun and moon in OpenGL ES and Filament",
+                    checked = auroraSettings.godRaysEnabled,
+                    onCheckedChange = host::setAuroraGodRaysEnabled,
+                    modifier = Modifier.testTag("settings_god_rays_toggle"),
+                )
+                if (auroraSettings.godRaysEnabled) {
+                    ThemedLabeledSlider(
+                        label = "God-Ray Intensity",
+                        value = auroraSettings.godRaysIntensity,
+                        onValueChange = host::setAuroraGodRaysIntensity,
+                        valueRange = 0f..1f,
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("settings_god_rays_intensity"),
+                    )
+                }
+                ThemedSwitchRow(
+                    title = "Night & Twilight Sky Aurora",
+                    summary = "Animated northern lights curtains across night and twilight skies",
+                    checked = auroraSettings.skyAuroraEnabled,
+                    onCheckedChange = host::setAuroraSkyEnabled,
+                    modifier = Modifier.testTag("settings_sky_aurora_toggle"),
+                )
+                if (auroraSettings.skyAuroraEnabled) {
+                    ThemedLabeledSlider(
+                        label = "Sky Aurora Intensity",
+                        value = auroraSettings.skyAuroraIntensity,
+                        onValueChange = host::setAuroraSkyIntensity,
+                        valueRange = 0f..1f,
+                        unit = SliderValueUnit.PERCENT,
+                        sliderModifier = Modifier.testTag("settings_sky_aurora_intensity"),
+                    )
+                }
+                ThemedLabeledSlider(
+                    label = "Atmospheric Fog Density",
+                    summary = "Scales height-aware atmospheric haze and directional sun inscatter",
+                    value = auroraSettings.fogDensityMultiplier,
+                    onValueChange = host::setAuroraFogDensityMultiplier,
+                    valueRange = 0f..2f,
+                    unit = SliderValueUnit.MULTIPLIER,
+                    sliderModifier = Modifier.testTag("settings_fog_density_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = "Bloom Glow Strength",
+                    summary = if (glowOn) "Adjusts bloom intensity across OpenGL ES & Filament"
+                    else "Enable Glow / Bloom above to apply bloom strength",
+                    value = auroraSettings.bloomStrength,
+                    onValueChange = host::setAuroraBloomStrength,
+                    valueRange = 0f..1.5f,
+                    enabled = glowOn,
+                    unit = SliderValueUnit.MULTIPLIER,
+                    sliderModifier = Modifier.testTag("settings_bloom_strength_slider"),
                 )
             }
 

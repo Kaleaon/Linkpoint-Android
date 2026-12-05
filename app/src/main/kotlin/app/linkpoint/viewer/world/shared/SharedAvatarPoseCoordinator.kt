@@ -94,7 +94,7 @@ class SharedAvatarPoseCoordinator(
         }
     }
 
-    /** Update skeletal poses, `.anim` clips, shape morphs, ARC JellyDoll state, and BoM visibility. */
+    /** Update skeletal poses, `.anim` clips, shape morphs, ARC JellyDoll state, and BoM visibility from a flat object list. */
     fun updatePoses(
         all: List<SimObject>,
         scene: SceneStore,
@@ -118,153 +118,23 @@ class SharedAvatarPoseCoordinator(
                 bodyAttachments.getOrPut(avatar.localId) { ArrayList() }.add(o)
             } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
                 seenAnimesh += o.localId
-                val st = animeshStates[o.localId]
-                val overrides = animeshJointOverrides[o.localId].orEmpty()
-                if (st == null) {
-                    animeshStates[o.localId] = AnimeshState(
-                        localId = o.localId,
-                        pose = AvatarRig.computePose(
-                            avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
-                            motion = AvatarMotionPose.STAND,
-                            jointPosOverrides = overrides,
-                        ),
-                        poseRevision = 1L,
-                        lastSkinNanos = nowNanos,
-                        jointPosOverrides = overrides,
-                    )
-                } else {
-                    st.phaseSeconds += dt
-                    if (st.overridesDirty || nowNanos - st.lastSkinNanos >= IDLE_SKIN_INTERVAL_NS) {
-                        st.overridesDirty = false
-                        st.pose = AvatarRig.computePose(
-                            avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
-                            motion = AvatarMotionPose.STAND,
-                            phaseSeconds = st.phaseSeconds,
-                            jointPosOverrides = st.jointPosOverrides,
-                        )
-                        st.poseRevision++
-                        st.lastSkinNanos = nowNanos
-                    }
-                }
+                processAnimesh(o, dt, nowNanos)
             }
         }
 
         for (o in all) {
             if (!o.isAvatar) continue
             seen += o.localId
-            val wt = scene.worldTransform(o) ?: continue
-            val pos = wt.first
-            val appState = scene.avatarAppearance(o.fullId)
-            val attachments = bodyAttachments[o.localId].orEmpty()
-            val hidden = AvatarAppearanceResolver.hiddenClassicSlots(attachments, readyAttachmentIds = readyAttachmentIds)
-
-            val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
-            val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-            val report = AvatarComplexity.evaluate(
-                avatar = o,
-                bodyAttachments = attachments,
-                maxComplexity = maxAvatarComplexity,
-                isSelf = isSelf,
-                override = override,
+            processAvatar(
+                o = o,
+                attachments = bodyAttachments[o.localId].orEmpty(),
+                scene = scene,
+                dt = dt,
+                nowNanos = nowNanos,
+                ownAvatarId = ownAvatarId,
+                cameraPos = cameraPos,
+                readyAttachmentIds = readyAttachmentIds,
             )
-
-            val existing = states[o.localId]
-            if (existing == null) {
-                val rawMotion = AvatarAnimations.classify(appState?.animations.orEmpty(), 0f)
-                val motion = resolveSeatedMotion(o, rawMotion)
-                val vpBytes = appState?.visualParams ?: ByteArray(0)
-                val morph = VisualParams.decode(vpBytes)
-                val player = AnimationPlayer()
-                val blended = stepAnimations(player, appState?.animations.orEmpty(), 0f)
-                val overrides = avatarJointOverrides[o.localId].orEmpty()
-                val pose = AvatarRig.computePose(
-                    avatarScaleZ = o.scale.z,
-                    hoverZ = appState?.hoverHeight?.z ?: 0f,
-                    motion = motion,
-                    phaseSeconds = 0f,
-                    blendedPose = blended,
-                    shapeMorph = morph,
-                    jointPosOverrides = overrides,
-                )
-                states[o.localId] = AvatarState(
-                    localId = o.localId,
-                    fullId = o.fullId,
-                    lastPos = pos,
-                    motion = motion,
-                    pose = pose,
-                    hiddenClassicSlots = hidden,
-                    poseRevision = 1L,
-                    lastSkinNanos = nowNanos,
-                    animPlayer = player,
-                    cachedParamsHash = vpBytes.contentHashCode(),
-                    shapeMorph = morph,
-                    complexity = report,
-                    jellyDolled = report.isJellyDoll,
-                    jointPosOverrides = overrides,
-                )
-            } else {
-                existing.fullId = o.fullId
-                existing.complexity = report
-                existing.jellyDolled = report.isJellyDoll
-                val dx = pos.x - existing.lastPos.x
-                val dy = pos.y - existing.lastPos.y
-                val instantSpeed = if (dt > 1e-4f) sqrt(dx * dx + dy * dy) / dt else 0f
-                existing.speedMps = existing.speedMps * 0.78f + instantSpeed.coerceAtMost(12f) * 0.22f
-                existing.lastPos = pos
-                existing.hiddenClassicSlots = hidden
-
-                val vpBytes = appState?.visualParams ?: ByteArray(0)
-                val vpHash = vpBytes.contentHashCode()
-                var morphChanged = false
-                if (vpHash != existing.cachedParamsHash) {
-                    existing.cachedParamsHash = vpHash
-                    existing.shapeMorph = VisualParams.decode(vpBytes)
-                    morphChanged = true
-                }
-
-                val activeAnimIds = appState?.animations.orEmpty()
-                val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
-                val motion = resolveSeatedMotion(o, rawMotion)
-                val motionChanged = motion != existing.motion
-                existing.motion = motion
-                existing.phaseSeconds += dt
-
-                val camDistSq = if (cameraPos != null) {
-                    val cx = pos.x - cameraPos.x
-                    val cy = pos.y - cameraPos.y
-                    val cz = pos.z - cameraPos.z
-                    cx * cx + cy * cy + cz * cz
-                } else 0f
-                val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
-                val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
-                val baseCadence = when {
-                    isSelf && isActive -> SELF_ACTIVE_SKIN_INTERVAL_NS
-                    isActive -> ACTIVE_SKIN_INTERVAL_NS
-                    else -> IDLE_SKIN_INTERVAL_NS
-                }
-                val cadence = when {
-                    isSelf -> baseCadence
-                    camDistSq > 32f * 32f -> baseCadence * 3L
-                    camDistSq > 16f * 16f -> baseCadence * 2L
-                    else -> baseCadence
-                }
-
-                if (motionChanged || morphChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
-                    existing.overridesDirty = false
-                    val blended = stepAnimations(existing.animPlayer, activeAnimIds, existing.phaseSeconds)
-                    existing.pose = AvatarRig.computePose(
-                        avatarScaleZ = o.scale.z,
-                        hoverZ = appState?.hoverHeight?.z ?: 0f,
-                        motion = motion,
-                        phaseSeconds = existing.phaseSeconds,
-                        blendedPose = blended,
-                        shapeMorph = existing.shapeMorph,
-                        jointPosOverrides = existing.jointPosOverrides,
-                    )
-                    existing.poseRevision++
-                    existing.lastSkinNanos = nowNanos
-                }
-            }
         }
 
         states.keys.retainAll(seen)
@@ -273,7 +143,216 @@ class SharedAvatarPoseCoordinator(
         animeshJointOverrides.keys.retainAll(seenAnimesh)
     }
 
-    private fun stepAnimations(player: AnimationPlayer, animIds: List<UUID>, nowSec: Float): BlendedPose? {
+    /**
+     * Indexed O(avatars + attachments + animesh) pose update using [SceneStore] typed buckets.
+     */
+    fun updatePoses(
+        scene: SceneStore,
+        dt: Float,
+        nowNanos: Long,
+        ownAvatarId: UUID? = null,
+        cameraPos: Vec3? = null,
+        readyAttachmentIds: Set<Long>? = null,
+    ) {
+        val seen = HashSet<Long>()
+        val seenAnimesh = HashSet<Long>()
+
+        for (o in scene.animeshObjects()) {
+            seenAnimesh += o.localId
+            processAnimesh(o, dt, nowNanos)
+        }
+
+        for (av in scene.avatars()) {
+            seen += av.localId
+            processAvatar(
+                o = av,
+                attachments = scene.bodyAttachmentsOf(av.localId),
+                scene = scene,
+                dt = dt,
+                nowNanos = nowNanos,
+                ownAvatarId = ownAvatarId,
+                cameraPos = cameraPos,
+                readyAttachmentIds = readyAttachmentIds,
+            )
+        }
+
+        states.keys.retainAll(seen)
+        animeshStates.keys.retainAll(seenAnimesh)
+        avatarJointOverrides.keys.retainAll(seen)
+        animeshJointOverrides.keys.retainAll(seenAnimesh)
+    }
+
+    private fun processAnimesh(o: SimObject, dt: Float, nowNanos: Long) {
+        val st = animeshStates[o.localId]
+        val overrides = animeshJointOverrides[o.localId].orEmpty()
+        if (st == null) {
+            animeshStates[o.localId] = AnimeshState(
+                localId = o.localId,
+                pose = AvatarRig.computePose(
+                    avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
+                    motion = AvatarMotionPose.STAND,
+                    jointPosOverrides = overrides,
+                ),
+                poseRevision = 1L,
+                lastSkinNanos = nowNanos,
+                jointPosOverrides = overrides,
+            )
+        } else {
+            st.phaseSeconds += dt
+            if (st.overridesDirty || nowNanos - st.lastSkinNanos >= IDLE_SKIN_INTERVAL_NS) {
+                st.overridesDirty = false
+                st.pose = AvatarRig.computePose(
+                    avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
+                    motion = AvatarMotionPose.STAND,
+                    phaseSeconds = st.phaseSeconds,
+                    jointPosOverrides = st.jointPosOverrides,
+                )
+                st.poseRevision++
+                st.lastSkinNanos = nowNanos
+            }
+        }
+    }
+
+    private fun processAvatar(
+        o: SimObject,
+        attachments: List<SimObject>,
+        scene: SceneStore,
+        dt: Float,
+        nowNanos: Long,
+        ownAvatarId: UUID?,
+        cameraPos: Vec3?,
+        readyAttachmentIds: Set<Long>?,
+    ) {
+        val wt = scene.worldTransform(o) ?: return
+        val pos = wt.first
+        val appState = scene.avatarAppearance(o.fullId)
+        val hidden = AvatarAppearanceResolver.hiddenClassicSlots(attachments, readyAttachmentIds = readyAttachmentIds)
+
+        val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
+        val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
+        val report = AvatarComplexity.evaluate(
+            avatar = o,
+            bodyAttachments = attachments,
+            maxComplexity = maxAvatarComplexity,
+            isSelf = isSelf,
+            override = override,
+        )
+
+        val existing = states[o.localId]
+        if (existing == null) {
+            val rawMotion = AvatarAnimations.classify(appState?.animations.orEmpty(), 0f)
+            val motion = resolveSeatedMotion(o, rawMotion)
+            val vpBytes = appState?.visualParams ?: ByteArray(0)
+            val morph = VisualParams.decode(vpBytes)
+            val player = AnimationPlayer()
+            val blended = stepAnimations(
+                player,
+                appState?.animations.orEmpty(),
+                0f,
+                baseRotations = AvatarRig.proceduralLocalRotations(motion, 0f),
+            )
+            val overrides = avatarJointOverrides[o.localId].orEmpty()
+            val pose = AvatarRig.computePose(
+                avatarScaleZ = o.scale.z,
+                hoverZ = appState?.hoverHeight?.z ?: 0f,
+                motion = motion,
+                phaseSeconds = 0f,
+                blendedPose = blended,
+                shapeMorph = morph,
+                jointPosOverrides = overrides,
+            )
+            states[o.localId] = AvatarState(
+                localId = o.localId,
+                fullId = o.fullId,
+                lastPos = pos,
+                motion = motion,
+                pose = pose,
+                hiddenClassicSlots = hidden,
+                poseRevision = 1L,
+                lastSkinNanos = nowNanos,
+                animPlayer = player,
+                cachedParamsHash = vpBytes.contentHashCode(),
+                shapeMorph = morph,
+                complexity = report,
+                jellyDolled = report.isJellyDoll,
+                jointPosOverrides = overrides,
+            )
+        } else {
+            existing.fullId = o.fullId
+            existing.complexity = report
+            existing.jellyDolled = report.isJellyDoll
+            val dx = pos.x - existing.lastPos.x
+            val dy = pos.y - existing.lastPos.y
+            val instantSpeed = if (dt > 1e-4f) sqrt(dx * dx + dy * dy) / dt else 0f
+            existing.speedMps = existing.speedMps * 0.78f + instantSpeed.coerceAtMost(12f) * 0.22f
+            existing.lastPos = pos
+            existing.hiddenClassicSlots = hidden
+
+            val vpBytes = appState?.visualParams ?: ByteArray(0)
+            val vpHash = vpBytes.contentHashCode()
+            var morphChanged = false
+            if (vpHash != existing.cachedParamsHash) {
+                existing.cachedParamsHash = vpHash
+                existing.shapeMorph = VisualParams.decode(vpBytes)
+                morphChanged = true
+            }
+
+            val activeAnimIds = appState?.animations.orEmpty()
+            val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
+            val motion = resolveSeatedMotion(o, rawMotion)
+            val motionChanged = motion != existing.motion
+            existing.motion = motion
+            existing.phaseSeconds += dt
+
+            val camDistSq = if (cameraPos != null) {
+                val cx = pos.x - cameraPos.x
+                val cy = pos.y - cameraPos.y
+                val cz = pos.z - cameraPos.z
+                cx * cx + cy * cy + cz * cz
+            } else 0f
+            val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
+            val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
+            val baseCadence = when {
+                isSelf && isActive -> SELF_ACTIVE_SKIN_INTERVAL_NS
+                isActive -> ACTIVE_SKIN_INTERVAL_NS
+                else -> IDLE_SKIN_INTERVAL_NS
+            }
+            val cadence = when {
+                isSelf -> baseCadence
+                camDistSq > 32f * 32f -> baseCadence * 3L
+                camDistSq > 16f * 16f -> baseCadence * 2L
+                else -> baseCadence
+            }
+
+            if (motionChanged || morphChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
+                existing.overridesDirty = false
+                val blended = stepAnimations(
+                    existing.animPlayer,
+                    activeAnimIds,
+                    existing.phaseSeconds,
+                    baseRotations = AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds),
+                )
+                existing.pose = AvatarRig.computePose(
+                    avatarScaleZ = o.scale.z,
+                    hoverZ = appState?.hoverHeight?.z ?: 0f,
+                    motion = motion,
+                    phaseSeconds = existing.phaseSeconds,
+                    blendedPose = blended,
+                    shapeMorph = existing.shapeMorph,
+                    jointPosOverrides = existing.jointPosOverrides,
+                )
+                existing.poseRevision++
+                existing.lastSkinNanos = nowNanos
+            }
+        }
+    }
+
+    private fun stepAnimations(
+        player: AnimationPlayer,
+        animIds: List<UUID>,
+        nowSec: Float,
+        baseRotations: Map<String, Quat> = emptyMap(),
+    ): BlendedPose? {
         val fetcher = animFetcher ?: return null
         player.syncActive(animIds, nowSec)
         if (player.trackIds().isEmpty()) return null
@@ -283,8 +362,8 @@ class SharedAvatarPoseCoordinator(
             fetcher.peek(id)?.let { clips[id] = it }
         }
         if (clips.isEmpty()) return null
-        val pose = player.evaluate(nowSec) { clips[it] }
-        return if (pose.rotations.isEmpty() && pose.positions.isEmpty()) null else pose
+        val pose = player.evaluate(nowSec, baseRotations = baseRotations) { clips[it] }
+        return if (pose.rotations.isEmpty() && pose.positions.isEmpty() && pose.constraints.isEmpty()) null else pose
     }
 
     fun stateFor(avatarLocalId: Long): AvatarState? = states[avatarLocalId]
@@ -301,6 +380,28 @@ class SharedAvatarPoseCoordinator(
         val st = states[avatarLocalId] ?: return false
         if (st.jellyDolled) return false
         return st.hiddenClassicSlots.contains(bakedSlot)
+    }
+
+    /**
+     * Recompute BoM hidden classic body slots against the currently drawn attachments using
+     * [SceneStore]'s indexed per-avatar attachment buckets ($O(\text{avatars} + \text{attachments})$).
+     */
+    fun refreshHiddenClassicSlots(
+        scene: SceneStore,
+        readyAttachmentIds: Set<Long>,
+    ): Set<Long> {
+        val changed = HashSet<Long>()
+        for ((avatarLocalId, st) in states) {
+            val next = AvatarAppearanceResolver.hiddenClassicSlots(
+                scene.bodyAttachmentsOf(avatarLocalId),
+                readyAttachmentIds = readyAttachmentIds,
+            )
+            if (next != st.hiddenClassicSlots) {
+                st.hiddenClassicSlots = next
+                changed += avatarLocalId
+            }
+        }
+        return changed
     }
 
     /**

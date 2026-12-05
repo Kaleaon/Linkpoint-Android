@@ -648,21 +648,24 @@ object MeshSkinner {
     fun palette(skin: LlMesh.MeshSkin, pose: AvatarPose): Array<FloatArray> {
         val pelvis = pose.pelvisMatrix()
         val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
+        val referenceUnitScale = detectReferenceUnitScale(skin)
         val tmp = FloatArray(16)
         val scaledJoint = FloatArray(16)
         return Array(skin.jointNames.size) { j ->
-            val name = skin.jointNames[j]
-            val jointIdx = AvatarRig.JOINT_INDEX[name]
-            val jointWorld = if (jointIdx != null) pose.jointMatrix(name) else null
+            val resolvedName = resolveJointAlias(skin.jointNames[j])
+            val jointIdx = AvatarRig.JOINT_INDEX[resolvedName]
+            val jointWorld = if (jointIdx != null) pose.jointMatrix(resolvedName) else null
             val mat = if (jointWorld != null) {
                 val ibm = skin.inverseBind[j]
+                mul4(ibm, skin.bindShape, tmp)
                 val effectiveJoint = applyCollisionVolumeBaseScaleIfNeeded(
                     jointWorld = jointWorld,
                     jointDef = AvatarRig.JOINTS[jointIdx!!],
                     inverseBind = ibm,
+                    combinedBind = tmp,
+                    referenceUnitScale = referenceUnitScale,
                     out = scaledJoint,
                 )
-                mul4(ibm, skin.bindShape, tmp)
                 mul4(effectiveJoint, tmp)
             } else {
                 mul4(skin.inverseBind[j], skin.bindShape, tmp)
@@ -671,30 +674,112 @@ object MeshSkinner {
             if (pelvisOff != 0f) {
                 mat[14] += pelvisOff * pose.heightScale
             }
+            // Enforce affine row 3 so GPU matrix skinning strictly matches 3x4 CPU skinning even
+            // when a mesh asset contains malformed row-3 entries in bind_shape/inverse_bind.
+            mat[3] = 0f
+            mat[7] = 0f
+            mat[11] = 0f
+            mat[15] = 1f
             mat
         }
     }
 
+    private fun resolveJointAlias(name: String): String = when (name) {
+        "BACK" -> "UPPER_BACK"
+        else -> name
+    }
+
+    private fun rowNorm(m: FloatArray, row: Int): Float {
+        val a = m[row]
+        val b = m[4 + row]
+        val c = m[8 + row]
+        return sqrt(a * a + b * b + c * c)
+    }
+
+    /**
+     * Infer the unit scale `u` embedded in [skin]'s `inverseBind` matrices (e.g. `1.0` for meters,
+     * `0.01` for cm-authored Maya/3dsMax/ZBrush meshes, `0.0254` for inches):
+     * 1. Prefer the median mean-row-norm of standard skeleton (`m*`) joints in the same skin, whose
+     *    rest scale is `(1, 1, 1)`.
+     * 2. If the mesh is weighted solely to collision volumes, detect non-uniform collision volumes
+     *    whose row-norm anisotropy collapses to ~1.0 when multiplied by `jointDef.scale`, yielding `u`
+     *    for both anisotropic and isotropic (`LEFT_PEC`/`RIGHT_PEC`/`NECK`) collision volumes in the
+     *    same skin.
+     */
+    private fun detectReferenceUnitScale(skin: LlMesh.MeshSkin): Float {
+        val standardScales = ArrayList<Float>()
+        val inferredScales = ArrayList<Float>()
+        for (j in skin.jointNames.indices) {
+            val resolvedName = resolveJointAlias(skin.jointNames[j])
+            val jointIdx = AvatarRig.JOINT_INDEX[resolvedName] ?: continue
+            val jDef = AvatarRig.JOINTS[jointIdx]
+            val ibm = skin.inverseBind[j]
+            val r0 = rowNorm(ibm, 0)
+            val r1 = rowNorm(ibm, 1)
+            val r2 = rowNorm(ibm, 2)
+            if (!r0.isFinite() || !r1.isFinite() || !r2.isFinite()) continue
+            val sx = jDef.scale.x
+            val sy = jDef.scale.y
+            val sz = jDef.scale.z
+            if (sx == 1f && sy == 1f && sz == 1f) {
+                val mean = (r0 + r1 + r2) / 3f
+                if (mean > 1e-5f) standardScales += mean
+            } else {
+                val rawMin = minOf(r0, minOf(r1, r2))
+                val rawMax = maxOf(r0, maxOf(r1, r2))
+                if (rawMin > 1e-6f) {
+                    val rawRatio = rawMax / rawMin
+                    val s0 = r0 * sx
+                    val s1 = r1 * sy
+                    val s2 = r2 * sz
+                    val scaledMin = minOf(s0, minOf(s1, s2))
+                    val scaledMax = maxOf(s0, maxOf(s1, s2))
+                    val scaledRatio = if (scaledMin > 1e-6f) scaledMax / scaledMin else Float.MAX_VALUE
+                    if (rawRatio >= 1.12f && scaledRatio < rawRatio * 0.90f && scaledRatio <= 1.20f) {
+                        val inferred = (s0 + s1 + s2) / 3f
+                        if (inferred > 1e-5f) inferredScales += inferred
+                    }
+                }
+            }
+        }
+        val source = if (standardScales.isNotEmpty()) standardScales else inferredScales
+        if (source.isEmpty()) return 0f
+        source.sort()
+        return source[source.size / 2]
+    }
+
     /**
      * Detect whether a collision volume's `inverseBind` matrix carries the baked inverse of its
-     * `avatar_skeleton.xml` rest scale (`S_base^-1 * R^T * T^-1`, where row norms are >= 3.125)
-     * and, if so, post-multiply [jointWorld] by `diag(jointDef.scale)`. Non-collision bones and
-     * unit-scale inverse-bind matrices pass through untouched.
+     * `avatar_skeleton.xml` rest scale (`u * S_base^-1 * R^T * T^-1`) and, if so, post-multiply
+     * [jointWorld] by `diag(jointDef.scale)`. Non-collision bones and unit-scale inverse-bind
+     * matrices pass through untouched regardless of meter/cm/inch authoring units.
      */
     private fun applyCollisionVolumeBaseScaleIfNeeded(
         jointWorld: FloatArray,
         jointDef: AvatarRig.JointDef,
         inverseBind: FloatArray,
+        combinedBind: FloatArray,
+        referenceUnitScale: Float,
         out: FloatArray,
     ): FloatArray {
         val sx = jointDef.scale.x
         val sy = jointDef.scale.y
         val sz = jointDef.scale.z
         if (sx == 1f && sy == 1f && sz == 1f) return jointWorld
-        val r0 = sqrt(inverseBind[0] * inverseBind[0] + inverseBind[4] * inverseBind[4] + inverseBind[8] * inverseBind[8])
-        val r1 = sqrt(inverseBind[1] * inverseBind[1] + inverseBind[5] * inverseBind[5] + inverseBind[9] * inverseBind[9])
-        val r2 = sqrt(inverseBind[2] * inverseBind[2] + inverseBind[6] * inverseBind[6] + inverseBind[10] * inverseBind[10])
-        if (maxOf(r0, maxOf(r1, r2)) <= 1.5f) return jointWorld
+        val r0 = rowNorm(inverseBind, 0)
+        val r1 = rowNorm(inverseBind, 1)
+        val r2 = rowNorm(inverseBind, 2)
+        val maxRaw = maxOf(r0, maxOf(r1, r2))
+        val shouldApply = if (referenceUnitScale > 0f) {
+            maxRaw > referenceUnitScale * 1.5f
+        } else {
+            val maxCombined = maxOf(
+                rowNorm(combinedBind, 0),
+                maxOf(rowNorm(combinedBind, 1), rowNorm(combinedBind, 2)),
+            )
+            maxRaw > 1.5f || (maxCombined > 1.5f && maxRaw < 0.8f)
+        }
+        if (!shouldApply) return jointWorld
         out[0] = jointWorld[0] * sx; out[1] = jointWorld[1] * sx; out[2] = jointWorld[2] * sx; out[3] = jointWorld[3] * sx
         out[4] = jointWorld[4] * sy; out[5] = jointWorld[5] * sy; out[6] = jointWorld[6] * sy; out[7] = jointWorld[7] * sy
         out[8] = jointWorld[8] * sz; out[9] = jointWorld[9] * sz; out[10] = jointWorld[10] * sz; out[11] = jointWorld[11] * sz

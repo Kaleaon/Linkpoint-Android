@@ -509,5 +509,49 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
         }
+
+    /** Sun/moon radial god rays shader pass toggle. */
+    var auroraGodRaysEnabled: Boolean
+        get() = sp.getBoolean("aurora_god_rays_enabled", true)
+        set(v) = sp.edit { putBoolean("aurora_god_rays_enabled", v) }
+
+    /** Crepuscular god-ray intensity multiplier in [0f, 1f]. */
+    var auroraGodRaysIntensity: Float
+        get() = sp.getFloat("aurora_god_rays_intensity", 0.65f).coerceIn(0f, 1f)
+        set(v) = sp.edit { putFloat("aurora_god_rays_intensity", v.coerceIn(0f, 1f)) }
+
+    /** Twilight/night northern lights sky dome aurora toggle. */
+    var auroraSkyEnabled: Boolean
+        get() = sp.getBoolean("aurora_sky_enabled", true)
+        set(v) = sp.edit { putBoolean("aurora_sky_enabled", v) }
+
+    /** Northern lights sky curtain intensity multiplier in [0f, 1f]. */
+    var auroraSkyIntensity: Float
+        get() = sp.getFloat("aurora_sky_intensity", 0.55f).coerceIn(0f, 1f)
+        set(v) = sp.edit { putFloat("aurora_sky_intensity", v.coerceIn(0f, 1f)) }
+
+    /** Atmospheric height/inscatter fog density multiplier in [0f, 2f]. */
+    var auroraFogDensityMultiplier: Float
+        get() = sp.getFloat("aurora_fog_density_multiplier", 1.0f).coerceIn(0f, 2f)
+        set(v) = sp.edit { putFloat("aurora_fog_density_multiplier", v.coerceIn(0f, 2f)) }
+
+    /** Bloom glow strength multiplier in [0f, 1.5f]. */
+    var auroraBloomStrength: Float
+        get() = sp.getFloat("aurora_bloom_strength", 0.55f).coerceIn(0f, 1.5f)
+        set(v) = sp.edit { putFloat("aurora_bloom_strength", v.coerceIn(0f, 1.5f)) }
+
+    /** Progressive avatar/attachment streaming priority toggle. */
+    var auroraProgressiveAvatarStreaming: Boolean
+        get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
+        set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
+
+    /** Saved quick hover-height offset in meters (`-0.50..+0.50`) per avatar UUID. */
+    fun avatarHoverHeight(avatarId: UUID): Float =
+        sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
+
+    fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
+        sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
+    }
 }
+
 

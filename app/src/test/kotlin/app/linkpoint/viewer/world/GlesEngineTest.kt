@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -48,7 +49,7 @@ class GlesEngineTest {
 
     @Test
     fun shaderCatalogProvidesCompleteEs3AndEs2PairsForEveryProgram() {
-        assertEquals(8, GlesShaderProgramId.entries.size)
+        assertEquals(10, GlesShaderProgramId.entries.size)
         for (id in GlesShaderProgramId.entries) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
@@ -145,5 +146,62 @@ class GlesEngineTest {
         assertTrue("GraphicsSettingsSection must expose RenderEngineBackend radio selector", graphics.contains("settings_render_engine_"))
         assertTrue("GraphicsSettingsSection must use ThemedRadioRow for engine options", graphics.contains("ThemedRadioRow("))
         assertFalse("GraphicsSettingsSection must not hardcode Color(0x literals", graphics.contains("Color(0x"))
+    }
+
+    @Test
+    fun riggedMeshShadersStayWithinEs3UniformBudgetAndWireBomParity() {
+        // uBones[N] (4*N) + uViewProj (4) + uModel (4) + uUvTransform (1) + uUvRot (1) <= 256 ES 3.0 minimum.
+        val es3VertexUniformVectors = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 4 + 10
+        assertTrue(
+            "ES3 RIGGED_MESH vertex uniform count ($es3VertexUniformVectors) must stay <= 256",
+            es3VertexUniformVectors <= 256,
+        )
+
+        for (useEs3 in listOf(true, false)) {
+            val rigged = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = useEs3)
+            val label = if (useEs3) "ES3" else "ES2"
+            assertTrue("$label RIGGED_MESH must round joint indices with + 0.5", rigged.vertexSource.contains("aJoints.x + 0.5"))
+            assertTrue("$label RIGGED_MESH must enforce affine w = 1.0 before uModel", rigged.vertexSource.contains("uModel * vec4(skinnedPos, 1.0)"))
+            assertTrue("$label RIGGED_MESH must guard normal normalization against zero length", rigged.vertexSource.contains("skinNrmLen > 1e-5"))
+        }
+
+        val shaderLib = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt")
+        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
+        assertTrue("GlesWorldRenderer must require all faces rigged for GPU skinning", glesRenderer.contains("decoded.faces.all { it.isRigged }"))
+        assertTrue("GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT", glesRenderer.contains("AvatarBodyMesh.FACE_TO_BAKED_SLOT"))
+        assertTrue("GlesWorldRenderer must resolve BoM textures via AvatarAppearanceResolver", glesRenderer.contains("AvatarAppearanceResolver.resolveTexture("))
+        assertTrue("GlesWorldRenderer must apply shared transparent-face hiding", glesRenderer.contains("WorldRenderOptimization.shouldHideTransparentFace("))
+    }
+
+    @Test
+    fun auroraMaterialsAndControlsHaveBackendParityContracts() {
+        val auroraMat = MatFileParser.parse(readAppSource("src/main/assets/materials/aurora_sky.mat"))
+        assertEquals("aurora_sky", auroraMat.name)
+        assertEquals("unlit", auroraMat.shadingModel)
+        assertEquals("add", auroraMat.blending)
+        assertEquals(listOf("direction"), auroraMat.variables)
+        assertTrue(auroraMat.parameters.any { it.name == "uAuroraStrength" })
+
+        val godRaysMat = MatFileParser.parse(readAppSource("src/main/assets/materials/god_rays.mat"))
+        assertEquals("god_rays", godRaysMat.name)
+        assertEquals("unlit", godRaysMat.shadingModel)
+        assertEquals("add", godRaysMat.blending)
+        assertEquals(listOf("uv0"), godRaysMat.requires)
+        assertTrue(godRaysMat.parameters.any { it.name == "uRayStrength" })
+
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val phototools = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val filamentRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+
+        assertTrue("WorldScreen must expose quick Hover chip", worldScreen.contains("world_hover_chip"))
+        assertTrue("WorldScreen must sync auroraSettings", worldScreen.contains("renderer.auroraSettings = auroraSettings"))
+        assertTrue("GraphicsSettingsSection must toggle progressive avatar streaming", graphics.contains("settings_progressive_avatar_toggle"))
+        assertTrue("GraphicsSettingsSection must toggle god rays", graphics.contains("settings_god_rays_toggle"))
+        assertTrue("PhototoolsDrawer must expose Force Sky Aurora Preview", phototools.contains("phototools_aurora_preview"))
+        assertTrue("Filament WorldRenderer must evaluate AuroraAtmosphere", filamentRenderer.contains("AuroraAtmosphere.evaluate("))
+        assertTrue("GLES GlesWorldRenderer must evaluate AuroraAtmosphere", glesRenderer.contains("AuroraAtmosphere.evaluate("))
     }
 }

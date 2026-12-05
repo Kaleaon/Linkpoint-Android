@@ -22,6 +22,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -192,7 +194,13 @@ class ViewerHost(
         muteCacheStore = prefs.muteCacheStore,
         assetDiskCache = caches.meshesAssets,
     )
-    val textures = TextureFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.textures)
+    val textures = TextureFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["GetTexture"] },
+        diskCache = caches.textures,
+        generateCpuMipChain = false,
+    )
     val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
     val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
@@ -278,6 +286,10 @@ class ViewerHost(
     val predictivePreloader = PredictiveTexturePreloader().apply {
         enabled = prefs.predictiveTexturePreloading
     }
+    /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
+    val sharedRenderPool = SharedRenderResourcePool().apply {
+        updateVramBudgetMb(prefs.vramBudgetMb)
+    }
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
     val predictivePreloadTelemetry: StateFlow<PredictivePreloadTelemetry> get() = predictivePreloader.telemetry
     /** User-saved named Second Life–style graphics presets. */
@@ -310,6 +322,22 @@ class ViewerHost(
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+    /** Aurora-Viewer shader, god-rays, sky-aurora, fog, bloom, and progressive streaming config. */
+    val auroraSettings = MutableStateFlow(
+        AuroraRenderSettings(
+            godRaysEnabled = prefs.auroraGodRaysEnabled,
+            godRaysIntensity = prefs.auroraGodRaysIntensity,
+            skyAuroraEnabled = prefs.auroraSkyEnabled,
+            skyAuroraIntensity = prefs.auroraSkyIntensity,
+            skyAuroraForcePreview = false,
+            fogDensityMultiplier = prefs.auroraFogDensityMultiplier,
+            bloomStrength = prefs.auroraBloomStrength,
+            progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
+        ).normalized(),
+    )
+    /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
+    val localHoverHeight = MutableStateFlow(0f)
+    private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
     init {
         session.voice.engine = voiceEngine
@@ -319,7 +347,7 @@ class ViewerHost(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
             selfIdProvider = { session.selfId },
             hooks = AvatarPrefetchHooks(
-                requestMesh = { meshes.request(it) },
+                requestMesh = { meshes.request(it, highPriority = auroraSettings.value.progressiveAvatarStreaming) },
                 requestMaterial = { materials.request(it) },
                 peekMaterial = { materials.peek(it) },
                 // Warm raw J2K into disk cache + lightweight 128px preview instead of decoding
@@ -363,11 +391,23 @@ class ViewerHost(
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.CONNECTED) {
                     bugReporter.onLoginCompleted()
+                    val selfId = session.selfId
+                    if (selfId != null) {
+                        val savedHover = prefs.avatarHoverHeight(selfId)
+                        localHoverHeight.value = savedHover
+                        session.setLocalHoverHeight(
+                            zMeters = savedHover,
+                            syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
+                        )
+                    }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    hoverSyncJob?.cancel()
+                    localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    sharedRenderPool.clear()
                 }
             }
         }
@@ -755,6 +795,7 @@ class ViewerHost(
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
+        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -822,6 +863,64 @@ class ViewerHost(
     fun setKeepWorldSceneInBackground(enabled: Boolean) {
         prefs.keepWorldSceneInBackground = enabled
         keepWorldSceneInBackground.value = enabled
+    }
+
+    fun setAuroraGodRaysEnabled(enabled: Boolean) {
+        prefs.auroraGodRaysEnabled = enabled
+        auroraSettings.update { it.copy(godRaysEnabled = enabled).normalized() }
+    }
+
+    fun setAuroraGodRaysIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.auroraGodRaysIntensity = clamped
+        auroraSettings.update { it.copy(godRaysIntensity = clamped).normalized() }
+    }
+
+    fun setAuroraSkyEnabled(enabled: Boolean) {
+        prefs.auroraSkyEnabled = enabled
+        auroraSettings.update { it.copy(skyAuroraEnabled = enabled).normalized() }
+    }
+
+    fun setAuroraSkyIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.auroraSkyIntensity = clamped
+        auroraSettings.update { it.copy(skyAuroraIntensity = clamped).normalized() }
+    }
+
+    fun setAuroraSkyForcePreview(preview: Boolean) {
+        auroraSettings.update { it.copy(skyAuroraForcePreview = preview).normalized() }
+    }
+
+    fun setAuroraFogDensityMultiplier(multiplier: Float) {
+        val clamped = multiplier.coerceIn(0f, 2f)
+        prefs.auroraFogDensityMultiplier = clamped
+        auroraSettings.update { it.copy(fogDensityMultiplier = clamped).normalized() }
+    }
+
+    fun setAuroraBloomStrength(strength: Float) {
+        val clamped = strength.coerceIn(0f, 1.5f)
+        prefs.auroraBloomStrength = clamped
+        auroraSettings.update { it.copy(bloomStrength = clamped).normalized() }
+    }
+
+    fun setAuroraProgressiveAvatarStreaming(enabled: Boolean) {
+        prefs.auroraProgressiveAvatarStreaming = enabled
+        auroraSettings.update { it.copy(progressiveAvatarStreaming = enabled).normalized() }
+    }
+
+    fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {
+        val raw = zMeters.coerceIn(-0.5f, 0.5f)
+        val clamped = if (kotlin.math.abs(raw) < 0.004f) 0f else raw
+        localHoverHeight.value = clamped
+        session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
+        session.setLocalHoverHeight(clamped, syncToGrid = syncImmediately)
+        hoverSyncJob?.cancel()
+        if (!syncImmediately) {
+            hoverSyncJob = scope.launch {
+                kotlinx.coroutines.delay(220L)
+                session.setLocalHoverHeight(clamped, syncToGrid = true)
+            }
+        }
     }
 
     fun setRenderEngineBackend(backend: RenderEngineBackend) {
@@ -1304,6 +1403,7 @@ class ViewerHost(
     fun trimMemory(aggressive: Boolean) {
         textures.trimMemory()
         sculpts.trimMemory()
+        sharedRenderPool.trimMemory(aggressive)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()

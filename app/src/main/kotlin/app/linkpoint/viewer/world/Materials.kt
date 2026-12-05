@@ -158,6 +158,10 @@ class Materials(private val engine: Engine, private val context: Context) {
     val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
     /** GPU-skinned PBR lit material compiled natively on mobile via filamat-android (cached as .filamat). */
     val primLitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
+    /** Night/twilight sky aurora curtains compiled natively on mobile via filamat-android. */
+    val auroraSky: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
+    /** Sun/moon screen-space radial god rays compiled natively on mobile via filamat-android. */
+    val godRays: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
@@ -817,5 +821,7 @@ class Materials(private val engine: Engine, private val context: Context) {
         for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
         beacon?.let { engine.destroyMaterial(it) }
         primLitSkinned?.let { engine.destroyMaterial(it) }
+        auroraSky?.let { engine.destroyMaterial(it) }
+        godRays?.let { engine.destroyMaterial(it) }
     }
 }

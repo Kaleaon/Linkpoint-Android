@@ -43,6 +43,8 @@ data class GlesDrawItem<T>(
     val boneMatrices: FloatArray? = null,
     val boneCount: Int = 0,
     val distSq: Float = 0f,
+    /** Groups rigged faces sharing the same avatar/animesh skeleton so BoneUniforms UBO uploads once. */
+    val skeletonGroupKey: Long = 0L,
 )
 
 /** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> alpha passes. */
@@ -53,8 +55,8 @@ data class GlesDrawListBuckets<T>(
 
 /**
  * Pure-Kotlin draw-list planner modeled on Lumiya's `DrawList` pipeline:
- * - Opaque faces are sorted front-to-back (early-Z efficiency) with secondary grouping by
- *   shader path (`isRigged`, `fullbright`) and bound texture ID to minimize GL state churn.
+ * - Opaque faces are sorted by shader path (`isRigged`, `skeletonGroupKey`, `fullbright`),
+ *   front-to-back distance (early-Z efficiency), and bound texture ID to minimize GL state churn.
  * - Transparent faces are sorted strictly back-to-front (`distSq` descending) for accurate alpha blending.
  * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS] nearest active lights are selected per frame.
  */
@@ -72,6 +74,7 @@ object GlesDrawListPlanner {
         }
         opaque.sortWith(
             compareBy<GlesDrawItem<T>> { it.isRigged }
+                .thenBy { it.skeletonGroupKey }
                 .thenBy { it.fullbright }
                 .thenBy { it.distSq }
                 .thenBy { it.textureGlId },
@@ -99,5 +102,84 @@ object GlesDrawListPlanner {
             }
             .take(maxLights)
             .toList()
+    }
+}
+
+/**
+ * Retained dirty-invalidated draw-list cache that skips redundant per-frame `GlesDrawItem`
+ * reconstruction & sorting whenever scene state, textures, and camera cell haven't changed.
+ */
+class RetainedGlesDrawCache<T>(
+    private val cameraCellMeters: Float = DEFAULT_CAMERA_CELL_METERS,
+) {
+    private var cachedBuckets: GlesDrawListBuckets<T>? = null
+    private var lastSceneVersion: Long = -1L
+    private var lastGlowOn: Boolean = true
+    private var lastCamCellX: Int = Int.MIN_VALUE
+    private var lastCamCellY: Int = Int.MIN_VALUE
+    private var lastCamCellZ: Int = Int.MIN_VALUE
+    private var dirty: Boolean = true
+
+    var reuseHits: Long = 0L
+        private set
+    var rebuildCount: Long = 0L
+        private set
+
+    fun invalidate() {
+        dirty = true
+    }
+
+    fun getOrRebuild(
+        sceneVersion: Long,
+        glowOn: Boolean,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        hasPendingTextures: Boolean,
+        builder: () -> List<GlesDrawItem<T>>,
+    ): GlesDrawListBuckets<T> {
+        val cellSize = cameraCellMeters.coerceAtLeast(0.1f)
+        val cx = kotlin.math.floor((camX / cellSize).toDouble()).toInt()
+        val cy = kotlin.math.floor((camY / cellSize).toDouble()).toInt()
+        val cz = kotlin.math.floor((camZ / cellSize).toDouble()).toInt()
+
+        val existing = cachedBuckets
+        if (!dirty &&
+            existing != null &&
+            !hasPendingTextures &&
+            sceneVersion == lastSceneVersion &&
+            glowOn == lastGlowOn &&
+            cx == lastCamCellX &&
+            cy == lastCamCellY &&
+            cz == lastCamCellZ
+        ) {
+            reuseHits++
+            return existing
+        }
+
+        val items = builder()
+        val planned = GlesDrawListPlanner.planDrawLists(items)
+        cachedBuckets = planned
+        lastSceneVersion = sceneVersion
+        lastGlowOn = glowOn
+        lastCamCellX = cx
+        lastCamCellY = cy
+        lastCamCellZ = cz
+        dirty = hasPendingTextures
+        rebuildCount++
+        return planned
+    }
+
+    fun clear() {
+        cachedBuckets = null
+        lastSceneVersion = -1L
+        lastCamCellX = Int.MIN_VALUE
+        lastCamCellY = Int.MIN_VALUE
+        lastCamCellZ = Int.MIN_VALUE
+        dirty = true
+    }
+
+    companion object {
+        const val DEFAULT_CAMERA_CELL_METERS = 0.5f
     }
 }

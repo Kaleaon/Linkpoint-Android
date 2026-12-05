@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.IndexBuffer
@@ -66,19 +67,22 @@ object Geometry {
         return MeshFace(f.faceIndex, p, n, f.uvs, idx, f.skinJoints, f.skinWeights)
     }
 
-    /** Pooled direct scratch slabs for synchronous SurfaceOrientation packing (avoids 5 native allocations per mesh/skin update). */
-    private val scratchPool = NativeBufferPool(
+    /** Fallback pooled direct scratch slabs when callers do not supply a shared pool. */
+    private val defaultScratchPool = NativeBufferPool(
         minSlabBytes = 4 * 1024,
         maxRetainedSlabBytes = 2 * 1024 * 1024,
         maxTotalRetainedBytes = 8L * 1024L * 1024L,
     )
 
-    /** Release retained native scratch slabs when tearing down the renderer. */
+    /** Release retained fallback native scratch slabs when tearing down the renderer. */
     fun releaseScratchBuffers() {
-        scratchPool.clear()
+        defaultScratchPool.clear()
     }
 
-    private fun packVertices(f: MeshFace): Pair<ByteBuffer, Box> {
+    private fun packVertices(
+        f: MeshFace,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): Triple<ByteBuffer, FloatArray, FloatArray> {
         val n = f.vertexCount
         val quats = scratchPool.acquire(n * 4 * 2)
         val normals = scratchPool.acquire(n * 12)
@@ -127,7 +131,7 @@ object Geometry {
             data.flip()
             val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
             val h = floatArrayOf(((maxX - minX) / 2).coerceAtLeast(1e-4f), ((maxY - minY) / 2).coerceAtLeast(1e-4f), ((maxZ - minZ) / 2).coerceAtLeast(1e-4f))
-            return data to Box(c[0], c[1], c[2], h[0], h[1], h[2])
+            return Triple(data, c, h)
         } finally {
             scratchPool.release(triBuf)
             scratchPool.release(uvBuf)
@@ -137,43 +141,43 @@ object Geometry {
         }
     }
 
-    private fun buildIndexBuffer(engine: Engine, f: MeshFace): IndexBuffer {
+    private fun packIndexBuffer(f: MeshFace): Pair<ByteBuffer, Boolean> {
         val big = f.vertexCount > 65535
         val ibData = ByteBuffer.allocateDirect(f.indices.size * if (big) 4 else 2).order(ByteOrder.nativeOrder())
         if (big) for (i in f.indices) ibData.putInt(i) else for (i in f.indices) ibData.putShort(i.toShort())
         ibData.flip()
-        val ib = IndexBuffer.Builder().indexCount(f.indices.size)
-            .bufferType(if (big) IndexBuffer.Builder.IndexType.UINT else IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        ib.setBuffer(engine, ibData)
-        return ib
+        return ibData to big
     }
 
-    /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and UV. */
-    fun upload(engine: Engine, f: MeshFace): GpuFace {
-        val n = f.vertexCount
-        val (data, bounds) = packVertices(f)
-
-        val vb = VertexBuffer.Builder()
-            .bufferCount(1).vertexCount(n)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, STRIDE)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, STRIDE)
-            .normalized(VertexBuffer.VertexAttribute.TANGENTS)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 20, STRIDE)
-            .build(engine)
-        vb.setBufferAt(engine, 0, data)
-
-        val ib = buildIndexBuffer(engine, f)
-        return GpuFace(vb, ib, f.indices.size, bounds, f.faceIndex, n, isGpuSkinned = false)
+    /** Pack a static [MeshFace] into reusable direct buffers for Filament (and shared pool retention). */
+    fun packStaticFace(
+        f: MeshFace,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): PackedFilamentMeshFace {
+        val (data, c, h) = packVertices(f, scratchPool)
+        val (ibData, big) = packIndexBuffer(f)
+        return PackedFilamentMeshFace(
+            faceIndex = f.faceIndex,
+            vertexCount = f.vertexCount,
+            indexCount = f.indices.size,
+            isGpuSkinned = false,
+            useUintIndices = big,
+            vertexBuffer = data,
+            skinBuffer = null,
+            indexBuffer = ibData,
+            boundsCenter = c,
+            boundsHalfExtents = h,
+        )
     }
 
-    /**
-     * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and `BONE_WEIGHTS`
-     * (`FLOAT4`) attributes so Filament skins vertices directly in the vertex shader via
-     * `RenderableManager.setBonesAsMatrices(...)` with zero per-frame CPU vertex copies.
-     */
-    fun uploadRigged(engine: Engine, f: MeshFace, maxBoneIndex: Int): GpuFace {
+    /** Pack a bind-pose rigged [MeshFace] into reusable direct buffers for Filament GPU skinning. */
+    fun packRiggedFace(
+        f: MeshFace,
+        maxBoneIndex: Int,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): PackedFilamentMeshFace {
         val n = f.vertexCount
-        val (data, bounds) = packVertices(f)
+        val (data, c, h) = packVertices(f, scratchPool)
         val joints = f.skinJoints
         val weights = f.skinWeights
         val skinData = ByteBuffer.allocateDirect(n * SKIN_STRIDE).order(ByteOrder.nativeOrder())
@@ -199,33 +203,94 @@ object Geometry {
             skinData.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
         }
         skinData.flip()
+        val (ibData, big) = packIndexBuffer(f)
+        val paddedHalf = floatArrayOf(
+            (h[0] + 0.5f).coerceAtLeast(1.0f),
+            (h[1] + 0.5f).coerceAtLeast(1.0f),
+            (h[2] + 0.5f).coerceAtLeast(1.2f),
+        )
+        return PackedFilamentMeshFace(
+            faceIndex = f.faceIndex,
+            vertexCount = n,
+            indexCount = f.indices.size,
+            isGpuSkinned = true,
+            useUintIndices = big,
+            vertexBuffer = data,
+            skinBuffer = skinData,
+            indexBuffer = ibData,
+            boundsCenter = c,
+            boundsHalfExtents = paddedHalf,
+        )
+    }
 
-        val vb = VertexBuffer.Builder()
-            .bufferCount(2).vertexCount(n)
+    /** Upload a pre-packed [PackedFilamentMeshFace] directly into Filament GPU buffers. */
+    fun uploadPacked(engine: Engine, packed: PackedFilamentMeshFace): GpuFace {
+        val vbBuilder = VertexBuffer.Builder()
+            .bufferCount(if (packed.isGpuSkinned) 2 else 1)
+            .vertexCount(packed.vertexCount)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, STRIDE)
             .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.SHORT4, 12, STRIDE)
             .normalized(VertexBuffer.VertexAttribute.TANGENTS)
             .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 20, STRIDE)
-            .attribute(VertexBuffer.VertexAttribute.BONE_INDICES, 1, VertexBuffer.AttributeType.UBYTE4, 0, SKIN_STRIDE)
-            .attribute(VertexBuffer.VertexAttribute.BONE_WEIGHTS, 1, VertexBuffer.AttributeType.FLOAT4, 4, SKIN_STRIDE)
+        if (packed.isGpuSkinned) {
+            vbBuilder
+                .attribute(VertexBuffer.VertexAttribute.BONE_INDICES, 1, VertexBuffer.AttributeType.UBYTE4, 0, SKIN_STRIDE)
+                .attribute(VertexBuffer.VertexAttribute.BONE_WEIGHTS, 1, VertexBuffer.AttributeType.FLOAT4, 4, SKIN_STRIDE)
+        }
+        val vb = vbBuilder.build(engine)
+        vb.setBufferAt(engine, 0, packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder()))
+        val skin = packed.skinBuffer
+        if (packed.isGpuSkinned && skin != null) {
+            vb.setBufferAt(engine, 1, skin.duplicate().order(ByteOrder.nativeOrder()))
+        }
+        val ib = IndexBuffer.Builder()
+            .indexCount(packed.indexCount)
+            .bufferType(if (packed.useUintIndices) IndexBuffer.Builder.IndexType.UINT else IndexBuffer.Builder.IndexType.USHORT)
             .build(engine)
-        vb.setBufferAt(engine, 0, data)
-        vb.setBufferAt(engine, 1, skinData)
-
-        val ib = buildIndexBuffer(engine, f)
-        // Expand bounding box slightly so skinned limbs are never aggressively frustum-culled.
-        val c = bounds.center
-        val h = bounds.halfExtent
-        val padded = Box(c[0], c[1], c[2], (h[0] + 0.5f).coerceAtLeast(1.0f), (h[1] + 0.5f).coerceAtLeast(1.0f), (h[2] + 0.5f).coerceAtLeast(1.2f))
-        return GpuFace(vb, ib, f.indices.size, padded, f.faceIndex, n, isGpuSkinned = true)
+        ib.setBuffer(engine, packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder()))
+        val c = packed.boundsCenter
+        val h = packed.boundsHalfExtents
+        return GpuFace(
+            vb = vb,
+            ib = ib,
+            indexCount = packed.indexCount,
+            bounds = Box(c[0], c[1], c[2], h[0], h[1], h[2]),
+            faceIndex = packed.faceIndex,
+            vertexCount = packed.vertexCount,
+            isGpuSkinned = packed.isGpuSkinned,
+        )
     }
 
+    /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and UV. */
+    fun upload(
+        engine: Engine,
+        f: MeshFace,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): GpuFace = uploadPacked(engine, packStaticFace(f, scratchPool))
+
+    /**
+     * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and `BONE_WEIGHTS`
+     * (`FLOAT4`) attributes so Filament skins vertices directly in the vertex shader via
+     * `RenderableManager.setBonesAsMatrices(...)` with zero per-frame CPU vertex copies.
+     */
+    fun uploadRigged(
+        engine: Engine,
+        f: MeshFace,
+        maxBoneIndex: Int,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): GpuFace = uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
+
     /** Re-upload skinned vertex positions and normals into an existing [GpuFace] without recreating buffers. */
-    fun updateVertices(engine: Engine, gpuFace: GpuFace, f: MeshFace): Box? {
+    fun updateVertices(
+        engine: Engine,
+        gpuFace: GpuFace,
+        f: MeshFace,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): Box? {
         if (f.vertexCount != gpuFace.vertexCount || f.vertexCount <= 0) return null
-        val (data, bounds) = packVertices(f)
+        val (data, c, h) = packVertices(f, scratchPool)
         gpuFace.vb.setBufferAt(engine, 0, data)
-        return bounds
+        return Box(c[0], c[1], c[2], h[0], h[1], h[2])
     }
 
     /** Column-major 4x4 for translate * rotate(quaternion) * scale. */

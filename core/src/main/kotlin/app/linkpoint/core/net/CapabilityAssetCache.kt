@@ -55,6 +55,7 @@ internal class CapabilityAssetCache<T>(
     private val decode: (ByteArray) -> T,
 ) {
     private val gate = Semaphore(maxConcurrent)
+    private val priorityGate = Semaphore((maxConcurrent / 2).coerceAtLeast(2))
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
     private val lruLock = Any()
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
@@ -103,7 +104,7 @@ internal class CapabilityAssetCache<T>(
 
     val pending: Int get() = cache.values.count { !it.isCompleted }
 
-    fun request(id: UUID): Deferred<Result<T>>? {
+    fun request(id: UUID, highPriority: Boolean = false): Deferred<Result<T>>? {
         cache[id]?.let {
             it.start()
             if (maxCachedBytes < Long.MAX_VALUE && it.isCompletedSuccess()) {
@@ -114,8 +115,9 @@ internal class CapabilityAssetCache<T>(
         val cacheKey = "${cacheKeyPrefix}_$id"
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return null
+        val activeGate = if (highPriority) priorityGate else gate
         val job = scope.async(dispatcher, start = CoroutineStart.LAZY) {
-            gate.withPermit {
+            activeGate.withPermit {
                 runCatching {
                     val body = diskCache?.get(cacheKey) ?: run {
                         val activeCap = cap ?: capability()

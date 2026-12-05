@@ -26,6 +26,27 @@ class FrustumCuller private constructor(
         return true
     }
 
+    /**
+     * True when the axis-aligned bounding box `[minX..maxX, minY..maxY, minZ..maxZ]` intersects or
+     * lies inside the view frustum (uses positive p-vertex testing against all 6 planes).
+     */
+    fun intersectsAabb(
+        minX: Float,
+        minY: Float,
+        minZ: Float,
+        maxX: Float,
+        maxY: Float,
+        maxZ: Float,
+    ): Boolean {
+        for (p in planes) {
+            val px = if (p.nx >= 0f) maxX else minX
+            val py = if (p.ny >= 0f) maxY else minY
+            val pz = if (p.nz >= 0f) maxZ else minZ
+            if (p.nx * px + p.ny * py + p.nz * pz + p.d < 0f) return false
+        }
+        return true
+    }
+
     companion object {
         /**
          * Construct the 6 frustum planes directly from a [CameraPose], viewport aspect ratio,

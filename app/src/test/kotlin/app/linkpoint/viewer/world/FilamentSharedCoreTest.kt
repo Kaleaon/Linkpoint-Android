@@ -385,6 +385,7 @@ class FilamentSharedCoreTest {
 
         assertTrue("WorldScreen must render auto-fallback banner with testTag", worldScreen.contains("render_fallback_banner"))
         assertTrue("WorldScreen must sync keepWorldSceneInBackground into backgroundWarmupEnabled", worldScreen.contains("backgroundWarmupEnabled"))
+        assertTrue("WorldScreen must forward sharedRenderPool across swaps", worldScreen.contains("sharedResourcePool = host.sharedRenderPool"))
         assertTrue("GraphicsSettingsSection must display live GPU/fallback status card", graphics.contains("settings_render_engine_status"))
     }
 }

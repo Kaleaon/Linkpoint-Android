@@ -9,6 +9,13 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class SceneStore {
     private val objects = ConcurrentHashMap<Long, SimObject>()
+    private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
+    private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
+    private val lightIds = ConcurrentHashMap.newKeySet<Long>()
+    private val particleIds = ConcurrentHashMap.newKeySet<Long>()
+    private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
+    private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
+    private val worldSpatialIndex = SpatialOctree()
     @Volatile var version: Long = 0; private set
 
     val size: Int get() = objects.size
@@ -20,8 +27,71 @@ class SceneStore {
     }
     /** Objects that currently have a sound, without copying the whole scene (called several times a second). */
     fun withSound(): List<SimObject> = objects.values.filter { it.sound != null }
-    /** The object with this full id (e.g. our own avatar), without copying the whole scene. */
-    fun findByFullId(id: java.util.UUID): SimObject? = objects.values.firstOrNull { it.fullId == id }
+    /** The object with this full id (e.g. our own avatar), in O(1) without scanning the whole scene. */
+    fun findByFullId(id: java.util.UUID): SimObject? =
+        fullIdToLocalId[id]?.let { objects[it] } ?: objects.values.firstOrNull { it.fullId == id }
+
+    /** Live avatars in the current region ($O(\text{avatars})$). */
+    fun avatars(): List<SimObject> = collectBucket(avatarIds)
+
+    /** Live punctual light emitters in the current region ($O(\text{lights})$). */
+    fun lightObjects(): List<SimObject> = collectBucket(lightIds)
+
+    /** Live particle emitters in the current region ($O(\text{emitters})$). */
+    fun particleObjects(): List<SimObject> = collectBucket(particleIds)
+
+    /** Live non-attachment Animesh objects ($O(\text{animesh})$). */
+    fun animeshObjects(): List<SimObject> = collectBucket(animeshIds)
+
+    /** Direct HUD attachment roots worn by [ownerLocalId] ($O(\text{worn HUDs})$). */
+    fun wornHudCandidates(ownerLocalId: Long): List<SimObject> {
+        val childIds = childrenByParent[ownerLocalId] ?: return emptyList()
+        val out = ArrayList<SimObject>(4)
+        for (cid in childIds) {
+            val child = objects[cid] ?: continue
+            if (AttachmentPoint.isHud(child.attachmentPoint)) out += child
+        }
+        return out
+    }
+
+    /** Non-HUD body attachments (roots and linked child prims) worn by [avatarLocalId] ($O(\text{attachments})$). */
+    fun bodyAttachmentsOf(avatarLocalId: Long): List<SimObject> {
+        val roots = childrenByParent[avatarLocalId] ?: return emptyList()
+        val out = ArrayList<SimObject>(16)
+        for (rid in roots) {
+            val root = objects[rid] ?: continue
+            if (AttachmentPoint.isHud(root.attachmentPoint)) continue
+            collectLinksetSubtree(root, out)
+        }
+        return out
+    }
+
+    /** Query non-avatar, non-attachment world objects inside frustum and [maxDistanceMeters] via [SpatialOctree]. */
+    fun queryVisibleWorldObjects(
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        maxDistanceMeters: Float,
+        culler: FrustumCuller?,
+        outObjects: MutableList<SimObject>,
+        onCulled: (Int) -> Unit = {},
+    ) {
+        val visibleIds = ArrayList<Long>(512)
+        worldSpatialIndex.query(
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            maxDistanceMeters = maxDistanceMeters,
+            culler = culler,
+            outIds = visibleIds,
+            onCulled = onCulled,
+        )
+        for (i in 0 until visibleIds.size) {
+            objects[visibleIds[i]]?.let { outObjects += it }
+        }
+    }
+
+    fun spatialIndexSize(): Int = worldSpatialIndex.size
 
     /** Update an object's [SimObject.ownerId] once learned via `ObjectPropertiesFamily`. */
     fun applyObjectOwner(fullId: java.util.UUID, ownerId: java.util.UUID) {
@@ -33,13 +103,35 @@ class SceneStore {
 
     /** Apply an optimistic local edit (shape, texture entry, flags, transform) to [localId] and bump [version]. */
     fun updateObjectLocal(localId: Long, transform: (SimObject) -> SimObject) {
-        if (objects.computeIfPresent(localId) { _, obj -> transform(obj) } != null) {
+        val prev = objects[localId]
+        val next = objects.computeIfPresent(localId) { _, obj -> transform(obj) }
+        if (next != null) {
+            onObjectReplaced(prev, next)
             version++
         }
     }
 
-    fun clear() { objects.clear(); overrides.clear(); pendingMedia.clear(); avatarStates.clear(); version++ }
-    internal fun putForTest(obj: SimObject) { objects[obj.localId] = obj; version++ }
+    fun clear() {
+        objects.clear()
+        fullIdToLocalId.clear()
+        avatarIds.clear()
+        lightIds.clear()
+        particleIds.clear()
+        animeshIds.clear()
+        childrenByParent.clear()
+        worldSpatialIndex.clear()
+        overrides.clear()
+        pendingMedia.clear()
+        avatarStates.clear()
+        version++
+    }
+
+    /** Test helper: insert or replace [obj] directly and update spatial/type indices. */
+    fun putForTest(obj: SimObject) {
+        val prev = objects.put(obj.localId, obj)
+        onObjectReplaced(prev, obj)
+        version++
+    }
 
     /**
      * Per-avatar appearance and animation state, keyed by avatar full UUID.
@@ -77,6 +169,27 @@ class SceneStore {
                 hoverHeight = hoverHeight,
                 revision = nextRev,
             )
+        }
+        version++
+    }
+
+    /**
+     * Immediately apply a client-side hover-height Z offset (in meters, clamped to [-0.50, +0.50])
+     * to [avatarId] and bump [version] so both Filament and OpenGL ES reflect the adjustment on
+     * the very next frame (Aurora-Viewer quick hover-height flow).
+     */
+    fun setAvatarHoverHeight(avatarId: java.util.UUID, hoverZMeters: Float) {
+        val clamped = hoverZMeters.coerceIn(-0.5f, 0.5f)
+        avatarStates.compute(avatarId) { _, prev ->
+            val current = prev ?: AvatarAppearanceState(avatarId)
+            if (kotlin.math.abs(current.hoverHeight.z - clamped) < 1e-4f) {
+                current
+            } else {
+                current.copy(
+                    hoverHeight = Vec3(current.hoverHeight.x, current.hoverHeight.y, clamped),
+                    revision = current.revision + 1L,
+                )
+            }
         }
         version++
     }
@@ -164,17 +277,18 @@ class SceneStore {
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
                 is ObjectChange.Full -> {
-                    objects[c.obj.localId] = c.obj
+                    val prev = objects.put(c.obj.localId, c.obj)
+                    onObjectReplaced(prev, c.obj)
                     if (c.obj.isAvatar && c.obj.fullId != null && c.obj.textures != null) {
                         val id = c.obj.fullId
                         val te = c.obj.textures
-                        avatarStates.compute(id) { _, prev ->
+                        avatarStates.compute(id) { _, prevState ->
                             val merged = AvatarAppearanceResolver.mergeTextureEntries(
-                                previous = prev?.textures,
+                                previous = prevState?.textures,
                                 incoming = te,
                                 authoritative = false,
                             )
-                            (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
+                            (prevState ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prevState?.revision ?: 0L) + 1L)
                         }
                     }
                     // A cap response that arrived before the object did: apply it
@@ -183,30 +297,40 @@ class SceneStore {
                         if (pending.version == c.obj.mediaVersion) applyMediaTo(c.obj, pending.entries, pending.version)
                     }
                 }
-                is ObjectChange.Motion -> objects.computeIfPresent(c.localId) { _, o ->
-                    val mergedObjTe = if (o.isAvatar && c.textures != null) {
-                        AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
-                    } else {
-                        c.textures ?: o.textures
-                    }
-                    val updated = o.copy(position = c.position, rotation = c.rotation, textures = mergedObjTe)
-                    if (updated.isAvatar && updated.fullId != null && c.textures != null) {
-                        val id = updated.fullId
-                        avatarStates.compute(id) { _, prev ->
-                            val merged = AvatarAppearanceResolver.mergeTextureEntries(
-                                previous = prev?.textures,
-                                incoming = c.textures,
-                                authoritative = false,
-                            )
-                            (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
+                is ObjectChange.Motion -> {
+                    val updatedObj = objects.computeIfPresent(c.localId) { _, o ->
+                        val mergedObjTe = if (o.isAvatar && c.textures != null) {
+                            AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
+                        } else {
+                            c.textures ?: o.textures
                         }
+                        val updated = o.copy(position = c.position, rotation = c.rotation, textures = mergedObjTe)
+                        if (updated.isAvatar && updated.fullId != null && c.textures != null) {
+                            val id = updated.fullId
+                            avatarStates.compute(id) { _, prev ->
+                                val merged = AvatarAppearanceResolver.mergeTextureEntries(
+                                    previous = prev?.textures,
+                                    incoming = c.textures,
+                                    authoritative = false,
+                                )
+                                (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
+                            }
+                        }
+                        updated
                     }
-                    updated
-                } ?: need.add(c.localId) // motion for an object we never heard of: ask for it
+                    if (updatedObj != null) {
+                        updateSpatialSubtree(updatedObj)
+                    } else {
+                        need.add(c.localId) // motion for an object we never heard of: ask for it
+                    }
+                }
                 is ObjectChange.Killed -> {
                     val removed = objects.remove(c.localId)
-                    if (removed != null && removed.isAvatar && removed.fullId != null) {
-                        avatarStates.remove(removed.fullId)
+                    if (removed != null) {
+                        onObjectRemoved(removed)
+                        if (removed.isAvatar && removed.fullId != null) {
+                            avatarStates.remove(removed.fullId)
+                        }
                     }
                 }
                 is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
@@ -232,17 +356,10 @@ class SceneStore {
         return pos to rot
     }
 
-    /** Every object in [root]'s linkset: the root itself plus all descendants, root first. */
+    /** Every object in [root]'s linkset: the root itself plus all descendants, root first ($O(\text{members})$). */
     fun members(root: SimObject): List<SimObject> {
         val out = ArrayList<SimObject>()
-        out += root
-        var frontier = listOf(root.localId)
-        var depth = 0
-        while (frontier.isNotEmpty() && depth++ <= 8) {
-            val next = ArrayList<Long>()
-            for (o in objects.values) if (o.parentId in frontier) { out += o; next += o.localId }
-            frontier = next
-        }
+        collectLinksetSubtree(root, out)
         return out
     }
 
@@ -292,5 +409,137 @@ class SceneStore {
             if (++depth > 8) return null
         }
         return null
+    }
+
+    private fun collectBucket(ids: Set<Long>): List<SimObject> {
+        if (ids.isEmpty()) return emptyList()
+        val out = ArrayList<SimObject>(ids.size)
+        for (id in ids) {
+            objects[id]?.let { out += it }
+        }
+        return out
+    }
+
+    private fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
+        out += root
+        var frontier = listOf(root.localId)
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ <= 8) {
+            val next = ArrayList<Long>()
+            for (pid in frontier) {
+                val children = childrenByParent[pid] ?: continue
+                for (cid in children) {
+                    val child = objects[cid] ?: continue
+                    out += child
+                    next += child.localId
+                }
+            }
+            frontier = next
+        }
+    }
+
+    private fun onObjectReplaced(prev: SimObject?, next: SimObject) {
+        if (prev != null) {
+            prev.fullId?.let { oldUuid ->
+                if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
+            }
+            if (prev.parentId != 0L && prev.parentId != next.parentId) {
+                childrenByParent[prev.parentId]?.remove(prev.localId)
+            }
+        }
+        next.fullId?.let { fullIdToLocalId[it] = next.localId }
+        if (next.parentId != 0L) {
+            childrenByParent.computeIfAbsent(next.parentId) { ConcurrentHashMap.newKeySet() }.add(next.localId)
+        }
+        if (next.isAvatar) avatarIds += next.localId else avatarIds.remove(next.localId)
+        if (next.light != null) lightIds += next.localId else lightIds.remove(next.localId)
+        if (next.particles != null) particleIds += next.localId else particleIds.remove(next.localId)
+        reindexSingleAndDescendants(next)
+    }
+
+    private fun onObjectRemoved(removed: SimObject) {
+        removed.fullId?.let { fullIdToLocalId.remove(it, removed.localId) }
+        avatarIds.remove(removed.localId)
+        lightIds.remove(removed.localId)
+        particleIds.remove(removed.localId)
+        animeshIds.remove(removed.localId)
+        if (removed.parentId != 0L) {
+            childrenByParent[removed.parentId]?.remove(removed.localId)
+        }
+        worldSpatialIndex.remove(removed.localId)
+        val orphaned = childrenByParent[removed.localId] ?: return
+        for (cid in orphaned) {
+            worldSpatialIndex.remove(cid)
+            animeshIds.remove(cid)
+        }
+    }
+
+    private fun reindexSingleAndDescendants(rootObj: SimObject) {
+        updateSingleSpatialAndAnimesh(rootObj)
+        var frontier = childrenByParent[rootObj.localId]?.toList().orEmpty()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                val child = objects[cid] ?: continue
+                updateSingleSpatialAndAnimesh(child)
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
+    }
+
+    private fun updateSpatialSubtree(rootObj: SimObject) {
+        if (!rootObj.isAvatar && attachmentRoot(rootObj) == null) {
+            val wt = worldTransform(rootObj)
+            if (wt != null) {
+                val radius = (0.5f * rootObj.scale.length()).coerceAtLeast(1f)
+                worldSpatialIndex.upsert(rootObj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
+            }
+        }
+        val childIds = childrenByParent[rootObj.localId] ?: return
+        var frontier = childIds.toList()
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ < 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                val child = objects[cid] ?: continue
+                if (!child.isAvatar && attachmentRoot(child) == null) {
+                    val wt = worldTransform(child)
+                    if (wt != null) {
+                        val radius = (0.5f * child.scale.length()).coerceAtLeast(1f)
+                        worldSpatialIndex.upsert(child.localId, wt.first.x, wt.first.y, wt.first.z, radius)
+                    }
+                }
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
+        }
+    }
+
+    private fun updateSingleSpatialAndAnimesh(obj: SimObject) {
+        if (obj.isAvatar) {
+            worldSpatialIndex.remove(obj.localId)
+            animeshIds.remove(obj.localId)
+            return
+        }
+        val attachRoot = attachmentRoot(obj)
+        if (attachRoot != null) {
+            worldSpatialIndex.remove(obj.localId)
+            animeshIds.remove(obj.localId)
+            return
+        }
+        if (obj.isAnimesh && obj.sculpt?.kind == SculptKind.MESH) {
+            animeshIds += obj.localId
+        } else {
+            animeshIds.remove(obj.localId)
+        }
+        val wt = worldTransform(obj)
+        if (wt != null) {
+            val radius = (0.5f * obj.scale.length()).coerceAtLeast(1f)
+            worldSpatialIndex.upsert(obj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
+        } else {
+            worldSpatialIndex.remove(obj.localId)
+        }
     }
 }

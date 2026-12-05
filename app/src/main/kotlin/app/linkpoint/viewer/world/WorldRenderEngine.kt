@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
@@ -70,6 +71,7 @@ interface WorldRenderEngine {
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
+    var auroraSettings: AuroraRenderSettings
 
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?

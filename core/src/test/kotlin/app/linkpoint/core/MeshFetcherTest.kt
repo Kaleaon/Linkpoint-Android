@@ -122,4 +122,15 @@ class MeshFetcherTest {
             assertNotNull(f.failure(id))
         } finally { scope.cancel() }
     }
+
+    @Test fun peekNonBlockingDoesNotBlockBeforeCompletionAndReturnsDecodedLodAfterward() = runBlocking {
+        val (f, scope) = fetcher()
+        try {
+            assertNull(f.peekNonBlocking(id, "lowest_lod"))
+            f.request(id, preferredLod = "lowest_lod", highPriority = true)!!.await().getOrThrow()
+            val decoded = f.peekNonBlocking(id, "lowest_lod")
+            assertNotNull(decoded)
+            assertEquals("lowest_lod", decoded!!.lod)
+        } finally { scope.cancel() }
+    }
 }

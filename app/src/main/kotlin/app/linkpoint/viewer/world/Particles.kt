@@ -52,17 +52,20 @@ class ParticleBatch(private val engine: Engine, private val scene: Scene, materi
         data.clear()
         for (i in 0 until n) {
             val s = sprites[i]
-            val hx = s.sizeX / 2; val hy = s.sizeY / 2
+            val hx = s.sizeX * 0.5f
+            val hy = s.sizeY * 0.5f
             val c = ((s.r.coerceIn(0f, 1f) * 255).toInt()) or (((s.g.coerceIn(0f, 1f) * 255).toInt()) shl 8) or
                 (((s.b.coerceIn(0f, 1f) * 255).toInt()) shl 16) or (((s.a.coerceIn(0f, 1f) * 255).toInt()) shl 24)
-            val corners = arrayOf(floatArrayOf(-1f, -1f, 0f, 0f), floatArrayOf(1f, -1f, 1f, 0f), floatArrayOf(1f, 1f, 1f, 1f), floatArrayOf(-1f, 1f, 0f, 1f))
-            for (k in corners) {
-                data.putFloat(s.x + rx * hx * k[0] + ux * hy * k[1])
-                data.putFloat(s.y + ry * hx * k[0] + uy * hy * k[1])
-                data.putFloat(s.z + rz * hx * k[0] + uz * hy * k[1])
-                data.putInt(c)
-                data.putFloat(k[2]).putFloat(k[3])
-            }
+            val rxH = rx * hx; val ryH = ry * hx; val rzH = rz * hx
+            val uxH = ux * hy; val uyH = uy * hy; val uzH = uz * hy
+            // Bottom-left (-1, -1, 0, 0)
+            data.putFloat(s.x - rxH - uxH).putFloat(s.y - ryH - uyH).putFloat(s.z - rzH - uzH).putInt(c).putFloat(0f).putFloat(0f)
+            // Bottom-right (+1, -1, 1, 0)
+            data.putFloat(s.x + rxH - uxH).putFloat(s.y + ryH - uyH).putFloat(s.z + rzH - uzH).putInt(c).putFloat(1f).putFloat(0f)
+            // Top-right (+1, +1, 1, 1)
+            data.putFloat(s.x + rxH + uxH).putFloat(s.y + ryH + uyH).putFloat(s.z + rzH + uzH).putInt(c).putFloat(1f).putFloat(1f)
+            // Top-left (-1, +1, 0, 1)
+            data.putFloat(s.x - rxH + uxH).putFloat(s.y - ryH + uyH).putFloat(s.z - rzH + uzH).putInt(c).putFloat(0f).putFloat(1f)
         }
         data.flip()
         if (n > 0) vb.setBufferAt(engine, 0, data)

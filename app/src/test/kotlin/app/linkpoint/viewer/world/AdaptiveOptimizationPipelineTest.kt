@@ -1,0 +1,316 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
+import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import java.io.File
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdaptiveOptimizationPipelineTest {
+
+    private fun readAppSource(relPath: String): String {
+        val candidates = listOf(File(relPath), File("app", relPath))
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
+    @Test
+    fun `adaptive frame governor steps down and recovers with hysteresis and battery saver`() {
+        val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 4, stepUpThresholdFrames = 6)
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+
+        // Slow frames above 60 FPS budget push FULL -> BALANCED -> CONSERVE
+        repeat(8) {
+            gov.recordFrameTimeNanos(28_000_000L, targetFps = 60f, batterySaverEnabled = false)
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+
+        repeat(10) {
+            gov.recordFrameTimeNanos(28_000_000L, targetFps = 60f, batterySaverEnabled = false)
+        }
+        assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
+        assertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
+
+        // Fast frames (< 78% of 16.67ms) recover CONSERVE -> BALANCED -> FULL
+        repeat(16) {
+            gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+
+        repeat(20) {
+            gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
+        }
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
+
+        // Battery saver forces immediate CONSERVE
+        val saver = gov.recordFrameTimeNanos(8_000_000L, targetFps = 30f, batterySaverEnabled = true)
+        assertEquals(BudgetTier.CONSERVE, saver.tier)
+        assertFalse(saver.predictivePreloadsAllowed)
+    }
+
+    @Test
+    fun `priority texture load queue orders by tier and distance, deduplicates, and honors budget`() {
+        val queue = PriorityTextureLoadQueue()
+        val idFar = UUID.randomUUID()
+        val idNear = UUID.randomUUID()
+        val idSelf = UUID.randomUUID()
+        val idOtherAv = UUID.randomUUID()
+
+        queue.enqueue(idFar, PriorityTextureLoadQueue.TIER_WORLD_DISTANT, 900f, 128)
+        queue.enqueue(idNear, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 25f, 512)
+        queue.enqueue(idOtherAv, PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD, 64f, 512)
+        queue.enqueue(idSelf, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 4f, 512)
+        // Promote idFar to higher tier and closer distance; stale entry should be skipped on drain
+        queue.enqueue(idFar, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 9f, 512)
+
+        assertEquals(4, queue.pendingCount)
+
+        val drained = ArrayList<UUID>()
+        val count = queue.drainBudgeted(
+            maxItems = 3,
+            shouldContinue = { true },
+            consumer = { req ->
+                drained += req.id
+                true
+            },
+        )
+        assertEquals(3, count)
+        assertEquals(listOf(idSelf, idOtherAv, idFar), drained)
+        assertEquals(1, queue.pendingCount)
+
+        val last = queue.pollNext()
+        assertNotNull(last)
+        assertEquals(idNear, last?.id)
+        assertEquals(0, queue.pendingCount)
+    }
+
+    @Test
+    fun `retained gles draw cache reuses unchanged buckets and sorts opaque by skeleton group key`() {
+        val mat = FloatArray(16)
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val bonesA = FloatArray(16)
+        val bonesB = FloatArray(16)
+
+        val items = listOf(
+            GlesDrawItem(1L, "static_far", mat, textureGlId = 3, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, distSq = 25f),
+            GlesDrawItem(2L, "alpha_near", mat, textureGlId = 4, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 0.5f, isTransparent = true, distSq = 4f),
+            GlesDrawItem(3L, "rig_b", mat, textureGlId = 2, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, isRigged = true, boneMatrices = bonesB, boneCount = 1, distSq = 5f, skeletonGroupKey = 200L),
+            GlesDrawItem(4L, "static_near", mat, textureGlId = 1, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, distSq = 3f),
+            GlesDrawItem(5L, "rig_a", mat, textureGlId = 5, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, isRigged = true, boneMatrices = bonesA, boneCount = 1, distSq = 9f, skeletonGroupKey = 100L),
+            GlesDrawItem(6L, "alpha_far", mat, textureGlId = 6, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 0.4f, isTransparent = true, distSq = 36f),
+        )
+
+        val first = cache.getOrRebuild(sceneVersion = 10L, glowOn = true, camX = 10.2f, camY = 10.2f, camZ = 20.2f, hasPendingTextures = false) {
+            items
+        }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(listOf("static_near", "static_far", "rig_a", "rig_b"), first.opaque.map { it.mesh })
+        assertEquals(listOf("alpha_far", "alpha_near"), first.transparent.map { it.mesh })
+
+        // Same camera cell, same version, no pending textures -> zero-rebuild cache hit
+        val second = cache.getOrRebuild(sceneVersion = 10L, glowOn = true, camX = 10.6f, camY = 10.4f, camZ = 20.8f, hasPendingTextures = false) {
+            error("Should not rebuild inside same camera cell")
+        }
+        assertSame(first, second)
+        assertEquals(1L, cache.reuseHits)
+
+        // Pending texture forces rebuild on next frame even with identical inputs
+        cache.getOrRebuild(sceneVersion = 10L, glowOn = true, camX = 10.6f, camY = 10.4f, camZ = 20.8f, hasPendingTextures = true) {
+            items
+        }
+        assertEquals(2L, cache.rebuildCount)
+    }
+
+    @Test
+    fun `background frame prep worker prepares off-thread candidates and invalidates cleanly`() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 130f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val worker = BackgroundFramePrepWorker("test-prep")
+        try {
+            val cam = Vec3(128f, 120f, 25f)
+            val filter = RenderDebugFilter()
+            val culler = FrustumCuller.fromCamera(
+                CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
+                aspect = 1.5f,
+                near = 0.1f,
+                far = 64f,
+            )
+            worker.schedule(
+                scene = scene,
+                camPos = cam,
+                drawDistanceMeters = 64f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+            )
+
+            var consumed = null as app.linkpoint.viewer.world.shared.SceneCullingResult?
+            val deadline = System.currentTimeMillis() + 3000L
+            while (consumed == null && System.currentTimeMillis() < deadline) {
+                consumed = worker.consumeIfFresh(
+                    sceneVersion = scene.version,
+                    camPos = cam,
+                    drawDistanceMeters = 64f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                )
+                if (consumed == null) Thread.sleep(10L)
+            }
+            assertNotNull("Expected background prep worker to finish within timeout", consumed)
+            assertEquals(listOf(1L), consumed!!.candidates.map { it.obj.localId })
+
+            // Subsequent consume without reschedule returns null
+            assertNull(
+                worker.consumeIfFresh(scene.version, cam, 64f, false, filter, null),
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `indexed scene culler matches flat collectCandidates across avatars, attachments, and frustum prims`() {
+        val scene = SceneStore()
+        val selfAv = SimObject(
+            localId = 10L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.45f, 0.6f, 1.8f),
+        )
+        val hud = SimObject(
+            localId = 11L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            parentId = 10L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+        )
+        val shirtRoot = SimObject(
+            localId = 12L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            parentId = 10L,
+            attachmentPoint = 5, // Chest
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.4f, 0.4f, 0.5f),
+        )
+        val nearPrim = SimObject(
+            localId = 20L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 136f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val behindPrim = SimObject(
+            localId = 21L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 90f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(2f, 2f, 2f),
+        )
+        listOf(selfAv, hud, shirtRoot, nearPrim, behindPrim).forEach { scene.putForTest(it) }
+
+        val pose = CameraPose(Vec3(128f, 120f, 25f), Vec3(128f, 140f, 25f), fovYDegrees = 60f)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 1.5f, near = 0.1f, far = 64f)
+        val filter = RenderDebugFilter()
+
+        val flat = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 128f, camY = 120f, camZ = 25f,
+            drawDistanceMeters = 64f,
+            culler = culler,
+            filter = filter,
+            selfLocalId = 10L,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+        )
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 128f, camY = 120f, camZ = 25f,
+            drawDistanceMeters = 64f,
+            culler = culler,
+            filter = filter,
+            selfLocalId = 10L,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+        )
+
+        assertEquals(flat.candidates.map { it.obj.localId }, indexed.candidates.map { it.obj.localId })
+        assertEquals(flat.avatarsCount, indexed.avatarsCount)
+        assertEquals(flat.attachmentsCount, indexed.attachmentsCount)
+    }
+
+    @Test
+    fun `es3 shader ubo blocks, vao support, and snapshot-free render loops stay wired`() {
+        val litEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true)
+        assertTrue(litEs3.vertexSource.contains("FrameUniforms"))
+        assertTrue(litEs3.fragmentSource.contains("FrameUniforms"))
+
+        val riggedEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true)
+        assertTrue(riggedEs3.vertexSource.contains("FrameUniforms"))
+        assertTrue(riggedEs3.vertexSource.contains("BoneUniforms"))
+
+        val geomSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt")
+        assertTrue(geomSource.contains("createVao("))
+
+        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertFalse("GlesWorldRenderer should use indexed SceneStore queries instead of snapshot()", glesSource.contains("session.scene.snapshot()"))
+        assertTrue(glesSource.contains("AdaptiveFrameGovernor("))
+        assertTrue(glesSource.contains("RetainedGlesDrawCache"))
+        assertTrue(glesSource.contains("GlesUniformBuffers("))
+
+        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertFalse("WorldRenderer should use indexed SceneStore queries instead of snapshot()", filamentSource.contains("session.scene.snapshot()"))
+        assertTrue(filamentSource.contains("AdaptiveFrameGovernor("))
+        assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
+    }
+}

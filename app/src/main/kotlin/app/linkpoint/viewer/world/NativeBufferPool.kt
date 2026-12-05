@@ -137,16 +137,23 @@ class NativeBufferPool(
 }
 
 /**
- * Dual count + byte upload budget tracker for per-frame GPU texture streaming.
+ * Triple count + byte + wall-clock nanosecond upload budget tracker for per-frame GPU texture streaming.
  *
- * Prevents multi-megabyte frame hitches when several 1024×1024 textures finish decoding in the
- * same frame while still allowing many tiny icons and low-res preview mipmaps to upload rapidly.
+ * Prevents multi-megabyte frame hitches when several 512×512/1024×1024 textures finish decoding
+ * in the same frame while still allowing many tiny icons and low-res preview mipmaps to upload rapidly.
  */
 class TextureUploadBudget(
     private val maxUploadsPerFrame: Int = DEFAULT_MAX_UPLOADS_PER_FRAME,
     private val maxPreloadUploadsPerFrame: Int = DEFAULT_MAX_PRELOAD_UPLOADS_PER_FRAME,
     private val maxBytesPerFrame: Long = DEFAULT_MAX_BYTES_PER_FRAME,
+    private val maxTimeBudgetNs: Long = DEFAULT_MAX_TIME_BUDGET_NS,
 ) {
+    private var activeMaxUploads: Int = maxUploadsPerFrame
+    private var activeMaxPreloadUploads: Int = maxPreloadUploadsPerFrame
+    private var activeMaxBytes: Long = maxBytesPerFrame
+    private var activeTimeBudgetNs: Long = maxTimeBudgetNs
+    private var frameStartNs: Long = 0L
+
     var uploadsThisFrame: Int = 0
         private set
     var bytesUploadedThisFrame: Long = 0L
@@ -154,28 +161,55 @@ class TextureUploadBudget(
     var deferredThisFrame: Boolean = false
         private set
 
-    fun beginFrame() {
+    fun configure(
+        maxUploads: Int = maxUploadsPerFrame,
+        maxPreloadUploads: Int = maxPreloadUploadsPerFrame,
+        maxBytes: Long = maxBytesPerFrame,
+        timeBudgetNs: Long = maxTimeBudgetNs,
+    ) {
+        activeMaxUploads = maxUploads.coerceAtLeast(1)
+        activeMaxPreloadUploads = maxPreloadUploads.coerceAtLeast(0)
+        activeMaxBytes = maxBytes.coerceAtLeast(64L * 1024L)
+        activeTimeBudgetNs = timeBudgetNs.coerceAtLeast(0L)
+    }
+
+    fun beginFrame(
+        timeBudgetNs: Long = activeTimeBudgetNs,
+        maxUploads: Int = activeMaxUploads,
+        maxPreloadUploads: Int = activeMaxPreloadUploads,
+        maxBytes: Long = activeMaxBytes,
+        nowNanos: Long = System.nanoTime(),
+    ) {
+        activeTimeBudgetNs = timeBudgetNs.coerceAtLeast(0L)
+        activeMaxUploads = maxUploads.coerceAtLeast(1)
+        activeMaxPreloadUploads = maxPreloadUploads.coerceAtLeast(0)
+        activeMaxBytes = maxBytes.coerceAtLeast(64L * 1024L)
+        frameStartNs = nowNanos
         uploadsThisFrame = 0
         bytesUploadedThisFrame = 0L
         deferredThisFrame = false
     }
 
     /**
-     * Returns true when a foreground texture of [estimatedBytes] fits within this frame's budget.
-     * Always admits at least one texture per frame even if a single texture exceeds [maxBytesPerFrame]
-     * so large textures can never starve indefinitely.
+     * Returns true when a foreground texture of [estimatedBytes] fits within this frame's count,
+     * byte, and wall-clock time budgets. Always admits at least one texture per frame even if a
+     * single texture exceeds [activeMaxBytes] or [activeTimeBudgetNs] so textures never starve.
      */
-    fun canUpload(estimatedBytes: Long): Boolean {
+    fun canUpload(estimatedBytes: Long, nowNanos: Long = System.nanoTime()): Boolean {
         if (uploadsThisFrame == 0) return true
-        if (uploadsThisFrame >= maxUploadsPerFrame) return false
-        return bytesUploadedThisFrame + estimatedBytes.coerceAtLeast(0L) <= maxBytesPerFrame
+        if (uploadsThisFrame >= activeMaxUploads) return false
+        if (activeTimeBudgetNs > 0L && nowNanos - frameStartNs >= activeTimeBudgetNs) return false
+        return bytesUploadedThisFrame + estimatedBytes.coerceAtLeast(0L) <= activeMaxBytes
     }
 
     /** Returns true when a background predictive preview-mip upload fits within spare frame budget. */
-    fun canPreload(estimatedBytes: Long): Boolean {
-        if (uploadsThisFrame >= maxPreloadUploadsPerFrame) return false
-        return bytesUploadedThisFrame + estimatedBytes.coerceAtLeast(0L) <= maxBytesPerFrame
+    fun canPreload(estimatedBytes: Long, nowNanos: Long = System.nanoTime()): Boolean {
+        if (uploadsThisFrame >= activeMaxPreloadUploads) return false
+        if (activeTimeBudgetNs > 0L && nowNanos - frameStartNs >= activeTimeBudgetNs) return false
+        return bytesUploadedThisFrame + estimatedBytes.coerceAtLeast(0L) <= activeMaxBytes
     }
+
+    fun elapsedFrameNanos(nowNanos: Long = System.nanoTime()): Long = (nowNanos - frameStartNs).coerceAtLeast(0L)
 
     fun recordUpload(estimatedBytes: Long) {
         uploadsThisFrame++
@@ -190,5 +224,6 @@ class TextureUploadBudget(
         const val DEFAULT_MAX_UPLOADS_PER_FRAME = 8
         const val DEFAULT_MAX_PRELOAD_UPLOADS_PER_FRAME = 4
         const val DEFAULT_MAX_BYTES_PER_FRAME = 4L * 1024L * 1024L
+        const val DEFAULT_MAX_TIME_BUDGET_NS = 4_000_000L
     }
 }

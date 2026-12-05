@@ -61,6 +61,25 @@ object TextureEviction {
         return victims
     }
 
-    /** Exact GPU bytes of an uploaded texture: the sum of its RGBA8 mip levels. */
-    fun gpuBytes(data: TextureData): Long = data.levels.sumOf { it.size.toLong() }
+    /**
+     * Exact GPU bytes of an uploaded texture: sum of its mip levels when provided on CPU,
+     * or the computed RGBA8 hardware mipmap pyramid down to 1x1 when generated on GPU.
+     */
+    fun gpuBytes(data: TextureData): Long {
+        if (data.levels.size > 1 || (data.width <= 1 && data.height <= 1)) {
+            var sum = 0L
+            for (level in data.levels) sum += level.size.toLong()
+            return sum
+        }
+        var sum = 0L
+        var w = data.width.coerceAtLeast(1)
+        var h = data.height.coerceAtLeast(1)
+        while (true) {
+            sum += w.toLong() * h.toLong() * 4L
+            if (w <= 1 && h <= 1) break
+            w = (w / 2).coerceAtLeast(1)
+            h = (h / 2).coerceAtLeast(1)
+        }
+        return sum
+    }
 }

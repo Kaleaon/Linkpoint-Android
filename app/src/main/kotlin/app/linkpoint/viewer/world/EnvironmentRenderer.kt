@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.WaterGlint
@@ -68,6 +69,8 @@ class EnvironmentRenderer(
     private var waterUnderwater = false
     private val cloudMi: MaterialInstance = materials.clouds.createInstance()
     private val starsMi: MaterialInstance = materials.stars.createInstance()
+    private val auroraSkyMi: MaterialInstance? = materials.auroraSky?.createInstance()
+    private val godRaysMi: MaterialInstance? = materials.godRays?.createInstance()
     private var skyEntity = 0
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
@@ -80,6 +83,14 @@ class EnvironmentRenderer(
     private var starEntity = 0
     private var starVb: VertexBuffer? = null
     private var starIb: IndexBuffer? = null
+    private var auroraSkyEntity = 0
+    private var auroraSkyVb: VertexBuffer? = null
+    private var auroraSkyIb: IndexBuffer? = null
+    private var auroraSkyInScene = false
+    private var godRaysEntity = 0
+    private var godRaysVb: VertexBuffer? = null
+    private var godRaysIb: IndexBuffer? = null
+    private var godRaysInScene = false
     private var skyInScene = false
     private var waterInScene = false
     private var skyLayerVisible = true
@@ -95,6 +106,8 @@ class EnvironmentRenderer(
     val isCloudsActive: Boolean get() = cloudInScene
     val isStarsActive: Boolean get() = starInScene
     val isWaterVisible: Boolean get() = waterInScene
+    val isAuroraSkyActive: Boolean get() = auroraSkyInScene
+    val isGodRaysActive: Boolean get() = godRaysInScene
 
     fun setLayerVisibility(showSky: Boolean, showWater: Boolean) {
         skyLayerVisible = showSky
@@ -116,6 +129,14 @@ class EnvironmentRenderer(
             if (starInScene && starEntity != 0) {
                 scene.remove(starEntity)
                 starInScene = false
+            }
+            if (auroraSkyInScene && auroraSkyEntity != 0) {
+                scene.remove(auroraSkyEntity)
+                auroraSkyInScene = false
+            }
+            if (godRaysInScene && godRaysEntity != 0) {
+                scene.remove(godRaysEntity)
+                godRaysInScene = false
             }
         }
         if (waterEntity != 0) {
@@ -234,6 +255,8 @@ class EnvironmentRenderer(
         buildWater()
         buildClouds()
         buildStars()
+        if (auroraSkyMi != null) buildAuroraSky()
+        if (godRaysMi != null) buildGodRays()
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
         waterMi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
@@ -400,6 +423,97 @@ class EnvironmentRenderer(
             waterInScene = true
         }
         waterEntity = e; waterVb = vb; waterIb = ib
+    }
+
+    private fun buildAuroraSky() {
+        val mi = auroraSkyMi ?: return
+        val (verts, idx) = icosphere(2)
+        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(verts.size / 3)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
+        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        vb.setBufferAt(engine, 0, vd)
+        val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+        ib.setBuffer(engine, id)
+        val e = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
+            .culling(false).priority(1).castShadows(false).receiveShadows(false).build(engine, e)
+        auroraSkyEntity = e; auroraSkyVb = vb; auroraSkyIb = ib
+    }
+
+    private fun buildGodRays() {
+        val mi = godRaysMi ?: return
+        val positions = floatArrayOf(
+            -1f, -1f, 0f,
+            1f, -1f, 0f,
+            1f, 1f, 0f,
+            -1f, 1f, 0f,
+        )
+        val uvs = floatArrayOf(
+            0f, 0f,
+            1f, 0f,
+            1f, 1f,
+            0f, 1f,
+        )
+        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(4)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 1, VertexBuffer.AttributeType.FLOAT2, 0, 8)
+            .build(engine)
+        val pBuf = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
+            .also { b -> positions.forEach { b.putFloat(it) }; b.flip() }
+        val uBuf = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
+            .also { b -> uvs.forEach { b.putFloat(it) }; b.flip() }
+        vb.setBufferAt(engine, 0, pBuf)
+        vb.setBufferAt(engine, 1, uBuf)
+        val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        val iBuf = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
+        for (idx in shortArrayOf(0, 1, 2, 0, 2, 3)) iBuf.putShort(idx)
+        iBuf.flip()
+        ib.setBuffer(engine, iBuf)
+        val e = EntityManager.get().create()
+        RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, mi)
+            .culling(false).priority(7).castShadows(false).receiveShadows(false)
+            // Keep screen-space god rays out of the refraction pass.
+            .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
+            .build(engine, e)
+        godRaysEntity = e; godRaysVb = vb; godRaysIb = ib
+    }
+
+    /** Update per-frame sky aurora curtains and sun/moon radial god-ray uniforms + visibility. */
+    fun updateAurora(aurora: AuroraAtmosphereFrame, timeSeconds: Float, aspect: Float, showSky: Boolean) {
+        val auroraMi = auroraSkyMi
+        if (showSky && skyLayerVisible && auroraMi != null && auroraSkyEntity != 0 && aurora.auroraStrength > 0.005f) {
+            if (!auroraSkyInScene) {
+                scene.addEntity(auroraSkyEntity)
+                auroraSkyInScene = true
+            }
+            auroraMi.setParameter("uAuroraStrength", aurora.auroraStrength)
+            auroraMi.setParameter("uAuroraPhase", aurora.auroraPhase)
+            auroraMi.setParameter("uTime", timeSeconds)
+            auroraMi.setParameter("uAuroraPrimary", aurora.auroraPrimaryColor[0], aurora.auroraPrimaryColor[1], aurora.auroraPrimaryColor[2])
+            auroraMi.setParameter("uAuroraSecondary", aurora.auroraSecondaryColor[0], aurora.auroraSecondaryColor[1], aurora.auroraSecondaryColor[2])
+        } else if (auroraSkyInScene && auroraSkyEntity != 0) {
+            scene.remove(auroraSkyEntity)
+            auroraSkyInScene = false
+        }
+
+        val raysMi = godRaysMi
+        if (showSky && skyLayerVisible && raysMi != null && godRaysEntity != 0 && aurora.godRaysStrength > 0.005f) {
+            if (!godRaysInScene) {
+                scene.addEntity(godRaysEntity)
+                godRaysInScene = true
+            }
+            raysMi.setParameter("uSunScreenPos", aurora.sunScreenU, aurora.sunScreenV)
+            raysMi.setParameter("uRayColor", aurora.godRaysColor[0], aurora.godRaysColor[1], aurora.godRaysColor[2])
+            raysMi.setParameter("uRayStrength", aurora.godRaysStrength)
+            raysMi.setParameter("uTime", timeSeconds)
+            raysMi.setParameter("uAspect", aspect.coerceAtLeast(0.2f))
+        } else if (godRaysInScene && godRaysEntity != 0) {
+            scene.remove(godRaysEntity)
+            godRaysInScene = false
+        }
     }
 
     /** Apply a new environment sample. [waterHeight] is the region's water level, [camera] the eye position. */
@@ -981,12 +1095,25 @@ class EnvironmentRenderer(
             if (starInScene) scene.remove(starEntity)
             engine.destroyEntity(starEntity); EntityManager.get().destroy(starEntity)
         }
+        if (auroraSkyEntity != 0) {
+            if (auroraSkyInScene) scene.remove(auroraSkyEntity)
+            engine.destroyEntity(auroraSkyEntity); EntityManager.get().destroy(auroraSkyEntity)
+        }
+        if (godRaysEntity != 0) {
+            if (godRaysInScene) scene.remove(godRaysEntity)
+            engine.destroyEntity(godRaysEntity); EntityManager.get().destroy(godRaysEntity)
+        }
         skyInScene = false; waterInScene = false; cloudInScene = false; starInScene = false
+        auroraSkyInScene = false; godRaysInScene = false
         skyVb?.let { engine.destroyVertexBuffer(it) }; skyIb?.let { engine.destroyIndexBuffer(it) }
         waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
         cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }
         starVb?.let { engine.destroyVertexBuffer(it) }; starIb?.let { engine.destroyIndexBuffer(it) }
+        auroraSkyVb?.let { engine.destroyVertexBuffer(it) }; auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
+        godRaysVb?.let { engine.destroyVertexBuffer(it) }; godRaysIb?.let { engine.destroyIndexBuffer(it) }
         engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(underwaterMi); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
+        auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
+        godRaysMi?.let { engine.destroyMaterialInstance(it) }
     }
 
     /** Unit icosphere (20 * 4^n faces) with triangles wound inward, as seen from inside the dome. */

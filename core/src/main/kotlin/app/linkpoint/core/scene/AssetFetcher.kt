@@ -27,7 +27,7 @@ class MeshFetcher(
     http: Http,
     private val scope: CoroutineScope,
     capability: () -> String?,
-    maxConcurrent: Int = 4,
+    maxConcurrent: Int = 6,
     diskCache: DiskByteCache? = null,
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
     private val maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
@@ -71,17 +71,56 @@ class MeshFetcher(
         return result.getOrNull()
     }
 
-    /** Start (or join) the download. Call every frame for visible meshes; it is cheap once started. */
-    fun request(id: UUID): Deferred<Result<LlMesh.Decoded>>? {
-        val download = downloads.request(id) ?: return null
-        val key = id to null
+    /**
+     * Non-blocking render-thread peek (Aurora-Viewer streaming): returns an already-decoded LOD
+     * immediately, or kicks off an asynchronous `Dispatchers.Default` decode when raw bytes have
+     * already landed without ever stalling the UI/GL frame thread.
+     */
+    fun peekNonBlocking(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
+        val key = id to preferredLod
+        val done = decoded[key]
+        if (done != null) {
+            val value = done.completedValueOrNull()
+            if (value != null) synchronized(decodedLruLock) { decodedLru[key] }
+            return value
+        }
+        val bytes = downloads.peek(id) ?: return null
+        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            runCatching {
+                val mesh = LlMesh.decode(bytes, preferredLod)
+                trackDecodedKey(key)
+                mesh
+            }
+        }
+        val prior = decoded.putIfAbsent(key, job)
+        if (prior != null) {
+            job.cancel()
+            prior.start()
+            return prior.completedValueOrNull()
+        }
+        job.start()
+        return null
+    }
+
+    /**
+     * Start (or join) the download and background LOD decode.
+     * Set [highPriority] = true for self/nearby avatars and worn attachments so they stream ahead
+     * of distant scenery.
+     */
+    fun request(
+        id: UUID,
+        preferredLod: String? = null,
+        highPriority: Boolean = false,
+    ): Deferred<Result<LlMesh.Decoded>>? {
+        val download = downloads.request(id, highPriority = highPriority) ?: return null
+        val key = id to preferredLod
         decoded[key]?.let {
             it.start()
             return it
         }
-        val job = scope.async(start = CoroutineStart.LAZY) {
+        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             download.await().mapCatching {
-                val mesh = LlMesh.decode(it)
+                val mesh = LlMesh.decode(it, preferredLod)
                 trackDecodedKey(key)
                 mesh
             }

@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 
 /**
  * Live status snapshot of Linkpoint's 3D render engine selection, detected OpenGL ES capability,
@@ -126,6 +127,7 @@ object RenderBackendProbe {
         materialFetcher: MaterialFetcher,
         animFetcher: AnimFetcher?,
         predictivePreloader: PredictiveTexturePreloader,
+        sharedResourcePool: SharedRenderResourcePool = SharedRenderResourcePool(),
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
         val preFlight = evaluatePreFlight(requested, major, minor)
@@ -141,6 +143,7 @@ object RenderBackendProbe {
                 sculpts = sculpts,
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
+                sharedPool = sharedResourcePool,
             )
             return gles to preFlight
         }
@@ -154,6 +157,7 @@ object RenderBackendProbe {
                 materialFetcher = materialFetcher,
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
+                sharedPool = sharedResourcePool,
             )
             filament to preFlight
         } catch (t: Throwable) {
@@ -167,6 +171,7 @@ object RenderBackendProbe {
                 sculpts = sculpts,
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
+                sharedPool = sharedResourcePool,
             )
             gles to fallbackStatus
         }

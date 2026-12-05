@@ -535,7 +535,15 @@ enum class TeleportPhase {
     val wireName: String get() = name.lowercase()
 }
 
-/** Active teleport session state for mobile modal overlay and visual progress indicators. */
+/** How a teleport transition should be presented in the UI (Aurora-Viewer fast-teleport model). */
+enum class TeleportPresentationMode {
+    /** Same-region jump: zero loading overlay, instant camera/position snap without GPU teardown. */
+    SILENT_LOCAL,
+    /** Cross-region transfer: lightweight non-blocking top status banner instead of a blocking dialog. */
+    BANNER_REMOTE,
+}
+
+/** Active teleport session state for lightweight teleport banner and visual progress indicators. */
 data class TeleportSessionState(
     val active: Boolean = true,
     val destination: String,
@@ -554,6 +562,7 @@ data class TeleportSessionState(
      * no longer clobber a newer retry's session. 0 = unstamped (legacy).
      */
     val attemptId: Long = 0,
+    val presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
 )
 
 /** A script runtime permission request (llRequestPermissions / ScriptQuestion Low 188). */

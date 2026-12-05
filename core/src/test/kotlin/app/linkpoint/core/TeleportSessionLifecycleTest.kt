@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.*
 import java.util.UUID
@@ -170,5 +171,35 @@ class TeleportSessionLifecycleTest {
         assertNull(session.teleportSession.value)
 
         scope.cancel()
+    }
+
+    @Test
+    fun silentLocalTeleportCompletesImmediatelyWithoutDelayAndHoverHeightClampsAndUpdatesScene() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(DummyHttp(), scope)
+        try {
+            val silent = session.startTeleportSession("Ahern", TeleportPresentationMode.SILENT_LOCAL)
+            assertEquals(TeleportPresentationMode.SILENT_LOCAL, silent.presentationMode)
+            session.completeTeleportSession("Ahern")
+            delay(40)
+            assertNull("SILENT_LOCAL teleport session clears immediately on arrival", session.teleportSession.value)
+
+            val avatarId = UUID.randomUUID()
+            val initialVer = session.scene.version
+            session.scene.setAvatarHoverHeight(avatarId, 1.25f)
+            assertTrue(session.scene.version > initialVer)
+            val clampedHigh = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
+            assertNotNull(clampedHigh)
+            assertEquals(0.5f, clampedHigh!!, 1e-4f)
+
+            session.scene.setAvatarHoverHeight(avatarId, -1.25f)
+            val clampedLow = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
+            assertEquals(-0.5f, clampedLow!!, 1e-4f)
+
+            // Calling setLocalHoverHeight while disconnected stores override safely without throwing.
+            session.setLocalHoverHeight(0.25f, syncToGrid = true)
+        } finally {
+            scope.cancel()
+        }
     }
 }

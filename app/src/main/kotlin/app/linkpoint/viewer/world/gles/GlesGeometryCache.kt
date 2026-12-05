@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import android.opengl.GLES30
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -22,8 +24,10 @@ internal class GlesMeshBuffer(
     val isRigged: Boolean,
     var boundsCenter: Vec3,
     var boundsHalfExtents: Vec3,
+    val vao: Int = 0,
 ) {
     fun destroy() {
+        if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         if (vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
         if (ibo != 0) GLES20.glDeleteBuffers(1, intArrayOf(ibo), 0)
     }
@@ -37,32 +41,25 @@ internal object GlesGeometryBuilder {
     const val STATIC_STRIDE: Int = 32 // 3f pos + 3f normal + 2f uv
     const val RIGGED_STRIDE: Int = 64 // 3f pos + 3f normal + 2f uv + 4f joints + 4f weights
 
-    fun uploadStatic(face: MeshFace, dynamicUsage: Boolean = false, isEs3: Boolean = true): GlesMeshBuffer? {
+    fun packStatic(face: MeshFace, isEs3: Boolean = true): PackedGlesMeshFace? {
         val n = face.vertexCount
         if (n <= 0 || face.indices.isEmpty()) return null
         val (vertBuf, center, half) = packStaticVertices(face)
-        val usage = if (dynamicUsage) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
-        val vbo = createBuffer(GLES20.GL_ARRAY_BUFFER, vertBuf, usage)
-        if (vbo == 0) return null
-        val (ibo, indexType) = createIndexBuffer(face, isEs3)
-        if (ibo == 0) {
-            GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
-            return null
-        }
-        return GlesMeshBuffer(
-            vbo = vbo,
-            ibo = ibo,
-            indexCount = face.indices.size,
-            indexType = indexType,
-            vertexCount = n,
+        val (idxBuf, useUint) = packIndexBuffer(face, isEs3)
+        return PackedGlesMeshFace(
             faceIndex = face.faceIndex,
+            vertexCount = n,
+            indexCount = face.indices.size,
             isRigged = false,
+            useUintIndices = useUint,
+            vertexBuffer = vertBuf,
+            indexBuffer = idxBuf,
             boundsCenter = center,
             boundsHalfExtents = half,
         )
     }
 
-    fun uploadRigged(face: MeshFace, maxBoneIndex: Int, isEs3: Boolean = true): GlesMeshBuffer? {
+    fun packRigged(face: MeshFace, maxBoneIndex: Int, isEs3: Boolean = true): PackedGlesMeshFace? {
         val n = face.vertexCount
         if (n <= 0 || face.indices.isEmpty()) return null
         val data = ByteBuffer.allocateDirect(n * RIGGED_STRIDE).order(ByteOrder.nativeOrder())
@@ -112,32 +109,67 @@ internal object GlesGeometryBuilder {
         }
         data.flip()
 
-        val vbo = createBuffer(GLES20.GL_ARRAY_BUFFER, data, GLES20.GL_STATIC_DRAW)
-        if (vbo == 0) return null
-        val (ibo, indexType) = createIndexBuffer(face, isEs3)
-        if (ibo == 0) {
-            GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
-            return null
-        }
-
+        val (idxBuf, useUint) = packIndexBuffer(face, isEs3)
         val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
         val half = Vec3(
             ((maxX - minX) * 0.5f + 0.5f).coerceAtLeast(1.0f),
             ((maxY - minY) * 0.5f + 0.5f).coerceAtLeast(1.0f),
-            ((maxZ - minZ) * 0.5f + 0.5f).coerceAtLeast(1.2f),
+            ((maxZ - minZ) * 0.5f + 1.2f).coerceAtLeast(1.2f),
         )
-        return GlesMeshBuffer(
-            vbo = vbo,
-            ibo = ibo,
-            indexCount = face.indices.size,
-            indexType = indexType,
-            vertexCount = n,
+        return PackedGlesMeshFace(
             faceIndex = face.faceIndex,
+            vertexCount = n,
+            indexCount = face.indices.size,
             isRigged = true,
+            useUintIndices = useUint,
+            vertexBuffer = data,
+            indexBuffer = idxBuf,
             boundsCenter = center,
             boundsHalfExtents = half,
         )
     }
+
+    fun uploadPacked(
+        packed: PackedGlesMeshFace,
+        dynamicUsage: Boolean = false,
+        isEs3: Boolean = packed.useUintIndices,
+    ): GlesMeshBuffer? {
+        val usage = if (dynamicUsage) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
+        val vbo = createBuffer(
+            GLES20.GL_ARRAY_BUFFER,
+            packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder()),
+            usage,
+        )
+        if (vbo == 0) return null
+        val ibo = createBuffer(
+            GLES20.GL_ELEMENT_ARRAY_BUFFER,
+            packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder()),
+            GLES20.GL_STATIC_DRAW,
+        )
+        if (ibo == 0) {
+            GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
+            return null
+        }
+        val vao = if (isEs3) createVao(vbo, ibo, packed.isRigged) else 0
+        return GlesMeshBuffer(
+            vbo = vbo,
+            ibo = ibo,
+            indexCount = packed.indexCount,
+            indexType = if (packed.useUintIndices) GLES20.GL_UNSIGNED_INT else GLES20.GL_UNSIGNED_SHORT,
+            vertexCount = packed.vertexCount,
+            faceIndex = packed.faceIndex,
+            isRigged = packed.isRigged,
+            boundsCenter = packed.boundsCenter,
+            boundsHalfExtents = packed.boundsHalfExtents,
+            vao = vao,
+        )
+    }
+
+    fun uploadStatic(face: MeshFace, dynamicUsage: Boolean = false, isEs3: Boolean = true): GlesMeshBuffer? =
+        packStatic(face, isEs3)?.let { uploadPacked(it, dynamicUsage = dynamicUsage, isEs3 = isEs3) }
+
+    fun uploadRigged(face: MeshFace, maxBoneIndex: Int, isEs3: Boolean = true): GlesMeshBuffer? =
+        packRigged(face, maxBoneIndex, isEs3)?.let { uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
 
     /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place. */
     fun updateStaticVertices(buffer: GlesMeshBuffer, face: MeshFace): Boolean {
@@ -151,8 +183,15 @@ internal object GlesGeometryBuilder {
         return true
     }
 
-    /** Bind [buffer]'s VBO/IBO and issue `glDrawElements` for [program]. */
+    /** Bind [buffer]'s VAO (ES 3.0) or VBO/IBO (ES 2.0 fallback) and issue `glDrawElements`. */
     fun drawMesh(program: GlesProgram, buffer: GlesMeshBuffer) {
+        if (buffer.vao != 0) {
+            GLES30.glBindVertexArray(buffer.vao)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, buffer.indexCount, buffer.indexType, 0)
+            GLES30.glBindVertexArray(0)
+            return
+        }
+
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffer.ibo)
 
@@ -196,6 +235,36 @@ internal object GlesGeometryBuilder {
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
+    private fun createVao(vbo: Int, ibo: Int, isRigged: Boolean): Int {
+        val vaos = IntArray(1)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        val vao = vaos[0]
+        if (vao == 0) return 0
+        val stride = if (isRigged) RIGGED_STRIDE else STATIC_STRIDE
+        GLES30.glBindVertexArray(vao)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo)
+
+        GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_POSITION)
+        GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_POSITION, 3, GLES20.GL_FLOAT, false, stride, 0)
+        GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_NORMAL)
+        GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_NORMAL, 3, GLES20.GL_FLOAT, false, stride, 12)
+        GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_UV)
+        GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_UV, 2, GLES20.GL_FLOAT, false, stride, 24)
+        if (isRigged) {
+            GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_JOINTS)
+            GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_JOINTS, 4, GLES20.GL_FLOAT, false, stride, 32)
+            GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_WEIGHTS)
+            GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_WEIGHTS, 4, GLES20.GL_FLOAT, false, stride, 48)
+        }
+
+        // Unbind VAO BEFORE unbinding GL_ELEMENT_ARRAY_BUFFER so the VAO retains the IBO attachment.
+        GLES30.glBindVertexArray(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        return vao
+    }
+
     private fun packStaticVertices(face: MeshFace): Triple<ByteBuffer, Vec3, Vec3> {
         val n = face.vertexCount
         val data = ByteBuffer.allocateDirect(n * STATIC_STRIDE).order(ByteOrder.nativeOrder())
@@ -226,7 +295,7 @@ internal object GlesGeometryBuilder {
         return Triple(data, center, half)
     }
 
-    private fun createIndexBuffer(face: MeshFace, isEs3: Boolean): Pair<Int, Int> {
+    private fun packIndexBuffer(face: MeshFace, isEs3: Boolean): Pair<ByteBuffer, Boolean> {
         val useUint = isEs3 && face.vertexCount > 65535
         val buf = ByteBuffer.allocateDirect(face.indices.size * if (useUint) 4 else 2).order(ByteOrder.nativeOrder())
         if (useUint) {
@@ -235,8 +304,7 @@ internal object GlesGeometryBuilder {
             for (idx in face.indices) buf.putShort(idx.coerceIn(0, 65535).toShort())
         }
         buf.flip()
-        val ibo = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buf, GLES20.GL_STATIC_DRAW)
-        return ibo to if (useUint) GLES20.GL_UNSIGNED_INT else GLES20.GL_UNSIGNED_SHORT
+        return buf to useUint
     }
 
     private fun createBuffer(target: Int, data: ByteBuffer, usage: Int): Int {

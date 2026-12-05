@@ -65,6 +65,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -123,6 +124,7 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -157,6 +159,7 @@ fun WorldScreen(
             materialFetcher = host.materials,
             animFetcher = host.animations,
             predictivePreloader = host.predictivePreloader,
+            sharedResourcePool = host.sharedRenderPool,
         ).also { (engine, _) ->
             engine.onCameraPoseUpdated = host.soundController::updateCameraPose
         }
@@ -180,6 +183,8 @@ fun WorldScreen(
     LaunchedEffect(shadowDetail) { renderer.shadowDetail = shadowDetail }
     val glowOn by host.glowOn.collectAsState()
     LaunchedEffect(glowOn) { renderer.glowOn = glowOn }
+    val auroraSettings by host.auroraSettings.collectAsState()
+    LaunchedEffect(auroraSettings) { renderer.auroraSettings = auroraSettings }
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     LaunchedEffect(vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsState()
@@ -266,6 +271,11 @@ fun WorldScreen(
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var hudMenuOpen by remember { mutableStateOf(false) }
+    val localHoverHeight by host.localHoverHeight.collectAsState()
+    var showHoverPopover by remember { mutableStateOf(false) }
+    LaunchedEffect(zenMode) {
+        if (zenMode) showHoverPopover = false
+    }
 
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var diagnosticHits by remember { mutableStateOf<List<DiagnosticPickHit>>(emptyList()) }
@@ -294,6 +304,7 @@ fun WorldScreen(
     val anyOverlayOpen = selectedPick != null ||
         activeTool != ActiveWorldTool.NONE ||
         hudMenuOpen ||
+        showHoverPopover ||
         capturing360 ||
         diagnosticPickMode ||
         pendingTeleportPrompt != null ||
@@ -424,10 +435,11 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD menu, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, hover popover, HUD menu, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || showHoverPopover || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
+            showHoverPopover -> showHoverPopover = false
             hudMenuOpen -> hudMenuOpen = false
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1384,10 +1396,128 @@ fun WorldScreen(
                     }
                 }
 
+                if (showHoverPopover) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.surface.copy(alpha = 0.94f),
+                        contentColor = cs.onSurface,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f)),
+                        modifier = Modifier
+                            .widthIn(min = 240.dp, max = 300.dp)
+                            .testTag("world_hover_popover"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.hover_height_panel_title)} · ${String.format(Locale.US, "%+.2f m", localHoverHeight)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = { showHoverPopover = false },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hover_close"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.hover_height_close_cd),
+                                    )
+                                }
+                            }
+                            Slider(
+                                value = localHoverHeight,
+                                onValueChange = { next ->
+                                    val prevZero = abs(localHoverHeight) < 0.005f
+                                    val snapped = if (abs(next) < 0.015f) 0f else next
+                                    if (!prevZero && snapped == 0f) {
+                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                    }
+                                    host.setLocalHoverHeight(snapped)
+                                },
+                                valueRange = -0.5f..0.5f,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("world_hover_slider"),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                        host.setLocalHoverHeight(localHoverHeight - 0.01f, syncImmediately = true)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hover_minus"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Remove,
+                                        contentDescription = stringResource(R.string.hover_height_decrease_cd),
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        performHaptic(HapticEffect.CONFIRM)
+                                        host.setLocalHoverHeight(0f, syncImmediately = true)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_hover_reset"),
+                                ) {
+                                    Text(stringResource(R.string.hover_height_reset))
+                                }
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                        host.setLocalHoverHeight(localHoverHeight + 0.01f, syncImmediately = true)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hover_plus"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = stringResource(R.string.hover_height_increase_cd),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val hoverChipLabel = if (abs(localHoverHeight) > 0.004f) {
+                        "${stringResource(R.string.hover_height_chip)} ${String.format(Locale.US, "%+.2fm", localHoverHeight)}"
+                    } else {
+                        stringResource(R.string.hover_height_chip)
+                    }
+                    FilterChip(
+                        selected = showHoverPopover || abs(localHoverHeight) > 0.004f,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            showHoverPopover = !showHoverPopover
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        label = { Text(hoverChipLabel) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_hover_chip"),
+                    )
                     FilterChip(
                         selected = fly,
                         onClick = {

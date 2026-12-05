@@ -83,6 +83,8 @@ fun PhototoolsDrawer(
     modifier: Modifier = Modifier,
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
+    val auroraSettings by host.auroraSettings.collectAsState()
+    val glowOn by host.glowOn.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     var activePreset by remember { mutableStateOf("Region") }
@@ -276,6 +278,60 @@ fun PhototoolsDrawer(
                     sliderModifier = Modifier.testTag("phototools_sun_elevation"),
                 )
             }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Atmosphere & Aurora")
+            FilterChip(
+                selected = auroraSettings.skyAuroraForcePreview,
+                onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
+                label = { Text("Force Sky Aurora Preview") },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_aurora_preview"),
+            )
+            ThemedLabeledSlider(
+                label = "God Rays",
+                value = auroraSettings.godRaysIntensity,
+                onValueChange = {
+                    if (!auroraSettings.godRaysEnabled && it > 0.01f) {
+                        host.setAuroraGodRaysEnabled(true)
+                    }
+                    host.setAuroraGodRaysIntensity(it)
+                },
+                valueRange = 0f..1f,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("phototools_god_rays_slider"),
+            )
+            ThemedLabeledSlider(
+                label = "Sky Aurora",
+                value = auroraSettings.skyAuroraIntensity,
+                onValueChange = {
+                    if (!auroraSettings.skyAuroraEnabled && it > 0.01f) {
+                        host.setAuroraSkyEnabled(true)
+                    }
+                    host.setAuroraSkyIntensity(it)
+                },
+                valueRange = 0f..1f,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("phototools_aurora_intensity"),
+            )
+            ThemedLabeledSlider(
+                label = "Fog Density",
+                value = auroraSettings.fogDensityMultiplier,
+                onValueChange = host::setAuroraFogDensityMultiplier,
+                valueRange = 0f..2f,
+                unit = SliderValueUnit.MULTIPLIER,
+                sliderModifier = Modifier.testTag("phototools_fog_density"),
+            )
+            ThemedLabeledSlider(
+                label = "Bloom Strength",
+                value = auroraSettings.bloomStrength,
+                onValueChange = host::setAuroraBloomStrength,
+                valueRange = 0f..1.5f,
+                enabled = glowOn,
+                unit = SliderValueUnit.MULTIPLIER,
+                sliderModifier = Modifier.testTag("phototools_bloom_strength"),
+            )
 
             if (cameraRig != null) {
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))

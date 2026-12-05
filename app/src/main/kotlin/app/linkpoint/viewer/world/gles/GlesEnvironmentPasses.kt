@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.Matrix
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
@@ -15,8 +16,12 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.VirtualWorldNode
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -191,7 +196,7 @@ internal class GlesEnvironmentPasses(
         }
     }
 
-    fun drawSky(program: GlesProgram?, viewRotProj: FloatArray, timeSeconds: Float) {
+    fun drawSky(program: GlesProgram?, viewRotProj: FloatArray, timeSeconds: Float, aurora: AuroraAtmosphereFrame) {
         if (program == null || skyVbo == 0 || skyIbo == 0) return
         GLES20.glDepthMask(false)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
@@ -206,6 +211,10 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
         GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
         GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
+        GLES20.glUniform1f(program.uniform("uAuroraStrength"), aurora.auroraStrength)
+        GLES20.glUniform1f(program.uniform("uAuroraPhase"), aurora.auroraPhase)
+        GLES20.glUniform3fv(program.uniform("uAuroraPrimary"), 1, aurora.auroraPrimaryColor, 0)
+        GLES20.glUniform3fv(program.uniform("uAuroraSecondary"), 1, aurora.auroraSecondaryColor, 0)
 
         val locPos = program.attrib("aPosition")
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, skyVbo)
@@ -222,7 +231,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glDepthMask(true)
     }
 
-    fun drawTerrain(program: GlesProgram?, viewProj: FloatArray, lighting: Lighting, cameraPos: FloatArray) {
+    fun drawTerrain(program: GlesProgram?, viewProj: FloatArray, lighting: Lighting, cameraPos: FloatArray, aurora: AuroraAtmosphereFrame) {
         val mesh = terrainMesh ?: return
         if (program == null) return
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -232,8 +241,10 @@ internal class GlesEnvironmentPasses(
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
         GLES20.glUniform3fv(program.uniform("uAmbientColor"), 1, lighting.ambient, 0)
-        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, if (cameraPos[2] < lighting.waterHeight) lighting.fogColor else lighting.sky, 0)
-        GLES20.glUniform1f(program.uniform("uFogDensity"), lighting.fogDensity)
+        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, aurora.fogHorizonColor, 0)
+        GLES20.glUniform1f(program.uniform("uFogDensity"), aurora.fogDensity)
+        GLES20.glUniform1f(program.uniform("uFogHeightFalloff"), aurora.fogHeightFalloff)
+        GLES20.glUniform3fv(program.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
         GLES20.glUniform1f(program.uniform("uWaterHeight"), lighting.waterHeight)
         GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
 
@@ -335,55 +346,76 @@ internal class GlesEnvironmentPasses(
         beacon: WorldBeacon?,
         rx: Float, ry: Float, rz: Float,
         ux: Float, uy: Float, uz: Float,
+        maxSpritesTotal: Int = maxParticles,
+    ) {
+        val singleBatch = if (sprites.isEmpty()) emptyMap() else mapOf((FaceAppearance.BLANK_ID to false) to sprites)
+        drawParticlesAndBeacon(program, viewProj, singleBatch, beacon, rx, ry, rz, ux, uy, uz, maxSpritesTotal)
+    }
+
+    fun drawParticlesAndBeacon(
+        program: GlesProgram?,
+        viewProj: FloatArray,
+        particleBatches: Map<Pair<UUID, Boolean>, List<ParticleSprite>>,
+        beacon: WorldBeacon?,
+        rx: Float, ry: Float, rz: Float,
+        ux: Float, uy: Float, uz: Float,
+        maxSpritesTotal: Int = maxParticles,
     ) {
         if (program == null || particleVbo == 0 || particleIbo == 0) return
-        val extraQuads = if (beacon != null) 1 else 0
-        val count = minOf(sprites.size, maxParticles - extraQuads)
-        val totalQuads = count + extraQuads
-        if (totalQuads <= 0) return
+        val hasParticles = particleBatches.values.any { it.isNotEmpty() } && maxSpritesTotal > 0
+        if (!hasParticles && beacon == null) return
 
-        particleData.clear()
-        for (i in 0 until count) {
-            val s = sprites[i]
-            val hx = s.sizeX * 0.5f
-            val hy = s.sizeY * 0.5f
-            putQuad(
-                s.x - rx * hx - ux * hy, s.y - ry * hx - uy * hy, s.z - rz * hx - uz * hy,
-                s.x + rx * hx - ux * hy, s.y + ry * hx - uy * hy, s.z + rz * hx - uz * hy,
-                s.x + rx * hx + ux * hy, s.y + ry * hx + uy * hy, s.z + rz * hx + uz * hy,
-                s.x - rx * hx + ux * hy, s.y - ry * hx + uy * hy, s.z - rz * hx + uz * hy,
-                s.r, s.g, s.b, s.a,
-            )
+        // Pre-upload particle textures outside the VBO/attribute draw state before glDrawElements.
+        if (hasParticles) {
+            var needsDrain = false
+            for ((key, sprites) in particleBatches) {
+                if (sprites.isEmpty()) continue
+                val texId = key.first
+                if (texId == FaceAppearance.NULL_ID ||
+                    texId == FaceAppearance.BLANK_ID ||
+                    AvatarTextureSlots.isInvisibleTexture(texId)
+                ) {
+                    continue
+                }
+                if (textures.peekResident(texId) == null) {
+                    textures.enqueuePriority(
+                        texId,
+                        PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        16f,
+                        targetMaxDimension = 256,
+                        highPriority = false,
+                    )
+                    needsDrain = true
+                }
+            }
+            if (needsDrain && textures.canAcceptForegroundUpload()) {
+                textures.drainPriorityQueueAndCollectUploaded(maxItems = 4)
+            }
+            for ((key, sprites) in particleBatches) {
+                if (sprites.isEmpty()) continue
+                val texId = key.first
+                if (texId == FaceAppearance.NULL_ID ||
+                    texId == FaceAppearance.BLANK_ID ||
+                    AvatarTextureSlots.isInvisibleTexture(texId)
+                ) {
+                    continue
+                }
+                if (textures.peekResident(texId) == null) {
+                    textures.get(texId, targetMaxDimension = 256)
+                }
+            }
         }
-        if (beacon != null) {
-            val bx = beacon.position.x
-            val by = beacon.position.y
-            val bz = beacon.position.z
-            val halfW = 0.22f
-            val topZ = bz + 96f
-            putQuad(
-                bx - rx * halfW, by - ry * halfW, bz,
-                bx + rx * halfW, by + ry * halfW, bz,
-                bx + rx * halfW, by + ry * halfW, topZ,
-                bx - rx * halfW, by - ry * halfW, topZ,
-                1.0f, 0.35f, 0.25f, 0.72f,
-            )
-        }
-        particleData.flip()
 
         GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDepthMask(false)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
         program.use()
         GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
         GLES20.glUniform1i(program.uniform("uTex"), 0)
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
-        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
 
         val locPos = program.attrib("aPosition")
@@ -402,8 +434,67 @@ internal class GlesEnvironmentPasses(
             GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, particleStride, 28)
         }
 
-        GLES20.glDrawElements(GLES20.GL_TRIANGLES, totalQuads * 6, GLES20.GL_UNSIGNED_SHORT, 0)
+        var remaining = maxSpritesTotal.coerceIn(0, maxParticles)
+        if (hasParticles) {
+            for ((key, sprites) in particleBatches) {
+                if (sprites.isEmpty() || remaining <= 0) continue
+                val batchCount = minOf(sprites.size, remaining, maxParticles)
+                remaining -= batchCount
 
+                particleData.clear()
+                for (i in 0 until batchCount) {
+                    val s = sprites[i]
+                    val hx = s.sizeX * 0.5f
+                    val hy = s.sizeY * 0.5f
+                    putQuad(
+                        s.x - rx * hx - ux * hy, s.y - ry * hx - uy * hy, s.z - rz * hx - uz * hy,
+                        s.x + rx * hx - ux * hy, s.y + ry * hx - uy * hy, s.z + rz * hx - uz * hy,
+                        s.x + rx * hx + ux * hy, s.y + ry * hx + uy * hy, s.z + rz * hx + uz * hy,
+                        s.x - rx * hx + ux * hy, s.y - ry * hx + uy * hy, s.z - rz * hx + uz * hy,
+                        s.r, s.g, s.b, s.a,
+                    )
+                }
+                particleData.flip()
+
+                val texId = key.first
+                val emissive = key.second
+                val useWhite = texId == FaceAppearance.NULL_ID ||
+                    texId == FaceAppearance.BLANK_ID ||
+                    AvatarTextureSlots.isInvisibleTexture(texId)
+                val glTex = if (useWhite) {
+                    textures.whiteTextureId
+                } else {
+                    textures.peekResident(texId)?.glId ?: textures.whiteTextureId
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, if (emissive) GLES20.GL_ONE else GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, batchCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
+            }
+        }
+
+        if (beacon != null) {
+            particleData.clear()
+            val bx = beacon.position.x
+            val by = beacon.position.y
+            val bz = beacon.position.z
+            val halfW = 0.22f
+            val topZ = bz + 96f
+            putQuad(
+                bx - rx * halfW, by - ry * halfW, bz,
+                bx + rx * halfW, by + ry * halfW, bz,
+                bx + rx * halfW, by + ry * halfW, topZ,
+                bx - rx * halfW, by - ry * halfW, topZ,
+                1.0f, 0.35f, 0.25f, 0.72f,
+            )
+            particleData.flip()
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
+        }
+
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
         if (locCol >= 0) GLES20.glDisableVertexAttribArray(locCol)
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
@@ -565,6 +656,7 @@ internal class GlesHudPass(
     private val sculpts: SculptFetcher,
     private val textures: GlesTextureCache,
     private val isEs3: Boolean,
+    private val sharedPool: SharedRenderResourcePool? = null,
 ) {
     private data class HudMember(
         val obj: SimObject,
@@ -612,6 +704,29 @@ internal class GlesHudPass(
         val ext = extents ?: return
         if (program == null || members.isEmpty()) return
 
+        // Pre-upload HUD textures into GL before clearing depth or drawing any HUD face.
+        var queuedHudTextures = false
+        for (m in members) {
+            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+            for (i in m.faces.indices) {
+                val buf = m.faces[i]
+                val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                val texId = if (app?.hasTexture == true) app.textureId else continue
+                if (!textures.isResidentFull(texId)) {
+                    textures.enqueuePriority(
+                        id = texId,
+                        priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+                        distanceSq = 0f,
+                        highPriority = true,
+                    )
+                    queuedHudTextures = true
+                }
+            }
+        }
+        if (queuedHudTextures && textures.canAcceptForegroundUpload()) {
+            textures.drainPriorityQueueAndCollectUploaded(maxItems = 6)
+        }
+
         // Lumiya's classic HUD pass: clear depth only so the HUD draws cleanly over the 3D scene.
         GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -636,7 +751,7 @@ internal class GlesHudPass(
                 val c = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
                 if (c[3] < 0.01f) continue
                 val texId = if (app?.hasTexture == true) app.textureId else null
-                val tex = texId?.let { textures.get(it) }
+                val tex = texId?.let { textures.peekResident(it) ?: textures.get(it, highPriority = true) }
                 if (tex?.isFullyTransparent == true) continue
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex?.glId ?: textures.whiteTextureId)
                 GLES20.glUniform4f(program.uniform("uColor"), c[0], c[1], c[2], c[3])
@@ -763,14 +878,11 @@ internal class GlesHudPass(
         }
         extents = HudLayout.extents(pls)
         for (p in pls) {
-            val faces = cpuFacesFor(p.obj)
-            if (faces == null) {
+            val mask = Geometry.mirrorMask(p.obj.scale.x, p.obj.scale.y, p.obj.scale.z)
+            val uploaded = uploadHudFaces(p.obj, mask)
+            if (uploaded == null) {
                 incomplete = true
                 continue
-            }
-            val mask = Geometry.mirrorMask(p.obj.scale.x, p.obj.scale.y, p.obj.scale.z)
-            val uploaded = faces.mapNotNull { f ->
-                GlesGeometryBuilder.uploadStatic(if (mask != 0) Geometry.mirrorFace(f, mask) else f, isEs3 = isEs3)
             }
             if (uploaded.isEmpty()) continue
             val m = Geometry.transform(
@@ -786,6 +898,41 @@ internal class GlesHudPass(
                 localMatrix = m,
             )
         }
+    }
+
+    private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
+        val s = o.sculpt
+        val sharedKey: SharedGeometryKey? = when {
+            s != null && s.kind == SculptKind.MESH ->
+                SharedGeometryKey.Mesh(s.assetId, MeshLod.selectLodName(1f, 1f, 2f), mask)
+            s != null ->
+                SharedGeometryKey.Sculpt(s.assetId, s.type, mask)
+            o.pcode == PCode.PRIM ->
+                SharedGeometryKey.Prim(o.params, mask)
+            else -> null
+        }
+        val pool = sharedPool
+        if (pool != null && sharedKey != null) {
+            val entry = pool.getGeometry(sharedKey)
+            if (entry != null) {
+                val packed = entry.currentGlesPacked()
+                if (packed != null && packed.all { it.vertexCount <= 65535 || it.useUintIndices == isEs3 }) {
+                    pool.recordPackedHit()
+                    return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+                }
+                val rebuiltPacked = entry.faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+                pool.attachGlesPacked(sharedKey, entry.faces, rebuiltPacked)
+                return rebuiltPacked.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+            }
+        }
+        val rawFaces = cpuFacesFor(o) ?: return null
+        val faces = if (mask != 0) rawFaces.map { Geometry.mirrorFace(it, mask) } else rawFaces
+        if (pool != null && sharedKey != null) {
+            val packed = faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+            pool.putGeometry(sharedKey, faces, glesPacked = packed)
+            return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+        }
+        return faces.mapNotNull { GlesGeometryBuilder.uploadStatic(it, isEs3 = isEs3) }
     }
 
     private fun cpuFacesFor(o: SimObject): List<MeshFace>? {

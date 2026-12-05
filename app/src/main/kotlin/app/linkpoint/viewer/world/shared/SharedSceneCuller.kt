@@ -203,6 +203,191 @@ object SharedSceneCuller {
             culledAvatarIds = culledAvatarIds,
         )
     }
+
+    /**
+     * Indexed $O(\log N + \text{visible})$ scene-culling entry point powered by [SceneStore]'s
+     * incremental [SpatialOctree] and maintained avatar/attachment buckets.
+     */
+    fun collectCandidates(
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        drawDistanceMeters: Float,
+        culler: FrustumCuller?,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        isMouselook: Boolean,
+        waterHiddenLocalIds: Set<Long>,
+        isJellyDolled: (Long) -> Boolean,
+    ): SceneCullingResult {
+        val maxDistSq = drawDistanceMeters * drawDistanceMeters
+        val isolatedId = filter.isolatedLocalId
+        if (isolatedId != null) {
+            val single = scene.get(isolatedId) ?: return SceneCullingResult(emptyList(), 0, 0, 0, emptySet())
+            val attachRoot = scene.attachmentRoot(single)
+            val ownerAv = attachRoot?.let { scene.get(it.parentId)?.takeIf { av -> av.isAvatar } }
+            val wt = if (ownerAv != null) scene.worldTransform(ownerAv) else scene.worldTransform(single)
+            if (wt == null) return SceneCullingResult(emptyList(), 0, 0, 0, emptySet())
+            val dx = wt.first.x - camX
+            val dy = wt.first.y - camY
+            val dz = wt.first.z - camZ
+            val d2 = dx * dx + dy * dy + dz * dz
+            val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                isAvatar = single.isAvatar,
+                isSelfAvatar = single.isAvatar && single.localId == selfLocalId,
+                isBodyAttachment = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint),
+                isSelfAttachment = ownerAv?.localId == selfLocalId,
+                distSq = d2,
+            )
+            return SceneCullingResult(
+                candidates = listOf(SceneDrawCandidate(single, wt.first, wt.second, d2, tier, ownerAv, attachRoot)),
+                avatarsCount = if (single.isAvatar) 1 else 0,
+                attachmentsCount = if (ownerAv != null) 1 else 0,
+                culledCount = 0,
+                culledAvatarIds = emptySet(),
+            )
+        }
+
+        val candidates = ArrayList<SceneDrawCandidate>(512)
+        val culledAvatarIds = HashSet<Long>()
+        var avatars = 0
+        var attachments = 0
+        var culled = 0
+
+        // Pass 1: avatars + their non-HUD body attachments (O(avatars + visible attachments)).
+        val avatarList = scene.avatars()
+        for (av in avatarList) {
+            val wt = scene.worldTransform(av) ?: continue
+            avatars++
+            val dx = wt.first.x - camX
+            val dy = wt.first.y - camY
+            val dz = wt.first.z - camZ
+            val d2 = dx * dx + dy * dy + dz * dz
+            if (d2 > maxDistSq) {
+                culledAvatarIds += av.localId
+                continue
+            }
+            if (av.localId != selfLocalId && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                culledAvatarIds += av.localId
+                culled++
+                culled += scene.bodyAttachmentsOf(av.localId).size
+                continue
+            }
+            val isSelfAv = av.localId == selfLocalId
+            if (filter.shouldDrawObject(
+                    localId = av.localId,
+                    isAvatar = true,
+                    isSelfAvatar = isSelfAv,
+                    isAttachment = false,
+                    isSelfAttachment = false,
+                    isMesh = false,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = isMouselook,
+                )
+            ) {
+                val avTier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                    isAvatar = true,
+                    isSelfAvatar = isSelfAv,
+                    isBodyAttachment = false,
+                    isSelfAttachment = false,
+                    distSq = d2,
+                )
+                candidates += SceneDrawCandidate(av, wt.first, wt.second, d2, priorityTier = avTier)
+            }
+
+            val bodyAtts = scene.bodyAttachmentsOf(av.localId)
+            val jelly = isJellyDolled(av.localId)
+            for (attObj in bodyAtts) {
+                if (attObj.localId in waterHiddenLocalIds) continue
+                attachments++
+                if (jelly) continue
+                val attachRoot = scene.attachmentRoot(attObj) ?: continue
+                val isMeshObj = attObj.sculpt?.kind == SculptKind.MESH
+                val isSculptObj = attObj.sculpt?.kind == SculptKind.SCULPT
+                val isPrimObj = !isMeshObj && !isSculptObj
+                if (!filter.shouldDrawObject(
+                        localId = attObj.localId,
+                        isAvatar = false,
+                        isSelfAvatar = false,
+                        isAttachment = true,
+                        isSelfAttachment = isSelfAv,
+                        isMesh = isMeshObj,
+                        isSculpt = isSculptObj,
+                        isPrim = isPrimObj,
+                        isMouselook = isMouselook,
+                    )
+                ) {
+                    continue
+                }
+                val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isBodyAttachment = true,
+                    isSelfAttachment = isSelfAv,
+                    distSq = d2,
+                )
+                candidates += SceneDrawCandidate(
+                    obj = attObj,
+                    pos = wt.first,
+                    rot = wt.second,
+                    distSq = d2,
+                    priorityTier = tier,
+                    ownerAvatar = av,
+                    attachRoot = attachRoot,
+                )
+            }
+        }
+
+        // Pass 2: spatial octree query over world prims/meshes/sculpts (O(log N + visible)).
+        val visibleWorld = ArrayList<SimObject>(512)
+        scene.queryVisibleWorldObjects(
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            maxDistanceMeters = drawDistanceMeters,
+            culler = culler,
+            outObjects = visibleWorld,
+            onCulled = { count -> culled += count },
+        )
+        for (o in visibleWorld) {
+            if (o.localId in waterHiddenLocalIds) continue
+            val wt = scene.worldTransform(o) ?: continue
+            val dx = wt.first.x - camX
+            val dy = wt.first.y - camY
+            val dz = wt.first.z - camZ
+            val d2 = dx * dx + dy * dy + dz * dz
+            if (d2 > maxDistSq) continue
+            val isMeshObj = o.sculpt?.kind == SculptKind.MESH
+            val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
+            val isPrimObj = !isMeshObj && !isSculptObj
+            if (!filter.shouldDrawObject(
+                    localId = o.localId,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = false,
+                    isSelfAttachment = false,
+                    isMesh = isMeshObj,
+                    isSculpt = isSculptObj,
+                    isPrim = isPrimObj,
+                    isMouselook = isMouselook,
+                )
+            ) {
+                continue
+            }
+            candidates += SceneDrawCandidate(o, wt.first, wt.second, d2, priorityTier = 2)
+        }
+
+        candidates.sortWith(compareBy<SceneDrawCandidate> { it.priorityTier }.thenBy { it.distSq })
+        return SceneCullingResult(
+            candidates = candidates,
+            avatarsCount = avatars,
+            attachmentsCount = attachments,
+            culledCount = culled,
+            culledAvatarIds = culledAvatarIds,
+        )
+    }
 }
 
 /**
