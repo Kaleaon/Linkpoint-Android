@@ -22,26 +22,16 @@ class UdpInventoryDataSource(
     val operationLog = mutableListOf<String>()
 
     fun copyFolder(folderId: String, targetFolderId: String): String {
-        val resultId = "udp-copy-$folderId"
-        operationLog.add("UDP:MoveInventoryFolder(folderId=$folderId, targetFolderId=$targetFolderId, copy=true)")
-        if (packetSender != null) {
-            val fid = parseUuidOrNull(folderId)
-            val tid = parseUuidOrNull(targetFolderId)
-            if (fid != null && tid != null) {
-                packetSender.moveFolder(fid, tid)
-            }
-        }
-        return resultId
+        throw AisCapabilityUnavailableException(
+            501,
+            "Cannot copy inventory folder $folderId to $targetFolderId over UDP; UDP only supports moving folders.",
+        )
     }
 
     fun moveFolder(folderId: String, targetFolderId: String): String {
         operationLog.add("UDP:MoveInventoryFolder(folderId=$folderId, targetFolderId=$targetFolderId, copy=false)")
         if (packetSender != null) {
-            val fid = parseUuidOrNull(folderId)
-            val tid = parseUuidOrNull(targetFolderId)
-            if (fid != null && tid != null) {
-                packetSender.moveFolder(fid, tid)
-            }
+            packetSender.moveFolder(parseUuid(folderId), parseUuid(targetFolderId))
         }
         return folderId
     }
@@ -49,11 +39,7 @@ class UdpInventoryDataSource(
     fun renameFolder(folderId: String, parentId: String, newName: String, folderType: Int = -1): String {
         operationLog.add("UDP:UpdateInventoryFolder(folderId=$folderId, parentId=$parentId, name=$newName, type=$folderType)")
         if (packetSender != null) {
-            val fid = parseUuidOrNull(folderId)
-            val pid = parseUuidOrNull(parentId) ?: UUID(0L, 0L)
-            if (fid != null) {
-                packetSender.updateFolder(fid, pid, newName, folderType)
-            }
+            packetSender.updateFolder(parseUuid(folderId), parseUuid(parentId), newName, folderType)
         }
         return folderId
     }
@@ -62,11 +48,7 @@ class UdpInventoryDataSource(
         val suffix = if (newName.isNotEmpty()) ", newName=$newName" else ""
         operationLog.add("UDP:MoveInventoryItem(itemId=$itemId, targetFolderId=$targetFolderId$suffix)")
         if (packetSender != null) {
-            val iid = parseUuidOrNull(itemId)
-            val tid = parseUuidOrNull(targetFolderId)
-            if (iid != null && tid != null) {
-                packetSender.moveItem(iid, tid, newName)
-            }
+            packetSender.moveItem(parseUuid(itemId), parseUuid(targetFolderId), newName)
         }
         return itemId
     }
@@ -74,11 +56,7 @@ class UdpInventoryDataSource(
     fun renameItem(itemId: String, currentFolderId: String, newName: String): String {
         operationLog.add("UDP:MoveInventoryItem(itemId=$itemId, targetFolderId=$currentFolderId, newName=$newName)")
         if (packetSender != null) {
-            val iid = parseUuidOrNull(itemId)
-            val fid = parseUuidOrNull(currentFolderId)
-            if (iid != null && fid != null) {
-                packetSender.moveItem(iid, fid, newName)
-            }
+            packetSender.moveItem(parseUuid(itemId), parseUuid(currentFolderId), newName)
         }
         return itemId
     }
@@ -86,20 +64,21 @@ class UdpInventoryDataSource(
     fun createFolder(parentId: String, name: String, folderType: Int = -1): String {
         operationLog.add("UDP:CreateInventoryFolder(parentId=$parentId, name=$name, type=$folderType)")
         if (packetSender != null) {
-            val pid = parseUuidOrNull(parentId)
-            if (pid != null) {
-                val createdId = folderIdGenerator()
-                packetSender.createFolder(createdId, pid, name, folderType)
-                return createdId.toString()
-            }
+            val createdId = folderIdGenerator()
+            packetSender.createFolder(createdId, parseUuid(parentId), name, folderType)
+            return createdId.toString()
         }
         return "udp-folder-$name-$parentId"
     }
 
     fun deleteFolder(folderId: String): Boolean {
+        operationLog.add("UDP:PurgeInventoryDescendents(folderId=$folderId)")
+        if (packetSender != null) {
+            packetSender.purgeFolder(parseUuid(folderId))
+        }
         operationLog.add("UDP:RemoveInventoryFolder(folderId=$folderId)")
         if (packetSender != null) {
-            parseUuidOrNull(folderId)?.let { packetSender.removeFolder(it) }
+            packetSender.removeFolder(parseUuid(folderId))
         }
         return true
     }
@@ -107,7 +86,7 @@ class UdpInventoryDataSource(
     fun purgeFolder(folderId: String): Boolean {
         operationLog.add("UDP:PurgeInventoryDescendents(folderId=$folderId)")
         if (packetSender != null) {
-            parseUuidOrNull(folderId)?.let { packetSender.purgeFolder(it) }
+            packetSender.purgeFolder(parseUuid(folderId))
         }
         return true
     }
@@ -115,10 +94,14 @@ class UdpInventoryDataSource(
     fun deleteItem(itemId: String): Boolean {
         operationLog.add("UDP:RemoveInventoryItem(itemId=$itemId)")
         if (packetSender != null) {
-            parseUuidOrNull(itemId)?.let { packetSender.removeItem(it) }
+            packetSender.removeItem(parseUuid(itemId))
         }
         return true
     }
 
-    private fun parseUuidOrNull(raw: String): UUID? = runCatching { UUID.fromString(raw) }.getOrNull()
+    private fun parseUuid(raw: String): UUID = try {
+        UUID.fromString(raw)
+    } catch (e: IllegalArgumentException) {
+        throw IllegalArgumentException("Invalid inventory UUID: $raw", e)
+    }
 }

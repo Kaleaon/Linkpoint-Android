@@ -206,7 +206,11 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
-        return extractIdFromResponse(response.body, parentId)
+        val createdId = extractIdFromResponse(response.body, "")
+        if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
+            throw AisHttpException(response.statusCode, "AIS folder creation response did not include a new folder ID")
+        }
+        return createdId
     }
 
     override suspend fun renameFolder(folderId: String, newName: String): String {

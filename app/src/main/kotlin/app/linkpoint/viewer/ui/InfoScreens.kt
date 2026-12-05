@@ -93,6 +93,8 @@ fun InventoryScreen(host: ViewerHost) {
     var filterQuery by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
+    var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
     // Organization & item action dialogs / sheets
@@ -144,6 +146,7 @@ fun InventoryScreen(host: ViewerHost) {
         uiScope.launch {
             mutationBusy = true
             error = null
+            canRetryInventoryLoad = false
             try {
                 block()
             } catch (e: CancellationException) {
@@ -157,11 +160,24 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Fetch a folder's contents the first time it is opened.
-    LaunchedEffect(current) {
-        if (current in inv.loaded) return@LaunchedEffect
-        loading = true; error = null
-        try { host.session.fetchInventoryFolder(current) } catch (e: Exception) { error = e.message ?: defaultLoadError }
-        loading = false
+    LaunchedEffect(current, inventoryLoadAttempt) {
+        if (current in inv.loaded) {
+            canRetryInventoryLoad = false
+            return@LaunchedEffect
+        }
+        loading = true
+        error = null
+        canRetryInventoryLoad = false
+        try {
+            host.session.fetchInventoryFolder(current)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: defaultLoadError
+            canRetryInventoryLoad = true
+        } finally {
+            loading = false
+        }
     }
 
     // Fetch notecard asset text whenever a notecard is opened or retried.
@@ -290,14 +306,20 @@ fun InventoryScreen(host: ViewerHost) {
                 .testTag("inventory_search_input"),
         )
         error?.let { errText ->
-            Text(
-                text = errText,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(
+                    text = errText,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (canRetryInventoryLoad) {
+                    TextButton(
+                        onClick = { inventoryLoadAttempt++ },
+                        modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
+                    ) { Text("Retry") }
+                }
+            }
         }
         if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
             val q = filterQuery.trim()

@@ -34,11 +34,14 @@ class InventoryMutationsSessionTest {
     private val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
     private val userFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
     private val childFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000bb")
+    private val currentOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+    private val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000048")
 
     private val landmarkItemId = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val landmarkAssetId = UUID.fromString("20000000-0000-4000-8000-000000000001")
     private val notecardItemId = UUID.fromString("10000000-0000-4000-8000-000000000002")
     private val notecardAssetId = UUID.fromString("20000000-0000-4000-8000-000000000002")
+    private val wornItemId = UUID.fromString("10000000-0000-4000-8000-000000000003")
 
     private data class RecordedHttpCall(
         val method: String,
@@ -53,6 +56,8 @@ class InventoryMutationsSessionTest {
         InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
         InventoryFolder(landmarksId, rootId, "Landmarks", 3, 1),
         InventoryFolder(trashId, rootId, "Trash", 14, 1),
+        InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+        InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
         InventoryFolder(userFolderId, rootId, "Projects", -1, 1),
         InventoryFolder(childFolderId, userFolderId, "Drafts", -1, 1),
     )
@@ -90,6 +95,8 @@ class InventoryMutationsSessionTest {
         includeAis: Boolean,
         aisWebDavStatusOverride: Int? = null,
         calls: MutableList<RecordedHttpCall>,
+        aisCreatedFolderId: UUID = UUID.fromString("00000000-0000-4000-8000-0000000000cc"),
+        hiddenInventoryFolders: () -> Set<UUID> = { emptySet() },
     ): Http = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
             request("GET", url, null, null, headers, timeoutMs)
@@ -124,10 +131,9 @@ class InventoryMutationsSessionTest {
                                 "item_id" to landmarkItemId,
                                 "parent_id" to landmarksId,
                                 "name" to "Sandbox Plaza",
-                                "type" to 3,
-                                "inv_type" to 3,
+                                "type" to "landmark",
                                 "desc" to "Main plaza landing point",
-                                "asset_id" to landmarkAssetId,
+                                "shadow_id" to shadowId(landmarkAssetId),
                             ),
                         )
                         notecardsId -> listOf(
@@ -141,20 +147,31 @@ class InventoryMutationsSessionTest {
                                 "asset_id" to notecardAssetId,
                             ),
                         )
+                        currentOutfitId -> listOf(
+                            mapOf(
+                                "item_id" to wornItemId,
+                                "parent_id" to currentOutfitId,
+                                "name" to "Worn Shirt",
+                                "type" to 5,
+                                "inv_type" to 18,
+                                "desc" to "",
+                                "asset_id" to UUID.fromString("20000000-0000-4000-8000-000000000003"),
+                            ),
+                        )
                         else -> emptyList()
                     }
-                    // Intentionally return categories with type_default = -1 for root to verify skeleton preservation!
-                    val categories = if (folderId == rootId) {
-                        skeletonFolders().filter { it.parentId == rootId }.map {
+                    val categories = skeletonFolders()
+                        .filter { it.parentId == folderId && it.id !in hiddenInventoryFolders() }
+                        .map {
                             mapOf(
                                 "category_id" to it.id,
-                                "parent_id" to rootId,
+                                "parent_id" to folderId,
                                 "name" to it.name,
+                                // The simulator may omit the system type from a legacy fetch response.
                                 "type_default" to -1,
                                 "version" to 1,
                             )
                         }
-                    } else emptyList()
                     val resp = mapOf(
                         "folders" to listOf(
                             mapOf(
@@ -177,10 +194,9 @@ class InventoryMutationsSessionTest {
                     if (aisWebDavStatusOverride != null) {
                         HttpResponse(aisWebDavStatusOverride, "Unsupported".toByteArray())
                     } else if (method == "POST") {
-                        val serverAssigned = UUID.fromString("00000000-0000-4000-8000-0000000000cc")
                         HttpResponse(
                             201,
-                            """{"_embedded":{"categories":[{"category_id":"$serverAssigned","name":"AIS Created"}]}}"""
+                            """{"_embedded":{"categories":[{"category_id":"$aisCreatedFolderId","name":"AIS Created"}]}}"""
                                 .toByteArray(Charsets.UTF_8),
                         )
                     } else {
@@ -190,6 +206,11 @@ class InventoryMutationsSessionTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
+    }
+
+    private fun shadowId(assetId: UUID): UUID {
+        val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
+        return UUID(assetId.mostSignificantBits xor key.mostSignificantBits, assetId.leastSignificantBits xor key.leastSignificantBits)
     }
 
     @Test
@@ -221,6 +242,10 @@ class InventoryMutationsSessionTest {
                 assertEquals(listOf("Drafts"), session.inventory.value.searchFolders("draft").map { it.name })
                 assertEquals(listOf("Sandbox Plaza"), session.inventory.value.searchItems("plaza").map { it.name })
                 assertEquals(listOf("Welcome Guide"), session.inventory.value.searchItems("UTF-8").map { it.name })
+                val landmark = session.inventory.value.items[landmarksId]!!.single()
+                assertEquals(3, landmark.assetType)
+                assertEquals(3, landmark.invType)
+                assertEquals(landmarkAssetId, landmark.assetId)
 
                 // 1. Create folder via AISv3 POST
                 val createdId = session.createInventoryFolderAsync(userFolderId, "AIS Subfolder")
@@ -321,10 +346,13 @@ class InventoryMutationsSessionTest {
                 assertEquals(trashId, session.inventory.value.folders[newFolderId]?.parentId)
                 eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
 
-                // Permanent delete of trashed folder & item -> RemoveInventoryFolder & RemoveInventoryItem UDP
+                // Permanent delete of a trashed folder purges its contents before removing it.
                 session.removeInventoryFolderAsync(newFolderId)
                 assertNull(session.inventory.value.folders[newFolderId])
                 eventually { sim.received.firstOrNull { it == Msg.RemoveInventoryFolder } }
+                val purgeIndex = sim.received.indexOf(Msg.PurgeInventoryDescendents)
+                val removeIndex = sim.received.indexOf(Msg.RemoveInventoryFolder)
+                assertTrue(purgeIndex >= 0 && removeIndex > purgeIndex)
 
                 session.trashInventoryItemAsync(notecardItemId)
                 session.removeInventoryItemAsync(notecardItemId)
@@ -334,6 +362,69 @@ class InventoryMutationsSessionTest {
                 // Empty Trash -> PurgeInventoryDescendents UDP
                 session.purgeInventoryFolderAsync(trashId)
                 eventually { sim.received.firstOrNull { it == Msg.PurgeInventoryDescendents } }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun refreshingFolderRemovesStaleSubtreesAndTheirCachedContents(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                var hiddenFolders = emptySet<UUID>()
+                val http = buildTestHttp(
+                    includeAis = false,
+                    calls = CopyOnWriteArrayList(),
+                    hiddenInventoryFolders = { hiddenFolders },
+                )
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+
+                session.fetchInventoryFolder(rootId)
+                session.fetchInventoryFolder(userFolderId)
+                session.fetchInventoryFolder(childFolderId)
+                assertTrue(childFolderId in session.inventory.value.loaded)
+
+                hiddenFolders = setOf(userFolderId)
+                session.fetchInventoryFolder(rootId)
+
+                val updated = session.inventory.value
+                assertNull(updated.folders[userFolderId])
+                assertNull(updated.folders[childFolderId])
+                assertFalse(userFolderId in updated.loaded)
+                assertFalse(childFolderId in updated.loaded)
+                assertFalse(childFolderId in updated.items)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveOutfitUsesTheServerAssignedFolderId(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000dd")
+                val http = buildTestHttp(
+                    includeAis = true,
+                    calls = CopyOnWriteArrayList(),
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                val savedId = session.saveCurrentOutfitAs("Saved Outfit")
+
+                assertEquals(serverFolderId, savedId)
+                assertEquals(myOutfitsId, session.inventory.value.folders[savedId]?.parentId)
+                assertNull(session.inventory.value.items[savedId])
+                assertFalse(savedId in session.inventory.value.loaded)
+                eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
             } finally {
                 scope.cancel()
             }
