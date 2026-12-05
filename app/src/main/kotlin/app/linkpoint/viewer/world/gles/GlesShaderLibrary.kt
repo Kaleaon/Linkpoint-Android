@@ -423,9 +423,7 @@ object GlesShaderCatalog {
                         uBones[j2] * aWeights.z +
                         uBones[j3] * aWeights.w;
                     vec3 skinnedPos = (skinMat * vec4(aPosition, 1.0)).xyz;
-                    vec3 rawSkinNrm = mat3(skinMat) * aNormal;
-                    float skinNrmLen = length(rawSkinNrm);
-                    vec3 skinnedNrm = skinNrmLen > 1e-5 ? (rawSkinNrm / skinNrmLen) : vec3(0.0, 0.0, 1.0);
+                    vec3 skinnedNrm = transformNormal(skinMat, aNormal);
                     vec4 wp = uModel * vec4(skinnedPos, 1.0);
                     vWorldPos = wp.xyz;
                     vNormal = transformNormal(uModel, skinnedNrm);
@@ -858,9 +856,7 @@ object GlesShaderCatalog {
                         uBones[j2] * aWeights.z +
                         uBones[j3] * aWeights.w;
                     vec3 skinnedPos = (skinMat * vec4(aPosition, 1.0)).xyz;
-                    vec3 rawSkinNrm = mat3(skinMat) * aNormal;
-                    float skinNrmLen = length(rawSkinNrm);
-                    vec3 skinnedNrm = skinNrmLen > 1e-5 ? (rawSkinNrm / skinNrmLen) : vec3(0.0, 0.0, 1.0);
+                    vec3 skinnedNrm = transformNormal(skinMat, aNormal);
                     vec4 wp = uModel * vec4(skinnedPos, 1.0);
                     vWorldPos = wp.xyz;
                     vNormal = transformNormal(uModel, skinnedNrm);

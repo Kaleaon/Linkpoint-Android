@@ -405,11 +405,17 @@ class LocalGridServer(
                 val code = r.u32().toInt()
                 val session = r.uuid()
                 val agent = r.uuid()
-                peerByCircuit[code]?.takeIf { it.account.id == agent && it.session == session }?.also {
-                    val active = it.copy(remote = remote)
+                peerByCircuit[code]?.takeIf { it.account.id == agent && it.session == session }?.let { existing ->
+                    val active = existing.copy(remote = remote)
                     peerByCircuit[code] = active
                     peerByAgent[agent] = active
+                    active
                 }
+            }
+            Msg.CompleteAgentMovement -> {
+                val r = WireReader(body)
+                val agent = r.uuid()
+                peerByAgent[agent] ?: peerByAgent.values.firstOrNull { it.remote.address == remote.address && it.remote.port == remote.port }
             }
             else -> peerByAgent.values.firstOrNull { it.remote.address == remote.address && it.remote.port == remote.port }
         } ?: return
