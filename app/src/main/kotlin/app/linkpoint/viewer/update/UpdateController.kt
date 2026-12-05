@@ -114,7 +114,21 @@ class UpdateController(
                 }
             }
             result.fold(
-                onSuccess = { file -> installOrAskPermission(release, file) },
+                onSuccess = { file ->
+                    // Signer gate (TeleFlip parity): the downloaded APK must
+                    // carry the installed app's signing key before the system
+                    // installer ever sees it. A mismatch deletes the file.
+                    if (UpdateSigner.apkMatchesInstalledSigner(app, file)) {
+                        installOrAskPermission(release, file)
+                    } else {
+                        file.delete()
+                        _state.value = UpdateUiState.Failed(
+                            "The downloaded update isn't signed with Linkpoint's key, " +
+                                "so it wasn't installed.",
+                            release,
+                        )
+                    }
+                },
                 onFailure = { e ->
                     _state.value = UpdateUiState.Failed(
                         e.message ?: "The update download failed.",
