@@ -155,7 +155,9 @@ class LocalGridServerTest {
                         // Continue until the bounded deadline so packets may arrive out of order.
                     }
                 }
-                assertTrue(Msg.RegionHandshake in seen)
+                assertTrue("UseCircuitCode was not acknowledged; received messages: $seen", circuitAcknowledged)
+                assertTrue("CompleteAgentMovement was not acknowledged; received messages: $seen", movementAcknowledged)
+                assertTrue("RegionHandshake was not received; messages: $seen", Msg.RegionHandshake in seen)
                 assertTrue(decodedTerrain)
                 assertTrue(decodedObjects > 0)
             }
