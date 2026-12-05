@@ -61,6 +61,58 @@ class ThemeAndLayoutTest {
         assertEquals(Palettes.ALL.first().key, Palettes.byKey(null).key)
     }
 
+    /**
+     * Design D206 (W1): warn/sec2/info lifted together on 7 palettes so raw
+     * warn-on-surf2 reaches >= 4.55:1, plus the D127 aero/solarpunk pri escapes
+     * (pri darkened, onpri white) folded into D206. Pins the exact post-D206
+     * token values from docs/index.html PALETTES so a later re-sync cannot
+     * silently drift them back; the contrast asserts are the design's own bar.
+     * onwarn is not expressible here: PaletteDef carries no onwarn token.
+     */
+    @Test
+    fun d206WarnOnSurf2LiftAndPriEscapes() {
+        val expected = mapOf(
+            "aero" to mapOf("pri" to 0xFF12729FL, "onpri" to 0xFFFFFFFFL),
+            "nouveau" to mapOf("sec2" to 0xFF8C502FL, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL),
+            "calm" to mapOf("sec2" to 0xFF506E87L, "info" to 0xFF506E87L, "warn" to 0xFF506E87L),
+            "forest" to mapOf("sec2" to 0xFFA4B99DL, "info" to 0xFFA4B99DL, "warn" to 0xFFA4B99DL),
+            "rose" to mapOf("sec2" to 0xFFCDB0B0L, "info" to 0xFFCDB0B0L, "warn" to 0xFFCDB0B0L),
+            "slatec" to mapOf("sec2" to 0xFF92BCCBL, "info" to 0xFF92BCCBL, "warn" to 0xFF92BCCBL),
+            "slateg" to mapOf("sec2" to 0xFFACB7C1L, "info" to 0xFFACB7C1L, "warn" to 0xFFACB7C1L),
+            "solarpunk" to mapOf("pri" to 0xFF1D7B43L, "onpri" to 0xFFFFFFFFL, "sec2" to 0xFF90630DL, "info" to 0xFF90630DL, "warn" to 0xFF90630DL),
+        )
+        for ((key, tokens) in expected) {
+            val palette = Palettes.byKey(key)
+            assertEquals(key, palette.key)
+            for ((token, value) in tokens) {
+                assertEquals("D206: $key $token", value, palette.c.getValue(token))
+            }
+        }
+
+        // D206's own bar: the 7 lifted palettes reach warn-on-surf2 >= 4.55:1.
+        val liftedKeys = listOf("nouveau", "calm", "forest", "rose", "slatec", "slateg", "solarpunk")
+        for (key in liftedKeys) {
+            val palette = Palettes.byKey(key)
+            assertContrast(
+                "D206: $key warn vs surf2",
+                Color(palette.c.getValue("warn")),
+                Color(palette.c.getValue("surf2")),
+                4.55,
+            )
+        }
+
+        // D127 pri escapes folded into D206: pri readable on bg, onpri white (pinned above).
+        for (key in listOf("aero", "solarpunk")) {
+            val palette = Palettes.byKey(key)
+            assertContrast(
+                "D206: $key pri vs bg",
+                Color(palette.c.getValue("pri")),
+                Color(palette.c.getValue("bg")),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
     @Test
     fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
         assertEquals(8, LayoutPacks.ALL.size)
