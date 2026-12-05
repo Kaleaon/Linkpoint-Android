@@ -23,10 +23,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
@@ -35,7 +37,11 @@ import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.tools.*
 import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.LocalGridService
+import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -419,6 +425,11 @@ internal fun SettingsScreen(
                     presetGroup = activeGroup,
                 )
             }
+            item(key = "settings_local_region_panel") {
+                LocalRegionSettingsPanel(
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                )
+            }
             item(key = "settings_controls_panel") {
                 val inputCfg by host.worldInput.config.collectAsState()
                 val connectedPads by host.worldInput.connectedGamepads.collectAsState()
@@ -568,6 +579,122 @@ internal fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.Color) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val prefs = remember(context) { Prefs(context) }
+    val status by LocalGridRuntime.status.collectAsState()
+    var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
+    var shareable by remember { mutableStateOf(prefs.localGridShareable) }
+    val loginUrl = (status as? LocalGridStatus.Hosting)?.loginUrl
+    val inviteCode = (status as? LocalGridStatus.Hosting)?.inviteCode
+    val effectiveEnabled = enabled || status is LocalGridStatus.Starting || status is LocalGridStatus.Hosting
+
+    LaunchedEffect(status) {
+        if (status is LocalGridStatus.Failed) enabled = false
+    }
+
+    fun applySettings(run: Boolean, lan: Boolean) {
+        enabled = run
+        shareable = lan
+        prefs.localGridEnabled = run
+        prefs.localGridShareable = lan
+        val intent = Intent(context, LocalGridService::class.java)
+            .putExtra(LocalGridService.EXTRA_ENABLED, run)
+            .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
+        if (run) {
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        } else {
+            context.stopService(intent)
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+        }
+    }
+
+    ThemedToolPanel(
+        title = "Your Local Region",
+        subtitle = when {
+            status is LocalGridStatus.Starting -> "Starting the single-region simulator"
+            status is LocalGridStatus.Hosting && shareable -> "Running · visitors on this Wi-Fi/LAN can join"
+            status is LocalGridStatus.Hosting -> "Running · this device only"
+            status is LocalGridStatus.Failed -> "Could not start · ${(status as LocalGridStatus.Failed).message}"
+            else -> "Host the fixed Linkpoint single-region sandbox"
+        },
+        accentColor = accentColor,
+    ) {
+        Text(
+            "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ThemedSwitchRow(
+            title = "Run local region",
+            summary = if (effectiveEnabled) "A foreground notification keeps the region available while Linkpoint runs"
+            else "Start or stop the simulator on this device",
+            checked = effectiveEnabled,
+            onCheckedChange = { applySettings(it, shareable) },
+            modifier = Modifier.testTag("settings_local_region_toggle"),
+        )
+        Text("Access", style = MaterialTheme.typography.labelLarge)
+        listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.RadioButton) { applySettings(effectiveEnabled, lan) }
+                    .testTag(if (lan) "settings_local_region_lan" else "settings_local_region_device"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = shareable == lan,
+                    onClick = { applySettings(effectiveEnabled, lan) },
+                )
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (lan) "Other Linkpoint viewers on the same local network can visit"
+                        else "Only this app on this device can connect",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (loginUrl != null && status is LocalGridStatus.Hosting) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { clipboard.setText(AnnotatedString(loginUrl)) }) {
+                    Text("Copy")
+                }
+            }
+            if (shareable && inviteCode != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Invite code: $inviteCode", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(inviteCode)) }) {
+                        Text("Copy")
+                    }
+                }
+                Text(
+                    "Add this login URL as a custom grid on the visiting Linkpoint, then use the invite code as its password. Anyone with the shared code can choose a resident name. Use trusted Wi-Fi only; traffic is not encrypted.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else if (status is LocalGridStatus.Failed) {
+            Text(
+                (status as LocalGridStatus.Failed).message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else if (shareable && effectiveEnabled) {
+            Text(
+                "The share address appears after the server starts. Visitors enter it as a custom grid login URL.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

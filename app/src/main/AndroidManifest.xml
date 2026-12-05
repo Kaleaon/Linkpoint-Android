@@ -66,6 +66,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|microphone|mediaPlayback" />
 
+        <service
+            android:name=".LocalGridService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
