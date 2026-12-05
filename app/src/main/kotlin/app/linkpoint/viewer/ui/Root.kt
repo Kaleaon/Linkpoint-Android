@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -212,9 +214,16 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent = remember(host) {
         movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
+            val autoPilot by session.autoPilot.collectAsState()
             Column(Modifier.fillMaxSize()) {
                 if (!isZen) {
                     OffersBanner(host)
+                    if (currentTab != Tab.RADAR) {
+                        AutoPilotStatusBanner(
+                            autoPilot = autoPilot,
+                            onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
+                        )
+                    }
                     ScriptPermissionBanner(host)
                     ScriptDialogCard(host)
                 }
@@ -516,8 +525,38 @@ private fun HeaderActionIcons(
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
+    host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (host != null) {
+        val teleportHistory by host.session.teleportHistory.collectAsState()
+        if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+            IconButton(
+                onClick = { host.session.teleportBack() },
+                enabled = teleportHistory.canGoBack,
+                modifier = Modifier
+                    .testTag("topbar_teleport_back_button")
+                    .minimumInteractiveComponentSize(),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Teleport Back",
+                )
+            }
+            IconButton(
+                onClick = { host.session.teleportForward() },
+                enabled = teleportHistory.canGoForward,
+                modifier = Modifier
+                    .testTag("topbar_teleport_forward_button")
+                    .minimumInteractiveComponentSize(),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Teleport Forward",
+                )
+            }
+        }
+    }
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = cs.primaryContainer.copy(alpha = 0.55f),
@@ -655,7 +694,7 @@ private fun PolishedGlassShell(
                                 }
                             }
                         },
-                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout) },
+                        actions = { HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host) },
                     )
                 }
             },
@@ -848,7 +887,7 @@ private fun TerminalWireframeShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                     }
                     HorizontalDivider(thickness = 1.dp, color = cs.primary.copy(alpha = 0.65f))
                 }
@@ -1051,7 +1090,7 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                     }
                 }
             }
@@ -1186,7 +1225,7 @@ private fun MetroPivotShell(
                             )
                         }
                     }
-                    HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                    HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                 }
                 // Classic Metro horizontal pivot strip (oversized typography, 0dp accent bar)
                 Row(
@@ -1365,7 +1404,7 @@ private fun RuleAndRailShell(
                                 Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                     }
                     // Signature double hairline architectural rule
                     HorizontalDivider(thickness = 1.dp, color = cs.primary)
@@ -1478,7 +1517,7 @@ private fun PressEditorialShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = cs.onBackground.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp))
                     Spacer(Modifier.height(2.dp))
@@ -1685,7 +1724,7 @@ private fun OrbitalHudShell(
                                     Text(subtitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                         }
                     }
                 }
@@ -1864,7 +1903,7 @@ private fun CompactDockShell(
                                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout)
+                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                     }
                     HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant)
                 }

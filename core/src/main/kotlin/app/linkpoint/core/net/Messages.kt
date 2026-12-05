@@ -38,6 +38,7 @@ object ImDialog {
     const val LURE_USER = 22
     const val ACCEPT_LURE = 23
     const val DENY_LURE = 24
+    const val TELEPORT_REQUEST = 26
     const val GROUP_NOTICE = 32
     const val GROUP_NOTICE_INVENTORY_ACCEPTED = 33
     const val GROUP_NOTICE_INVENTORY_DECLINED = 34
@@ -234,6 +235,8 @@ sealed class Incoming {
     data class AvatarClassifiedReply(val targetId: UUID, val classifieds: List<AvatarClassifiedSummary>) : Incoming()
     data class ClassifiedInfoReply(val detail: AvatarClassifiedDetail) : Incoming()
     data class EstateCovenantReply(val info: EstateCovenantInfo) : Incoming()
+    data class TerminateFriendship(val agentId: UUID, val exFriendId: UUID) : Incoming()
+    data class ChangeUserRights(val agentId: UUID, val rights: List<Pair<UUID, Int>>) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -921,6 +924,68 @@ object Messages {
 
     fun declineFriendship(agentId: UUID, sessionId: UUID, transactionId: UUID) =
         Outgoing(Msg.DeclineFriendship, agentData(agentId, sessionId).uuid(transactionId).toByteArray(), true)
+
+    /** Terminate a friendship (`TerminateFriendship`, Low 300). */
+    fun terminateFriendship(agentId: UUID, sessionId: UUID, exFriendId: UUID): Outgoing = Outgoing(
+        Msg.TerminateFriendship,
+        agentData(agentId, sessionId).uuid(exFriendId).toByteArray(),
+        true,
+    )
+
+    /** Grant or revoke online/map/modify rights for a friend (`GrantUserRights`, Low 320). */
+    fun grantUserRights(agentId: UUID, sessionId: UUID, friendId: UUID, rightsMask: Int): Outgoing = Outgoing(
+        Msg.GrantUserRights,
+        agentData(agentId, sessionId).u8(1).uuid(friendId).s32(rightsMask).toByteArray(),
+        true,
+    )
+
+    /** Set the resident's Home start location (`SetStartLocationRequest`, Low 324). */
+    fun setStartLocationRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        simName: String,
+        position: Vec3,
+        lookAt: Vec3 = Vec3(1f, 0f, 0f),
+        locationId: Long = 1L,
+    ): Outgoing = Outgoing(
+        Msg.SetStartLocationRequest,
+        agentData(agentId, sessionId)
+            .str1(simName.take(254))
+            .u32(locationId)
+            .vec3(position.x, position.y, position.z)
+            .vec3(lookAt.x, lookAt.y, lookAt.z)
+            .toByteArray(),
+        true,
+    )
+
+    /** Create an inventory item (`CreateInventoryItem`, Low 305) — e.g. Landmark (`assetType = 3, invType = 3`). */
+    fun createInventoryItem(
+        agentId: UUID,
+        sessionId: UUID,
+        folderId: UUID,
+        transactionId: UUID = UUID.randomUUID(),
+        callbackId: Long = 0L,
+        nextOwnerMask: Long = 0x0008E000L,
+        assetType: Int = 3,
+        invType: Int = 3,
+        wearableType: Int = 0,
+        name: String,
+        description: String = "",
+    ): Outgoing = Outgoing(
+        Msg.CreateInventoryItem,
+        agentData(agentId, sessionId)
+            .u32(callbackId)
+            .uuid(folderId)
+            .uuid(transactionId)
+            .u32(nextOwnerMask)
+            .u8(assetType and 0xFF)
+            .u8(invType and 0xFF)
+            .u8(wearableType and 0xFF)
+            .str1(name.take(254))
+            .str1(description.take(254))
+            .toByteArray(),
+        true,
+    )
 
     fun uuidNameRequest(ids: List<UUID>): Outgoing {
         require(ids.size in 1..255) { "1..255 ids per request" }
@@ -2274,6 +2339,18 @@ object Messages {
                     estateOwnerId = r.uuid(),
                 ),
             )
+            Msg.TerminateFriendship -> {
+                val aid = r.uuid()
+                if (r.remaining >= 32) r.uuid() // SessionID
+                val exId = r.uuid()
+                Incoming.TerminateFriendship(aid, exId)
+            }
+            Msg.ChangeUserRights -> {
+                val aid = r.uuid()
+                val n = r.u8()
+                val list = List(n) { r.uuid() to r.s32() }
+                Incoming.ChangeUserRights(aid, list)
+            }
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)
         }

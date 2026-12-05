@@ -108,6 +108,7 @@ fun ChatScreen(host: ViewerHost) {
 @Composable
 private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var shout by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -133,11 +134,13 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
         Composer(
             text = text,
             onText = { text = it },
-            hint = if (shout) "Shout to nearby region" else "Say something nearby",
+            hint = if (shout) "Shout to nearby region (or /tp, /home, /follow…)" else "Say something nearby (or /tp, /home, /follow…)",
             onFocusChange = { host.worldInput.textInputFocused = it },
         ) {
-            host.session.sendChat(text, if (shout) 2 else 1)
-            text = ""
+            val defaultRange = if (shout) LocalChatRange.SHOUT else LocalChatRange.SAY
+            if (dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
+                text = ""
+            }
         }
     }
 }

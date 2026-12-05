@@ -275,4 +275,62 @@ class MapRadarLogoAccessibilityTest {
         assertFalse(LinkpointCrystalDefaults.shouldAnimate(animated = false, animatorDurationScale = 1f))
         assertTrue(LinkpointCrystalDefaults.shouldAnimate(animated = true, animatorDurationScale = 1f))
     }
+
+    @Test
+    fun testRadarCanvasCoordinateMappingAndAvatarDotHitTesting() {
+        val w = 256f
+        val h = 256f
+        val pos = RadarAccessibility.regionCoordsToCanvasOffset(64f, 192f, w, h)
+        assertEquals(64f, pos.x, 0.01f)
+        assertEquals(64f, pos.y, 0.01f) // North (+Y) maps toward top (smaller canvas Y)
+
+        val (rx, ry) = RadarAccessibility.canvasOffsetToRegionCoords(pos.x, pos.y, w, h)
+        assertEquals(64f, rx, 0.01f)
+        assertEquals(192f, ry, 0.01f)
+
+        val a1 = NearbyAvatar(UUID(0L, 10L), "Near Dot", x = 64, y = 192, z = 25, distance = 10.0)
+        val a2 = NearbyAvatar(UUID(0L, 11L), "Far Dot", x = 200, y = 40, z = 25, distance = 80.0)
+        val hit = RadarAccessibility.hitTestAvatarOnCanvas(
+            tapX = 68f,
+            tapY = 66f,
+            canvasWidth = w,
+            canvasHeight = h,
+            nearby = listOf(a1, a2),
+            hitRadiusPx = 20f,
+        )
+        assertEquals(a1.id, hit?.id)
+
+        val miss = RadarAccessibility.hitTestAvatarOnCanvas(
+            tapX = 128f,
+            tapY = 128f,
+            canvasWidth = w,
+            canvasHeight = h,
+            nearby = listOf(a1, a2),
+            hitRadiusPx = 20f,
+        )
+        assertEquals(null, miss)
+    }
+
+    @Test
+    fun testMapTileTapCoordinateMappingAndRegionHandleEncoding() {
+        // Center of tile -> (128, 128)
+        assertEquals(
+            128f to 128f,
+            MapScreenAccessibility.tileTapToLocalCoords(50f, 50f, 100f, 100f),
+        )
+        // Top-left corner clamps inside [1, 254] with North (+Y) at top
+        assertEquals(
+            1f to 254f,
+            MapScreenAccessibility.tileTapToLocalCoords(0f, 0f, 100f, 100f),
+        )
+        // Bottom-right corner clamps inside [1, 254] with South (-Y) at bottom
+        assertEquals(
+            254f to 1f,
+            MapScreenAccessibility.tileTapToLocalCoords(100f, 100f, 100f, 100f),
+        )
+
+        val handle = MapScreenAccessibility.regionHandleForGrid(1000, 1001)
+        assertEquals(1000L * 256L, handle ushr 32)
+        assertEquals(1001L * 256L, handle and 0xFFFF_FFFFL)
+    }
 }
