@@ -114,6 +114,7 @@ class LocalGridServerTest {
                 val sessionId = java.util.UUID.fromString(result.sessionId)
                 val agentId = java.util.UUID.fromString(result.agentId)
                 send(1, Messages.useCircuitCode(result.circuitCode, sessionId, agentId))
+                var circuitSentAt = System.currentTimeMillis()
                 var movementSentAt = 0L
                 send(2, Messages.completeAgentMovement(agentId, sessionId, result.circuitCode))
                 movementSentAt = System.currentTimeMillis()

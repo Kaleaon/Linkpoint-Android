@@ -307,8 +307,8 @@ object GlesShaderCatalog {
                     vec3 y = m[1].xyz;
                     vec3 z = m[2].xyz;
                     vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
-                    float nrmLen = length(rawNrm);
-                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
+                    float transformedLength = length(rawNrm);
+                    return transformedLength > 1e-5 ? (rawNrm / transformedLength) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
@@ -409,8 +409,8 @@ object GlesShaderCatalog {
                     vec3 y = m[1].xyz;
                     vec3 z = m[2].xyz;
                     vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
-                    float nrmLen = length(rawNrm);
-                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
+                    float transformedLength = length(rawNrm);
+                    return transformedLength > 1e-5 ? (rawNrm / transformedLength) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     int j0 = int(clamp(aJoints.x + 0.5, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
@@ -738,8 +738,8 @@ object GlesShaderCatalog {
                     vec3 y = m[1].xyz;
                     vec3 z = m[2].xyz;
                     vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
-                    float nrmLen = length(rawNrm);
-                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
+                    float transformedLength = length(rawNrm);
+                    return transformedLength > 1e-5 ? (rawNrm / transformedLength) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
@@ -842,8 +842,8 @@ object GlesShaderCatalog {
                     vec3 y = m[1].xyz;
                     vec3 z = m[2].xyz;
                     vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
-                    float nrmLen = length(rawNrm);
-                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
+                    float transformedLength = length(rawNrm);
+                    return transformedLength > 1e-5 ? (rawNrm / transformedLength) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     int j0 = int(clamp(aJoints.x + 0.5, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
