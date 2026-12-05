@@ -791,7 +791,7 @@ object SceneDiagnosticsFormatter {
 
             val detailList = snapshot.objects.take(detailLimit)
             val inventoryHeading = if (fullScene) {
-                "## Full 3D Scene Inventory (${detailList.size} of ${snapshot.objects.size})"
+                "## Full 3D Scene Inventory (All Objects: ${snapshot.objects.size})"
             } else {
                 "## Detailed In-Sight Scene Inventory (Top ${detailList.size} of ${snapshot.objects.size})"
             }

@@ -525,7 +525,7 @@ class SceneDiagnosticsTest {
         assertTrue(fullMd.contains("## Full 3D Scene Inventory (All Objects: 200)"))
         assertTrue("First object must be included", fullMd.contains("ScenePrim #1"))
         assertTrue("200th object beyond 150-object default cap must be included", fullMd.contains("ScenePrim #200"))
-        assertTrue("20th face (f19) beyond 16-face default cap must be included", fullMd.contains("f19:"))
+        assertTrue("20th face (f19) beyond 16-face default cap must be included", fullMd.contains("Face 19:"))
         assertFalse("Full scene output must not truncate object list", fullMd.contains("additional object(s) omitted"))
     }
 }

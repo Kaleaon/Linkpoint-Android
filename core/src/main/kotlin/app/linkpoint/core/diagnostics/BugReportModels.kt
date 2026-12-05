@@ -173,6 +173,7 @@ object BugReportSanitizer {
             .replace('/', '_')
             .replace("..", "_")
             .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+            .replace(Regex("_+"), "_")
             .trim('.', '_')
             .take(120)
         return cleaned.takeIf { it.isNotBlank() }

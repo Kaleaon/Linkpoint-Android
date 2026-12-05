@@ -325,24 +325,16 @@ object AvatarRig {
     fun extractJointPositionOverrides(skin: LlMesh.MeshSkin): Map<String, Vec3> =
         if (skin.altInverseBind == null) emptyMap() else extractJointPositionOverrides(listOf(skin))
 
-    /** Compute a live posed skeleton in avatar-root space. */
-    fun computePose(
-        avatarScaleZ: Float,
-        hoverZ: Float = 0f,
-        motion: AvatarMotionPose = AvatarMotionPose.STAND,
-        phaseSeconds: Float = 0f,
-        blendedPose: BlendedPose? = null,
-        shapeMorph: AvatarShapeMorph? = null,
-        jointPosOverrides: Map<String, Vec3> = emptyMap(),
-    ): AvatarPose {
-        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
-        val hScale = clampedH / REST_HEIGHT
-        val extraHover = shapeMorph?.extraHoverZ ?: 0f
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
-
+    /**
+     * Procedural local rotations for [motion] at [phaseSeconds] — the locomotion
+     * pose `.anim` blends start from (see [AnimationPlayer.evaluate]'s
+     * `baseRotations`): idle breathing, walk/run swing, sit, fly, hover/fall/jump,
+     * crouch. Joints not listed keep bind pose. Pure: the same inputs give the
+     * same map. Factored out of [computePose] so callers can feed the procedural
+     * pose to the player before the blended pose is applied.
+     */
+    fun proceduralLocalRotations(motion: AvatarMotionPose, phaseSeconds: Float): Map<String, Quat> {
         val localRot = HashMap<String, Quat>(18)
-        var pelvisOffsetZ = 0f
-
         when (motion) {
             AvatarMotionPose.STAND -> {
                 val breath = sin(phaseSeconds * 1.4f)
@@ -362,8 +354,6 @@ object AvatarRig {
                 val stride = if (motion == AvatarMotionPose.RUN) 0.62f else 0.38f
                 val armSwing = if (motion == AvatarMotionPose.RUN) 0.55f else 0.30f
                 val s = sin(phaseSeconds * freq)
-                val c = cos(phaseSeconds * freq)
-                pelvisOffsetZ = kotlin.math.abs(c) * (if (motion == AvatarMotionPose.RUN) 0.05f else 0.025f) * hScale
                 localRot["mPelvis"] = euler(0f, if (motion == AvatarMotionPose.RUN) 0.12f else 0.04f, 0.06f * s)
                 localRot["mChest"] = euler(0f, 0.04f, -0.08f * s)
                 // Legs: negative Y rotation swings leg forward (+X); positive knee Y bends calf back (-X).
@@ -380,7 +370,6 @@ object AvatarRig {
                 localRot["mElbowRight"] = euler(0.10f, if (motion == AvatarMotionPose.RUN) -0.95f else -0.35f, -0.12f)
             }
             AvatarMotionPose.SIT, AvatarMotionPose.SIT_GROUND -> {
-                pelvisOffsetZ = if (motion == AvatarMotionPose.SIT_GROUND) -0.58f * hScale else -0.30f * hScale
                 localRot["mTorso"] = euler(0f, 0.06f, 0f)
                 localRot["mHipLeft"] = euler(0.06f, -1.48f, 0.08f)
                 localRot["mHipRight"] = euler(-0.06f, -1.48f, -0.08f)
@@ -395,7 +384,6 @@ object AvatarRig {
             }
             AvatarMotionPose.FLY -> {
                 val bob = sin(phaseSeconds * 2.1f)
-                pelvisOffsetZ = 0.05f * bob * hScale
                 localRot["mPelvis"] = euler(0f, 0.52f, 0f)
                 localRot["mChest"] = euler(0f, -0.15f, 0f)
                 localRot["mHead"] = euler(0f, -0.32f, 0f)
@@ -410,7 +398,6 @@ object AvatarRig {
             }
             AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP -> {
                 val bob = sin(phaseSeconds * 2.2f)
-                pelvisOffsetZ = 0.04f * bob * hScale
                 localRot["mHipLeft"] = euler(0f, -0.22f, 0f)
                 localRot["mHipRight"] = euler(0f, 0.14f, 0f)
                 localRot["mKneeLeft"] = euler(0f, 0.45f, 0f)
@@ -421,7 +408,6 @@ object AvatarRig {
                 localRot["mElbowRight"] = euler(0.12f, -0.38f, -0.16f)
             }
             AvatarMotionPose.CROUCH -> {
-                pelvisOffsetZ = -0.32f * hScale
                 localRot["mTorso"] = euler(0f, 0.25f, 0f)
                 localRot["mHipLeft"] = euler(0f, -0.82f, 0f)
                 localRot["mHipRight"] = euler(0f, -0.82f, 0f)
@@ -435,6 +421,50 @@ object AvatarRig {
                 localRot["mElbowRight"] = euler(0.10f, -0.45f, -0.14f)
             }
         }
+        return localRot
+    }
+
+    /**
+     * Procedural pelvis-height offset for [motion] at [phaseSeconds], scaled by
+     * [hScale] (avatar height / [REST_HEIGHT]). The only procedural term that
+     * depends on the height scale, so it lives apart from
+     * [proceduralLocalRotations]; the two halves must stay in sync — both are
+     * the same motion spec, split by what they depend on.
+     */
+    fun proceduralPelvisOffsetZ(motion: AvatarMotionPose, phaseSeconds: Float, hScale: Float): Float {
+        return when (motion) {
+            AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
+                val freq = if (motion == AvatarMotionPose.RUN) 9.5f else 6.2f
+                val c = cos(phaseSeconds * freq)
+                kotlin.math.abs(c) * (if (motion == AvatarMotionPose.RUN) 0.05f else 0.025f) * hScale
+            }
+            AvatarMotionPose.SIT -> -0.30f * hScale
+            AvatarMotionPose.SIT_GROUND -> -0.58f * hScale
+            AvatarMotionPose.FLY -> 0.05f * sin(phaseSeconds * 2.1f) * hScale
+            AvatarMotionPose.HOVER, AvatarMotionPose.FALL, AvatarMotionPose.JUMP ->
+                0.04f * sin(phaseSeconds * 2.2f) * hScale
+            AvatarMotionPose.CROUCH -> -0.32f * hScale
+            else -> 0f
+        }
+    }
+
+    /** Compute a live posed skeleton in avatar-root space. */
+    fun computePose(
+        avatarScaleZ: Float,
+        hoverZ: Float = 0f,
+        motion: AvatarMotionPose = AvatarMotionPose.STAND,
+        phaseSeconds: Float = 0f,
+        blendedPose: BlendedPose? = null,
+        shapeMorph: AvatarShapeMorph? = null,
+        jointPosOverrides: Map<String, Vec3> = emptyMap(),
+    ): AvatarPose {
+        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+        val hScale = clampedH / REST_HEIGHT
+        val extraHover = shapeMorph?.extraHoverZ ?: 0f
+        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
+
+        val localRot = HashMap(proceduralLocalRotations(motion, phaseSeconds))
+        val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, hScale)
 
         // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
         if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {

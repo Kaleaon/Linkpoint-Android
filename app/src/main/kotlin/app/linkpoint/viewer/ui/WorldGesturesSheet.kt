@@ -52,8 +52,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 @Composable
 fun WorldGesturesSheet(
     host: ViewerHost,
-    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     val activeGestures by host.session.activeGestures.collectAsState()
     val inv by host.session.inventory.collectAsState()
