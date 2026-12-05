@@ -642,12 +642,11 @@ object MeshSkinner {
      * joint's rest scale `j.scale` is applied to `JointWorld[j]` so fitted mesh bodies and
      * clothing cancel out to 1:1 size and deform smoothly with shape sliders.
      *
-     * Unknown/custom joints fall back to `PelvisWorld * BindShape` (equivalent to parenting
-     * the custom joint rigidly to the pelvis in bind pose) so vertices never collapse to origin.
+     * Unknown/custom joints fall back to the pelvis while retaining their inverse-bind transform,
+     * so their vertices remain in the mesh's authored bind pose.
      */
     fun palette(skin: LlMesh.MeshSkin, pose: AvatarPose): Array<FloatArray> {
         val pelvis = pose.pelvisMatrix()
-        val pelvisBind = mul4(pelvis, skin.bindShape)
         val pelvisOff = skin.pelvisOffset?.takeIf { it.isFinite() } ?: 0f
         val tmp = FloatArray(16)
         val scaledJoint = FloatArray(16)
@@ -666,7 +665,8 @@ object MeshSkinner {
                 mul4(ibm, skin.bindShape, tmp)
                 mul4(effectiveJoint, tmp)
             } else {
-                pelvisBind.copyOf()
+                mul4(skin.inverseBind[j], skin.bindShape, tmp)
+                mul4(pelvis, tmp)
             }
             if (pelvisOff != 0f) {
                 mat[14] += pelvisOff * pose.heightScale

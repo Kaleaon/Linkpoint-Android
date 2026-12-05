@@ -258,6 +258,13 @@ class ViewerParityTest {
         val deformed = flex.deformFace(face, timeSeconds = 1.2f)
         assertEquals(0f, deformed.positions[0], 1e-4f)
         assertTrue(abs(deformed.positions[3] - face.positions[3]) > 0.001f || abs(deformed.positions[4] - face.positions[4]) > 0.001f)
+        assertFalse("flex deformation must update the lighting normals", face.normals.contentEquals(deformed.normals))
+        for (i in 0 until deformed.vertexCount) {
+            val x = deformed.normals[i * 3]
+            val y = deformed.normals[i * 3 + 1]
+            val z = deformed.normals[i * 3 + 2]
+            assertEquals(1f, sqrt(x * x + y * y + z * z), 1e-4f)
+        }
     }
 
     @Test

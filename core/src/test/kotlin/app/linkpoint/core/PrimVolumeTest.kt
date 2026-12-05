@@ -121,6 +121,33 @@ class PrimVolumeTest {
         assertTrue("torus should have a hole", minR > 0.1f)
     }
 
+    @Test fun circle2AlternatesItsPathAcrossThePrimAxis() {
+        val circle = PrimVolume.build(PrimParams(pathCurve = 0x20)).bounds()!!
+        val circle2 = PrimVolume.build(PrimParams(pathCurve = 0x30)).bounds()!!
+        assertEquals(circle[0], circle2[0], 1e-3f)
+        assertEquals(circle[1], circle2[1], 1e-3f)
+        assertEquals(circle[3], circle2[3], 1e-3f)
+        assertEquals(circle[4], circle2[4], 1e-3f)
+        assertTrue("circle2 should alternate between opposite path offsets", circle2[2] < circle[2] - 0.4f && circle2[5] > circle[5] + 0.4f)
+    }
+
+    @Test fun circularPathAppliesRadiusOffsetAndSkew() {
+        val baseline = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0)).faces.first { it.faceIndex == 1 }
+        val offset = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, radiusOffset = 0.5f)).faces.first { it.faceIndex == 1 }
+        val skew = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, skew = 0.4f)).bounds()!!
+        val shear = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, shearX = 0.4f, shearY = -0.3f)).faces.first { it.faceIndex == 1 }
+        assertFalse("radius offset should change the path radius over its length", baseline.positions.contentEquals(offset.positions))
+        assertFalse("circular-path shear should change path vertices", baseline.positions.contentEquals(shear.positions))
+        near(skew[2], -0.36f)
+        near(skew[5], 0.36f)
+    }
+
+    @Test fun cutSpherePathGetsEndCaps() {
+        val mesh = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5, pathBegin = 0.25f, pathEnd = 0.75f))
+        assertTrue(mesh.faces.any { it.faceIndex == 0 && it.indices.isNotEmpty() })
+        assertTrue(mesh.faces.any { it.faceIndex == 2 && it.indices.isNotEmpty() })
+    }
+
     @Test fun pathCutShortensTheBox() {
         val m = PrimVolume.build(PrimParams(pathBegin = 0.25f, pathEnd = 0.75f))
         val b = m.bounds()!!

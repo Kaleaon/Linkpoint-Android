@@ -75,6 +75,18 @@ class GlesEngineTest {
     }
 
     @Test
+    fun litGlesShadersUseInverseTransposeNormalsOnBothEsVersions() {
+        for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            for (useEs3 in listOf(true, false)) {
+                val source = GlesShaderCatalog.shaderPair(program, useEs3).vertexSource
+                assertTrue(source.contains("cross(y, z) * normal.x"))
+                assertTrue(source.contains("transformNormal(uModel"))
+                assertFalse(source.contains("mat3(uModel) *"))
+            }
+        }
+    }
+
+    @Test
     fun drawListPlannerSortsOpaqueFrontToBackAndTransparentBackToFront() {
         val identity = FloatArray(16)
         val items = listOf(

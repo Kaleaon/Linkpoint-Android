@@ -2,9 +2,12 @@ package app.linkpoint.core
 
 import app.linkpoint.core.mock.Wire
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarMotionPose
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarSkeleton
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MeshSkinner
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,6 +31,29 @@ class RiggedMeshTest {
         assertEquals(-0.5f * 3, skin.altInverseBind!![3][14], 1e-6f)
         assertEquals(0.125f, skin.pelvisOffset!!, 0f)
         assertTrue("all four are standard avatar joints", skin.unknownJoints.isEmpty())
+    }
+
+    @Test fun unknownJointFallbackRetainsItsInverseBindTransform() {
+        fun translated(x: Float, y: Float, z: Float) = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            x, y, z, 1f,
+        )
+        val skin = LlMesh.MeshSkin(
+            jointNames = listOf("custom_unknown_bone"),
+            bindShape = translated(0.3f, -0.2f, 0.1f),
+            inverseBind = listOf(translated(0.4f, 0.1f, -0.05f)),
+            altInverseBind = null,
+            pelvisOffset = null,
+        )
+        val pose = AvatarRig.computePose(AvatarRig.REST_HEIGHT, motion = AvatarMotionPose.STAND)
+        val palette = MeshSkinner.palette(skin, pose)
+        val pelvis = pose.pelvisMatrix()
+
+        assertEquals(0.7f, palette[0][12], 1e-5f)
+        assertEquals(-0.1f, palette[0][13], 1e-5f)
+        assertEquals(pelvis[14] + 0.05f, palette[0][14], 1e-5f)
     }
 
     @Test fun everyVertexHasNormalisedWeightsOnValidJoints() {
