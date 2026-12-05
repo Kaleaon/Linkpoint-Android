@@ -113,12 +113,14 @@ class LocalGridServerTest {
                 val sessionId = java.util.UUID.fromString(result.sessionId)
                 val agentId = java.util.UUID.fromString(result.agentId)
                 send(1, Messages.useCircuitCode(result.circuitCode, sessionId, agentId))
+                var movementSentAt = 0L
+                send(2, Messages.completeAgentMovement(agentId, sessionId, result.circuitCode))
+                movementSentAt = System.currentTimeMillis()
                 val seen = HashSet<Int>()
                 var decodedTerrain = false
                 var decodedObjects = 0
                 var circuitAcknowledged = false
                 var movementAcknowledged = false
-                var movementSentAt = 0L
                 val until = System.currentTimeMillis() + 8_000
                 while (System.currentTimeMillis() < until && !(Msg.RegionHandshake in seen && decodedTerrain && decodedObjects > 0)) {
                     val now = System.currentTimeMillis()
@@ -155,9 +157,9 @@ class LocalGridServerTest {
                         // Continue until the bounded deadline so packets may arrive out of order.
                     }
                 }
-                assertTrue(Msg.RegionHandshake in seen)
-                assertTrue(decodedTerrain)
-                assertTrue(decodedObjects > 0)
+                assertTrue("RegionHandshake missing; seen=${seen.map { it.toString(16) }} circuit=$circuitAcknowledged movement=$movementAcknowledged", Msg.RegionHandshake in seen)
+                assertTrue("Terrain patch missing; seen=${seen.map { it.toString(16) }}", decodedTerrain)
+                assertTrue("Object updates missing; seen=${seen.map { it.toString(16) }}", decodedObjects > 0)
             }
         } finally {
             server.close()
