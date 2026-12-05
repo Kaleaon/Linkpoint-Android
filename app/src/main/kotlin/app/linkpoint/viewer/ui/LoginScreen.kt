@@ -93,9 +93,7 @@ fun LoginScreen(host: ViewerHost) {
     val cs = MaterialTheme.colorScheme
 
     val customGrids by host.customGrids.collectAsState()
-    val presetGrids = remember {
-        if (app.linkpoint.viewer.BuildConfig.DEBUG) Grid.ALL + Grid.MOCK else Grid.ALL
-    }
+    val presetGrids = remember { Grid.ALL }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
@@ -717,7 +715,6 @@ fun LoginScreen(host: ViewerHost) {
             }
         }
     }
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()

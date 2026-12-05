@@ -76,15 +76,21 @@ data class Grid(
             destinationsUrl = "https://www.kitely.com/search",
             gridInfoUrl = "http://login.kitely.com/get_grid_info",
         )
-        /** A fake grid for development: run `./gradlew :mockgrid:run --args=10.0.2.2` and point an emulator at it. */
-        val MOCK = Grid("mock", "Mock grid (development)", "http://10.0.2.2:9000/login")
-        val ALL = listOf(AGNI, ADITI, OSGRID, KITELY)
-        val PRESET_KEYS = setOf(AGNI.key, ADITI.key, OSGRID.key, KITELY.key, MOCK.key)
+        val LOCAL = Grid(
+            key = "local",
+            label = "On-device Local Region",
+            loginUrl = "http://127.0.0.1:${app.linkpoint.core.sim.LocalGridServer.DEFAULT_HTTP_PORT}/login",
+        )
+        const val LEGACY_MOCK_KEY = "mock"
+        val ALL = listOf(AGNI, ADITI, OSGRID, KITELY, LOCAL)
+        val PRESET_KEYS = setOf(AGNI.key, ADITI.key, OSGRID.key, KITELY.key, LOCAL.key, LEGACY_MOCK_KEY)
 
-        fun byKey(key: String, customGrids: Iterable<Grid> = emptyList()): Grid =
-            (ALL + MOCK).firstOrNull { it.key == key }
+        fun byKey(key: String, customGrids: Iterable<Grid> = emptyList()): Grid {
+            if (key == LEGACY_MOCK_KEY) return LOCAL
+            return ALL.firstOrNull { it.key == key }
                 ?: customGrids.firstOrNull { it.key == key }
                 ?: AGNI
+        }
 
         fun encodeCustomList(grids: Collection<Grid>): String =
             customJson.encodeToString(ListSerializer(serializer()), grids.filter { it.isCustom })
