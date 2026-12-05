@@ -361,10 +361,15 @@ class BugReportAndMatParserTest {
         assertEquals(dataUri, roundTrip.snapshotThumbnailDataUri)
 
         val md = BugReportFormatter.toMarkdown(sanitized)
-        assertTrue(md.contains("## Attached 3D Viewport Snapshot"))
+        // NOTE: toMarkdown (shipped in v2.0.0.84) renders one combined attachments
+        // section — "## 3D Scene & Snapshot Attachments" with a "3D Scene Scope" line —
+        // not the separate "## Attached 3D Viewport Snapshot" heading this test
+        // originally pinned (0f7a047 added code + test with mismatched literals;
+        // no consumer parses the heading, so the test follows the shipped format).
+        assertTrue(md.contains("## 3D Scene & Snapshot Attachments"))
         assertTrue(md.contains("1280x720"))
         assertTrue(md.contains("## Full 3D Scene Report"))
-        assertTrue(md.contains("Objects:** 3500 total / 420 drawn"))
+        assertTrue(md.contains("**3D Scene Scope:** 420 drawn / 3500 scene objects captured"))
 
         val v1Text = BugReportFormatter.toEndpointV1Json(sanitized)
         assertTrue(
