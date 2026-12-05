@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -116,7 +117,16 @@ class LocalGridService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Local region", NotificationManager.IMPORTANCE_LOW),
         )
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(text), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification(text),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(text), 0)
+        }
     }
 
     private fun updateNotification(text: String) {

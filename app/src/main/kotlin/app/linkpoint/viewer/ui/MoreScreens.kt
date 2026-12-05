@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -640,27 +641,16 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             modifier = Modifier.testTag("settings_local_region_toggle"),
         )
         Text("Access", style = MaterialTheme.typography.labelLarge)
-        listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.RadioButton) { applySettings(effectiveEnabled, lan) }
-                    .testTag(if (lan) "settings_local_region_lan" else "settings_local_region_device"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
+        Column(Modifier.selectableGroup()) {
+            listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
+                ThemedRadioRow(
+                    title = label,
+                    summary = if (lan) "Other Linkpoint viewers on the same local network can visit"
+                    else "Only this app on this device can connect",
                     selected = shareable == lan,
                     onClick = { applySettings(effectiveEnabled, lan) },
+                    modifier = Modifier.testTag(if (lan) "settings_local_region_lan" else "settings_local_region_device"),
                 )
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        if (lan) "Other Linkpoint viewers on the same local network can visit"
-                        else "Only this app on this device can connect",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
         if (loginUrl != null && status is LocalGridStatus.Hosting) {

@@ -72,6 +72,7 @@ class LocalGridServerTest {
             assertEquals(firstId, result.agentId)
         }
         directory.deleteRecursively()
+        Unit
     }
 
     @Test
