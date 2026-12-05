@@ -170,6 +170,28 @@ class AisClientTest {
     }
 
     @Test
+    fun createFolderRejectsResponsesWithoutANewFolderId() = runBlocking {
+        val responses = mutableListOf(
+            AisHttpResponse(201, ""),
+            AisHttpResponse(201, """{"category_id":"parent-1"}"""),
+        )
+        val client = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> responses.removeAt(0) },
+            "http://grid.example/ais",
+        )
+
+        repeat(2) {
+            try {
+                client.createFolder("parent-1", "New Folder")
+                fail("A successful create response must identify the new folder.")
+            } catch (e: AisHttpException) {
+                assertEquals(201, e.statusCode)
+                assertTrue(e.message!!.contains("new folder ID"))
+            }
+        }
+    }
+
+    @Test
     fun testCreateFolderExtractsCategoryIdFromLlsdXmlResponse() = runBlocking {
         val llsdXml = """
             <?xml version="1.0" encoding="UTF-8"?>

@@ -2314,10 +2314,8 @@ class ViewerSession(
         val fallbackId = UUID.randomUUID()
         val returnedIdStr = buildInventoryRepository(pendingFolderId = fallbackId)
             .createFolder(parentId.toString(), clean, folderType = -1)
-        val newId = runCatching { UUID.fromString(returnedIdStr) }
-            .getOrNull()
-            ?.takeIf { it != parentId }
-            ?: fallbackId
+        val newId = UUID.fromString(returnedIdStr)
+        require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
         _inventory.update { st ->
             st.copy(
                 folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
@@ -2330,16 +2328,17 @@ class ViewerSession(
 
     fun createInventoryFolder(parentId: UUID, name: String): UUID {
         requireConnected()
+        check(_capabilities.value["InventoryAPIv3"].isNullOrBlank()) {
+            "Use createInventoryFolderAsync when InventoryAPIv3 is available."
+        }
         val pendingId = UUID.randomUUID()
         scope.launch {
             try {
                 val clean = name.trim().ifBlank { "New Folder" }.take(63)
                 val returnedIdStr = buildInventoryRepository(pendingFolderId = pendingId)
                     .createFolder(parentId.toString(), clean, folderType = -1)
-                val newId = runCatching { UUID.fromString(returnedIdStr) }
-                    .getOrNull()
-                    ?.takeIf { it != parentId }
-                    ?: pendingId
+                val newId = UUID.fromString(returnedIdStr)
+                require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
                 _inventory.update { st ->
                     st.copy(
                         folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
@@ -3980,10 +3979,9 @@ class ViewerSession(
         if (cofId != null && cofId !in _inventory.value.loaded) {
             runCatching { fetchInventoryFolder(cofId) }
         }
-        val newFolderId = createInventoryFolder(parentId, cleanName)
+        val newFolderId = createInventoryFolderAsync(parentId, cleanName)
         val wornItems = if (cofId != null) _inventory.value.items[cofId].orEmpty() else emptyList()
         val c = circuit!!
-        val linkedItems = ArrayList<InventoryItem>(wornItems.size)
         for (item in wornItems) {
             val linkInvType = if (item.assetType == 5 || item.assetType == 13) 18 else item.invType
             c.send(
@@ -3998,15 +3996,11 @@ class ViewerSession(
                     description = item.description,
                 ),
             )
-            linkedItems += item.copy(id = UUID.randomUUID(), parentId = newFolderId)
         }
         _inventory.update { st ->
-            st.copy(
-                items = st.items + (newFolderId to linkedItems),
-                loaded = st.loaded + newFolderId,
-            )
+            st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
         }
-        system("Saved outfit \"$cleanName\" (${linkedItems.size} linked items)")
+        system("Saved outfit \"$cleanName\" (${wornItems.size} linked items)")
         return newFolderId
     }
 
@@ -4461,6 +4455,92 @@ class ViewerSession(
         }
     }
 
+    private fun parseInventoryType(value: Any?, nameToType: (String) -> Int): Int = when (value) {
+        is Number -> value.toInt()
+        is String -> value.trim().let { it.toIntOrNull() ?: nameToType(it.lowercase()) }
+        else -> -1
+    }
+
+    private fun inventoryAssetType(value: String): Int = when (value) {
+        "texture" -> 0
+        "sound" -> 1
+        "callcard" -> 2
+        "landmark" -> 3
+        "clothing" -> 5
+        "object" -> 6
+        "notecard" -> 7
+        "category" -> 8
+        "lsltext" -> 10
+        "lslbyte" -> 11
+        "txtr_tga" -> 12
+        "bodypart" -> 13
+        "snapshot" -> 15
+        "jpeg" -> 19
+        "animatn" -> 20
+        "gesture" -> 21
+        "simstate" -> 22
+        "link" -> 24
+        "link_f" -> 25
+        "mesh" -> 49
+        "settings" -> 56
+        "material" -> 57
+        else -> -1
+    }
+
+    private fun inventoryType(value: String): Int = when (value) {
+        "texture" -> 0
+        "sound" -> 1
+        "callcard" -> 2
+        "landmark" -> 3
+        "object" -> 6
+        "notecard" -> 7
+        "category" -> 8
+        "root" -> 9
+        "script" -> 10
+        "snapshot" -> 15
+        "attach" -> 17
+        "wearable" -> 18
+        "animation" -> 19
+        "gesture" -> 20
+        "mesh" -> 22
+        "settings" -> 25
+        "material" -> 26
+        else -> -1
+    }
+
+    private fun defaultInventoryType(assetType: Int): Int = when (assetType) {
+        0, 12 -> 0
+        1, 17 -> 1
+        2, 3, 6, 7 -> assetType
+        4, 10, 11 -> 10
+        5, 13 -> 18
+        in 8..16 -> 8
+        20 -> 19
+        21 -> 20
+        40 -> 23
+        45 -> 24
+        49 -> 22
+        56 -> 25
+        57 -> 26
+        58 -> 27
+        59 -> 28
+        else -> -1
+    }
+
+    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
+        val assetId = when {
+            "linked_id" in item -> item["linked_id"] as? UUID
+            "asset_id" in item -> item["asset_id"] as? UUID
+            else -> (item["shadow_id"] as? UUID)
+                ?.takeUnless { it == UUID(0L, 0L) }
+                ?.let {
+                    val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
+                    UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
+                }
+        }
+        return assetId?.takeUnless { it == UUID(0L, 0L) }
+    }
+
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
     suspend fun fetchInventoryFolder(folderId: UUID) {
         requireConnected()
@@ -4468,25 +4548,65 @@ class ViewerSession(
         val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
-        val folders = Llsd.parseXml(r.body).asLlsdMap()?.get("folders").asLlsdList().orEmpty()
-        var folderUpdates = emptyList<InventoryFolder>()
+        val response = Llsd.parseXml(r.body).asLlsdMap()
+            ?: throw java.io.IOException("Inventory service returned an invalid response.")
+        val folderRecords = response["folders"].asLlsdList()
+            ?: throw java.io.IOException("Inventory service returned no folder list.")
+        val folderUpdates = ArrayList<InventoryFolder>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
-        for (f in folders) {
-            val fm = f.asLlsdMap() ?: continue
-            val fid = fm["folder_id"] as? UUID ?: continue
-            folderUpdates = folderUpdates + fm["categories"].asLlsdList().orEmpty().mapNotNull { c ->
-                val cm = c.asLlsdMap() ?: return@mapNotNull null
-                InventoryFolder(cm["category_id"] as? UUID ?: return@mapNotNull null, (cm["parent_id"] as? UUID) ?: fid, cm["name"]?.toString() ?: "", (cm["type_default"] as? Number)?.toInt() ?: -1, (cm["version"] as? Number)?.toInt() ?: 0)
+        for (record in folderRecords) {
+            val fm = record.asLlsdMap()
+                ?: throw java.io.IOException("Inventory service returned an invalid folder.")
+            val fid = fm["folder_id"] as? UUID
+                ?: throw java.io.IOException("Inventory service returned a folder without an ID.")
+            val categories = fm["categories"].asLlsdList()
+                ?: throw java.io.IOException("Inventory service returned an incomplete folder listing.")
+            val items = fm["items"].asLlsdList()
+                ?: throw java.io.IOException("Inventory service returned an incomplete folder listing.")
+            for (category in categories) {
+                val cm = category.asLlsdMap()
+                    ?: throw java.io.IOException("Inventory service returned an invalid child folder.")
+                val categoryId = cm["category_id"] as? UUID
+                    ?: throw java.io.IOException("Inventory service returned a child folder without an ID.")
+                val categoryParentId = (cm["parent_id"] as? UUID) ?: fid
+                if (categoryParentId != fid) {
+                    throw java.io.IOException("Inventory service returned a child folder under the wrong parent.")
+                }
+                val typeValue = if ("type_default" in cm) cm["type_default"] else cm["preferred_type"]
+                folderUpdates += InventoryFolder(
+                    categoryId,
+                    categoryParentId,
+                    cm["name"]?.toString() ?: "",
+                    parseInventoryType(typeValue, ::inventoryAssetType),
+                    (cm["version"] as? Number)?.toInt() ?: 0,
+                )
             }
-            newItems[fid] = fm["items"].asLlsdList().orEmpty().mapNotNull { i ->
-                val im = i.asLlsdMap() ?: return@mapNotNull null
+            newItems[fid] = items.map { item ->
+                val im = item.asLlsdMap()
+                    ?: throw java.io.IOException("Inventory service returned an invalid item.")
+                val itemId = im["item_id"] as? UUID
+                    ?: throw java.io.IOException("Inventory service returned an item without an ID.")
+                val itemParentId = (im["parent_id"] as? UUID) ?: fid
+                if (itemParentId != fid) {
+                    throw java.io.IOException("Inventory service returned an item under the wrong parent.")
+                }
+                val assetType = parseInventoryType(im["type"], ::inventoryAssetType)
+                val inventoryType = parseInventoryType(im["inv_type"], ::inventoryType)
+                    .takeIf { it >= 0 } ?: defaultInventoryType(assetType)
                 InventoryItem(
-                    im["item_id"] as? UUID ?: return@mapNotNull null, (im["parent_id"] as? UUID) ?: fid, im["name"]?.toString() ?: "",
-                    (im["type"] as? Number)?.toInt() ?: -1, (im["inv_type"] as? Number)?.toInt() ?: -1, im["desc"]?.toString() ?: "",
-                    (im["asset_id"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                    itemId,
+                    itemParentId,
+                    im["name"]?.toString() ?: "",
+                    assetType,
+                    inventoryType,
+                    im["desc"]?.toString() ?: "",
+                    inventoryAssetId(im),
                     flags = (im["flags"] as? Number)?.toInt() ?: 0,
                 )
             }.sortedBy { it.name.lowercase() }
+        }
+        if (folderId !in newItems) {
+            throw java.io.IOException("Inventory service did not return the requested folder.")
         }
         _inventory.update { st ->
             // Preserve system folder `typeDefault` from the login skeleton when `FetchInventoryDescendents2`
@@ -4496,8 +4616,20 @@ class ViewerSession(
                 val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
                 fetched.id to fetched.copy(typeDefault = effectiveType)
             }
-            // Replace the folder's contents wholesale rather than merging, so deleted items disappear.
-            st.copy(folders = st.folders + mergedFolders, items = st.items + newItems, loaded = st.loaded + newItems.keys)
+            val refreshedParents = newItems.keys
+            val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
+            val removedFolders = refreshedParents
+                .flatMap { parentId ->
+                    st.folders.values
+                        .filter { it.parentId == parentId && it.id !in returnedChildren[parentId].orEmpty() }
+                        .flatMap { st.subtreeFolderIds(it.id) }
+                }
+                .toSet()
+            st.copy(
+                folders = (st.folders - removedFolders) + mergedFolders,
+                items = (st.items - removedFolders) + newItems,
+                loaded = (st.loaded - removedFolders) + newItems.keys,
+            )
         }
     }
 

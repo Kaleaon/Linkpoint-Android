@@ -46,8 +46,13 @@ class InventoryRepositoryTest {
     fun testFallbackToUdpWhenAisClientIsNull() = runBlocking {
         val repository = InventoryRepository(null, udpDataSource)
 
-        val copyResult = repository.copyCategory("folder-1", "folder-2")
-        assertEquals("udp-copy-folder-1", copyResult)
+        try {
+            repository.copyCategory("folder-1", "folder-2")
+            fail("Folder copy must not be emulated as a move over UDP.")
+        } catch (_: AisCapabilityUnavailableException) {
+            // UDP has no single-message folder-copy operation.
+        }
+        assertTrue("A rejected folder copy must not enqueue a move", udpDataSource.operationLog.isEmpty())
 
         val moveResult = repository.moveCategory("folder-1", "folder-2")
         assertEquals("folder-1", moveResult)
@@ -60,6 +65,8 @@ class InventoryRepositoryTest {
 
         assertEquals(5, udpDataSource.operationLog.size)
         assertTrue(udpDataSource.operationLog[0].contains("MoveInventoryFolder"))
+        assertTrue(udpDataSource.operationLog[2].contains("PurgeInventoryDescendents"))
+        assertTrue(udpDataSource.operationLog[3].contains("RemoveInventoryFolder"))
     }
 
     @Test
@@ -85,8 +92,13 @@ class InventoryRepositoryTest {
 
         val repository = InventoryRepository(mockAis, udpDataSource)
 
-        val copyResult = repository.copyCategory("folder-1", "folder-2")
-        assertEquals("udp-copy-folder-1", copyResult)
+        try {
+            repository.copyCategory("folder-1", "folder-2")
+            fail("Folder copy must not be emulated as a move over UDP.")
+        } catch (_: AisCapabilityUnavailableException) {
+            // UDP has no single-message folder-copy operation.
+        }
+        assertTrue("A rejected folder copy must not enqueue a move", udpDataSource.operationLog.isEmpty())
 
         val moveResult = repository.moveCategory("folder-1", "folder-2")
         assertEquals("folder-1", moveResult)
@@ -99,8 +111,8 @@ class InventoryRepositoryTest {
 
         assertEquals(5, udpDataSource.operationLog.size)
         assertTrue(udpDataSource.operationLog[0].contains("MoveInventoryFolder"))
-        assertTrue(udpDataSource.operationLog[1].contains("MoveInventoryFolder"))
-        assertTrue(udpDataSource.operationLog[2].contains("CreateInventoryFolder"))
+        assertTrue(udpDataSource.operationLog[1].contains("CreateInventoryFolder"))
+        assertTrue(udpDataSource.operationLog[2].contains("PurgeInventoryDescendents"))
         assertTrue(udpDataSource.operationLog[3].contains("RemoveInventoryFolder"))
         assertTrue(udpDataSource.operationLog[4].contains("RemoveInventoryItem"))
     }
@@ -156,6 +168,7 @@ class InventoryRepositoryTest {
         assertEquals(itemUuid, repository.renameItem(itemUuid, folderUuid, "Renamed Note"))
         assertEquals(itemUuid, repository.moveItem(itemUuid, trashUuid))
         assertTrue(repository.purgeFolder(trashUuid))
+        assertTrue(InventoryRepository(null, liveUdp).deleteFolder(folderUuid))
 
         assertEquals(
             listOf(
@@ -164,8 +177,31 @@ class InventoryRepositoryTest {
                 "moveItem:$itemUuid:$folderUuid:Renamed Note",
                 "moveItem:$itemUuid:$trashUuid:",
                 "purgeFolder:$trashUuid",
+                "purgeFolder:$folderUuid",
+                "removeFolder:$folderUuid",
             ),
             sentPackets,
         )
+    }
+
+    @Test
+    fun invalidUdpInventoryIdsFailInsteadOfSilentlySkippingThePacket() = runBlocking {
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID) = Unit
+        }
+        val repository = InventoryRepository(null, UdpInventoryDataSource(packetSender = sender))
+
+        try {
+            repository.moveCategory("not-a-uuid", "00000000-0000-4000-8000-000000000001")
+            fail("Invalid inventory IDs must not be reported as successful moves.")
+        } catch (_: IllegalArgumentException) {
+            // The request is rejected before a UDP packet can be sent.
+        }
     }
 }
