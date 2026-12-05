@@ -129,6 +129,8 @@ class CrashCaptureAndLoginPopupTest {
             // Even if async SharedPreferences.apply() were lost on process death, commit() must succeed!
             val sp = CrashTestSharedPreferences(dropAsyncApply = true)
             val prefs = Prefs(sp)
+            // Keep synthetic test crashes local: default prefs auto-upload to the production endpoint.
+            prefs.bugAutoUploadEnabled = false
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = prefs,
@@ -219,6 +221,8 @@ class CrashCaptureAndLoginPopupTest {
         try {
             val sp = CrashTestSharedPreferences(dropAsyncApply = true)
             val prefs = Prefs(sp)
+            // Keep synthetic test crashes local: default prefs auto-upload to the production endpoint.
+            prefs.bugAutoUploadEnabled = false
             val launchedUrls = mutableListOf<String>()
 
             // 1. Clean install: no crash -> LoginScreen popup is NOT shown
@@ -350,6 +354,8 @@ class CrashCaptureAndLoginPopupTest {
         try {
             val sp = CrashTestSharedPreferences(dropAsyncApply = true)
             val launchedUrls = mutableListOf<String>()
+            // Keep synthetic test crashes local: default prefs auto-upload to the production endpoint.
+            Prefs(sp).bugAutoUploadEnabled = false
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = Prefs(sp),
@@ -417,6 +423,52 @@ class CrashCaptureAndLoginPopupTest {
                 reporter.reports.value.first { it.severity == BugReportSeverity.USER_FEEDBACK }.status,
             )
         } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun noAndroidContextNeverAutoUploads() {
+        // Regression test: JVM unit tests run with context = null and default prefs
+        // (auto-upload on, production endpoint). Automatic flushes must never fire
+        // without a real Android runtime, or synthetic test crashes leak to production.
+        val reportsDir = Files.createTempDirectory("linkpoint-no-context-upload").toFile()
+        val requestCount = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/report") { exchange ->
+            requestCount.incrementAndGet()
+            val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+        try {
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp).apply {
+                bugUploadEndpoint = "http://127.0.0.1:${server.address.port}/report"
+            }
+            // Deliberately leave bugAutoUploadEnabled at its default (true).
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-bug-report-key",
+            )
+            reporter.captureEvent(
+                severity = BugReportSeverity.NATIVE_OR_ANR,
+                title = "ANR on main thread",
+                message = "Input dispatching timed out",
+            )
+            // Give the Dispatchers.IO auto-flush a chance to fire if the guard regresses.
+            Thread.sleep(500L)
+            assertEquals("No automatic upload may fire without an Android context", 0, requestCount.get())
+            // Explicit flush still works: the guard only gates automatic uploads.
+            val batch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, batch.sent)
+            assertEquals(1, requestCount.get())
+        } finally {
+            server.stop(0)
             reportsDir.deleteRecursively()
         }
     }

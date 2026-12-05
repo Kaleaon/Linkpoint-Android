@@ -163,7 +163,7 @@ class AutoBugReporter(
         }
         recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${BuildConfig.VERSION_NAME})")
         // Launch flush first so any crash queue persisted by a previous run uploads in the background.
-        if (autoUploadEnabled.value) {
+        if (shouldAutoUpload()) {
             uploadPendingReportsAsync("launch")
         }
         if (autoSaveToDownloadsEnabled.value) {
@@ -532,6 +532,16 @@ class AutoBugReporter(
             prefs.setUnacknowledgedCrashIdSync(null)
         }
     }
+
+    /**
+     * Automatic (unsolicited) uploads only ever run on a real device, where [context] is present.
+     * JVM unit tests construct this class with `context = null` while default prefs leave auto-upload
+     * on against the production endpoint — without this guard every synthetic crash a test captures
+     * is POSTed to the production bug-report endpoint as if a user had hit it. Explicit flushes
+     * ([uploadPendingReportsNow], [onLoginCompleted], [onConnectivityRestored]) are unaffected.
+     */
+    private fun shouldAutoUpload(): Boolean =
+        context != null && autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value) && appKey.isNotBlank()
 
     fun uploadPendingReportsAsync(reason: String = "manual") {
         val endpoint = uploadEndpoint.value.trim()
@@ -1158,7 +1168,7 @@ class AutoBugReporter(
         }
         if (newestTs > lastSeenTs) {
             prefs.bugLastExitTimestampMs = newestTs
-            if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value)) {
+            if (shouldAutoUpload()) {
                 uploadPendingReportsAsync()
             }
         }
@@ -1308,7 +1318,7 @@ class AutoBugReporter(
                 if (autoSaveToDownloadsEnabled.value) {
                     autoSaveReportToDownloadsAsync(saved)
                 }
-                if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value) && appKey.isNotBlank()) {
+                if (shouldAutoUpload()) {
                     flushPendingInternal(isManual = false)
                 }
             }
@@ -1317,7 +1327,7 @@ class AutoBugReporter(
             if (autoSaveToDownloadsEnabled.value) {
                 autoSaveReportToDownloadsAsync(saved)
             }
-            if (autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value) && appKey.isNotBlank()) {
+            if (shouldAutoUpload()) {
                 uploadPendingReportsAsync("capture")
             }
         }
