@@ -162,7 +162,7 @@ class GlesEngineTest {
             val label = if (useEs3) "ES3" else "ES2"
             assertTrue("$label RIGGED_MESH must round joint indices with + 0.5", rigged.vertexSource.contains("aJoints.x + 0.5"))
             assertTrue("$label RIGGED_MESH must enforce affine w = 1.0 before uModel", rigged.vertexSource.contains("uModel * vec4(skinnedPos, 1.0)"))
-            assertTrue("$label RIGGED_MESH must guard normal normalization against zero length", rigged.vertexSource.contains("skinNrmLen > 1e-5"))
+            assertTrue("$label RIGGED_MESH must guard normal normalization against zero length", rigged.vertexSource.contains("transformedLength > 1e-5"))
         }
 
         val shaderLib = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt")
