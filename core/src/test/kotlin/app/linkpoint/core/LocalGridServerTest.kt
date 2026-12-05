@@ -99,28 +99,48 @@ class LocalGridServerTest {
             DatagramSocket().use { socket ->
                 socket.soTimeout = 1_000
                 val target = InetAddress.getByName(result.simIp)
-                fun send(seq: Int, message: Outgoing) {
+                fun send(seq: Int, message: Outgoing, resent: Boolean = false) {
+                    var flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    if (resent) flags = flags or PacketFlags.RESENT
                     val bytes = PacketCodec.encode(
                         seq,
-                        if (message.reliable) PacketFlags.RELIABLE else 0,
+                        flags,
                         message.id,
                         message.body,
                     )
                     socket.send(DatagramPacket(bytes, bytes.size, target, result.simPort))
                 }
-                send(1, Messages.useCircuitCode(result.circuitCode, java.util.UUID.fromString(result.sessionId), java.util.UUID.fromString(result.agentId)))
-                send(2, Messages.completeAgentMovement(java.util.UUID.fromString(result.agentId), java.util.UUID.fromString(result.sessionId), result.circuitCode))
+                val sessionId = java.util.UUID.fromString(result.sessionId)
+                val agentId = java.util.UUID.fromString(result.agentId)
+                send(1, Messages.useCircuitCode(result.circuitCode, sessionId, agentId))
                 val seen = HashSet<Int>()
                 var decodedTerrain = false
                 var decodedObjects = 0
+                var circuitAcknowledged = false
+                var movementAcknowledged = false
+                var movementSentAt = 0L
                 val until = System.currentTimeMillis() + 8_000
                 while (System.currentTimeMillis() < until && !(Msg.RegionHandshake in seen && decodedTerrain && decodedObjects > 0)) {
+                    val now = System.currentTimeMillis()
+                    if (circuitAcknowledged && (movementSentAt == 0L || (!movementAcknowledged && now - movementSentAt >= 500))) {
+                        send(2, Messages.completeAgentMovement(agentId, sessionId, result.circuitCode), resent = movementSentAt != 0L)
+                        movementSentAt = now
+                    }
                     val buffer = ByteArray(65_507)
                     val response = DatagramPacket(buffer, buffer.size)
                     try {
                         socket.receive(response)
                         val packet = PacketCodec.decode(buffer, response.length)
                         seen += packet.messageId
+                        if (packet.messageId == Msg.PacketAck) {
+                            val reader = WireReader(packet.body)
+                            repeat(reader.u8()) {
+                                when (reader.u32().toInt()) {
+                                    1 -> circuitAcknowledged = true
+                                    2 -> movementAcknowledged = true
+                                }
+                            }
+                        }
                         if (packet.messageId == Msg.LayerData) {
                             val reader = WireReader(packet.body)
                             reader.u8()
