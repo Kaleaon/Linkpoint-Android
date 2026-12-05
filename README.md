@@ -6,7 +6,11 @@ OpenSimulator. This repository is the new version's home (created
 `Kaleaon/React-Linkpoint` (see `docs/PROVENANCE.md` for exactly what came
 from where).
 
-**Current release: [v2.0.0.46](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/v2.0.0.46)** · [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
+[![Latest release](https://img.shields.io/github/v/release/Kaleaon/Linkpoint-Android?label=latest%20release)](https://github.com/Kaleaon/Linkpoint-Android/releases/latest)
+
+<!-- LATEST-RELEASE:START -->
+**Current release: [v2.0.0.96](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/v2.0.0.96)** · [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
+<!-- LATEST-RELEASE:END -->
 
 **Requires Android 8.0 (Oreo) or newer** (minSdk 26).
 
