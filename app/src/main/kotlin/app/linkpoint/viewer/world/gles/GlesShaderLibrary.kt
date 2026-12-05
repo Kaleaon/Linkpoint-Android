@@ -302,13 +302,13 @@ object GlesShaderCatalog {
                 out vec3 vWorldPos;
                 out vec3 vNormal;
                 out vec2 vUv;
-                vec3 transformNormal(mat4 model, vec3 normal) {
-                    vec3 x = vec3(model[0][0], model[1][0], model[2][0]);
-                    vec3 y = vec3(model[0][1], model[1][1], model[2][1]);
-                    vec3 z = vec3(model[0][2], model[1][2], model[2][2]);
-                    vec3 transformed = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z);
-                    float transformedLength = length(transformed);
-                    return transformedLength > 1e-5 ? transformed / transformedLength : vec3(0.0, 0.0, 1.0);
+                vec3 transformNormal(mat4 m, vec3 normal) {
+                    vec3 x = m[0].xyz;
+                    vec3 y = m[1].xyz;
+                    vec3 z = m[2].xyz;
+                    vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
+                    float nrmLen = length(rawNrm);
+                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
@@ -404,13 +404,13 @@ object GlesShaderCatalog {
                 out vec3 vWorldPos;
                 out vec3 vNormal;
                 out vec2 vUv;
-                vec3 transformNormal(mat4 model, vec3 normal) {
-                    vec3 x = vec3(model[0][0], model[1][0], model[2][0]);
-                    vec3 y = vec3(model[0][1], model[1][1], model[2][1]);
-                    vec3 z = vec3(model[0][2], model[1][2], model[2][2]);
-                    vec3 transformed = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z);
-                    float transformedLength = length(transformed);
-                    return transformedLength > 1e-5 ? transformed / transformedLength : vec3(0.0, 0.0, 1.0);
+                vec3 transformNormal(mat4 m, vec3 normal) {
+                    vec3 x = m[0].xyz;
+                    vec3 y = m[1].xyz;
+                    vec3 z = m[2].xyz;
+                    vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
+                    float nrmLen = length(rawNrm);
+                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     int j0 = int(clamp(aJoints.x + 0.5, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
@@ -733,13 +733,13 @@ object GlesShaderCatalog {
                 varying vec3 vWorldPos;
                 varying vec3 vNormal;
                 varying vec2 vUv;
-                vec3 transformNormal(mat4 model, vec3 normal) {
-                    vec3 x = vec3(model[0][0], model[1][0], model[2][0]);
-                    vec3 y = vec3(model[0][1], model[1][1], model[2][1]);
-                    vec3 z = vec3(model[0][2], model[1][2], model[2][2]);
-                    vec3 transformed = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z);
-                    float transformedLength = length(transformed);
-                    return transformedLength > 1e-5 ? transformed / transformedLength : vec3(0.0, 0.0, 1.0);
+                vec3 transformNormal(mat4 m, vec3 normal) {
+                    vec3 x = m[0].xyz;
+                    vec3 y = m[1].xyz;
+                    vec3 z = m[2].xyz;
+                    vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
+                    float nrmLen = length(rawNrm);
+                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
@@ -837,13 +837,13 @@ object GlesShaderCatalog {
                 varying vec3 vWorldPos;
                 varying vec3 vNormal;
                 varying vec2 vUv;
-                vec3 transformNormal(mat4 model, vec3 normal) {
-                    vec3 x = vec3(model[0][0], model[1][0], model[2][0]);
-                    vec3 y = vec3(model[0][1], model[1][1], model[2][1]);
-                    vec3 z = vec3(model[0][2], model[1][2], model[2][2]);
-                    vec3 transformed = (cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z);
-                    float transformedLength = length(transformed);
-                    return transformedLength > 1e-5 ? transformed / transformedLength : vec3(0.0, 0.0, 1.0);
+                vec3 transformNormal(mat4 m, vec3 normal) {
+                    vec3 x = m[0].xyz;
+                    vec3 y = m[1].xyz;
+                    vec3 z = m[2].xyz;
+                    vec3 rawNrm = cross(y, z) * normal.x + cross(z, x) * normal.y + cross(x, y) * normal.z;
+                    float nrmLen = length(rawNrm);
+                    return nrmLen > 1e-5 ? (rawNrm / nrmLen) : vec3(0.0, 0.0, 1.0);
                 }
                 void main() {
                     int j0 = int(clamp(aJoints.x + 0.5, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));

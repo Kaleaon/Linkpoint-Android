@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -74,6 +77,8 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -135,6 +140,250 @@ fun parseLocalChatCommand(
         chatType = range.chatType,
         channel = 0,
     )
+}
+
+/**
+ * Structured Lumiya/Second Life local chat slash-command action parsed from either the 3D
+ * `WorldChatBar` or the full `ChatScreen` local chat composer.
+ */
+sealed class SlashCommandAction {
+    data class TeleportLocalCoords(val x: Float, val y: Float, val z: Float?) : SlashCommandAction()
+    data class TeleportDestination(
+        val regionName: String,
+        val x: Float = 128f,
+        val y: Float = 128f,
+        val z: Float = 25f,
+    ) : SlashCommandAction()
+    data object TeleportHome : SlashCommandAction()
+    data object SetHomeHere : SlashCommandAction()
+    data class CreateLandmarkHere(val name: String?) : SlashCommandAction()
+    data class FollowResident(val query: String) : SlashCommandAction()
+    data object StopAutoPilot : SlashCommandAction()
+    data class LookAtResident(val query: String) : SlashCommandAction()
+    data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
+}
+
+/**
+ * Parses Lumiya & Second Life viewer slash commands (`/tp`, `/home`, `/gth`, `/sethome`,
+ * `/landmark`, `/follow`, `/stop`, `/lookat`, `/shout`, `/whisper`, `/say`, `/me`, and `/<channel>`)
+ * into a [SlashCommandAction].
+ */
+fun parseViewerSlashCommand(
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+): SlashCommandAction? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    if (!trimmed.startsWith("/")) {
+        return SlashCommandAction.SendChat(
+            message = trimmed,
+            chatType = range.chatType,
+            channel = 0,
+        )
+    }
+
+    val spaceIdx = trimmed.indexOf(' ')
+    val cmdToken = (if (spaceIdx < 0) trimmed.substring(1) else trimmed.substring(1, spaceIdx)).lowercase()
+    val argText = if (spaceIdx < 0) "" else trimmed.substring(spaceIdx + 1).trim()
+
+    when (cmdToken) {
+        "home", "gth" -> if (argText.isEmpty()) return SlashCommandAction.TeleportHome
+        "sethome" -> if (argText.isEmpty()) return SlashCommandAction.SetHomeHere
+        "stop" -> if (argText.isEmpty()) return SlashCommandAction.StopAutoPilot
+        "landmark", "lm" -> {
+            return SlashCommandAction.CreateLandmarkHere(argText.takeIf { it.isNotEmpty() })
+        }
+        "follow" -> {
+            if (argText.isEmpty()) return null
+            return SlashCommandAction.FollowResident(argText)
+        }
+        "lookat" -> {
+            if (argText.isEmpty()) return null
+            return SlashCommandAction.LookAtResident(argText)
+        }
+        "shout" -> {
+            if (argText.isEmpty()) return null
+            return SlashCommandAction.SendChat(
+                message = argText,
+                chatType = LocalChatRange.SHOUT.chatType,
+                channel = 0,
+            )
+        }
+        "whisper" -> {
+            if (argText.isEmpty()) return null
+            return SlashCommandAction.SendChat(
+                message = argText,
+                chatType = LocalChatRange.WHISPER.chatType,
+                channel = 0,
+            )
+        }
+        "say" -> {
+            if (argText.isEmpty()) return null
+            return SlashCommandAction.SendChat(
+                message = argText,
+                chatType = LocalChatRange.SAY.chatType,
+                channel = 0,
+            )
+        }
+        "tp", "teleport" -> {
+            if (argText.isEmpty()) return null
+            return parseTeleportCommandArg(argText)
+        }
+    }
+
+    val fallback = parseLocalChatCommand(trimmed, range) ?: return null
+    return SlashCommandAction.SendChat(
+        message = fallback.message,
+        chatType = fallback.chatType,
+        channel = fallback.channel,
+    )
+}
+
+private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
+    // 1. Check full SLurl or hop:// URI first.
+    if (argText.contains("://", ignoreCase = true)) {
+        SlurlParser.parse(argText)?.let { dest ->
+            return SlashCommandAction.TeleportDestination(
+                regionName = dest.region,
+                x = dest.x.toFloat(),
+                y = dest.y.toFloat(),
+                z = dest.z.toFloat(),
+            )
+        }
+    }
+
+    // 2. Check numeric local coordinates: "/tp 128 128 30", "/tp 128,128,30", "/tp 128/128/30", or "/tp 128 128"
+    val numericTokens = argText
+        .split(Regex("[\\s,/]+"))
+        .filter { it.isNotEmpty() }
+    if (numericTokens.size in 2..3 && numericTokens.all { it.toFloatOrNull() != null }) {
+        val x = numericTokens[0].toFloat()
+        val y = numericTokens[1].toFloat()
+        val z = numericTokens.getOrNull(2)?.toFloat()
+        return SlashCommandAction.TeleportLocalCoords(x = x, y = y, z = z)
+    }
+
+    // 3. Check "RegionName/x/y/z" or "RegionName/x/y"
+    if ('/' in argText) {
+        val slashParts = argText.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        if (slashParts.size >= 3) {
+            val maybeX = slashParts.getOrNull(1)?.toFloatOrNull()
+            val maybeY = slashParts.getOrNull(2)?.toFloatOrNull()
+            val maybeZ = slashParts.getOrNull(3)?.toFloatOrNull() ?: 25f
+            if (maybeX != null && maybeY != null) {
+                return SlashCommandAction.TeleportDestination(
+                    regionName = slashParts[0],
+                    x = maybeX,
+                    y = maybeY,
+                    z = maybeZ,
+                )
+            }
+        }
+    }
+
+    // 4. Check "RegionName x y [z]" where trailing 2 or 3 tokens are numeric
+    val spaceTokens = argText.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (spaceTokens.size >= 3) {
+        val last = spaceTokens.last().toFloatOrNull()
+        val prev = spaceTokens[spaceTokens.size - 2].toFloatOrNull()
+        val prev2 = if (spaceTokens.size >= 4) spaceTokens[spaceTokens.size - 3].toFloatOrNull() else null
+        if (last != null && prev != null && prev2 != null) {
+            val regionName = spaceTokens.subList(0, spaceTokens.size - 3).joinToString(" ")
+            if (regionName.isNotBlank()) {
+                return SlashCommandAction.TeleportDestination(
+                    regionName = regionName,
+                    x = prev2,
+                    y = prev,
+                    z = last,
+                )
+            }
+        } else if (last != null && prev != null) {
+            val regionName = spaceTokens.subList(0, spaceTokens.size - 2).joinToString(" ")
+            if (regionName.isNotBlank()) {
+                return SlashCommandAction.TeleportDestination(
+                    regionName = regionName,
+                    x = prev,
+                    y = last,
+                    z = 25f,
+                )
+            }
+        }
+    }
+
+    // 5. Otherwise treat as a region name at default center (128, 128, 25)
+    return SlashCommandAction.TeleportDestination(regionName = argText)
+}
+
+/**
+ * Executes a parsed [SlashCommandAction] against [host]. Returns `true` if a command or chat message
+ * was dispatched so the caller can clear the input box.
+ */
+fun dispatchChatOrSlashCommand(
+    host: ViewerHost,
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+    scope: CoroutineScope? = null,
+): Boolean {
+    val action = parseViewerSlashCommand(raw, range) ?: return false
+    val session = host.session
+    if (session.state.value != ConnectionState.CONNECTED) return false
+    return runCatching {
+        when (action) {
+            is SlashCommandAction.SendChat -> {
+                host.session.sendChat(
+                    text = action.message,
+                    chatType = action.chatType,
+                    channel = action.channel,
+                )
+            }
+            is SlashCommandAction.TeleportLocalCoords -> {
+                val targetZ = action.z ?: session.region.value?.position?.getOrNull(2) ?: 30f
+                session.teleportLocal(action.x, action.y, targetZ)
+            }
+            is SlashCommandAction.TeleportDestination -> {
+                if (scope != null) {
+                    scope.launch {
+                        session.teleport(
+                            regionName = action.regionName,
+                            x = action.x,
+                            y = action.y,
+                            z = action.z,
+                        )
+                    }
+                } else {
+                    val curRegion = session.region.value?.name
+                    if (curRegion != null && curRegion.equals(action.regionName, ignoreCase = true)) {
+                        session.teleportLocal(action.x, action.y, action.z)
+                    }
+                }
+            }
+            SlashCommandAction.TeleportHome -> session.teleportHome()
+            SlashCommandAction.SetHomeHere -> session.setHomeHere()
+            is SlashCommandAction.CreateLandmarkHere -> session.createLandmarkHere(action.name)
+            SlashCommandAction.StopAutoPilot -> session.stopAutoPilot("Auto-Pilot stopped")
+            is SlashCommandAction.FollowResident -> {
+                val match = session.nearby.value.firstOrNull {
+                    it.name?.contains(action.query, ignoreCase = true) == true
+                }
+                if (match != null) {
+                    session.startFollowAvatar(match.id, match.name)
+                }
+            }
+            is SlashCommandAction.LookAtResident -> {
+                val match = session.nearby.value.firstOrNull {
+                    it.name?.contains(action.query, ignoreCase = true) == true
+                }
+                if (match != null) {
+                    val scenePos = session.scene.findByFullId(match.id)?.position
+                    host.focusCameraTarget.value = scenePos ?: Vec3(
+                        match.x.toFloat(),
+                        match.y.toFloat(),
+                        match.z.toFloat(),
+                    )
+                }
+            }
+        }
+    }.isSuccess
 }
 
 /**
@@ -209,18 +458,12 @@ fun WorldChatBar(
         else -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant.copy(alpha = 0.75f))
     }
 
+    val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
 
     fun sendCurrentMessage() {
-        val parsed = parseLocalChatCommand(text, range) ?: return
         if (connState != ConnectionState.CONNECTED) return
-        runCatching {
-            host.session.sendChat(
-                text = parsed.message,
-                chatType = parsed.chatType,
-                channel = parsed.channel,
-            )
-        }.onSuccess {
+        if (dispatchChatOrSlashCommand(host, text, range, scope)) {
             performHaptic(HapticEffect.CONFIRM)
             text = ""
         }

@@ -61,4 +61,65 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must support keyboard Send", chatBar.contains("ImeAction.Send"))
         assertTrue("WorldChatBar must dispatch local chat via host.session.sendChat", chatBar.contains("host.session.sendChat("))
     }
+
+    @Test
+    fun parseViewerSlashCommandSupportsLumiyaNavigationSocialAndChatCommands() {
+        assertNull(parseViewerSlashCommand("   "))
+
+        // Local coordinates via spaces, commas, or slashes
+        assertEquals(
+            SlashCommandAction.TeleportLocalCoords(128f, 64f, 30f),
+            parseViewerSlashCommand("/tp 128 64 30"),
+        )
+        assertEquals(
+            SlashCommandAction.TeleportLocalCoords(128f, 64f, null),
+            parseViewerSlashCommand("/tp 128, 64"),
+        )
+
+        // Region + coords or SLurl
+        assertEquals(
+            SlashCommandAction.TeleportDestination("Ahern", 128f, 128f, 25f),
+            parseViewerSlashCommand("/tp Ahern/128/128/25"),
+        )
+        assertEquals(
+            SlashCommandAction.TeleportDestination("Ahern", 100f, 200f, 35f),
+            parseViewerSlashCommand("/tp secondlife://Ahern/100/200/35"),
+        )
+        assertEquals(
+            SlashCommandAction.TeleportDestination("Sandbox Island", 50f, 60f, 22f),
+            parseViewerSlashCommand("/tp Sandbox Island 50 60 22"),
+        )
+
+        // Home, Set Home, Landmark, Follow, Stop, LookAt
+        assertEquals(SlashCommandAction.TeleportHome, parseViewerSlashCommand("/home"))
+        assertEquals(SlashCommandAction.TeleportHome, parseViewerSlashCommand("/gth"))
+        assertEquals(SlashCommandAction.SetHomeHere, parseViewerSlashCommand("/sethome"))
+        assertEquals(SlashCommandAction.CreateLandmarkHere(null), parseViewerSlashCommand("/landmark"))
+        assertEquals(SlashCommandAction.CreateLandmarkHere("Club Dock"), parseViewerSlashCommand("/landmark Club Dock"))
+        assertEquals(SlashCommandAction.FollowResident("Pal Friendly"), parseViewerSlashCommand("/follow Pal Friendly"))
+        assertEquals(SlashCommandAction.StopAutoPilot, parseViewerSlashCommand("/stop"))
+        assertEquals(SlashCommandAction.LookAtResident("Pal"), parseViewerSlashCommand("/lookat Pal"))
+
+        // Chat range overrides & emotes & channels
+        assertEquals(
+            SlashCommandAction.SendChat("hello everyone", LocalChatRange.SHOUT.chatType, 0),
+            parseViewerSlashCommand("/shout hello everyone", LocalChatRange.SAY),
+        )
+        assertEquals(
+            SlashCommandAction.SendChat("quiet message", LocalChatRange.WHISPER.chatType, 0),
+            parseViewerSlashCommand("/whisper quiet message", LocalChatRange.SHOUT),
+        )
+        assertEquals(
+            SlashCommandAction.SendChat("normal say", LocalChatRange.SAY.chatType, 0),
+            parseViewerSlashCommand("/say normal say", LocalChatRange.SHOUT),
+        )
+        assertEquals(
+            SlashCommandAction.SendChat("/me dances", LocalChatRange.SAY.chatType, 0),
+            parseViewerSlashCommand("/me dances", LocalChatRange.SAY),
+        )
+        assertEquals(
+            SlashCommandAction.SendChat("activate", LocalChatRange.SAY.chatType, 42),
+            parseViewerSlashCommand("/42 activate", LocalChatRange.SAY),
+        )
+    }
 }

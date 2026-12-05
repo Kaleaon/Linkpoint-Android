@@ -492,6 +492,8 @@ class LocalGridServer(
         repeat(4) { handshake.f32(0f) }
         send(peer, Outgoing(Msg.RegionHandshake, handshake.toByteArray(), true))
 
+        for (sceneObject in SCENE_OBJECTS) send(peer, primitiveUpdate(sceneObject))
+        send(peer, avatarUpdate(peer))
         for (py in 0 until 16) for (px in 0 until 16) {
             val heights = FloatArray(256) { TERRAIN_HEIGHT }
             send(peer, Outgoing(
@@ -500,8 +502,6 @@ class LocalGridServer(
                 false,
             ))
         }
-        for (sceneObject in SCENE_OBJECTS) send(peer, primitiveUpdate(sceneObject))
-        send(peer, avatarUpdate(peer))
     }
 
     private data class SceneObject(val localId: Long, val x: Float, val y: Float, val z: Float, val sx: Float, val sy: Float, val sz: Float)

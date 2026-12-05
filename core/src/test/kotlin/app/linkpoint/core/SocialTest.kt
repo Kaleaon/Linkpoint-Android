@@ -719,4 +719,176 @@ class RadarTest {
             s.logout(); sc.cancel()
         }
     }
+
+    @Test fun lumiyaSocialAndNavigationWireCodecsMatchMessageTemplate() {
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+
+        // TerminateFriendship (Low 300 -> 0xFFFF012C)
+        assertEquals(0xFFFF012CL.toInt(), Msg.TerminateFriendship)
+        val term = Messages.terminateFriendship(agent, session, friendId)
+        assertEquals(Msg.TerminateFriendship, term.id)
+        val parsedTerm = Messages.parse(Msg.TerminateFriendship, term.body) as Incoming.TerminateFriendship
+        assertEquals(agent, parsedTerm.agentId)
+        assertEquals(friendId, parsedTerm.exFriendId)
+
+        // GrantUserRights (Low 320 -> 0xFFFF0140)
+        assertEquals(0xFFFF0140L.toInt(), Msg.GrantUserRights)
+        val rightsBits = FriendRights.ONLINE or FriendRights.MAP or FriendRights.MODIFY
+        val grant = Messages.grantUserRights(agent, session, friendId, rightsBits)
+        assertEquals(Msg.GrantUserRights, grant.id)
+        WireReader(grant.body).let { r ->
+            assertEquals(agent, r.uuid())
+            assertEquals(session, r.uuid())
+            assertEquals(1, r.u8())
+            assertEquals(friendId, r.uuid())
+            assertEquals(rightsBits, r.s32())
+            assertEquals(0, r.remaining)
+        }
+
+        // ChangeUserRights (Low 321 -> 0xFFFF0141)
+        assertEquals(0xFFFF0141L.toInt(), Msg.ChangeUserRights)
+        val changeBody = WireWriter().uuid(agent).u8(1).uuid(friendId).s32(FriendRights.ONLINE or FriendRights.MAP).toByteArray()
+        val parsedChange = Messages.parse(Msg.ChangeUserRights, changeBody) as Incoming.ChangeUserRights
+        assertEquals(agent, parsedChange.agentId)
+        assertEquals(listOf(friendId to (FriendRights.ONLINE or FriendRights.MAP)), parsedChange.rights)
+
+        // SetStartLocationRequest (Low 324 -> 0xFFFF0144)
+        assertEquals(0xFFFF0144L.toInt(), Msg.SetStartLocationRequest)
+        val setHome = Messages.setStartLocationRequest(
+            agentId = agent,
+            sessionId = session,
+            simName = "Ahern",
+            position = app.linkpoint.core.scene.Vec3(100f, 110f, 25f),
+            lookAt = app.linkpoint.core.scene.Vec3(1f, 0f, 0f),
+            locationId = 1L,
+        )
+        assertEquals(Msg.SetStartLocationRequest, setHome.id)
+        WireReader(setHome.body).let { r ->
+            assertEquals(agent, r.uuid())
+            assertEquals(session, r.uuid())
+            assertEquals("Ahern", r.str1())
+            assertEquals(1L, r.u32())
+            assertEquals(100f, r.f32(), 0.01f)
+            assertEquals(110f, r.f32(), 0.01f)
+            assertEquals(25f, r.f32(), 0.01f)
+            assertEquals(1f, r.f32(), 0.01f)
+            assertEquals(0f, r.f32(), 0.01f)
+            assertEquals(0f, r.f32(), 0.01f)
+            assertEquals(0, r.remaining)
+        }
+
+        // CreateInventoryItem (Low 305 -> 0xFFFF0131)
+        assertEquals(0xFFFF0131L.toInt(), Msg.CreateInventoryItem)
+        val folderId = UUID.randomUUID()
+        val txId = UUID.randomUUID()
+        val createLm = Messages.createInventoryItem(
+            agentId = agent,
+            sessionId = session,
+            folderId = folderId,
+            transactionId = txId,
+            callbackId = 7L,
+            nextOwnerMask = 0x0008E000L,
+            assetType = 3,
+            invType = 3,
+            wearableType = 0,
+            name = "Ahern (128, 128, 25)",
+            description = "Landmark",
+        )
+        assertEquals(Msg.CreateInventoryItem, createLm.id)
+        WireReader(createLm.body).let { r ->
+            assertEquals(agent, r.uuid())
+            assertEquals(session, r.uuid())
+            assertEquals(7L, r.u32())
+            assertEquals(folderId, r.uuid())
+            assertEquals(txId, r.uuid())
+            assertEquals(0x0008E000L, r.u32())
+            assertEquals(3, r.u8())
+            assertEquals(3, r.u8())
+            assertEquals(0, r.u8())
+            assertEquals("Ahern (128, 128, 25)", r.str1())
+            assertEquals("Landmark", r.str1())
+            assertEquals(0, r.remaining)
+        }
+    }
+
+    @Test fun radarTeleportToAvatarTeleportHistoryAndAutoPilotWorkEndToEnd() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc)
+            s.connect(LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 99,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "",
+                firstName = "Test",
+                lastName = "Resident",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                mfaHash = null,
+                raw = emptyMap(),
+            ))
+
+            eventually { s.region.value?.takeIf { it.handle != 0L } }
+            val other = UUID.randomUUID()
+            sim.inject(Outgoing(
+                Msg.CoarseLocationUpdate,
+                WireWriter().u8(2).u8(100).u8(100).u8(6).u8(140).u8(150).u8(8)
+                    .u16(0).u16(0xFFFF).u8(2).uuid(sim.agent).uuid(other).toByteArray(),
+                false,
+            ))
+            eventually { s.nearby.value.firstOrNull { it.id == other } }
+
+            // 1. Teleport to nearby avatar on radar moves near (140, 150, 32) and records teleport history
+            s.teleportToAvatar(other)
+            assertTrue(s.teleportHistory.value.canGoBack)
+            assertFalse(s.teleportHistory.value.canGoForward)
+
+            // 2. Teleport Back returns to previous spot and enables Teleport Forward
+            assertTrue(s.teleportBack())
+            assertFalse(s.teleportHistory.value.canGoBack)
+            assertTrue(s.teleportHistory.value.canGoForward)
+
+            // 3. Teleport Forward re-applies forward destination
+            assertTrue(s.teleportForward())
+            assertTrue(s.teleportHistory.value.canGoBack)
+
+            // 4. Follow avatar & Auto-Pilot walk-to state transitions
+            s.startFollowAvatar(other, "Neighbor Resident")
+            assertTrue(s.autoPilot.value is AutoPilotState.Following)
+            s.startAutoPilotTo(180f, 190f, 30f, "Plaza")
+            assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+            s.stopAutoPilot("Stopped")
+            assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+
+            // 5. Request Teleport sends IM dialog 26; incoming dialog 26 surfaces PendingOffer.TeleportRequest
+            s.requestTeleport(other, "Can I join you?")
+            val sentReq = eventually { sim.imsSent.firstOrNull { it.first == ImDialog.TELEPORT_REQUEST } }
+            assertEquals(other, sentReq.second)
+
+            sim.inject(Outgoing(
+                Msg.ImprovedInstantMessage,
+                WireWriter().uuid(other).uuid(UUID(0, 0)).bool(false).uuid(sim.agent).u32(0)
+                    .uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(0).u8(ImDialog.TELEPORT_REQUEST)
+                    .uuid(UUID.randomUUID()).u32(0).str1("Neighbor Resident").str2("Please teleport me").bin2(ByteArray(0)).u32(0).toByteArray(),
+                true,
+            ))
+            val offer = eventually { s.offers.value.filterIsInstance<PendingOffer.TeleportRequest>().firstOrNull() }
+            assertEquals(other, offer.fromId)
+            s.acceptOffer(offer)
+            val lureSent = eventually { sim.lureOffers.firstOrNull { it.first == other } }
+            assertEquals(other, lureSent.first)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
 }
+

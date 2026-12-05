@@ -21,6 +21,13 @@ data class ChatEntry(
 
 data class Friend(val id: UUID, val name: String?, val online: Boolean?, val rightsGiven: Int, val rightsHas: Int)
 
+/** Standard Second Life / OpenSimulator friend permission bitmask (`GrantUserRights` / `ChangeUserRights`). */
+object FriendRights {
+    const val ONLINE = 1
+    const val MAP = 2
+    const val MODIFY = 4
+}
+
 /** A nearby avatar from the simulator's coarse location list. Positions are region metres; z is quantised to 4 m. */
 data class NearbyAvatar(val id: UUID, val name: String?, val x: Int, val y: Int, val z: Int, val distance: Double?)
 
@@ -430,6 +437,19 @@ sealed class PendingOffer {
         override val fromAgentId: UUID get() = groupId
     }
 
+    /**
+     * An incoming teleport request (`IM_TELEPORT_REQUEST`, dialog = 26) where another resident
+     * asks us to send them a teleport offer (`StartLure`).
+     */
+    data class TeleportRequest(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val fromId: UUID,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = fromId
+    }
+
     companion object {
         fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
             0 -> "Texture"
@@ -564,6 +584,42 @@ data class TeleportSessionState(
     val attemptId: Long = 0,
     val presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
 )
+
+/** One departure/arrival snapshot in the session's Teleport Back / Forward navigation stack. */
+data class TeleportHistoryEntry(
+    val regionName: String,
+    val regionHandle: Long,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val timestampMs: Long,
+)
+
+/** Session-scoped Teleport Back / Forward navigation state (Lumiya / Official Viewer parity). */
+data class TeleportHistoryState(
+    val backStack: List<TeleportHistoryEntry> = emptyList(),
+    val forwardStack: List<TeleportHistoryEntry> = emptyList(),
+) {
+    val canGoBack: Boolean get() = backStack.isNotEmpty()
+    val canGoForward: Boolean get() = forwardStack.isNotEmpty()
+}
+
+/** Session-level Auto-Pilot / Follow-Avatar movement controller state. */
+sealed class AutoPilotState {
+    data object Idle : AutoPilotState()
+    data class WalkingTo(
+        val label: String,
+        val targetX: Float,
+        val targetY: Float,
+        val targetZ: Float,
+        val distanceMeters: Float,
+    ) : AutoPilotState()
+    data class Following(
+        val targetId: UUID,
+        val targetName: String,
+        val distanceMeters: Float,
+    ) : AutoPilotState()
+}
 
 /** A script runtime permission request (llRequestPermissions / ScriptQuestion Low 188). */
 data class ScriptPermissionPrompt(

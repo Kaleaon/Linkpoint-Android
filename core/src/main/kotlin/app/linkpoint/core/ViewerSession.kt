@@ -182,6 +182,13 @@ class ViewerSession(
     val groupOwnedObjects: StateFlow<Set<UUID>> = _groupOwnedObjects
     private val _teleportSession = MutableStateFlow<TeleportSessionState?>(null)
     val teleportSession: StateFlow<TeleportSessionState?> = _teleportSession
+    private val _teleportHistory = MutableStateFlow(TeleportHistoryState())
+    /** Session-scoped Teleport Back / Forward navigation stack. */
+    val teleportHistory: StateFlow<TeleportHistoryState> = _teleportHistory
+    private val _autoPilot = MutableStateFlow<AutoPilotState>(AutoPilotState.Idle)
+    /** Session-level Auto-Pilot walk-to or Follow-Avatar state. */
+    val autoPilot: StateFlow<AutoPilotState> = _autoPilot
+    @Volatile private var autoPilotStopDistance: Float = 2.5f
     private val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<ViewerNotice> = _notices
     /** Raw simulator messages the 3D layer subscribes to (object updates etc.). */
@@ -793,7 +800,10 @@ class ViewerSession(
     /** After a re-request: true until OpenSim announces the new attempt (TeleportStart); a failure before that is the old one. */
     @Volatile private var awaitingRetryStart = false
     private fun sendTeleportRequest(msg: Outgoing) {
-        setMovement(0, 0, 0, fly = false)
+        if (_autoPilot.value !is AutoPilotState.Idle) {
+            _autoPilot.value = AutoPilotState.Idle
+        }
+        setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
         lastTeleportRequest = msg; teleportRetriesLeft = 1
         teleportAskedAt = clock()
         circuit?.send(msg)
@@ -1693,6 +1703,30 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error("Could not leave group"))
                 }
             }
+            is Incoming.TerminateFriendship -> {
+                val exId = m.exFriendId
+                val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
+                _friends.update { list -> list.filterNot { it.id == exId } }
+                system("Friendship with $exName ended")
+            }
+            is Incoming.ChangeUserRights -> {
+                _friends.update { list ->
+                    list.map { f ->
+                        var given = f.rightsGiven
+                        var has = f.rightsHas
+                        for ((relatedId, mask) in m.rights) {
+                            if (::agentId.isInitialized && m.agentId == agentId && relatedId == f.id) {
+                                given = mask
+                            } else if (::agentId.isInitialized && m.agentId == f.id && relatedId == agentId) {
+                                has = mask
+                            } else if (relatedId == f.id) {
+                                given = mask
+                            }
+                        }
+                        if (given != f.rightsGiven || has != f.rightsHas) f.copy(rightsGiven = given, rightsHas = has) else f
+                    }
+                }
+            }
             is Incoming.Unhandled -> Unit
         }
     }
@@ -1808,6 +1842,17 @@ class ViewerSession(
                 system("${m.fromName} offered you a teleport: $text")
                 _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) }
             }
+            ImDialog.TELEPORT_REQUEST -> {
+                val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
+                val req = PendingOffer.TeleportRequest(
+                    id = offerId,
+                    fromName = m.fromName,
+                    text = text,
+                    fromId = from,
+                )
+                system("${m.fromName} requested a teleport: $text")
+                _offers.update { list -> if (list.any { it.id == req.id }) list else list + req }
+            }
             ImDialog.FRIENDSHIP_ACCEPTED -> {
                 system("${m.fromName} accepted your friendship offer")
                 _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
@@ -1866,6 +1911,114 @@ class ViewerSession(
         require(toId != agentId) { "You cannot offer a teleport to yourself" }
         circuit!!.send(Messages.startLure(agentId, sessionId, toId, message.trim()))
         system("Teleport offer sent")
+    }
+
+    /** Ask [toId] to offer us a teleport (`IM_TELEPORT_REQUEST`, dialog = 26). */
+    fun requestTeleport(toId: UUID, message: String = "Could you send me a teleport?") {
+        requireConnected()
+        require(toId != agentId) { "You cannot request a teleport from yourself" }
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = toId,
+                text = message.trim(),
+                dialog = ImDialog.TELEPORT_REQUEST,
+                sessionIdForIm = UUID.randomUUID(),
+            ),
+        )
+        system("Teleport request sent")
+    }
+
+    /** Terminate friendship with [friendId] (`TerminateFriendship`, Low 300). */
+    fun removeFriend(friendId: UUID) {
+        requireConnected()
+        val friendName = names[friendId] ?: _friends.value.firstOrNull { it.id == friendId }?.name ?: "friend"
+        circuit!!.send(Messages.terminateFriendship(agentId, sessionId, friendId))
+        _friends.update { list -> list.filterNot { it.id == friendId } }
+        system("Removed $friendName from Friends")
+    }
+
+    /** Update granted online/map/modify rights for [friendId] (`GrantUserRights`, Low 320). */
+    fun grantFriendRights(friendId: UUID, rightsMask: Int) {
+        requireConnected()
+        val clamped = rightsMask and (FriendRights.ONLINE or FriendRights.MAP or FriendRights.MODIFY)
+        circuit!!.send(Messages.grantUserRights(agentId, sessionId, friendId, clamped))
+        _friends.update { list ->
+            list.map { f -> if (f.id == friendId) f.copy(rightsGiven = clamped) else f }
+        }
+    }
+
+    /** Set the resident's Home location to the current region & position (`SetStartLocationRequest`, Low 324). */
+    fun setHomeHere(): Boolean {
+        requireConnected()
+        val cur = _region.value ?: return false
+        val simName = cur.name?.takeIf { it.isNotBlank() } ?: return false
+        val pos = cur.position
+        val px = pos?.getOrNull(0) ?: 128f
+        val py = pos?.getOrNull(1) ?: 128f
+        val pz = pos?.getOrNull(2) ?: 30f
+        val lookAt = Vec3(kotlin.math.cos(bodyYaw), kotlin.math.sin(bodyYaw), 0f)
+        circuit!!.send(
+            Messages.setStartLocationRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                simName = simName,
+                position = Vec3(px, py, pz),
+                lookAt = lookAt,
+            ),
+        )
+        system("Home location set to $simName (${px.toInt()}, ${py.toInt()}, ${pz.toInt()})")
+        return true
+    }
+
+    /**
+     * Create a Landmark inventory item at the resident's current region and coordinates
+     * (`CreateInventoryItem`, Low 305, `assetType = 3`, `invType = 3`).
+     */
+    fun createLandmarkHere(customName: String? = null, customDescription: String? = null): UUID? {
+        requireConnected()
+        val cur = _region.value ?: return null
+        val simName = cur.name?.takeIf { it.isNotBlank() } ?: "Region"
+        val pos = cur.position
+        val px = (pos?.getOrNull(0) ?: 128f).toInt()
+        val py = (pos?.getOrNull(1) ?: 128f).toInt()
+        val pz = (pos?.getOrNull(2) ?: 30f).toInt()
+        val parcelName = _parcel.value?.name?.takeIf { it.isNotBlank() }
+        val defaultName = if (parcelName != null) "$parcelName, $simName ($px, $py, $pz)" else "$simName ($px, $py, $pz)"
+        val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
+        val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
+        val folderId = defaultFolderForAssetType(3)
+        val txId = UUID.randomUUID()
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                assetType = 3,
+                invType = 3,
+                wearableType = 0,
+                name = lmName,
+                description = lmDesc,
+            ),
+        )
+        val syntheticItem = InventoryItem(
+            id = txId,
+            parentId = folderId,
+            name = lmName,
+            assetType = 3,
+            invType = 3,
+            description = lmDesc,
+            assetId = txId,
+        )
+        _inventory.update { st ->
+            val existing = st.items[folderId].orEmpty()
+            st.copy(items = st.items + (folderId to (existing + syntheticItem)))
+        }
+        system("Created landmark \"$lmName\"")
+        return txId
     }
 
     private fun applyCoarse(c: Incoming.CoarseLocations) {
@@ -2627,6 +2780,7 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Teleporting to landmarks is restricted by RLVa"))
             return
         }
+        recordDepartureForHistory()
         startTeleportSession(name)
         scope.launch {
             settleChildren()
@@ -4702,8 +4856,12 @@ class ViewerSession(
         when (offer) {
             is PendingOffer.Lure -> {
                 val lure = offer.id
+                recordDepartureForHistory()
                 startTeleportSession(offer.fromName.ifBlank { "Destination" })
                 scope.launch { settleChildren(); sendTeleportRequest(Messages.teleportLureRequest(agentId, sessionId, lure)) }
+            }
+            is PendingOffer.TeleportRequest -> {
+                offerTeleport(offer.fromId, "Here is a teleport to my location")
             }
             is PendingOffer.Friend -> {
                 val inv = _inventory.value
@@ -4844,6 +5002,9 @@ class ViewerSession(
                     }
                 }
             }
+            is PendingOffer.TeleportRequest -> {
+                // Teleport request refusal requires no wire packet; remove from banner cleanly.
+            }
         }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
     }
@@ -4947,11 +5108,48 @@ class ViewerSession(
         return cur.handle != 0L && !cur.name.isNullOrBlank() && cur.name.equals(target, ignoreCase = true)
     }
 
+    private fun currentLocationSnapshot(): TeleportHistoryEntry? {
+        val cur = _region.value ?: return null
+        if (cur.handle == 0L) return null
+        val pos = cur.position
+        val x = pos?.getOrNull(0) ?: 128f
+        val y = pos?.getOrNull(1) ?: 128f
+        val z = pos?.getOrNull(2) ?: 30f
+        return TeleportHistoryEntry(
+            regionName = cur.name?.takeIf { it.isNotBlank() } ?: "Region",
+            regionHandle = cur.handle,
+            x = x,
+            y = y,
+            z = z,
+            timestampMs = clock(),
+        )
+    }
+
+    private fun recordDepartureForHistory() {
+        val snap = currentLocationSnapshot() ?: return
+        _teleportHistory.update { st ->
+            val last = st.backStack.lastOrNull()
+            if (last != null &&
+                last.regionHandle == snap.regionHandle &&
+                kotlin.math.abs(last.x - snap.x) < 1f &&
+                kotlin.math.abs(last.y - snap.y) < 1f &&
+                kotlin.math.abs(last.z - snap.z) < 1f
+            ) {
+                st.copy(forwardStack = emptyList())
+            } else {
+                st.copy(
+                    backStack = (st.backStack + snap).takeLast(32),
+                    forwardStack = emptyList(),
+                )
+            }
+        }
+    }
+
     /**
      * Instant same-region teleport (Aurora-Viewer fast local jump): skips MapNameRequest,
      * child-circuit settling, and any loading overlay while preserving all GPU/scene state.
      */
-    fun teleportLocal(x: Float, y: Float, z: Float): Boolean {
+    fun teleportLocal(x: Float, y: Float, z: Float, recordHistory: Boolean = true): Boolean {
         requireConnected()
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
@@ -4959,6 +5157,7 @@ class ViewerSession(
         }
         val cur = _region.value ?: return false
         if (cur.handle == 0L) return false
+        if (recordHistory) recordDepartureForHistory()
         sendTeleportRequest(
             Messages.teleportLocationRequest(
                 agentId,
@@ -4970,6 +5169,145 @@ class ViewerSession(
             ),
         )
         return true
+    }
+
+    /**
+     * Teleport directly to a known 64-bit [regionHandle] at local coordinates ([x], [y], [z]).
+     * Takes the zero-screen fast path when [regionHandle] matches the current region.
+     */
+    fun teleportByRegionHandle(
+        regionHandle: Long,
+        x: Float,
+        y: Float,
+        z: Float,
+        destinationLabel: String = "Map Destination",
+        recordHistory: Boolean = true,
+    ): Boolean {
+        requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        if (regionHandle == 0L) return false
+        val clampedX = x.coerceIn(0f, 256f)
+        val clampedY = y.coerceIn(0f, 256f)
+        val clampedZ = z.coerceIn(0f, 4096f)
+        if (_region.value?.handle == regionHandle) {
+            return teleportLocal(clampedX, clampedY, clampedZ, recordHistory = recordHistory)
+        }
+        if (recordHistory) recordDepartureForHistory()
+        startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE)
+        scope.launch {
+            settleChildren()
+            sendTeleportRequest(
+                Messages.teleportLocationRequest(
+                    agentId,
+                    sessionId,
+                    regionHandle,
+                    clampedX,
+                    clampedY,
+                    clampedZ,
+                ),
+            )
+        }
+        return true
+    }
+
+    /**
+     * Teleport directly to a nearby avatar in the current region (`TeleportLocationRequest`
+     * with a 1.5 m personal-space offset toward the viewer's current position).
+     * Uses high-precision scene coordinates when the avatar is within draw distance, falling
+     * back to the simulator's `CoarseLocationUpdate` radar position.
+     */
+    fun teleportToAvatar(targetId: UUID): Boolean {
+        requireConnected()
+        if (targetId == agentId) return false
+        val sceneObj = scene.findByFullId(targetId)
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
+        val tx: Float
+        val ty: Float
+        val tz: Float
+        when {
+            sceneObj != null -> {
+                tx = sceneObj.position.x
+                ty = sceneObj.position.y
+                tz = sceneObj.position.z
+            }
+            coarseAv != null -> {
+                tx = coarseAv.x.toFloat()
+                ty = coarseAv.y.toFloat()
+                tz = coarseAv.z.toFloat().coerceAtLeast(_region.value?.position?.getOrNull(2) ?: 25f)
+            }
+            else -> {
+                _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
+                return false
+            }
+        }
+        val myPos = _region.value?.position
+        val mx = myPos?.getOrNull(0) ?: 128f
+        val my = myPos?.getOrNull(1) ?: 128f
+        val dx = mx - tx
+        val dy = my - ty
+        val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val offsetX = if (len > 0.1f) (dx / len) * 1.5f else -1.5f
+        val offsetY = if (len > 0.1f) (dy / len) * 1.5f else 0f
+        val destX = (tx + offsetX).coerceIn(1f, 255f)
+        val destY = (ty + offsetY).coerceIn(1f, 255f)
+        val destZ = tz.coerceIn(1f, 4095f)
+        val ok = teleportLocal(destX, destY, destZ)
+        if (ok) {
+            val targetName = names[targetId] ?: coarseAv?.name ?: "resident"
+            system("Teleporting to $targetName (${destX.toInt()}, ${destY.toInt()}, ${destZ.toInt()})")
+        }
+        return ok
+    }
+
+    /** Navigate one step backward in the session's [teleportHistory]. */
+    fun teleportBack(): Boolean {
+        requireConnected()
+        val st = _teleportHistory.value
+        val target = st.backStack.lastOrNull() ?: return false
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        val curSnap = currentLocationSnapshot()
+        _teleportHistory.value = st.copy(
+            backStack = st.backStack.dropLast(1),
+            forwardStack = if (curSnap != null) (st.forwardStack + curSnap).takeLast(32) else st.forwardStack,
+        )
+        return teleportByRegionHandle(
+            regionHandle = target.regionHandle,
+            x = target.x,
+            y = target.y,
+            z = target.z,
+            destinationLabel = "${target.regionName} (${target.x.toInt()}, ${target.y.toInt()}, ${target.z.toInt()})",
+            recordHistory = false,
+        )
+    }
+
+    /** Navigate one step forward in the session's [teleportHistory]. */
+    fun teleportForward(): Boolean {
+        requireConnected()
+        val st = _teleportHistory.value
+        val target = st.forwardStack.lastOrNull() ?: return false
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        val curSnap = currentLocationSnapshot()
+        _teleportHistory.value = st.copy(
+            backStack = if (curSnap != null) (st.backStack + curSnap).takeLast(32) else st.backStack,
+            forwardStack = st.forwardStack.dropLast(1),
+        )
+        return teleportByRegionHandle(
+            regionHandle = target.regionHandle,
+            x = target.x,
+            y = target.y,
+            z = target.z,
+            destinationLabel = "${target.regionName} (${target.x.toInt()}, ${target.y.toInt()}, ${target.z.toInt()})",
+            recordHistory = false,
+        )
     }
 
     /**
@@ -4987,6 +5325,7 @@ class ViewerSession(
         if (isSameRegionDestination(trimmed) && teleportLocal(x, y, z)) {
             return
         }
+        recordDepartureForHistory()
         // Session 236: capture this attempt's epoch — the lookup failures below must not
         // clobber a newer retry's session if one started while this lookup was in flight.
         val attempt = startTeleportSession(trimmed, TeleportPresentationMode.BANNER_REMOTE).attemptId
@@ -5016,8 +5355,201 @@ class ViewerSession(
 
     fun teleportHome() {
         requireConnected()
+        recordDepartureForHistory()
         startTeleportSession("Home", TeleportPresentationMode.BANNER_REMOTE)
         scope.launch { settleChildren(); sendTeleportRequest(Messages.teleportHome(agentId, sessionId)) }
+    }
+
+    // ---- Auto-Pilot Walk-To & Follow Avatar (Lumiya parity) ------------------------------------
+
+    /** Continuously steer toward [targetId] in the current region until stopped or out of range. */
+    fun startFollowAvatar(targetId: UUID, targetName: String? = null, stopDistanceMeters: Float = 2.5f): Boolean {
+        requireConnected()
+        if (targetId == agentId) return false
+        val sceneObj = scene.findByFullId(targetId)
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
+        if (sceneObj == null && coarseAv == null) {
+            _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow"))
+            return false
+        }
+        val resolvedName = targetName?.takeIf { it.isNotBlank() && it != "—" }
+            ?: names[targetId]
+            ?: coarseAv?.name
+            ?: "Resident"
+        autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
+        val dist = computeDistanceToAvatar(targetId) ?: 0f
+        _autoPilot.value = AutoPilotState.Following(
+            targetId = targetId,
+            targetName = resolvedName,
+            distanceMeters = dist,
+        )
+        stepAutoPilot()
+        system("Following $resolvedName")
+        return true
+    }
+
+    /** Walk (or fly if altitude differs significantly) to local region coordinates ([x], [y], [z]). */
+    fun startAutoPilotTo(
+        x: Float,
+        y: Float,
+        z: Float? = null,
+        label: String? = null,
+        stopDistanceMeters: Float = 2.0f,
+    ): Boolean {
+        requireConnected()
+        val curPos = _region.value?.position
+        val myX = curPos?.getOrNull(0) ?: 128f
+        val myY = curPos?.getOrNull(1) ?: 128f
+        val myZ = curPos?.getOrNull(2) ?: 30f
+        val tx = x.coerceIn(0f, 256f)
+        val ty = y.coerceIn(0f, 256f)
+        val tz = (z ?: myZ).coerceIn(0f, 4096f)
+        val dx = tx - myX
+        val dy = ty - myY
+        val dz = tz - myZ
+        val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+        val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
+        autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
+        _autoPilot.value = AutoPilotState.WalkingTo(
+            label = destLabel,
+            targetX = tx,
+            targetY = ty,
+            targetZ = tz,
+            distanceMeters = dist,
+        )
+        stepAutoPilot()
+        system("Auto-Pilot walking to $destLabel")
+        return true
+    }
+
+    /** Cancel any active Auto-Pilot walk-to or Follow-Avatar session and halt movement. */
+    fun stopAutoPilot(reason: String? = null) {
+        if (_autoPilot.value is AutoPilotState.Idle) return
+        _autoPilot.value = AutoPilotState.Idle
+        if (_state.value == ConnectionState.CONNECTED) {
+            setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+        } else {
+            controlFlags = 0L
+        }
+        if (!reason.isNullOrBlank()) {
+            system(reason)
+        }
+    }
+
+    private fun computeDistanceToAvatar(targetId: UUID): Float? {
+        val myPos = _region.value?.position
+        val mx = myPos?.getOrNull(0) ?: 128f
+        val my = myPos?.getOrNull(1) ?: 128f
+        val mz = myPos?.getOrNull(2) ?: 30f
+        val sceneObj = scene.findByFullId(targetId)
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
+        val tx: Float
+        val ty: Float
+        val tz: Float
+        when {
+            sceneObj != null -> {
+                tx = sceneObj.position.x
+                ty = sceneObj.position.y
+                tz = sceneObj.position.z
+            }
+            coarseAv != null -> {
+                tx = coarseAv.x.toFloat()
+                ty = coarseAv.y.toFloat()
+                tz = coarseAv.z.toFloat()
+            }
+            else -> return null
+        }
+        val dx = tx - mx
+        val dy = ty - my
+        val dz = tz - mz
+        return kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+    }
+
+    private fun stepAutoPilot() {
+        val ap = _autoPilot.value
+        if (ap is AutoPilotState.Idle) return
+        if (_state.value != ConnectionState.CONNECTED) {
+            _autoPilot.value = AutoPilotState.Idle
+            return
+        }
+        val myPos = _region.value?.position ?: return
+        val mx = myPos.getOrNull(0) ?: 128f
+        val my = myPos.getOrNull(1) ?: 128f
+        val mz = myPos.getOrNull(2) ?: 30f
+
+        val tx: Float
+        val ty: Float
+        val tz: Float
+        when (ap) {
+            is AutoPilotState.WalkingTo -> {
+                tx = ap.targetX
+                ty = ap.targetY
+                tz = ap.targetZ
+            }
+            is AutoPilotState.Following -> {
+                val sceneObj = scene.findByFullId(ap.targetId)
+                val coarseAv = _nearby.value.firstOrNull { it.id == ap.targetId }
+                when {
+                    sceneObj != null -> {
+                        tx = sceneObj.position.x
+                        ty = sceneObj.position.y
+                        tz = sceneObj.position.z
+                    }
+                    coarseAv != null -> {
+                        tx = coarseAv.x.toFloat()
+                        ty = coarseAv.y.toFloat()
+                        tz = coarseAv.z.toFloat().coerceAtLeast(mz)
+                    }
+                    else -> {
+                        stopAutoPilot("${ap.targetName} is no longer nearby")
+                        return
+                    }
+                }
+            }
+        }
+
+        val dx = tx - mx
+        val dy = ty - my
+        val dz = tz - mz
+        val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val totalDist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+        val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
+
+        when (ap) {
+            is AutoPilotState.WalkingTo -> {
+                _autoPilot.value = ap.copy(distanceMeters = totalDist)
+                if (horizDist <= autoPilotStopDistance && kotlin.math.abs(dz) <= 3.5f) {
+                    stopAutoPilot("Arrived at ${ap.label}")
+                    return
+                }
+            }
+            is AutoPilotState.Following -> {
+                val latestName = names[ap.targetId] ?: ap.targetName
+                _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
+                if (horizDist <= autoPilotStopDistance && kotlin.math.abs(dz) <= 3.5f) {
+                    // Within follow distance: face the target and pause walking until they move again.
+                    setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = false, fromAutoPilot = true)
+                    return
+                }
+            }
+        }
+
+        val shouldFly = kotlin.math.abs(dz) > 4.0f
+        val up = when {
+            shouldFly && dz > 2.0f -> 1
+            shouldFly && dz < -2.0f -> -1
+            else -> 0
+        }
+        val forward = if (horizDist > autoPilotStopDistance) 1 else 0
+        setMovement(
+            forward = forward,
+            strafe = 0,
+            up = up,
+            yaw = yaw,
+            fly = shouldFly,
+            fast = horizDist > 8.0f,
+            fromAutoPilot = true,
+        )
     }
 
     suspend fun logout() {
@@ -5080,6 +5612,9 @@ class ViewerSession(
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
         _teleportSession.value = null
+        _teleportHistory.value = TeleportHistoryState()
+        _autoPilot.value = AutoPilotState.Idle
+        controlFlags = 0L
         lastTeleportRequest = null
         _state.value = ConnectionState.DISCONNECTED
     }
@@ -5106,7 +5641,11 @@ class ViewerSession(
         fast: Boolean = true,
         turn: Int = 0,
         mouselook: Boolean = false,
+        fromAutoPilot: Boolean = false,
     ) {
+        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0) && _autoPilot.value !is AutoPilotState.Idle) {
+            _autoPilot.value = AutoPilotState.Idle
+        }
         var f = 0L
         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
         if (strafe > 0) f = f or AgentControl.LEFT_POS else if (strafe < 0) f = f or AgentControl.LEFT_NEG
@@ -5163,8 +5702,9 @@ class ViewerSession(
     private suspend fun agentUpdateLoop() {
         while (currentCoroutineContext().isActive) {
             followOwnAvatar()
+            stepAutoPilot()
             sendAgentUpdate()
-            delay(if (controlFlags != 0L) 100 else 1_000)
+            delay(if (controlFlags != 0L || _autoPilot.value !is AutoPilotState.Idle) 100 else 1_000)
         }
     }
 

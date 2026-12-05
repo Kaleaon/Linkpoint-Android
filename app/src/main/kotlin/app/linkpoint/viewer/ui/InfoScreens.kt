@@ -1837,6 +1837,7 @@ fun OffersBanner(host: ViewerHost) {
                     }
                     val badgeTitle = when (first) {
                         is PendingOffer.Lure -> "Teleport Offer"
+                        is PendingOffer.TeleportRequest -> "Teleport Request"
                         is PendingOffer.Friend -> "Friendship Offer"
                         is PendingOffer.InventoryOffer -> if (first.isTaskOffer) "Object Inventory Offer" else "Inventory Offer"
                         is PendingOffer.GroupInvitation -> "Group Invitation"
@@ -1928,8 +1929,12 @@ fun OffersBanner(host: ViewerHost) {
                     }
                 }
 
-                is PendingOffer.Lure, is PendingOffer.Friend -> {
-                    val what = if (first is PendingOffer.Lure) "teleport offer" else "friend request"
+                is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
+                    val what = when (first) {
+                        is PendingOffer.Lure -> "teleport offer"
+                        is PendingOffer.TeleportRequest -> "teleport request"
+                        else -> "friend request"
+                    }
                     Text(
                         text = "${first.fromName.ifBlank { "—" }}: $what" +
                             if (first.text.isNotBlank()) " — ${first.text}" else "",
@@ -1941,6 +1946,7 @@ fun OffersBanner(host: ViewerHost) {
             val acceptLabel = when (first) {
                 is PendingOffer.GroupInvitation ->
                     if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
+                is PendingOffer.TeleportRequest -> "Send Teleport"
                 else -> "Accept"
             }
 

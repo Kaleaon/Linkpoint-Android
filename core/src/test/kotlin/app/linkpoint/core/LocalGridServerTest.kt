@@ -97,7 +97,8 @@ class LocalGridServerTest {
 
             val result = LoginClient.login(http, LoginRequest(grid, "A Visitor", "73190428", deviceId = "test-device"))
             DatagramSocket().use { socket ->
-                socket.soTimeout = 1_000
+                socket.soTimeout = 250
+                runCatching { socket.receiveBufferSize = 512 * 1024 }
                 val target = InetAddress.getByName(result.simIp)
                 fun send(seq: Int, message: Outgoing, resent: Boolean = false) {
                     var flags = if (message.reliable) PacketFlags.RELIABLE else 0
@@ -124,6 +125,10 @@ class LocalGridServerTest {
                 val until = System.currentTimeMillis() + 8_000
                 while (System.currentTimeMillis() < until && !(Msg.RegionHandshake in seen && decodedTerrain && decodedObjects > 0)) {
                     val now = System.currentTimeMillis()
+                    if (!circuitAcknowledged && now - circuitSentAt >= 400) {
+                        send(1, Messages.useCircuitCode(result.circuitCode, sessionId, agentId), resent = true)
+                        circuitSentAt = now
+                    }
                     if (circuitAcknowledged && (movementSentAt == 0L || (!movementAcknowledged && now - movementSentAt >= 500))) {
                         send(2, Messages.completeAgentMovement(agentId, sessionId, result.circuitCode), resent = movementSentAt != 0L)
                         movementSentAt = now
