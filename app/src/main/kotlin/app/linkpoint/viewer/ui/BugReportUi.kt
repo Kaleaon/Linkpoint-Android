@@ -105,7 +105,7 @@ private fun formatReportTime(ms: Long): String = runCatching {
 /**
  * Automatically displayed on LoginScreen (and at startup) whenever an unacknowledged fatal JVM crash
  * or Android 11+ native/ANR crash was captured from the previous launch. Styled natively across all
- * 8 Linkpoint Layout Packs and 30 Ktheme palettes with a prominent one-tap "Send bug report" button
+ * 8 Linkpoint Layout Packs and 41 Ktheme palettes with a prominent one-tap "Send bug report" button
  * that opens a pre-filled GitHub issue on `Kaleaon/Linkpoint-Android`.
  */
 @Composable

@@ -127,8 +127,8 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun teleportMilestoneColorsMeetWcagContrastAcrossAll240PaletteByLayoutCombinations() {
-        assertEquals(30, Palettes.ALL.size)
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll328PaletteByLayoutCombinations() {
+        assertEquals(41, Palettes.ALL.size)
         assertEquals(8, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {

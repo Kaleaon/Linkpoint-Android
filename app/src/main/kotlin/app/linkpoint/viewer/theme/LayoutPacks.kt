@@ -246,9 +246,18 @@ enum class PaletteFamily(val label: String) {
     DAYLIGHT("Daylight"),
 }
 
+/**
+ * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
+ * repo's explicit FAMILIES table (palettes.js) — D220 + s500 correction.
+ * Sets list the keys present on Android (41 of the design's 51; the full
+ * table is TERMINAL 16 / CONSOLE 12 / METAL 12 / DAYLIGHT 11). Light keys
+ * fall through to DAYLIGHT; anything unlisted defaults to METAL & JEWEL.
+ * The three pre-D220 corrections: forest + royalb are CONSOLE & AMBER and
+ * slateg is METAL & JEWEL (the old sets had them the other way round).
+ */
 fun PaletteDef.family(): PaletteFamily = when {
     light -> PaletteFamily.DAYLIGHT
-    key in setOf("ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor") -> PaletteFamily.TERMINAL_NEON
-    key in setOf("lcars", "amber", "crimson", "slateg", "obsidian_copper") -> PaletteFamily.CONSOLE_AMBER
+    key in setOf("ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark") -> PaletteFamily.TERMINAL_NEON
+    key in setOf("lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb") -> PaletteFamily.CONSOLE_AMBER
     else -> PaletteFamily.METAL_JEWEL
 }

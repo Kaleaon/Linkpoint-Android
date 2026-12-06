@@ -13,7 +13,7 @@ import org.junit.Test
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
- * 30 Ktheme palettes × 8 layout packs = 240 combinations (all 24 original palettes and
+ * 41 Ktheme palettes × 8 layout packs = 328 combinations (all 24 original palettes and
  * all 6 original layout packs preserved plus new additions).
  */
 class ThemeAndLayoutTest {
@@ -40,7 +40,7 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
-        assertEquals(30, Palettes.ALL.size)
+        assertEquals(41, Palettes.ALL.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(
@@ -163,8 +163,12 @@ class ThemeAndLayoutTest {
                 val scheme = buildLinkpointColorScheme(palette, layout)
                 val extra = buildLinkpointExtraColors(palette, layout)
 
-                // No Material 3 default purple baseline bleed
-                assertFalse("$tag leaked M3 default primary", scheme.primary == m3DefaultPurple || scheme.primary == m3DefaultDarkPurple)
+                // No Material 3 default purple baseline bleed — except the two
+                // deliberate M3 baselines (D220): material_design(-dark) ARE the
+                // M3 baseline by design, so an exact match there is intended, not a leak.
+                if (palette.key != "material_design" && palette.key != "material_design_dark") {
+                    assertFalse("$tag leaked M3 default primary", scheme.primary == m3DefaultPurple || scheme.primary == m3DefaultDarkPurple)
+                }
                 assertFalse("$tag leaked M3 default secondaryContainer", scheme.secondaryContainer == Color(0xFFE8DEF8) || scheme.secondaryContainer == Color(0xFF4A4458))
 
                 // LCARS enforces pure-black void and dark bar polarity regardless of palette polarity
