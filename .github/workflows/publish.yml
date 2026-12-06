@@ -100,7 +100,11 @@ jobs:
           # never repeats and never goes backwards; the +1000 offset keeps
           # CI codes above the local-build default of 1.
           CODE=$((1000 + RUN_NUMBER))
-          NAME="2.0.0.${RUN_NUMBER}"
+          # Display version rolled to 2.0.<run-102> from run 103 (Joe, Dec 5):
+          # run 103 stamps 2.0.1, run 104 stamps 2.0.2, ... Tags stay
+          # v2.0.0.<run> (see the release job) so the in-app updater's
+          # run parser keeps working; versionCode stays 1000 + run.
+          NAME="2.0.$((RUN_NUMBER - 102))"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
@@ -207,7 +211,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ needs.build.outputs.version_name }}
+          # Tags stay v2.0.0.<run> while the display version rolls to
+          # 2.0.<run-102> (Joe, Dec 5): the in-app updater parses the run
+          # from the tag, and a v2.0.1-style tag would parse to run 1 and
+          # never be offered to any installed device.
+          tag_name: v2.0.0.${{ github.run_number }}
           name: Linkpoint ${{ needs.build.outputs.version_name }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
@@ -248,8 +256,12 @@ jobs:
           cat > update_readme_release.py <<'PYEOF'
           import os, re, pathlib
           version = os.environ["VERSION_NAME"]
-          tag = "v" + version
-          line = ("**Current release: [" + tag + "](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/" + tag + ")**"
+          # Display version (2.0.1) and tag (v2.0.0.103) parted at the roll
+          # (Joe, Dec 5): the link must point at the real tag, the text at
+          # the user-visible version.
+          tag = "v2.0.0." + os.environ["RUN_NUMBER"]
+          display = "v" + version
+          line = ("**Current release: [" + display + "](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/" + tag + ")**"
                   " \u00b7 [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest)"
                   " \u00b7 [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)")
           p = pathlib.Path("README.md")
@@ -260,12 +272,13 @@ jobs:
           else:
               text = re.sub(r"\*\*Current release:.*", line, text, count=1)
           p.write_text(text)
-          print("README current-release line set to " + tag)
+          print("README current-release line set to " + display + " (tag " + tag + ")")
           PYEOF
 
       - name: Commit and push README update
         env:
           VERSION_NAME: ${{ needs.build.outputs.version_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -48,6 +48,16 @@ class UpdateInfoTest {
     }
 
     @Test
+    fun `2-0-x display name falls back to versionCode minus 1000`() {
+        // Version roll (Joe, Dec 5): run 103 stamps display name 2.0.1 with
+        // versionCode 1103 while tags stay v2.0.0.<run>. The parser reads
+        // "2.0.1" as run 1 and versionNameHasRun is false (2 dots), so the
+        // versionCode fallback must land on the real run.
+        assertEquals(103, installedRun("2.0.1", 1103))
+        assertEquals(104, installedRun("2.0.2", 1104))
+    }
+
+    @Test
     fun `dev build is run zero`() {
         // Plain local defaults: versionName "2.0.0", versionCode 1.
         assertEquals(0, installedRun("2.0.0", 1))
@@ -94,6 +104,32 @@ class UpdateInfoTest {
     @Test
     fun `newer release is an update`() {
         assertTrue(isUpdateAvailable(release("v2.0.0.15"), installedRun = 11, skippedTag = ""))
+    }
+
+    @Test
+    fun `2-0-1 release tag is offered to a device on 2-0-0-102`() {
+        // Same roll: the device on 2.0.0.102 (run 102) must be offered the
+        // v2.0.0.103 tag carrying display name 2.0.1.
+        assertTrue(
+            isUpdateAvailable(
+                release("v2.0.0.103"),
+                installedRun = installedRun("2.0.0.102", 1102),
+                skippedTag = "",
+            ),
+        )
+    }
+
+    @Test
+    fun `next 2-0-0-run tag is offered to a device on 2-0-1`() {
+        // And a device already on 2.0.1 (installed run 103 via the
+        // versionCode fallback) must be offered v2.0.0.104.
+        assertTrue(
+            isUpdateAvailable(
+                release("v2.0.0.104"),
+                installedRun = installedRun("2.0.1", 1103),
+                skippedTag = "",
+            ),
+        )
     }
 
     @Test
