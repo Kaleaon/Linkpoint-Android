@@ -1427,7 +1427,9 @@ private fun BugReportCard(
             Text("Send bug report")
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1439,7 +1441,6 @@ private fun BugReportCard(
             ) {
                 Text(if (expanded) "Hide Details" else "Details")
             }
-            Spacer(Modifier.weight(1f))
             if (canUpload && report.status != BugReportStatus.SENT) {
                 IconButton(onClick = onUpload, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = "Upload report to reporting endpoint")

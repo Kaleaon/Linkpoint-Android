@@ -494,6 +494,12 @@ class CrashCaptureAndLoginPopupTest {
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_include_snapshot_switch", bugUiSrc.contains("manual_bug_include_snapshot_switch"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_pick_snapshot with PickVisualMedia", bugUiSrc.contains("manual_bug_pick_snapshot") && bugUiSrc.contains("PickVisualMedia"))
         assertTrue("Saved report cards must expose bug_card_send_github_", bugUiSrc.contains("bug_card_send_github_"))
+        // D280: the bug-report card footer must scroll at flip width. Pin the
+        // footer region (Send button to the end of BugReportCard) so the
+        // assertion cannot pass on the chip rows above it.
+        val footerRegion = bugUiSrc.substringAfter("bug_card_send_github_").substringBefore("private enum class MeshScanFilter")
+        assertTrue("Bug report card footer must scroll horizontally at flip width", footerRegion.contains("horizontalScroll(rememberScrollState())"))
+        assertFalse("Bug report card footer must not keep a weighted spacer inside a scrolling Row", footerRegion.contains("Spacer(Modifier.weight(1f))"))
         assertTrue("BugReportUi must enforce 48.dp touch targets", bugUiSrc.contains("48.dp"))
         assertTrue("BugReportUi must provide TalkBack contentDescription semantics", bugUiSrc.contains("contentDescription"))
 
