@@ -44,9 +44,13 @@ import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
+import app.linkpoint.core.tools.PresenceAutoReplyPolicy
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaRestriction
@@ -238,6 +242,13 @@ class ViewerSession(
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
+    private val _locomotion = MutableStateFlow(AoLocomotionState())
+    /** Live avatar locomotion snapshot (Walk/Run/Fly/Hover/Sit/Crouch/Turn) used by the client-side AO. */
+    val locomotion: StateFlow<AoLocomotionState> = _locomotion
+    private val _presenceConfig = MutableStateFlow(PresenceConfig())
+    /** Resident presence state (`ONLINE` / `AWAY` / `BUSY`) and customizable auto-response settings. */
+    val presenceConfig: StateFlow<PresenceConfig> = _presenceConfig
+    private val presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
@@ -1762,8 +1773,59 @@ class ViewerSession(
             ImDialog.MESSAGE_FROM_AGENT -> {
                 if (!m.fromGroup) {
                     addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
+                    val autoReply = presenceAutoReplyPolicy.evaluateReply(
+                        config = _presenceConfig.value,
+                        senderId = from,
+                        selfId = selfId,
+                        fromGroup = false,
+                        isStandardAgentIm = true,
+                        nowMs = clock(),
+                    )
+                    if (autoReply != null && _state.value == ConnectionState.CONNECTED) {
+                        circuit?.send(
+                            Messages.instantMessage(
+                                agentId = agentId,
+                                sessionId = sessionId,
+                                fromName = selfName ?: "",
+                                toId = from,
+                                text = autoReply,
+                                dialog = ImDialog.BUSY_AUTO_RESPONSE,
+                                sessionIdForIm = m.sessionId,
+                            ),
+                        )
+                        addChat(
+                            ChatEntry(
+                                nextId(),
+                                ChatKind.IM,
+                                from,
+                                selfName ?: "You",
+                                "[Auto-Reply · ${_presenceConfig.value.status.shortLabel}] $autoReply",
+                                1,
+                                m.sessionId,
+                                true,
+                                clock(),
+                            ),
+                        )
+                    }
                 } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                }
+            }
+            ImDialog.BUSY_AUTO_RESPONSE -> {
+                if (!m.fromGroup && text.isNotBlank()) {
+                    addChat(
+                        ChatEntry(
+                            nextId(),
+                            ChatKind.IM,
+                            from,
+                            m.fromName,
+                            "[Auto-Response] $text",
+                            1,
+                            m.sessionId,
+                            false,
+                            clock(),
+                        ),
+                    )
                 }
             }
             ImDialog.SESSION_SEND -> {
@@ -1839,8 +1901,24 @@ class ViewerSession(
                 }
             }
             ImDialog.LURE_USER -> {
-                system("${m.fromName} offered you a teleport: $text")
-                _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) }
+                val cfg = _presenceConfig.value
+                if (cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
+                    circuit?.send(
+                        Messages.instantMessage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            fromName = selfName ?: "",
+                            toId = from,
+                            text = cfg.activeAutoReplyText().orEmpty(),
+                            dialog = ImDialog.DENY_LURE,
+                            sessionIdForIm = m.sessionId,
+                        ),
+                    )
+                    system("Auto-declined teleport offer from ${m.fromName} while Busy")
+                } else {
+                    system("${m.fromName} offered you a teleport: $text")
+                    _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) }
+                }
             }
             ImDialog.TELEPORT_REQUEST -> {
                 val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
@@ -2774,6 +2852,126 @@ class ViewerSession(
         return NotecardParser.extractBodyText(bytes)
     }
 
+    /**
+     * Save plain UTF-8 text into an agent inventory notecard (`AT_NOTECARD = 7`) via Second Life's
+     * standard two-step `UpdateNotecardAgentInventory` capability. Returns the newly minted asset ID.
+     */
+    suspend fun saveNotecardText(item: InventoryItem, plainText: String): UUID? {
+        requireConnected()
+        val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
+            ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
+        val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
+        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!step1.ok) {
+            throw java.io.IOException("Notecard update request failed (HTTP ${step1.status}).")
+        }
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed UpdateNotecardAgentInventory response.")
+        val uploader = m1["uploader"]?.toString()
+        if (uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+                ?: m1["state"]?.toString()
+                ?: "Notecard upload denied by region."
+            throw java.io.IOException(err)
+        }
+        val payload = NotecardParser.encodeLindenNotecard(plainText)
+        val step2 = http.post(
+            uploader,
+            payload,
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            45_000,
+        )
+        if (!step2.ok) {
+            throw java.io.IOException("Notecard upload failed (HTTP ${step2.status}).")
+        }
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
+        val state = m2["state"]?.toString()
+        if (state != null && state != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
+            throw java.io.IOException(err)
+        }
+        val newAssetId = m2["new_asset"] as? UUID
+        if (newAssetId != null) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put("notecard_$newAssetId", payload)
+            }
+            _inventory.update { st ->
+                val list = st.items[item.parentId] ?: return@update st
+                st.copy(
+                    items = st.items + (
+                        item.parentId to list.map { cur ->
+                            if (cur.id == item.id) cur.copy(assetId = newAssetId) else cur
+                        }
+                    ),
+                )
+            }
+        }
+        return newAssetId
+    }
+
+    /**
+     * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
+     * refresh the folder to obtain its server-assigned item ID, and optionally upload [bodyText].
+     */
+    suspend fun createNotecardAsync(
+        folderId: UUID,
+        name: String,
+        bodyText: String = "",
+        description: String = "",
+    ): InventoryItem {
+        requireConnected()
+        val cleanName = name.trim().ifBlank { "New Note" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val txId = UUID.randomUUID()
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                assetType = 7,
+                invType = 7,
+                wearableType = 0,
+                name = cleanName,
+                description = cleanDesc,
+            ),
+        )
+        // Wait briefly for the simulator to materialize the new notecard, then refresh the folder.
+        var created: InventoryItem? = null
+        repeat(4) { attempt ->
+            delay(if (attempt == 0) 450L else 600L)
+            runCatching { fetchInventoryFolder(folderId) }
+            val candidates = _inventory.value.items[folderId].orEmpty()
+                .filter { it.assetType == 7 && it.id !in beforeIds }
+            created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                ?: candidates.firstOrNull()
+            if (created != null) return@repeat
+        }
+        val finalItem = created ?: InventoryItem(
+            id = txId,
+            parentId = folderId,
+            name = cleanName,
+            assetType = 7,
+            invType = 7,
+            description = cleanDesc,
+            assetId = txId,
+        ).also { fallback ->
+            _inventory.update { st ->
+                val cur = st.items[folderId].orEmpty()
+                st.copy(items = st.items + (folderId to (cur + fallback)))
+            }
+        }
+        if (bodyText.isNotEmpty() && created != null) {
+            val newAsset = saveNotecardText(finalItem, bodyText)
+            if (newAsset != null) {
+                return finalItem.copy(assetId = newAsset)
+            }
+        }
+        return finalItem
+    }
+
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
         requireConnected()
         if (!rlva.canTeleportLandmark()) {
@@ -3368,6 +3566,87 @@ class ViewerSession(
             ),
         )
         system("Rezzing ${item.name}…")
+    }
+
+    /**
+     * Batch wear/attach all wearable (`assetType` 5, 13) and attachment (`assetType` 6) items inside
+     * [folderId] (e.g. a Received Items shopping folder). Returns the number of items dispatched.
+     */
+    fun wearFolderOutfitItems(folderId: UUID): Int {
+        requireConnected()
+        if (!rlva.canModifyOutfit()) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+            return 0
+        }
+        val items = _inventory.value.items[folderId].orEmpty()
+            .filter { it.assetType == 5 || it.assetType == 6 || it.assetType == 13 }
+        var count = 0
+        for (item in items) {
+            circuit!!.send(
+                Messages.rezSingleAttachmentFromInv(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = item.id,
+                    ownerId = agentId,
+                    attachmentPt = 0,
+                    name = item.name,
+                    description = item.description,
+                ),
+            )
+            count++
+        }
+        if (count > 0) {
+            val folderName = _inventory.value.folders[folderId]?.name ?: "folder"
+            system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
+        }
+        return count
+    }
+
+    /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
+    fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.moveTaskInventory(agentId, sessionId, folderId, localId, itemId))
+    }
+
+    /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
+    fun sendAnimations(updates: List<Pair<UUID, Boolean>>) {
+        if (updates.isEmpty() || _state.value != ConnectionState.CONNECTED) return
+        circuit?.send(Messages.agentAnimations(agentId, sessionId, updates))
+    }
+
+    /** Update resident presence (`ONLINE`, `AWAY`, `BUSY`) and sync `AgentControl.AWAY` + SL built-in animations. */
+    fun setPresence(status: PresenceStatus) {
+        val prev = _presenceConfig.value.status
+        if (prev == status) return
+        _presenceConfig.update { it.copy(status = status) }
+        if (status == PresenceStatus.ONLINE) {
+            presenceAutoReplyPolicy.clearHistory()
+        }
+        if (_state.value == ConnectionState.CONNECTED) {
+            val anims = ArrayList<Pair<UUID, Boolean>>(2)
+            if (prev == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to false)
+            if (prev == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to false)
+            if (status == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to true)
+            if (status == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to true)
+            if (anims.isNotEmpty()) sendAnimations(anims)
+            sendAgentUpdate()
+        }
+        system("Presence set to ${status.label}")
+    }
+
+    /** Update persisted Away/Busy auto-response texts and options. */
+    fun updatePresenceConfig(config: PresenceConfig) {
+        val prevStatus = _presenceConfig.value.status
+        _presenceConfig.value = config
+        if (prevStatus != config.status && _state.value == ConnectionState.CONNECTED) {
+            val anims = ArrayList<Pair<UUID, Boolean>>(2)
+            if (prevStatus == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to false)
+            if (prevStatus == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to false)
+            if (config.status == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to true)
+            if (config.status == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to true)
+            if (anims.isNotEmpty()) sendAnimations(anims)
+            sendAgentUpdate()
+        }
     }
 
     /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny). */
@@ -5658,6 +5937,16 @@ class ViewerSession(
         if (runActive) f = f or AgentControl.FAST_AT or AgentControl.ALWAYS_RUN
         controlFlags = f
         bodyYaw = yaw
+        _locomotion.value = AoLocomotionState(
+            forward = forward,
+            strafe = strafe,
+            up = up,
+            turn = turn,
+            isFlying = fly,
+            isRunning = runActive,
+            isSeated = _isSeated.value,
+            isGroundSitting = (f and AgentControl.SIT_ON_GROUND) != 0L,
+        )
         if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
     }
 
@@ -5665,7 +5954,10 @@ class ViewerSession(
     private fun sendAgentUpdate() {
         val p = _region.value?.position
         val x = p?.get(0) ?: 128f; val y = p?.get(1) ?: 128f; val z = p?.get(2) ?: 30f
-        val effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        var effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        if (_presenceConfig.value.status == PresenceStatus.AWAY) {
+            effectiveFlags = effectiveFlags or AgentControl.AWAY
+        }
         circuit?.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = effectiveFlags, bodyYaw = bodyYaw))
     }
 
@@ -5686,6 +5978,9 @@ class ViewerSession(
             }
         } else {
             _isSeated.value = parented
+        }
+        if (_locomotion.value.isSeated != _isSeated.value) {
+            _locomotion.update { it.copy(isSeated = _isSeated.value) }
         }
         if (_isSeated.value || parented) return
         val p = _region.value?.position

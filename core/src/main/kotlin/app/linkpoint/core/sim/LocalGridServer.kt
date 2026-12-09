@@ -28,9 +28,14 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.Messages
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * A deliberately small, single-region OpenSimulator-compatible runtime for Linkpoint visitors.
@@ -67,6 +72,7 @@ class LocalGridServer(
         @Volatile var x: Float = 128f,
         @Volatile var y: Float = 128f,
         @Volatile var z: Float = TERRAIN_HEIGHT + 1f,
+        @Volatile var yaw: Float = 0f,
     )
 
     private val accountByName = ConcurrentHashMap<String, Account>()
@@ -459,18 +465,37 @@ class LocalGridServer(
     private fun movePeer(peer: Peer, body: ByteArray) {
         val r = WireReader(body)
         r.uuid(); r.uuid()
-        r.bytes(24); r.u8()
+        val bodyRot = r.vec3()
+        r.bytes(12) // head rotation
+        r.u8()
         r.vec3(); r.vec3(); r.vec3(); r.vec3()
         r.f32()
         val controls = r.u32()
-        val step = if (controls and 0x400L != 0L) 1f else 0.35f
-        if (controls and 0x1L != 0L) peer.x += step
-        if (controls and 0x2L != 0L) peer.x -= step
-        if (controls and 0x4L != 0L) peer.y += step
-        if (controls and 0x8L != 0L) peer.y -= step
-        peer.x = peer.x.coerceIn(1f, 255f)
-        peer.y = peer.y.coerceIn(1f, 255f)
-        peer.z = TERRAIN_HEIGHT + 1f
+        val qx = bodyRot[0]
+        val qy = bodyRot[1]
+        val qz = bodyRot[2]
+        val qw = sqrt((1f - qx * qx - qy * qy - qz * qz).coerceAtLeast(0f))
+        val yaw = Messages.wrapAngle(2f * atan2(qz, qw))
+        peer.yaw = yaw
+
+        val forward = (if (controls and AgentControl.AT_POS != 0L) 1f else 0f) -
+            (if (controls and AgentControl.AT_NEG != 0L) 1f else 0f)
+        val strafe = (if (controls and AgentControl.LEFT_POS != 0L) 1f else 0f) -
+            (if (controls and AgentControl.LEFT_NEG != 0L) 1f else 0f)
+        val up = (if (controls and AgentControl.UP_POS != 0L) 1f else 0f) -
+            (if (controls and AgentControl.UP_NEG != 0L) 1f else 0f)
+        val flying = controls and AgentControl.FLY != 0L
+
+        val step = if (controls and (AgentControl.FAST_AT or AgentControl.ALWAYS_RUN) != 0L) 1f else 0.35f
+        val cosY = cos(yaw)
+        val sinY = sin(yaw)
+        peer.x = (peer.x + (forward * cosY - strafe * sinY) * step).coerceIn(1f, 255f)
+        peer.y = (peer.y + (forward * sinY + strafe * cosY) * step).coerceIn(1f, 255f)
+        peer.z = if (flying) {
+            (peer.z + up * step).coerceIn(TERRAIN_HEIGHT + 1f, 4096f)
+        } else {
+            TERRAIN_HEIGHT + 1f
+        }
         val update = avatarUpdate(peer)
         peerByAgent.values.forEach { send(it, update) }
     }
@@ -524,12 +549,13 @@ class LocalGridServer(
     }
 
     private fun avatarUpdate(peer: Peer): Outgoing {
+        val qz = sin(Messages.wrapAngle(peer.yaw) / 2f)
         val body = WireWriter().u64(0).u16(0).u8(1)
             .u32(40 + (peer.account.id.leastSignificantBits and 0x7FFF)).u8(0).uuid(peer.account.id)
             .u32(0).u8(47).u8(0).u8(0).vec3(0.45f, 0.6f, 1.9f)
             .bin1(WireWriter().f32(0f).f32(0f).f32(1f).f32(0f)
                 .vec3(peer.x, peer.y, peer.z).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
-                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).toByteArray())
+                .vec3(0f, 0f, qz).vec3(0f, 0f, 0f).toByteArray())
             .u32(0).u32(0)
             .u8(16).u8(1).u16(0).u16(0).u8(100).u8(100)
         repeat(9) { body.u8(0) }

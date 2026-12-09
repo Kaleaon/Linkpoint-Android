@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.input
 
 import android.view.KeyEvent
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -189,6 +190,55 @@ class WorldInputTest {
         controller.captureListener = { captured = it }
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_G, down = true, ctrl = true))
         assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_G, ctrl = true)), captured)
+    }
+
+    @Test
+    fun rapidNavKeyTapsEmitMovementPulsesAndReturnAxesToZero() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val pulses = ArrayList<WorldAction>()
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+            controller.movementPulses.collect { pulses += it }
+        }
+        try {
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, shift = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = false, shift = true))
+
+            assertEquals(
+                listOf(WorldAction.MOVE_FORWARD, WorldAction.TURN_LEFT, WorldAction.STRAFE_RIGHT),
+                pulses,
+            )
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+            assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun releasingModifierBeforeNavKeyDoesNotLeaveMovementStuck() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Hold Shift+DPAD_LEFT (STRAFE_LEFT), release Shift first, then release DPAD_LEFT (matches TURN_LEFT)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, shift = true))
+        assertTrue(controller.axes.value.moveStrafe > 0.5f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, shift = false))
+        assertEquals("STRAFE_LEFT must not remain stuck when Shift is released before DPAD_LEFT", 0f, controller.axes.value.moveStrafe, 1e-4f)
+
+        // Hold W (MOVE_FORWARD), press Ctrl before releasing W (Ctrl+W is unbound)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false, ctrl = true))
+        assertEquals("MOVE_FORWARD must release even if an extra modifier is held on ACTION_UP", 0f, controller.axes.value.moveForward, 1e-4f)
     }
 
     @Test

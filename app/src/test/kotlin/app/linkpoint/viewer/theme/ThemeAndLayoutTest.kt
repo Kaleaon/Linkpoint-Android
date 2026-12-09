@@ -13,8 +13,8 @@ import org.junit.Test
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
- * 41 Ktheme palettes × 8 layout packs = 328 combinations (all 24 original palettes and
- * all 6 original layout packs preserved plus new additions).
+ * 51 Ktheme palettes × 12 layout packs = 612 combinations (all 24 original palettes and
+ * all 6 original layout packs preserved plus D219/D220 linkpoint-design additions).
  */
 class ThemeAndLayoutTest {
 
@@ -40,7 +40,7 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
-        assertEquals(41, Palettes.ALL.size)
+        assertEquals(51, Palettes.ALL.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(
@@ -115,13 +115,17 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
-        assertEquals(8, LayoutPacks.ALL.size)
+        assertEquals(12, LayoutPacks.ALL.size)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
-        assertEquals(8, layoutKeys.size)
-        assertEquals(8, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
+        assertEquals(12, layoutKeys.size)
+        assertEquals(12, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
         assertTrue(
             "All 6 original layout packs must remain preserved",
             layoutKeys.containsAll(originalLayoutKeys),
+        )
+        assertTrue(
+            "All 4 new linkpoint-design layout packs must be present",
+            layoutKeys.containsAll(setOf("pipboy", "stargate", "liquid_glass", "m3_expressive")),
         )
 
         for (pack in LayoutPacks.ALL) {
@@ -139,8 +143,8 @@ class ThemeAndLayoutTest {
     /**
      * Design D219 (W10): layout display names follow the canonical JSON short forms —
      * Metro, Pip-Boy, Terminal, LCARS — and the D186 leftover "Rule & Rail" is "Art Deco".
-     * Keys ("lcars", "rule_rail") are stable identifiers and must NOT change; only the
-     * user-facing display names follow the design repo.
+     * Keys ("lcars", "rule_rail", "pipboy") are stable identifiers and must NOT change;
+     * only the user-facing display names follow the design repo.
      */
     @Test
     fun layoutDisplayNamesFollowDesignD219CanonicalNames() {
@@ -150,6 +154,27 @@ class ThemeAndLayoutTest {
         assertEquals("rule_rail", LayoutPacks.RULE_RAIL.key)
         assertEquals("Terminal", LayoutPacks.TERMINAL.name)
         assertEquals("Metro", LayoutPacks.METRO.name)
+        assertEquals("Pip-Boy", LayoutPacks.PIP_BOY.name)
+        assertEquals("pipboy", LayoutPacks.PIP_BOY.key)
+        assertEquals("Stargate Command", LayoutPacks.STARGATE.name)
+        assertEquals("stargate", LayoutPacks.STARGATE.key)
+        assertEquals("Liquid Glass", LayoutPacks.LIQUID_GLASS.name)
+        assertEquals("liquid_glass", LayoutPacks.LIQUID_GLASS.key)
+        assertEquals("Material 3 Expressive", LayoutPacks.M3_EXPRESSIVE.name)
+        assertEquals("m3_expressive", LayoutPacks.M3_EXPRESSIVE.key)
+    }
+
+    @Test
+    fun featuredDesignCombosResolveToValidLayoutsAndPalettes() {
+        assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 5)
+        val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
+        val paletteKeys = Palettes.ALL.map { it.key }.toSet()
+        val comboIds = LayoutPacks.FEATURED_COMBOS.map { it.id }
+        assertEquals("Featured combo IDs must be unique", comboIds.size, comboIds.toSet().size)
+        for (combo in LayoutPacks.FEATURED_COMBOS) {
+            assertTrue("Combo ${combo.id} layoutKey '${combo.layoutKey}' not found", combo.layoutKey in layoutKeys)
+            assertTrue("Combo ${combo.id} paletteKey '${combo.paletteKey}' not found", combo.paletteKey in paletteKeys)
+        }
     }
 
     @Test
@@ -335,8 +360,16 @@ class ThemeAndLayoutTest {
 
     @Test
     fun paletteFamiliesPartitionAllPalettes() {
+        val terminalNeon = Palettes.ALL.filter { it.family() == PaletteFamily.TERMINAL_NEON }
+        val consoleAmber = Palettes.ALL.filter { it.family() == PaletteFamily.CONSOLE_AMBER }
+        val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
-        assertTrue(daylight.isNotEmpty())
+
+        // Exact 51-palette Ktheme family parity: 16 / 12 / 12 / 11
+        assertEquals(16, terminalNeon.size)
+        assertEquals(12, consoleAmber.size)
+        assertEquals(12, metalJewel.size)
+        assertEquals(11, daylight.size)
         assertTrue(daylight.all { it.light })
 
         val nonDaylight = Palettes.ALL.filter { it.family() != PaletteFamily.DAYLIGHT }

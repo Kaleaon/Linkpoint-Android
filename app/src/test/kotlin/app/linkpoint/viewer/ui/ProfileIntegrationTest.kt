@@ -120,9 +120,15 @@ class ProfileIntegrationTest {
         assertTrue("Root must mount ProfileDialog for profileTarget", rootSrc.contains("ProfileDialog("))
         assertTrue("HeaderActionIcons must expose topbar_my_profile_button", rootSrc.contains("topbar_my_profile_button"))
         assertEquals(
-            "All 8 Layout Pack shells must forward onOpenMyProfile to HeaderActionIcons",
+            "All 8 Root Layout Pack shells must forward onOpenMyProfile to HeaderActionIcons",
             8,
             Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(rootSrc).count(),
+        )
+        val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
+        assertEquals(
+            "All 4 DesignPackShells must forward onOpenMyProfile to HeaderActionIcons",
+            4,
+            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(designShellsSrc).count(),
         )
 
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText()

@@ -40,11 +40,24 @@ class KeyboardAvoidanceSourceTest {
             root.contains("WindowInsets.navigationBars.union(WindowInsets.ime)"),
         )
 
-        // All 5 mobile bottom-bar shells must hide their bottom dock while the IME is visible.
+        // All 5 mobile bottom-bar shells in Root must hide their bottom dock while the IME is visible.
         val bottomBarGuards = Regex("""if\s*\(\s*!isWide\s*&&\s*!imeVisible\s*\)""").findAll(root).count()
         assertTrue(
-            "Expected all 5 mobile bottom-bar shells to hide bottomBar when IME is visible, found $bottomBarGuards",
+            "Expected all 5 mobile bottom-bar shells in Root to hide bottomBar when IME is visible, found $bottomBarGuards",
             bottomBarGuards >= 5,
+        )
+
+        // All 4 new linkpoint-design shells in DesignPackShells must also apply keyboardSafeScaffoldBody(pad) and hide bottom bars when IME is visible.
+        val designShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
+        val designHelperUsages = Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(designShells).count()
+        assertTrue(
+            "Expected all 4 DesignPackShells to use keyboardSafeScaffoldBody(pad), found $designHelperUsages",
+            designHelperUsages >= 4,
+        )
+        val designBottomBarGuards = Regex("""if\s*\(\s*!isWide\s*&&\s*!imeVisible\s*\)""").findAll(designShells).count()
+        assertTrue(
+            "Expected all 4 DesignPackShells to hide bottomBar when IME is visible, found $designBottomBarGuards",
+            designBottomBarGuards >= 4,
         )
     }
 
@@ -56,12 +69,12 @@ class KeyboardAvoidanceSourceTest {
         assertTrue("Composer must expose chat_composer_input testTag", chat.contains("testTag(\"chat_composer_input\")"))
         assertTrue("Transcripts must observe WindowInsets.ime to scroll latest messages into view", chat.contains("WindowInsets.ime"))
 
-        // In LocalChat, Shout toggle must appear ABOVE Composer so the typing field sits directly above the keyboard.
+        // In LocalChat, Shout toggle is embedded inline inside Composer so the typing field sits flush above the keyboard.
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
-        val shoutIdx = localChatBlock.indexOf("ThemedSwitchRow")
         val composerIdx = localChatBlock.indexOf("Composer(")
-        assertTrue("Expected ThemedSwitchRow and Composer in LocalChat", shoutIdx >= 0 && composerIdx >= 0)
-        assertTrue("Composer must be placed below Shout so the text box sits flush above the keyboard", composerIdx > shoutIdx)
+        val shoutIdx = localChatBlock.indexOf("chat_shout_switch")
+        assertTrue("Expected inline chat_shout_switch inside LocalChat Composer", composerIdx >= 0 && shoutIdx > composerIdx)
+        assertFalse("LocalChat should no longer render a separate ThemedSwitchRow above Composer", localChatBlock.contains("ThemedSwitchRow"))
     }
 
     @Test

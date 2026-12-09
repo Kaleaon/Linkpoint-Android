@@ -398,6 +398,7 @@ fun WorldChatBar(
     focusRequester: FocusRequester,
     onOpenFullChat: () -> Unit,
     modifier: Modifier = Modifier,
+    onMessageSent: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -430,31 +431,39 @@ fun WorldChatBar(
             topEnd = 10.dp,
             bottomEnd = 10.dp,
         )
-        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
+        NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.LEFT_RAIL -> RoundedCornerShape(6.dp)
-        NavChrome.ORBITAL_HUD -> RoundedCornerShape(999.dp)
+        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> RoundedCornerShape(999.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(pack.cornerMedium)
-        NavChrome.BOTTOM_DOCK -> RoundedCornerShape(pack.cornerLarge)
+        NavChrome.BOTTOM_DOCK, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(pack.cornerLarge)
     }
 
     val feedShape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
-        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
+        NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+        NavChrome.LIQUID_GLASS -> RoundedCornerShape(24.dp)
+        NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
         else -> RoundedCornerShape(pack.cornerMedium)
     }
 
     val containerColor = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.88f)
-        NavChrome.BOTTOM_TERMINAL -> cs.background.copy(alpha = 0.90f)
-        NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh.copy(alpha = 0.88f)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.92f)
+        NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.92f)
+        NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.80f)
+        NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh.copy(alpha = 0.90f)
         else -> cs.surfaceContainer.copy(alpha = 0.90f)
     }
 
     val border: BorderStroke = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.55f))
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.65f))
+        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.55f))
         NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, if (inputFocused) cs.primary else cs.secondary.copy(alpha = 0.7f))
-        NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.45f))
+        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.onSurface.copy(alpha = 0.24f))
+        NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.45f))
         else -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant.copy(alpha = 0.75f))
     }
 
@@ -466,6 +475,8 @@ fun WorldChatBar(
         if (dispatchChatOrSlashCommand(host, text, range, scope)) {
             performHaptic(HapticEffect.CONFIRM)
             text = ""
+            focusManager.clearFocus()
+            onMessageSent()
         }
     }
 

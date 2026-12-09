@@ -22,6 +22,10 @@ class Prefs(private val sp: SharedPreferences) {
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit().putString("layout", v).apply()
+    /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
+    var crtEffectsEnabled: Boolean
+        get() = sp.getBoolean("crt_effects_enabled", true)
+        set(v) = sp.edit().putBoolean("crt_effects_enabled", v).apply()
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -552,6 +556,67 @@ class Prefs(private val sp: SharedPreferences) {
     fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
         sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
     }
+
+    /** On-screen World movement pad mode (`DPAD` or `JOYSTICK`). */
+    var movementControlStyle: MovementControlStyle
+        get() = MovementControlStyle.fromKey(sp.getString("movement_control_style", null))
+        set(v) = sp.edit { putString("movement_control_style", v.name) }
+
+    /** Horizontal drag mapping for the on-screen touch joystick (`TURN` or `STRAFE`). */
+    var joystickHorizontalMode: JoystickHorizontalMode
+        get() = JoystickHorizontalMode.fromKey(sp.getString("joystick_horizontal_mode", null))
+        set(v) = sp.edit { putString("joystick_horizontal_mode", v.name) }
+
+    /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
+    var chatLogsEnabled: Boolean
+        get() = sp.getBoolean("chat_logs_enabled", true)
+        set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
+
+    /** Custom Away IM auto-response text. */
+    var awayMessage: String
+        get() = sp.getString("presence_away_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE)
+            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE
+        set(v) = sp.edit { putString("presence_away_message", v.take(500)) }
+
+    /** Custom Busy (Do Not Disturb) IM auto-response text. */
+    var busyMessage: String
+        get() = sp.getString("presence_busy_message", app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE)
+            ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE
+        set(v) = sp.edit { putString("presence_busy_message", v.take(500)) }
+
+    /** Automatically decline teleport offers while in Busy mode. */
+    var busyAutoDeclineTp: Boolean
+        get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
+        set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
+
+    /** Per-account client-side Animation Overrider (AO) sets & toggle. */
+    fun loadAoProfile(accountKey: String): app.linkpoint.core.tools.AoProfile {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        return app.linkpoint.core.tools.AoCodec.decode(sp.getString("ao_profile_$safe", null))
+    }
+
+    fun saveAoProfile(accountKey: String, profile: app.linkpoint.core.tools.AoProfile) {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        sp.edit { putString("ao_profile_$safe", app.linkpoint.core.tools.AoCodec.encode(profile)) }
+    }
+
+    /** Saved account metadata list for Linkpoint's one-tap Alt Switcher (passwords stay in SecretStore). */
+    fun loadSavedAccounts(): List<SavedAccountProfile> =
+        SavedAccountCodec.decode(sp.getString("saved_account_profiles", null))
+
+    fun upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountProfile> {
+        val id = profile.normalizedIdentity()
+        val updated = (loadSavedAccounts().filterNot { it.normalizedIdentity() == id } + profile)
+            .sortedByDescending { it.lastLoginMs }
+            .take(16)
+        sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+        return updated
+    }
+
+    fun removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> {
+        val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
+        val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
+        sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+        return updated
+    }
 }
-
-

@@ -29,6 +29,7 @@ object Caps {
         "NewFileAgentInventory",
         "UpdateScriptTask",
         "UpdateNotecardTaskInventory",
+        "UpdateNotecardAgentInventory",
         "ChatSessionRequest",
     )
 

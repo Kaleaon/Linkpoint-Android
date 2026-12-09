@@ -81,6 +81,7 @@ class WorldSurfaceView @JvmOverloads constructor(
 
     init {
         isFocusable = true
+        isFocusableInTouchMode = true
         contentDescription = "3D World Viewport"
         if (importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES

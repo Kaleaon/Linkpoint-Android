@@ -55,13 +55,20 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
 import coil3.compose.AsyncImage
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal object RadarAccessibility {
     const val EMPTY_SUMMARY = "Region radar: 0 other avatars nearby"
@@ -459,9 +466,14 @@ fun RadarScreen(host: ViewerHost) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val navChrome = layout.navChrome
+    val crtEnabled = LocalCrtEffectsEnabled.current
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
+    val primaryContainer = cs.primaryContainer
+    val onSurface = cs.onSurface
     val outline = cs.outlineVariant
     val okColor = LocalLinkpoint.current.ok
     val selfFill = cs.onBackground
@@ -524,13 +536,31 @@ fun RadarScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("radar_toggle_tap_mode"),
                 )
             }
+            val radarShape = when (navChrome) {
+                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> MaterialTheme.shapes.medium
+                else -> MaterialTheme.shapes.small
+            }
+            val radarSurfaceColor = when (navChrome) {
+                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> cs.background
+                NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.78f)
+                NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
+                else -> cs.surfaceContainerLow
+            }
+            val radarBorder = when (navChrome) {
+                NavChrome.PIP_BOY -> BorderStroke(1.5.dp, primary.copy(alpha = 0.78f))
+                NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, primary.copy(alpha = 0.58f))
+                NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, onSurface.copy(alpha = 0.22f))
+                NavChrome.M3_EXPRESSIVE -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
+                else -> BorderStroke(1.dp, outline)
+            }
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, outline),
+                    .fillMaxWidth()
+                    .testTag("radar_scope_frame"),
+                shape = radarShape,
+                color = radarSurfaceColor,
+                border = radarBorder,
             ) {
                 Box(Modifier.fillMaxSize().padding(6.dp)) {
                     val r = region
@@ -544,7 +574,7 @@ fun RadarScreen(host: ViewerHost) {
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.42f)),
+                                .background(Color.Black.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
                         )
                     }
                     Canvas(
@@ -583,20 +613,142 @@ fun RadarScreen(host: ViewerHost) {
                             }
                             .semantics(properties = RadarAccessibility.buildRadarCanvasSemantics(radarSummary)),
                     ) {
-                        drawRect(outline, style = Stroke(2f))
+                        val scopeCenter = Offset(size.width / 2f, size.height / 2f)
+                        val scopeRadius = min(size.width, size.height) * 0.46f
+                        val frameColor = when (navChrome) {
+                            NavChrome.PIP_BOY -> primary.copy(alpha = 0.72f)
+                            NavChrome.STARGATE_COMMAND -> primary.copy(alpha = 0.52f)
+                            NavChrome.LIQUID_GLASS -> onSurface.copy(alpha = 0.24f)
+                            NavChrome.M3_EXPRESSIVE -> primary.copy(alpha = 0.42f)
+                            else -> outline
+                        }
+                        drawRect(frameColor, style = Stroke(if (navChrome == NavChrome.M3_EXPRESSIVE) 2.5f else 2f))
+
                         // Subtle 128m quadrant crosshairs
+                        val crosshairColor = when (navChrome) {
+                            NavChrome.PIP_BOY -> primary.copy(alpha = if (crtEnabled) 0.42f else 0.30f)
+                            NavChrome.STARGATE_COMMAND -> primary.copy(alpha = 0.34f)
+                            NavChrome.LIQUID_GLASS -> onSurface.copy(alpha = 0.20f)
+                            else -> outline.copy(alpha = 0.35f)
+                        }
                         drawLine(
-                            color = outline.copy(alpha = 0.35f),
+                            color = crosshairColor,
                             start = Offset(size.width / 2f, 0f),
                             end = Offset(size.width / 2f, size.height),
                             strokeWidth = 1f,
                         )
                         drawLine(
-                            color = outline.copy(alpha = 0.35f),
+                            color = crosshairColor,
                             start = Offset(0f, size.height / 2f),
                             end = Offset(size.width, size.height / 2f),
                             strokeWidth = 1f,
                         )
+
+                        // Design-pack scope reticles & tactical framing
+                        when (navChrome) {
+                            NavChrome.PIP_BOY -> {
+                                // CRT phosphor perimeter ring & tick marks along cardinal axes
+                                drawCircle(
+                                    color = primary.copy(alpha = if (crtEnabled) 0.32f else 0.22f),
+                                    radius = scopeRadius,
+                                    center = scopeCenter,
+                                    style = Stroke(width = 1.4f),
+                                )
+                                for (i in 0 until 16) {
+                                    val angleRad = (i * 22.5) * PI / 180.0
+                                    val tickLen = if (i % 4 == 0) 9f else 4.5f
+                                    val innerR = scopeRadius - tickLen
+                                    val cosA = cos(angleRad).toFloat()
+                                    val sinA = sin(angleRad).toFloat()
+                                    drawLine(
+                                        color = primary.copy(alpha = if (i % 4 == 0) 0.72f else 0.38f),
+                                        start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
+                                        end = Offset(scopeCenter.x + cosA * scopeRadius, scopeCenter.y + sinA * scopeRadius),
+                                        strokeWidth = if (i % 4 == 0) 2f else 1.2f,
+                                    )
+                                }
+                                for (step in 1..7) {
+                                    if (step == 4) continue
+                                    val tx = size.width * (step / 8f)
+                                    val ty = size.height * (step / 8f)
+                                    drawLine(
+                                        color = primary.copy(alpha = 0.45f),
+                                        start = Offset(tx, scopeCenter.y - 4f),
+                                        end = Offset(tx, scopeCenter.y + 4f),
+                                        strokeWidth = 1.2f,
+                                    )
+                                    drawLine(
+                                        color = primary.copy(alpha = 0.45f),
+                                        start = Offset(scopeCenter.x - 4f, ty),
+                                        end = Offset(scopeCenter.x + 4f, ty),
+                                        strokeWidth = 1.2f,
+                                    )
+                                }
+                            }
+                            NavChrome.STARGATE_COMMAND -> {
+                                // 7-chevron Stargate dial perimeter ring + angular corner brackets
+                                drawCircle(
+                                    color = primary.copy(alpha = 0.36f),
+                                    radius = scopeRadius,
+                                    center = scopeCenter,
+                                    style = Stroke(width = 1.75f),
+                                )
+                                for (i in 0 until 7) {
+                                    val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
+                                    val cosA = cos(angleRad).toFloat()
+                                    val sinA = sin(angleRad).toFloat()
+                                    val outer = scopeRadius + 4f
+                                    val inner = scopeRadius - 8f
+                                    drawLine(
+                                        color = if (i == 0) primary else secondary.copy(alpha = 0.85f),
+                                        start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
+                                        end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
+                                        strokeWidth = if (i == 0) 3.2f else 2.2f,
+                                    )
+                                }
+                                val b = 14f
+                                val corners = listOf(
+                                    Offset(0f, 0f) to Pair(Offset(b, 0f), Offset(0f, b)),
+                                    Offset(size.width, 0f) to Pair(Offset(size.width - b, 0f), Offset(size.width, b)),
+                                    Offset(0f, size.height) to Pair(Offset(b, size.height), Offset(0f, size.height - b)),
+                                    Offset(size.width, size.height) to Pair(Offset(size.width - b, size.height), Offset(size.width, size.height - b)),
+                                )
+                                corners.forEach { (corner, legs) ->
+                                    drawLine(primary.copy(alpha = 0.85f), corner, legs.first, strokeWidth = 2.5f)
+                                    drawLine(primary.copy(alpha = 0.85f), corner, legs.second, strokeWidth = 2.5f)
+                                }
+                            }
+                            NavChrome.LIQUID_GLASS -> {
+                                // Luminous translucent outer halo ring
+                                drawCircle(
+                                    color = primary.copy(alpha = 0.14f),
+                                    radius = scopeRadius,
+                                    center = scopeCenter,
+                                    style = Stroke(width = 5f),
+                                )
+                                drawCircle(
+                                    color = onSurface.copy(alpha = 0.24f),
+                                    radius = scopeRadius,
+                                    center = scopeCenter,
+                                    style = Stroke(width = 1.2f),
+                                )
+                            }
+                            NavChrome.M3_EXPRESSIVE -> {
+                                // Crisp elevated tonal ring
+                                drawCircle(
+                                    color = primaryContainer.copy(alpha = 0.14f),
+                                    radius = scopeRadius,
+                                    center = scopeCenter,
+                                )
+                                drawCircle(
+                                    color = primary.copy(alpha = 0.34f),
+                                    radius = scopeRadius,
+                                    center = scopeCenter,
+                                    style = Stroke(width = 2f),
+                                )
+                            }
+                            else -> Unit
+                        }
 
                         me?.let { selfPos ->
                             val center = RadarAccessibility.regionCoordsToCanvasOffset(
@@ -610,32 +762,75 @@ fun RadarScreen(host: ViewerHost) {
 
                             // 96m Shout ring & 20m Say ring (Lumiya radar parity)
                             drawCircle(
-                                color = tertiary.copy(alpha = 0.42f),
+                                color = tertiary.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.52f else 0.42f),
                                 radius = shoutRadius,
                                 center = center,
                                 style = Stroke(
-                                    width = 1.5f,
+                                    width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f,
                                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
                                 ),
                             )
+                            if (navChrome == NavChrome.LIQUID_GLASS) {
+                                drawCircle(
+                                    color = primary.copy(alpha = 0.16f),
+                                    radius = sayRadius,
+                                    center = center,
+                                    style = Stroke(width = 6f),
+                                )
+                            } else if (navChrome == NavChrome.M3_EXPRESSIVE) {
+                                drawCircle(
+                                    color = primaryContainer.copy(alpha = 0.18f),
+                                    radius = sayRadius,
+                                    center = center,
+                                )
+                            }
                             drawCircle(
-                                color = primary.copy(alpha = 0.65f),
+                                color = primary.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.85f else 0.65f),
                                 radius = sayRadius,
                                 center = center,
-                                style = Stroke(width = 1.75f),
+                                style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.4f else 1.75f),
                             )
 
                             // Directional heading cone (50° FOV wedge oriented by bodyYawRadians)
                             val coneRadius = (sayRadius * 1.45f).coerceAtLeast(24f)
                             val yawDeg = -Math.toDegrees(host.session.bodyYawRadians.toDouble()).toFloat()
+                            val coneAlpha = when (navChrome) {
+                                NavChrome.PIP_BOY -> if (crtEnabled) 0.34f else 0.26f
+                                NavChrome.STARGATE_COMMAND -> 0.30f
+                                NavChrome.LIQUID_GLASS -> 0.22f
+                                NavChrome.M3_EXPRESSIVE -> 0.32f
+                                else -> 0.26f
+                            }
                             drawArc(
-                                color = primary.copy(alpha = 0.26f),
+                                color = primary.copy(alpha = coneAlpha),
                                 startAngle = yawDeg - 25f,
                                 sweepAngle = 50f,
                                 useCenter = true,
                                 topLeft = Offset(center.x - coneRadius, center.y - coneRadius),
                                 size = Size(coneRadius * 2f, coneRadius * 2f),
                             )
+                            if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND) {
+                                // Crisp phosphor/tactical sweep arc rim + leading vector ray
+                                drawArc(
+                                    color = primary.copy(alpha = 0.82f),
+                                    startAngle = yawDeg - 25f,
+                                    sweepAngle = 50f,
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - coneRadius, center.y - coneRadius),
+                                    size = Size(coneRadius * 2f, coneRadius * 2f),
+                                    style = Stroke(width = 1.75f),
+                                )
+                                val yawRad = yawDeg * PI / 180.0
+                                drawLine(
+                                    color = primary.copy(alpha = 0.90f),
+                                    start = center,
+                                    end = Offset(
+                                        center.x + cos(yawRad).toFloat() * coneRadius,
+                                        center.y + sin(yawRad).toFloat() * coneRadius,
+                                    ),
+                                    strokeWidth = 1.75f,
+                                )
+                            }
                         }
 
                         val friendIds = friends.mapTo(HashSet()) { it.id }

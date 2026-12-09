@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -44,6 +46,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -90,9 +93,11 @@ fun LoginScreen(host: ViewerHost) {
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val savedReports by host.bugReporter.reports.collectAsState()
     val layout = LocalLinkpointLayout.current
+    val crtEnabled = LocalCrtEffectsEnabled.current
     val cs = MaterialTheme.colorScheme
 
     val customGrids by host.customGrids.collectAsState()
+    val savedAccounts by host.savedAccounts.collectAsState()
     val presetGrids = remember { Grid.ALL }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
@@ -322,6 +327,93 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+                NavChrome.PIP_BOY -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_pipboy"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "[ LINKPOINT OS // SIGN IN ]",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                            )
+                            Text(
+                                text = if (crtEnabled) "CRT:ON" else "CRT:OFF",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.secondary,
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.72f))
+                    }
+                }
+                NavChrome.STARGATE_COMMAND -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_stargate"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            repeat(7) { idx ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(if (idx == 3) 6.dp else 4.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(
+                                            if (idx == 0 || idx == 3 || idx == 6) cs.primary
+                                            else cs.secondary.copy(alpha = 0.55f),
+                                        ),
+                                )
+                            }
+                        }
+                        Text(
+                            text = "SGC DIALING CONSOLE // GRID LINK",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                        )
+                    }
+                }
+                NavChrome.LIQUID_GLASS -> {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = cs.primaryContainer.copy(alpha = 0.52f),
+                        border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.18f)),
+                        modifier = Modifier.testTag("login_header_liquid_glass"),
+                    ) {
+                        Text(
+                            text = "Liquid Glass · Grid Access",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                NavChrome.M3_EXPRESSIVE -> {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = cs.primaryContainer,
+                        modifier = Modifier.testTag("login_header_m3_expressive"),
+                    ) {
+                        Text(
+                            text = "EXPRESSIVE VIEWER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
                 else -> Unit
             }
 
@@ -346,6 +438,56 @@ fun LoginScreen(host: ViewerHost) {
             }
 
             Spacer(Modifier.height(4.dp))
+
+            if (savedAccounts.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Saved Accounts",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (account in savedAccounts) {
+                            val selected = account.gridKey.equals(gridKey, ignoreCase = true) &&
+                                account.residentName.equals(name.trim(), ignoreCase = true)
+                            val accGridLabel = Grid.byKey(account.gridKey, customGrids).label
+                            ThemedHudChip(
+                                label = "${account.residentName} · $accGridLabel",
+                                icon = Icons.Filled.SwitchAccount,
+                                active = selected,
+                                onClick = {
+                                    if (!working) {
+                                        gridKey = account.gridKey
+                                        prefs.gridKey = account.gridKey
+                                        name = account.residentName
+                                        passwordEditedManually = false
+                                        start = account.startLocation
+                                        customStartMode = account.startLocation.startsWith("uri:", ignoreCase = true)
+                                        if (customStartMode) {
+                                            val parsed = SlurlParser.parse(account.startLocation)
+                                            selectedDest = parsed
+                                            customStartInput = parsed?.toCoordinatePath()
+                                                ?: account.startLocation.removePrefix("uri:").replace('&', '/')
+                                        } else {
+                                            selectedDest = null
+                                            customStartInput = ""
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
+                            )
+                        }
+                    }
+                }
+            }
 
             ExposedDropdownMenuBox(expanded = menu, onExpandedChange = { menu = it }) {
                 OutlinedTextField(
@@ -698,6 +840,66 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
+            NavChrome.PIP_BOY -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = RoundedCornerShape(3.dp),
+                    color = cs.background,
+                    contentColor = cs.onBackground,
+                    border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.78f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.STARGATE_COMMAND -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = RoundedCornerShape(4.dp),
+                    color = cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.60f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.LIQUID_GLASS -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = RoundedCornerShape(28.dp),
+                    color = cs.surface.copy(alpha = 0.86f),
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.22f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.M3_EXPRESSIVE -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = RoundedCornerShape(24.dp),
+                    color = cs.surfaceContainerLow,
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
             else -> {
                 Surface(
                     modifier = containerMod,
@@ -879,6 +1081,9 @@ fun LoginScreen(host: ViewerHost) {
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
+        }
+        if (layout.navChrome == NavChrome.PIP_BOY) {
+            CrtScanlineOverlay(enabled = crtEnabled)
         }
     }
 

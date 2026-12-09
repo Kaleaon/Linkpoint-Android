@@ -19,10 +19,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -31,13 +34,16 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -114,6 +120,10 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
+    var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
+    var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
+    var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
     BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
@@ -212,6 +222,7 @@ fun InventoryScreen(host: ViewerHost) {
                 notecardReloadNonce = 0
                 readingNotecard = item
             }
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = item
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
     }
@@ -224,53 +235,72 @@ fun InventoryScreen(host: ViewerHost) {
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (path.isNotEmpty() && !visible.isGlobalSearch) {
-                IconButton({ path = path.dropLast(1) }) {
+                IconButton(
+                    onClick = { path = path.dropLast(1) },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up")
                 }
             }
-            Text(
-                text = if (visible.isGlobalSearch) "Search Results" else (currentFolder?.name ?: "Inventory"),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp).weight(1f),
-            )
-            if (loading || mutationBusy) {
-                LinkpointLoadingState(
-                    modifier = Modifier.padding(end = 8.dp),
-                    layout = LinkpointLoadingLayout.Inline,
-                    size = 16.dp,
-                    label = stringResource(R.string.loading_folder_contents),
-                )
-            } else if (isLoaded) {
-                val countAnnouncement = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+            Column(
+                modifier = Modifier
+                    .padding(start = 8.dp, end = 4.dp)
+                    .weight(1f),
+            ) {
                 Text(
-                    text = countAnnouncement,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .semantics {
+                    text = if (visible.isGlobalSearch) "Search Results" else (currentFolder?.name ?: "Inventory"),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (loading || mutationBusy) {
+                    LinkpointLoadingState(
+                        layout = LinkpointLoadingLayout.Inline,
+                        size = 14.dp,
+                        label = stringResource(R.string.loading_folder_contents),
+                    )
+                } else if (isLoaded) {
+                    val countAnnouncement = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+                    Text(
+                        text = countAnnouncement,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = countAnnouncement
                         },
-                )
+                    )
+                }
             }
             if (isTrash && !visible.isGlobalSearch) {
                 IconButton(
                     onClick = { confirmEmptyTrash = true },
-                    modifier = Modifier.testTag("inventory_empty_trash"),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_empty_trash"),
                 ) {
                     Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                 }
             } else if (!isTrash) {
                 IconButton(
+                    onClick = { notecardEditorMode = NotecardEditMode.Create(current) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_new_notecard"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Notecard")
+                }
+                IconButton(
                     onClick = { showAssetUpload = true },
-                    modifier = Modifier.testTag("inventory_upload_asset"),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_upload_asset"),
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = "Upload local asset")
                 }
@@ -279,7 +309,9 @@ fun InventoryScreen(host: ViewerHost) {
                         newFolderName = ""
                         createFolderParentId = current
                     },
-                    modifier = Modifier.testTag("inventory_new_folder"),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_new_folder"),
                 ) {
                     Icon(Icons.Filled.CreateNewFolder, contentDescription = "New Folder")
                 }
@@ -288,8 +320,13 @@ fun InventoryScreen(host: ViewerHost) {
         OutlinedTextField(
             value = filterQuery,
             onValueChange = { filterQuery = it },
-            label = { Text("Search loaded folders & items") },
-            placeholder = { Text("Search loaded folders & items…") },
+            placeholder = {
+                Text(
+                    text = "Search loaded folders & items…",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (filterQuery.isNotEmpty()) {
@@ -299,12 +336,73 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .padding(horizontal = 12.dp, vertical = 2.dp)
                 .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
+        InventoryUnpackStatusBanner(host = host)
+        val wearableCountInFolder = remember(items, visible.isGlobalSearch) {
+            if (visible.isGlobalSearch) 0
+            else items.count {
+                it.assetType == InventoryActionLogic.ASSET_CLOTHING ||
+                    it.assetType == InventoryActionLogic.ASSET_BODY_PART ||
+                    it.assetType == InventoryActionLogic.ASSET_OBJECT
+            }
+        }
+        if (wearableCountInFolder > 0 && !isTrash) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = "Wear / Add ($wearableCountInFolder)",
+                    icon = Icons.Filled.Checkroom,
+                    active = true,
+                    onClick = {
+                        val worn = host.session.wearFolderOutfitItems(current)
+                        outfitNotice = if (worn > 0) {
+                            "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from ${currentFolder?.name ?: "folder"}."
+                        } else {
+                            "No wearable items found in this folder."
+                        }
+                    },
+                    modifier = Modifier.testTag("inventory_wear_current_folder"),
+                )
+                Text(
+                    text = "Outfit items in folder",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        outfitNotice?.let { note ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f).linkpointPoliteStatus(),
+                )
+                TextButton(onClick = { outfitNotice = null }) { Text("Dismiss") }
+            }
+        }
         error?.let { errText ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(
@@ -370,6 +468,38 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 notecardReloadNonce = 0
                 readingNotecard = item
+            },
+            onPreviewTexture = { item ->
+                activeSheetTarget = null
+                previewingTexture = item
+            },
+            onEditNotecard = { item ->
+                activeSheetTarget = null
+                uiScope.launch {
+                    val existing = runCatching { host.session.fetchNotecardText(item) }.getOrDefault("")
+                    notecardEditorMode = NotecardEditMode.Edit(item, existing)
+                }
+            },
+            onNewNotecard = { folderId ->
+                activeSheetTarget = null
+                notecardEditorMode = NotecardEditMode.Create(folderId)
+            },
+            onWearFolderOutfit = { folder ->
+                activeSheetTarget = null
+                val worn = host.session.wearFolderOutfitItems(folder.id)
+                outfitNotice = if (worn > 0) {
+                    "Wearing/adding $worn outfit item${if (worn == 1) "" else "s"} from \"${folder.name}\"."
+                } else {
+                    "No loaded wearable items inside \"${folder.name}\". Open the folder first to load its contents."
+                }
+            },
+            onUnpackBox = { item ->
+                activeSheetTarget = null
+                host.unpackBoxItem(item)
+            },
+            onAddAnimationToAo = { item ->
+                activeSheetTarget = null
+                addToAoItem = item
             },
             onCreateSubfolder = { parentId ->
                 activeSheetTarget = null
@@ -773,11 +903,57 @@ fun InventoryScreen(host: ViewerHost) {
                     Button(onClick = { notecardReloadNonce++ }) {
                         Text(stringResource(R.string.action_retry))
                     }
+                } else if (!notecardLoading) {
+                    Button(
+                        onClick = {
+                            val currentBody = notecardBody.orEmpty()
+                            readingNotecard = null
+                            notecardEditorMode = NotecardEditMode.Edit(notecard, currentBody)
+                        },
+                        modifier = Modifier.testTag("inventory_notecard_edit_button"),
+                    ) {
+                        Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Edit")
+                    }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { readingNotecard = null }) { Text("Close") }
             },
+        )
+    }
+
+    // Inline Zoomable Texture Preview Modal
+    previewingTexture?.let { texItem ->
+        InventoryTexturePreviewDialog(
+            host = host,
+            item = texItem,
+            onDismiss = { previewingTexture = null },
+        )
+    }
+
+    // Create / Edit Notecard Modal
+    notecardEditorMode?.let { mode ->
+        NotecardEditorDialog(
+            host = host,
+            mode = mode,
+            onSaved = { updatedBody ->
+                notecardEditorMode = null
+                if (mode is NotecardEditMode.Edit) {
+                    notecardBody = updatedBody
+                }
+            },
+            onDismiss = { notecardEditorMode = null },
+        )
+    }
+
+    // Add Inventory Animation to Built-in Client-Side AO
+    addToAoItem?.let { animItem ->
+        AddAnimationToAoDialog(
+            host = host,
+            item = animItem,
+            onDismiss = { addToAoItem = null },
         )
     }
 }
@@ -841,6 +1017,8 @@ private fun ItemRow(
     val leadingIcon = when (item.assetType) {
         InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
         InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+        InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
+        InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
         else -> null
     }
     ListItem(
@@ -876,6 +1054,12 @@ private fun InventoryActionBottomSheet(
     onDismiss: () -> Unit,
     onPrimaryLandmarkTeleport: (InventoryItem) -> Unit,
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
+    onPreviewTexture: (InventoryItem) -> Unit,
+    onEditNotecard: (InventoryItem) -> Unit,
+    onNewNotecard: (UUID) -> Unit,
+    onWearFolderOutfit: (InventoryFolder) -> Unit,
+    onUnpackBox: (InventoryItem) -> Unit,
+    onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
@@ -933,10 +1117,38 @@ private fun InventoryActionBottomSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
-            // Primary / type-specific item actions (excluding out-of-scope rezzing and script editing)
+            // Folder shopping & authoring actions
+            if (target is InventoryTarget.Folder && !caps.isTrashRootFolder) {
+                ListItem(
+                    headlineContent = { Text("Wear / Add Outfit Items") },
+                    supportingContent = { Text("Attach & wear clothing, body parts, and objects in this folder") },
+                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
+                        .testTag("inventory_sheet_wear_folder"),
+                )
+                ListItem(
+                    headlineContent = { Text("New Notecard Here") },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
+                        .testTag("inventory_sheet_new_notecard"),
+                )
+            }
+
+            // Primary / type-specific item actions
             if (target is InventoryTarget.Item) {
                 val item = target.item
                 when (item.assetType) {
+                    InventoryActionLogic.ASSET_TEXTURE -> {
+                        ListItem(
+                            headlineContent = { Text("Preview Texture") },
+                            leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onPreviewTexture(item) }
+                                .testTag("inventory_sheet_preview_texture"),
+                        )
+                    }
                     InventoryActionLogic.ASSET_LANDMARK -> {
                         ListItem(
                             headlineContent = { Text("Teleport to Landmark…") },
@@ -950,6 +1162,13 @@ private fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(item) },
                         )
+                        ListItem(
+                            headlineContent = { Text("Edit Notecard") },
+                            leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onEditNotecard(item) }
+                                .testTag("inventory_sheet_edit_notecard"),
+                        )
                     }
                     InventoryActionLogic.ASSET_OBJECT,
                     InventoryActionLogic.ASSET_CLOTHING,
@@ -958,10 +1177,31 @@ private fun InventoryActionBottomSheet(
                             headlineContent = {
                                 Text(if (item.assetType == InventoryActionLogic.ASSET_OBJECT) "Wear / Attach" else "Wear")
                             },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
                                 host.session.attachInventoryItem(item)
                             },
+                        )
+                        if (item.assetType == InventoryActionLogic.ASSET_OBJECT) {
+                            ListItem(
+                                headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
+                                supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
+                                leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { onUnpackBox(item) }
+                                    .testTag("inventory_sheet_unpack_box"),
+                            )
+                        }
+                    }
+                    InventoryActionLogic.ASSET_ANIMATION -> {
+                        ListItem(
+                            headlineContent = { Text("Add to Client-Side AO…") },
+                            supportingContent = { Text("Assign to Stand, Walk, Run, Fly, Sit, or other AO slot") },
+                            leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onAddAnimationToAo(item) }
+                                .testTag("inventory_sheet_add_to_ao"),
                         )
                     }
                     InventoryActionLogic.ASSET_GESTURE -> {

@@ -443,4 +443,5 @@ object AgentControl {
     const val ALWAYS_RUN = 0x80000L
     const val TURN_LEFT = 0x2000000L
     const val TURN_RIGHT = 0x4000000L
+    const val AWAY = 0x8000000L
 }

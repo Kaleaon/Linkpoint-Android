@@ -438,7 +438,7 @@ fun PhototoolsDrawer(
     }
 }
 
-private fun buildPhototoolsSky(
+internal fun buildPhototoolsSky(
     base: Sky,
     azimuthDeg: Double,
     elevationDeg: Double,

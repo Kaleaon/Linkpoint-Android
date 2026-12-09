@@ -52,6 +52,9 @@ val LocalLinkpoint = staticCompositionLocalOf {
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
 
+/** Whether the optional Pip-Boy CRT scanline & phosphor vignette overlay is active. */
+val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
+
 private fun PaletteDef.color(k: String) = Color(c.getValue(k))
 
 /**
@@ -240,6 +243,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun LinkpointTheme(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
+    crtEffectsEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scheme = remember(palette.key, layout.key) { buildLinkpointColorScheme(palette, layout) }
@@ -263,6 +267,7 @@ fun LinkpointTheme(
     CompositionLocalProvider(
         LocalLinkpoint provides extra,
         LocalLinkpointLayout provides layout,
+        LocalCrtEffectsEnabled provides crtEffectsEnabled,
     ) {
         MaterialTheme(
             colorScheme = scheme,

@@ -96,13 +96,23 @@ internal fun panelHeaderColors(
         val bg = accentColor.copy(alpha = 1f)
         activeAccentForeground(bg, colorScheme, extra) to bg
     }
-    NavChrome.BOTTOM_TERMINAL -> {
+    NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
         val bg = ColorContrast.blend(colorScheme.background, accentColor, 0.14f)
         val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
         fg to bg
     }
-    NavChrome.ORBITAL_HUD -> {
+    NavChrome.STARGATE_COMMAND -> {
+        val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+        val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
+    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> {
         val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
+        val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+        fg to bg
+    }
+    NavChrome.M3_EXPRESSIVE -> {
+        val bg = colorScheme.surfaceContainerHigh
         val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
         fg to bg
     }
@@ -152,19 +162,22 @@ fun ThemedToolPanel(
             bottomStart = 24.dp,
             bottomEnd = 10.dp,
         )
-        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(6.dp)
-        NavChrome.ORBITAL_HUD -> RoundedCornerShape(pack.cornerLarge)
+        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(6.dp)
+        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(pack.cornerLarge)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(pack.cornerMedium)
         NavChrome.BOTTOM_DOCK -> RoundedCornerShape(pack.cornerLarge)
     }
 
     val containerColor = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.94f)
-        NavChrome.BOTTOM_TERMINAL -> cs.background.copy(alpha = 0.95f)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.95f)
+        NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.95f)
         NavChrome.TOP_PIVOT -> cs.surface.copy(alpha = 0.97f)
         NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh.copy(alpha = 0.89f)
+        NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.85f)
+        NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh.copy(alpha = 0.96f)
         NavChrome.COMPACT_DOCK -> cs.surfaceContainer.copy(alpha = 0.94f)
         NavChrome.BOTTOM_DOCK -> cs.surfaceContainerHigh.copy(alpha = 0.92f)
         else -> cs.surfaceContainer.copy(alpha = 0.96f)
@@ -172,20 +185,29 @@ fun ThemedToolPanel(
 
     val border: BorderStroke? = when (pack.navChrome) {
         NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, accentColor.copy(alpha = 0.7f))
+        NavChrome.PIP_BOY -> BorderStroke(1.5.dp, accentColor.copy(alpha = 0.85f))
+        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
         NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, accentColor.copy(alpha = 0.48f))
+        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.24f))
+        NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
         NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.65f))
         NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
         NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
         NavChrome.LCARS_SPLIT_FRAME, NavChrome.TOP_PIVOT -> null
     }
 
+    val elevatedChrome = pack.navChrome == NavChrome.BOTTOM_DOCK ||
+        pack.navChrome == NavChrome.ORBITAL_HUD ||
+        pack.navChrome == NavChrome.LIQUID_GLASS ||
+        pack.navChrome == NavChrome.M3_EXPRESSIVE
+
     Surface(
         modifier = modifier,
         shape = shape,
         color = containerColor,
         border = border,
-        tonalElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 6.dp else 0.dp,
-        shadowElevation = if (pack.navChrome == NavChrome.BOTTOM_DOCK || pack.navChrome == NavChrome.ORBITAL_HUD) 8.dp else 0.dp,
+        tonalElevation = if (elevatedChrome) 6.dp else 0.dp,
+        shadowElevation = if (elevatedChrome) 8.dp else 0.dp,
     ) {
         when (pack.navChrome) {
             NavChrome.LCARS_SPLIT_FRAME -> {
@@ -266,8 +288,11 @@ fun ThemedToolPanel(
                 }
             }
 
-            NavChrome.BOTTOM_TERMINAL -> {
+            NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(accentColor))
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -543,17 +568,87 @@ fun ThemedToolPanel(
                 }
             }
 
-            NavChrome.BOTTOM_DOCK -> {
-                // Polished / Glass: rounded elevated card with crisp header
+            NavChrome.STARGATE_COMMAND -> {
+                // Stargate Command: angular chevron header band with glowing lock segments
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(width = 14.dp, height = 6.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(accentColor),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title.uppercase(),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    letterSpacing = 1.4.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = headerFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = subtitle.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        headerActions?.invoke()
+                        if (onClose != null) {
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).minimumInteractiveComponentSize().testTag("tool_panel_close"),
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = closeContentDescription, tint = headerFg, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.25.dp, color = accentColor.copy(alpha = 0.55f))
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = content,
+                    )
+                }
+            }
+
+            NavChrome.BOTTOM_DOCK, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> {
+                // Polished / Liquid Glass / M3 Expressive: sculpted rounded card with crisp header
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
+                            Box(
+                                Modifier
+                                    .width(4.dp)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentColor),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
+                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                } else {
+                                    MaterialTheme.typography.titleMedium
+                                },
                                 color = headerFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -609,9 +704,13 @@ internal fun hudChipColors(
             val fg = ColorContrast.ensureMinContrast(accent, Color.Black, ColorContrast.WCAG_AA_TEXT)
             fg to Color.Black
         }
-        NavChrome.BOTTOM_TERMINAL -> {
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
             val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.background
+        }
+        NavChrome.STARGATE_COMMAND -> {
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            fg to colorScheme.surfaceContainerLow
         }
         else -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
@@ -638,9 +737,14 @@ fun ThemedHudChip(
     val isActive = selected ?: active
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
-        NavChrome.LCARS_SPLIT_FRAME, NavChrome.ORBITAL_HUD, NavChrome.BOTTOM_DOCK -> RoundedCornerShape(999.dp)
-        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(4.dp)
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        -> RoundedCornerShape(999.dp)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
+        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(8.dp)
     }
     val (fg, baseBg) = hudChipColors(
@@ -653,13 +757,19 @@ fun ThemedHudChip(
     val bg = when {
         isActive -> baseBg
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.85f)
-        pack.navChrome == NavChrome.BOTTOM_TERMINAL -> cs.background.copy(alpha = 0.88f)
+        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.88f)
+        pack.navChrome == NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.88f)
+        pack.navChrome == NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.78f)
         pack.navChrome == NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh.copy(alpha = 0.82f)
         else -> cs.surfaceContainerHigh.copy(alpha = 0.86f)
     }
     val border = when (pack.navChrome) {
         NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.PIP_BOY -> BorderStroke(1.5.dp, if (isActive) accent else accent.copy(alpha = 0.55f))
+        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, if (isActive) accent else cs.onSurface.copy(alpha = 0.22f))
+        NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
         NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, accent)
         NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
         NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, if (isActive) accent else cs.outlineVariant)

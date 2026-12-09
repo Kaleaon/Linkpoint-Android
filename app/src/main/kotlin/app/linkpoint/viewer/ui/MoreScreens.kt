@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,19 +11,41 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -47,11 +70,13 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -62,27 +87,125 @@ import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
 
+private enum class MoreSection(val title: String) {
+    AVATAR_CREATION("Avatar & Creation"),
+    WORLD_SOCIAL("World & Social"),
+    VIEWER_SYSTEM("Viewer & System"),
+}
+
 private enum class MoreScreen(
     val label: String,
-    val showInMoreList: Boolean = true,
+    val shortTitle: String = label,
+    val subtitle: String = "",
+    val icon: ImageVector = Icons.Filled.Settings,
+    val section: MoreSection? = null,
+    val isQuickTile: Boolean = false,
 ) {
-    GRID_SEARCH("Grid search"),
-    OUTFITS("Outfits, wear & shape"),
-    INVENTORY("Inventory"),
-    ASSET_UPLOAD("Upload local assets"),
-    GESTURES("Gestures"),
-    AREA_SEARCH("Area search"),
-    CONTROLS("Controls & keybindings"),
-    GROUPS("Groups"),
-    PARCEL("Land & parcel admin"),
-    SOUND("Sound, voice & media"),
-    OBJECTS("Nearby objects"),
-    BLOCKED("Blocked & muted"),
-    CONTACTS("Contacts"),
-    CALENDAR("Calendar event (.ics)"),
-    SETTINGS("Settings & appearance"),
-    DEVELOPER_SETTINGS("Developer settings", showInMoreList = false),
-    DIAGNOSTICS("Diagnostics & bug reports"),
+    INVENTORY(
+        label = "Inventory",
+        shortTitle = "Inventory",
+        subtitle = "Folders, wearables & items",
+        icon = Icons.Filled.Inventory2,
+        isQuickTile = true,
+    ),
+    OUTFITS(
+        label = "Outfits, wear & shape",
+        shortTitle = "Outfits",
+        subtitle = "Looks, attachments & shape",
+        icon = Icons.Filled.Checkroom,
+        isQuickTile = true,
+    ),
+    GROUPS(
+        label = "Groups",
+        shortTitle = "Groups",
+        subtitle = "Notices, roles & tags",
+        icon = Icons.Filled.Groups,
+        isQuickTile = true,
+    ),
+    GRID_SEARCH(
+        label = "Grid search",
+        shortTitle = "Grid Search",
+        subtitle = "Places, people & events",
+        icon = Icons.Filled.Search,
+        isQuickTile = true,
+    ),
+    GESTURES(
+        label = "Gestures",
+        subtitle = "Trigger animations, sounds & text",
+        icon = Icons.Filled.RecordVoiceOver,
+        section = MoreSection.AVATAR_CREATION,
+    ),
+    ASSET_UPLOAD(
+        label = "Upload local assets",
+        subtitle = "Import textures, sounds & animations",
+        icon = Icons.Filled.CloudUpload,
+        section = MoreSection.AVATAR_CREATION,
+    ),
+    CONTROLS(
+        label = "Controls & keybindings",
+        subtitle = "Movement pad, camera & shortcuts",
+        icon = Icons.Filled.Gamepad,
+        section = MoreSection.AVATAR_CREATION,
+    ),
+    AREA_SEARCH(
+        label = "Area search",
+        subtitle = "Find objects across the region",
+        icon = Icons.Filled.Radar,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    OBJECTS(
+        label = "Nearby objects",
+        subtitle = "Inspect, touch, sit or edit prims",
+        icon = Icons.Filled.ViewInAr,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    PARCEL(
+        label = "Land & parcel admin",
+        subtitle = "Parcel info, media & access tools",
+        icon = Icons.Filled.Landscape,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    SOUND(
+        label = "Sound, voice & media",
+        subtitle = "Audio mix, parcel stream & WebRTC",
+        icon = Icons.AutoMirrored.Filled.VolumeUp,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    CONTACTS(
+        label = "Contacts",
+        subtitle = "Saved resident notes & links",
+        icon = Icons.Filled.Contacts,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    BLOCKED(
+        label = "Blocked & muted",
+        subtitle = "Manage muted residents & objects",
+        icon = Icons.Filled.Block,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    CALENDAR(
+        label = "Calendar event (.ics)",
+        subtitle = "Create & export in-world invites",
+        icon = Icons.Filled.Event,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    SETTINGS(
+        label = "Settings & appearance",
+        subtitle = "Themes, layout packs & graphics",
+        icon = Icons.Filled.Settings,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
+    DIAGNOSTICS(
+        label = "Diagnostics & bug reports",
+        subtitle = "Connection health, logs & reports",
+        icon = Icons.Filled.BugReport,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
+    DEVELOPER_SETTINGS(
+        label = "Developer settings",
+        icon = Icons.Filled.Build,
+        section = null,
+    ),
 }
 
 @Composable
@@ -105,29 +228,300 @@ fun MoreScreen(host: ViewerHost) {
     }
     BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        val cs = MaterialTheme.colorScheme
+        val layout = LocalLinkpointLayout.current
+        val navChrome = layout.navChrome
+        val presence by host.session.presenceConfig.collectAsState()
+        val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
+        val openItem: (MoreScreen) -> Unit = { target ->
+            returnScreen = null
+            screen = target
+        }
+
+        val hubSpacing = SettingsThemeStyle.listSpacing(layout)
+        val profileShape = when (navChrome) {
+            NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
+            NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+            NavChrome.LIQUID_GLASS -> RoundedCornerShape(26.dp)
+            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
+            else -> MaterialTheme.shapes.large
+        }
+        val tileShape = when (navChrome) {
+            NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
+            NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+            NavChrome.LIQUID_GLASS -> RoundedCornerShape(20.dp)
+            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(18.dp)
+            else -> MaterialTheme.shapes.medium
+        }
+        val sectionShape = when (navChrome) {
+            NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
+            NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+            NavChrome.LIQUID_GLASS -> RoundedCornerShape(22.dp)
+            NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
+            else -> MaterialTheme.shapes.medium
+        }
+        val profileSurfaceColor = when (navChrome) {
+            NavChrome.PIP_BOY -> cs.background
+            NavChrome.STARGATE_COMMAND -> cs.surfaceContainer
+            NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.78f)
+            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
+            else -> cs.surfaceContainerHigh
+        }
+        val tileSurfaceColor = when (navChrome) {
+            NavChrome.PIP_BOY -> cs.background
+            NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
+            NavChrome.LIQUID_GLASS -> cs.surfaceContainer.copy(alpha = 0.74f)
+            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
+            else -> cs.surfaceContainer
+        }
+        val sectionSurfaceColor = when (navChrome) {
+            NavChrome.PIP_BOY -> cs.background
+            NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
+            NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.72f)
+            NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerLow
+            else -> cs.surfaceContainerLow
+        }
+        val cardBorder = when (navChrome) {
+            NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
+            NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
+            NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.20f))
+            NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
+            else -> if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(hubSpacing.coerceAtLeast(10.dp)),
+        ) {
             item(key = "my_profile") {
-                ListItem(
-                    leadingContent = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
-                    headlineContent = { Text("My profile") },
-                    supportingContent = { Text("Edit bio, First Life, picks, classifieds & notes") },
+                val dotColor = when (presence.status) {
+                    PresenceStatus.ONLINE -> cs.primary
+                    PresenceStatus.AWAY -> cs.tertiary
+                    PresenceStatus.BUSY -> cs.error
+                }
+                val residentTitle = if (navChrome == NavChrome.PIP_BOY) {
+                    "[ ${host.activeAccountLabel().uppercase()} ]"
+                } else {
+                    host.activeAccountLabel()
+                }
+                Surface(
+                    shape = profileShape,
+                    color = profileSurfaceColor,
+                    border = cardBorder,
                     modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(profileShape)
                         .clickable(role = Role.Button) { host.openOwnProfile() }
                         .testTag("more_item_my_profile"),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            items(MoreScreen.entries.filter { it.showInMoreList }) { m ->
-                ListItem(
-                    headlineContent = { Text(m.label) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) {
-                            returnScreen = null
-                            screen = m
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND) RoundedCornerShape(4.dp) else CircleShape)
+                                .background(cs.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AccountCircle,
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(28.dp),
+                            )
                         }
-                        .testTag("more_item_${m.name.lowercase()}"),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = residentTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                Text(
+                                    text = if (layout.uppercaseHeaders) presence.status.label.uppercase() else presence.status.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "My profile · Bio, picks, classifieds & notes",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND) cs.primary else cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            item(key = "quick_tiles") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("more_quick_tiles"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    quickTiles.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowItems.forEach { tile ->
+                                Surface(
+                                    shape = tileShape,
+                                    color = tileSurfaceColor,
+                                    border = cardBorder,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 68.dp)
+                                        .clip(tileShape)
+                                        .clickable(role = Role.Button) { openItem(tile) }
+                                        .testTag("more_item_${tile.name.lowercase()}"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(
+                                                    when (navChrome) {
+                                                        NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
+                                                        else -> MaterialTheme.shapes.small
+                                                    },
+                                                )
+                                                .background(
+                                                    if (navChrome == NavChrome.PIP_BOY) cs.primary.copy(alpha = 0.16f)
+                                                    else cs.primaryContainer.copy(alpha = 0.72f),
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = tile.icon,
+                                                contentDescription = null,
+                                                tint = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onPrimaryContainer,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = SettingsThemeStyle.formatTitle(tile.shortTitle, layout),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = tile.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            MoreSection.entries.forEach { section ->
+                val sectionItems = MoreScreen.entries.filter { it.section == section }
+                item(key = "section_${section.name}") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedSectionTitle(section.title)
+                        Surface(
+                            shape = sectionShape,
+                            color = sectionSurfaceColor,
+                            border = cardBorder,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                sectionItems.forEachIndexed { idx, m ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 56.dp)
+                                            .clickable(role = Role.Button) { openItem(m) }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .testTag("more_item_${m.name.lowercase()}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = m.icon,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = m.label,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (m.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = m.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    if (idx < sectionItems.lastIndex) {
+                                        HorizontalDivider(
+                                            color = cs.outlineVariant.copy(alpha = 0.55f),
+                                            modifier = Modifier.padding(start = 48.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         return
@@ -411,6 +805,7 @@ internal fun SettingsScreen(
                 )
             }
             item(key = "settings_appearance_panel") {
+                val crtEnabled by host.crtEffectsEnabled.collectAsState()
                 AppearanceSettingsPanel(
                     currentLayoutKey = currentLayout,
                     currentPaletteKey = currentPalette,
@@ -418,6 +813,8 @@ internal fun SettingsScreen(
                     onSelectFamily = { family = it },
                     onSelectLayout = host::setLayout,
                     onSelectPalette = host::setPalette,
+                    crtEffectsEnabled = crtEnabled,
+                    onToggleCrtEffects = host::setCrtEffectsEnabled,
                 )
             }
             item(key = "settings_graphics_panel") {

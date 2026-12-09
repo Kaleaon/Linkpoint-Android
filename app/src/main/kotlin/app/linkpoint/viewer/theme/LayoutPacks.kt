@@ -32,6 +32,14 @@ enum class NavChrome {
     ORBITAL_HUD,
     /** Ultra-slim spatial dock/rail with compact spacing to maximize 3D viewport space. */
     COMPACT_DOCK,
+    /** Retro-futuristic Pip-Boy CRT wrist console with notched top tabs, monospace telemetry, and optional scanlines. */
+    PIP_BOY,
+    /** Stargate Command chevron console with 7-chevron telemetry strip and angular tactical framing. */
+    STARGATE_COMMAND,
+    /** Translucent floating Liquid Glass capsule dock with specular hairline rims and airy pill radii. */
+    LIQUID_GLASS,
+    /** Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography. */
+    M3_EXPRESSIVE,
 }
 
 /**
@@ -193,8 +201,89 @@ object LayoutPacks {
         headerLetterSpacing = 0.2f,
     )
 
-    val ALL: List<LayoutPack> = listOf(POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT)
+    val PIP_BOY = LayoutPack(
+        key = "pipboy",
+        name = "Pip-Boy",
+        subtitle = "CRT wrist console, notched tabs, scanlines & telemetry bar",
+        navChrome = NavChrome.PIP_BOY,
+        cornerSmall = 2.dp,
+        cornerMedium = 3.dp,
+        cornerLarge = 4.dp,
+        borderWidth = 1.5.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = true,
+        displayFontFamily = FontFamily.Monospace,
+        bodyFontFamily = FontFamily.Monospace,
+        spacingUnit = 8.dp,
+        headerLetterSpacing = 1.3f,
+    )
+
+    val STARGATE = LayoutPack(
+        key = "stargate",
+        name = "Stargate Command",
+        subtitle = "7-chevron telemetry strip, angular frames & tactical dock",
+        navChrome = NavChrome.STARGATE_COMMAND,
+        cornerSmall = 4.dp,
+        cornerMedium = 6.dp,
+        cornerLarge = 10.dp,
+        borderWidth = 1.25.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = true,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 10.dp,
+        headerLetterSpacing = 1.4f,
+    )
+
+    val LIQUID_GLASS = LayoutPack(
+        key = "liquid_glass",
+        name = "Liquid Glass",
+        subtitle = "Frosted floating capsule dock, specular rims & airy depth",
+        navChrome = NavChrome.LIQUID_GLASS,
+        cornerSmall = 16.dp,
+        cornerMedium = 22.dp,
+        cornerLarge = 28.dp,
+        borderWidth = 1.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 12.dp,
+        headerLetterSpacing = 0.15f,
+    )
+
+    val M3_EXPRESSIVE = LayoutPack(
+        key = "m3_expressive",
+        name = "Material 3 Expressive",
+        subtitle = "Bold pill indicators, expressive type & tactile M3 depth",
+        navChrome = NavChrome.M3_EXPRESSIVE,
+        cornerSmall = 12.dp,
+        cornerMedium = 20.dp,
+        cornerLarge = 28.dp,
+        borderWidth = 1.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 12.dp,
+        headerLetterSpacing = 0.1f,
+    )
+
+    val ALL: List<LayoutPack> = listOf(
+        POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT,
+        PIP_BOY, STARGATE, LIQUID_GLASS, M3_EXPRESSIVE,
+    )
     val DEFAULT: LayoutPack = POLISHED
+
+    /** Curated signature combinations from linkpoint-design for one-tap preview & selection. */
+    val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo("pipboy_3000", "Pip-Boy 3000", PIP_BOY.key, "pipboy_green"),
+        FeaturedDesignCombo("mojave_amber", "Mojave Amber", PIP_BOY.key, "pipboy_amber"),
+        FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
+        FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
+        FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
+        FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
+    )
 
     fun byKey(key: String?): LayoutPack = ALL.firstOrNull { it.key == key } ?: DEFAULT
 
@@ -213,8 +302,14 @@ object LayoutPacks {
         val tracking = pack.headerLetterSpacing.sp
         val headlineWeight = when (pack.navChrome) {
             NavChrome.TOP_PIVOT -> FontWeight.Light
-            NavChrome.LCARS_SPLIT_FRAME, NavChrome.BOTTOM_TERMINAL, NavChrome.ORBITAL_HUD -> FontWeight.Bold
-            NavChrome.BOTTOM_EDITORIAL -> FontWeight.SemiBold
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.PIP_BOY,
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.M3_EXPRESSIVE,
+            -> FontWeight.Bold
+            NavChrome.BOTTOM_EDITORIAL, NavChrome.LIQUID_GLASS -> FontWeight.SemiBold
             else -> FontWeight.SemiBold
         }
         return Typography(
@@ -246,18 +341,32 @@ enum class PaletteFamily(val label: String) {
     DAYLIGHT("Daylight"),
 }
 
+/** Curated layout × palette pairing featured in Appearance Studio. */
+@Immutable
+data class FeaturedDesignCombo(
+    val id: String,
+    val label: String,
+    val layoutKey: String,
+    val paletteKey: String,
+)
+
 /**
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
- * repo's explicit FAMILIES table (palettes.js) — D220 + s500 correction.
- * Sets list the keys present on Android (41 of the design's 51; the full
- * table is TERMINAL 16 / CONSOLE 12 / METAL 12 / DAYLIGHT 11). Light keys
- * fall through to DAYLIGHT; anything unlisted defaults to METAL & JEWEL.
- * The three pre-D220 corrections: forest + royalb are CONSOLE & AMBER and
- * slateg is METAL & JEWEL (the old sets had them the other way round).
+ * repo's explicit FAMILIES table (palettes.js) — D220 + full 51-palette parity
+ * (TERMINAL 16 / CONSOLE 12 / METAL 12 / DAYLIGHT 11). Light keys fall through
+ * to DAYLIGHT; anything unlisted defaults to METAL & JEWEL.
  */
 fun PaletteDef.family(): PaletteFamily = when {
     light -> PaletteFamily.DAYLIGHT
-    key in setOf("ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark") -> PaletteFamily.TERMINAL_NEON
-    key in setOf("lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb") -> PaletteFamily.CONSOLE_AMBER
+    key in setOf(
+        "ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor",
+        "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark",
+        "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice",
+    ) -> PaletteFamily.TERMINAL_NEON
+    key in setOf(
+        "lcars", "amber", "crimson", "obsidian_copper", "lcars_tng",
+        "stargate_atlantis", "stargate_sg1", "forest", "royalb",
+        "pipboy_amber", "lcars_picard", "stargate_destiny",
+    ) -> PaletteFamily.CONSOLE_AMBER
     else -> PaletteFamily.METAL_JEWEL
 }

@@ -23,6 +23,7 @@ sealed interface InventoryTarget {
 enum class InventoryPrimaryTapDecision {
     OPEN_LANDMARK_TELEPORT_CONFIRM,
     OPEN_NOTECARD_READER,
+    OPEN_TEXTURE_PREVIEW,
     OPEN_ACTION_SHEET,
 }
 
@@ -49,15 +50,17 @@ data class InventoryVisibleEntries(
  */
 object InventoryActionLogic {
 
+    const val ASSET_TEXTURE = 0
     const val ASSET_LANDMARK = 3
     const val ASSET_CLOTHING = 5
     const val ASSET_OBJECT = 6
     const val ASSET_NOTECARD = 7
     const val ASSET_BODY_PART = 13
+    const val ASSET_ANIMATION = 20
     const val ASSET_GESTURE = 21
 
     fun assetTypeLabel(type: Int): String = when (type) {
-        0 -> "Texture"
+        ASSET_TEXTURE -> "Texture"
         1 -> "Sound"
         2 -> "Calling card"
         ASSET_LANDMARK -> "Landmark"
@@ -66,7 +69,7 @@ object InventoryActionLogic {
         ASSET_NOTECARD -> "Notecard"
         10 -> "Script"
         ASSET_BODY_PART -> "Body part"
-        20 -> "Animation"
+        ASSET_ANIMATION -> "Animation"
         ASSET_GESTURE -> "Gesture"
         49 -> "Mesh"
         56 -> "Settings"
@@ -103,6 +106,7 @@ object InventoryActionLogic {
     fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision = when (item.assetType) {
         ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
+        ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
 

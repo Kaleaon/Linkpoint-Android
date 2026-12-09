@@ -84,28 +84,39 @@ object SettingsThemeStyle {
         if (layout.uppercaseHeaders) raw.uppercase() else raw
 
     fun listSpacing(layout: LayoutPack): Dp = when (layout.navChrome) {
-        NavChrome.COMPACT_DOCK, NavChrome.BOTTOM_TERMINAL -> 10.dp
-        NavChrome.LCARS_SPLIT_FRAME -> 12.dp
-        NavChrome.BOTTOM_DOCK, NavChrome.BOTTOM_EDITORIAL, NavChrome.TOP_PIVOT -> 14.dp
+        NavChrome.COMPACT_DOCK, NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> 10.dp
+        NavChrome.LCARS_SPLIT_FRAME, NavChrome.STARGATE_COMMAND -> 12.dp
+        NavChrome.BOTTOM_DOCK, NavChrome.BOTTOM_EDITORIAL, NavChrome.TOP_PIVOT,
+        NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE,
+        -> 14.dp
         NavChrome.LEFT_RAIL, NavChrome.ORBITAL_HUD -> 12.dp
     }
 
     fun buttonShape(layout: LayoutPack): Shape = when (layout.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
-        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(4.dp)
+        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(8.dp)
-        NavChrome.LCARS_SPLIT_FRAME, NavChrome.ORBITAL_HUD -> RoundedCornerShape(999.dp)
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        -> RoundedCornerShape(999.dp)
         NavChrome.BOTTOM_DOCK -> RoundedCornerShape(layout.cornerSmall)
     }
 
     fun badgeShape(layout: LayoutPack): Shape = when (layout.navChrome) {
         NavChrome.TOP_PIVOT -> RectangleShape
-        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(4.dp)
+        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
+        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(6.dp)
-        NavChrome.LCARS_SPLIT_FRAME, NavChrome.ORBITAL_HUD, NavChrome.BOTTOM_DOCK -> RoundedCornerShape(999.dp)
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        -> RoundedCornerShape(999.dp)
     }
 
     /** Primary signature accent for a palette preset group (uses only active ColorScheme/LinkpointColors tokens). */
@@ -320,11 +331,19 @@ fun PresetGroupHeaderStrip(
                         .background(groupAccent),
                 )
             }
-            NavChrome.BOTTOM_TERMINAL -> {
+            NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> {
                 Text(
-                    text = "::",
+                    text = if (layout.navChrome == NavChrome.PIP_BOY) "[::]" else "::",
                     style = MaterialTheme.typography.labelMedium,
                     color = groupAccent,
+                )
+            }
+            NavChrome.STARGATE_COMMAND -> {
+                Box(
+                    Modifier
+                        .size(width = 14.dp, height = 6.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(groupAccent),
                 )
             }
             NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> {

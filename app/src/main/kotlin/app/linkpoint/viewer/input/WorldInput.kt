@@ -501,6 +501,13 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     /** One-shot discrete actions (Toggle Fly, Toggle Mouselook, Interact, Reset Camera, etc.). */
     val actions: SharedFlow<WorldAction> = _actions.asSharedFlow()
 
+    private val _movementPulses = MutableSharedFlow<WorldAction>(extraBufferCapacity = 32)
+    /**
+     * One-shot key-down pulses for holdable movement/camera actions so rapid nav-key taps
+     * (where ACTION_DOWN and ACTION_UP arrive between frame ticks) still register a clean step.
+     */
+    val movementPulses: SharedFlow<WorldAction> = _movementPulses.asSharedFlow()
+
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
@@ -831,13 +838,24 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             resolveGamepadAction(cfg, keyCode)
         } else {
             resolveKeyboardAction(cfg, keyCode, shift, ctrl, alt)
-        } ?: return false
+        }
+        if (matchedAction == null) {
+            // If modifiers changed while a holdable key was down (e.g. Shift released before Arrow/A/D),
+            // still release any held action bound to this physical key so movement never gets stuck.
+            if (action == KeyEvent.ACTION_UP && !isGamepad && releaseAllHoldingKey(cfg, keyCode)) {
+                return true
+            }
+            return false
+        }
 
         lastHardwareMs = System.currentTimeMillis()
         when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (matchedAction.isHold) {
-                    heldActions.add(matchedAction)
+                    val newlyPressed = heldActions.add(matchedAction)
+                    if (newlyPressed && repeatCount == 0) {
+                        _movementPulses.tryEmit(matchedAction)
+                    }
                     recomputeAxes()
                 } else if (repeatCount == 0) {
                     _actions.tryEmit(matchedAction)
@@ -845,8 +863,11 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             }
             KeyEvent.ACTION_UP -> {
                 if (matchedAction.isHold) {
-                    heldActions.remove(matchedAction)
-                    recomputeAxes()
+                    val removed = heldActions.remove(matchedAction)
+                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(cfg, keyCode) else false
+                    if (removed && !releasedOthers) {
+                        recomputeAxes()
+                    }
                 } else if (!isGamepad) {
                     // Release any other hold action sharing this physical key when modifiers changed
                     releaseAllHoldingKey(cfg, keyCode)
@@ -866,7 +887,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         recomputeAxes()
     }
 
-    private fun releaseAllHoldingKey(cfg: InputConfig, keyCode: Int) {
+    private fun releaseAllHoldingKey(cfg: InputConfig, keyCode: Int): Boolean {
         var changed = false
         for (act in heldActions.toList()) {
             if (cfg.keyBindings[act]?.any { it.keyCode == keyCode } == true) {
@@ -875,6 +896,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             }
         }
         if (changed) recomputeAxes()
+        return changed
     }
 
     private fun resolveKeyboardAction(

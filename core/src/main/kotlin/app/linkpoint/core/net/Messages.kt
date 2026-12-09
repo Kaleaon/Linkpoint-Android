@@ -35,6 +35,7 @@ object ImDialog {
     const val SESSION_SEND = 17
     const val SESSION_LEAVE = 18
     const val MESSAGE_FROM_OBJECT = 19
+    const val BUSY_AUTO_RESPONSE = 20
     const val LURE_USER = 22
     const val ACCEPT_LURE = 23
     const val DENY_LURE = 24
@@ -276,14 +277,18 @@ object Messages {
 
     val DEFAULT_THROTTLE = listOf(150_000f, 170_000f, 34_000f, 34_000f, 446_000f, 446_000f, 220_000f)
 
-    /** An idle AgentUpdate: standing still, camera at the origin looking along +X. Keeps the agent alive in the region. */
+    /** An AgentUpdate carrying camera position, facing orientation, and movement control flags. */
     fun agentUpdate(agentId: UUID, sessionId: UUID, cameraX: Float = 0f, cameraY: Float = 0f, cameraZ: Float = 0f, farMeters: Float = 128f, controlFlags: Long = 0, bodyYaw: Float = 0f): Outgoing {
+        val yaw = wrapAngle(bodyYaw)
+        val qz = kotlin.math.sin(yaw / 2f)
+        val cosY = kotlin.math.cos(yaw)
+        val sinY = kotlin.math.sin(yaw)
         val w = agentData(agentId, sessionId)
-            .quat(0f, 0f, kotlin.math.sin(wrapAngle(bodyYaw) / 2f)) // body rotation about Z; w is implied and positive in [-pi, pi]
-            .quat(0f, 0f, 0f)                    // head rotation
+            .quat(0f, 0f, qz)                     // body rotation about Z; w is implied and positive in [-pi, pi]
+            .quat(0f, 0f, qz)                     // head rotation aligned with facing yaw
             .u8(0)                                // state
             .vec3(cameraX, cameraY, cameraZ)      // camera centre: the simulator sends objects near here
-            .vec3(1f, 0f, 0f).vec3(0f, 1f, 0f).vec3(0f, 0f, 1f)
+            .vec3(cosY, sinY, 0f).vec3(-sinY, cosY, 0f).vec3(0f, 0f, 1f)
             .f32(farMeters).u32(controlFlags).u8(0)
         return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
     }
@@ -1044,10 +1049,17 @@ object Messages {
     }
 
     /** Start or stop an avatar animation (`AgentAnimation`, High 5). */
-    fun agentAnimation(agentId: UUID, sessionId: UUID, animId: UUID, start: Boolean = true): Outgoing {
-        val w = agentData(agentId, sessionId)
-            .u8(1).uuid(animId).bool(start)
-            .u8(0) // PhysicalAvatarEventList
+    fun agentAnimation(agentId: UUID, sessionId: UUID, animId: UUID, start: Boolean = true): Outgoing =
+        agentAnimations(agentId, sessionId, listOf(animId to start))
+
+    /** Atomically start and/or stop multiple avatar animations (`AgentAnimation`, High 5). */
+    fun agentAnimations(agentId: UUID, sessionId: UUID, updates: List<Pair<UUID, Boolean>>): Outgoing {
+        val batch = updates.take(255)
+        val w = agentData(agentId, sessionId).u8(batch.size)
+        for ((animId, start) in batch) {
+            w.uuid(animId).bool(start)
+        }
+        w.u8(0) // PhysicalAvatarEventList
         return Outgoing(Msg.AgentAnimation, w.toByteArray(), true)
     }
 
@@ -1431,6 +1443,13 @@ object Messages {
     fun removeTaskInventory(agentId: UUID, sessionId: UUID, localId: Long, itemId: UUID): Outgoing = Outgoing(
         Msg.RemoveTaskInventory,
         agentData(agentId, sessionId).u32(localId).uuid(itemId).toByteArray(),
+        true,
+    )
+
+    /** Copy/move an item from an in-world task's contents into an agent inventory folder (`MoveTaskInventory`, Low 288). */
+    fun moveTaskInventory(agentId: UUID, sessionId: UUID, folderId: UUID, localId: Long, itemId: UUID): Outgoing = Outgoing(
+        Msg.MoveTaskInventory,
+        agentData(agentId, sessionId).uuid(folderId).u32(localId).uuid(itemId).toByteArray(),
         true,
     )
 

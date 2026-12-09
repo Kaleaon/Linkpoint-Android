@@ -99,8 +99,13 @@ class InventoryActionLogicTest {
             InventoryActionLogic.primaryTapDecision(notecardItem),
         )
         assertEquals(
-            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW,
             InventoryActionLogic.primaryTapDecision(trashedItem),
+        )
+        val objectItem = trashedItem.copy(name = "Boxed Jacket", assetType = InventoryActionLogic.ASSET_OBJECT, invType = 6)
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
+            InventoryActionLogic.primaryTapDecision(objectItem),
         )
     }
 

@@ -1,0 +1,765 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwitchAccount
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Returns the Material icon representing [PresenceStatus]. */
+internal fun PresenceStatus.icon(): ImageVector = when (this) {
+    PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
+    PresenceStatus.AWAY -> Icons.Filled.Schedule
+    PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
+}
+
+/**
+ * Compact, theme-faithful Presence indicator pill (Online / Away / Busy) for Chat and Top Bar.
+ */
+@Composable
+fun PresenceStatusChip(
+    host: ViewerHost,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val presence by host.session.presenceConfig.collectAsState()
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val shape = MaterialTheme.shapes.small
+    val (container, content, border) = when (presence.status) {
+        PresenceStatus.ONLINE -> Triple(
+            cs.primaryContainer.copy(alpha = 0.55f),
+            cs.primary,
+            cs.primary.copy(alpha = 0.55f),
+        )
+        PresenceStatus.AWAY -> Triple(
+            cs.tertiaryContainer.copy(alpha = 0.7f),
+            cs.onTertiaryContainer,
+            cs.tertiary.copy(alpha = 0.65f),
+        )
+        PresenceStatus.BUSY -> Triple(
+            cs.errorContainer.copy(alpha = 0.75f),
+            cs.onErrorContainer,
+            cs.error.copy(alpha = 0.7f),
+        )
+    }
+
+    Surface(
+        shape = shape,
+        color = container,
+        border = BorderStroke(layout.borderWidth, border),
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Presence status ${presence.status.label}. Tap to change.",
+                onClick = onClick,
+            )
+            .testTag("presence_status_chip"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = presence.status.icon(),
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = presence.status.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Inline Presence & Auto-Response dialog (Online / Away / Busy, custom Away & Busy auto-reply
+ * messages, and Busy teleport auto-decline).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PresenceSettingsDialog(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+) {
+    val presence by host.session.presenceConfig.collectAsState()
+    val cs = MaterialTheme.colorScheme
+    var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
+    var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
+    var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
+
+    DisposableEffect(host.worldInput) {
+        onDispose { host.worldInput.textInputFocused = false }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("presence_settings_dialog"),
+        icon = { Icon(presence.status.icon(), contentDescription = null) },
+        title = { Text("Presence & Auto-Response") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ThemedSectionTitle("Current Status")
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PresenceStatus.entries.forEach { st ->
+                        ThemedHudChip(
+                            label = st.label,
+                            icon = st.icon(),
+                            active = presence.status == st,
+                            onClick = { host.setPresenceStatus(st) },
+                            modifier = Modifier.testTag("presence_select_${st.name.lowercase()}"),
+                        )
+                    }
+                }
+                Text(
+                    text = "Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = awayDraft,
+                    onValueChange = { awayDraft = it },
+                    label = { Text("Away auto-reply") },
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_away_message_input"),
+                )
+                OutlinedTextField(
+                    value = busyDraft,
+                    onValueChange = { busyDraft = it },
+                    label = { Text("Busy auto-reply") },
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_busy_message_input"),
+                )
+                ThemedSwitchRow(
+                    title = "Auto-decline teleports when Busy",
+                    summary = "Automatically refuses incoming teleport offers while Busy",
+                    checked = autoDeclineTp,
+                    onCheckedChange = { autoDeclineTp = it },
+                    modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    host.updatePresenceSettings(
+                        awayMessage = awayDraft,
+                        busyMessage = busyDraft,
+                        busyAutoDeclineTp = autoDeclineTp,
+                    )
+                    onDismiss()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("presence_settings_save"),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+/**
+ * Searchable, per-account app-private Chat & IM log history sheet with channel filters,
+ * SAF plain-text export (`CreateDocument`), and Android Share sheet support.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatLogHistorySheet(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val logsEnabled by host.chatLogsEnabled.collectAsState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var allRecords by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedChannel by remember { mutableStateOf(ChatLogStore.CHANNEL_ALL) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    val channels = remember(allRecords) { ChatLogStore.channels(allRecords) }
+    val filtered = remember(allRecords, searchQuery, selectedChannel) {
+        ChatLogStore.filter(allRecords, searchQuery, selectedChannel).asReversed()
+    }
+    val timeFmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        allRecords = host.loadChatLogs()
+        loading = false
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val exportText = ChatLogStore.formatPlainTextExport(
+                records = filtered.asReversed(),
+                accountLabel = host.activeAccountLabel(),
+            )
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(exportText.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file.")
+                }
+            }
+            statusMessage = result.fold(
+                onSuccess = { "Saved ${filtered.size} log lines." },
+                onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
+            )
+        }
+    }
+
+    DisposableEffect(host.worldInput) {
+        onDispose { host.worldInput.textInputFocused = false }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface,
+        modifier = Modifier.testTag("chat_log_history_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 320.dp, max = 620.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Chat & IM Logs",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "${host.activeAccountLabel()} · ${allRecords.size} stored lines",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val safeName = host.activeAccountLabel()
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            .ifBlank { "linkpoint" }
+                        exportLauncher.launch("linkpoint_chat_$safeName.txt")
+                    },
+                    enabled = filtered.isNotEmpty(),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_logs_save_button"),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = "Save logs as text file")
+                }
+                IconButton(
+                    onClick = {
+                        val exportText = ChatLogStore.formatPlainTextExport(
+                            records = filtered.asReversed(),
+                            accountLabel = host.activeAccountLabel(),
+                        )
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Linkpoint Chat Log — ${host.activeAccountLabel()}")
+                            putExtra(Intent.EXTRA_TEXT, exportText)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(shareIntent, "Share chat logs"))
+                        }.onFailure {
+                            statusMessage = "Share unavailable on this device."
+                        }
+                    },
+                    enabled = filtered.isNotEmpty(),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_logs_share_button"),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share chat logs")
+                }
+                IconButton(
+                    onClick = { confirmClear = true },
+                    enabled = allRecords.isNotEmpty(),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("chat_logs_clear_button"),
+                ) {
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Clear chat logs", tint = cs.error)
+                }
+            }
+
+            ThemedSwitchRow(
+                title = "Record Local Chat, IMs & Group Chat",
+                summary = "Saved privately on this device per resident account",
+                checked = logsEnabled,
+                onCheckedChange = { host.setChatLogsEnabled(it) },
+                modifier = Modifier.testTag("chat_logs_enable_switch"),
+            )
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Search transcripts") },
+                placeholder = { Text("Filter by resident, channel, or keyword…") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "Clear log search")
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("chat_logs_search_input"),
+            )
+
+            if (channels.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for ((key, label) in channels) {
+                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${allRecords.size})" else label
+                        ThemedHudChip(
+                            label = chipLabel,
+                            active = selectedChannel == key,
+                            onClick = { selectedChannel = key },
+                            modifier = Modifier.testTag("chat_logs_filter_$key"),
+                        )
+                    }
+                }
+            }
+
+            statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            when {
+                loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Block,
+                            label = "Loading chat logs…",
+                        )
+                    }
+                }
+                filtered.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (allRecords.isEmpty()) {
+                                "No saved chat transcripts yet for this account."
+                            } else {
+                                "No log entries match your current filter."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(
+                            items = filtered,
+                            key = { "${it.timestampMs}_${it.channelKey}_${it.senderName}_${it.message.hashCode()}" },
+                        ) { entry ->
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                                border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = entry.senderName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (entry.outgoing) cs.primary else cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = "${entry.channelLabel} · ${timeFmt.format(Date(entry.timestampMs))}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear Chat Logs?") },
+            text = {
+                Text("Delete all stored local chat, IM, and group transcripts for ${host.activeAccountLabel()}? This cannot be undone.")
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                    ),
+                    onClick = {
+                        confirmClear = false
+                        scope.launch {
+                            host.clearChatLogs()
+                            allRecords = emptyList()
+                            statusMessage = "Cleared saved logs."
+                        }
+                    },
+                ) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+/**
+ * Multi-Account Alt Switcher + quick Presence status picker, accessible from the Top Bar
+ * across all 8 Linkpoint layout packs so residents can change status or swap alts without
+ * digging into Settings or More.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AltAccountSwitcherDialog(
+    host: ViewerHost,
+    onOpenPresenceSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val accounts by host.savedAccounts.collectAsState()
+    val customGrids by host.customGrids.collectAsState()
+    val presence by host.session.presenceConfig.collectAsState()
+    val activeGrid = host.prefs.gridKey
+    val activeName = host.activeAccountLabel()
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("alt_account_switcher_dialog"),
+        icon = { Icon(Icons.Filled.SwitchAccount, contentDescription = null) },
+        title = { Text("Presence & Switch Alt") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ThemedSectionTitle("Presence Status")
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenPresenceSettings()
+                        },
+                        modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Auto-Reply")
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PresenceStatus.entries.forEach { st ->
+                        ThemedHudChip(
+                            label = st.label,
+                            icon = st.icon(),
+                            active = presence.status == st,
+                            onClick = { host.setPresenceStatus(st) },
+                            modifier = Modifier.testTag("alt_dialog_presence_${st.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedSectionTitle("Saved Accounts")
+
+                if (accounts.isEmpty()) {
+                    Text(
+                        text = "Sign in with Remember checked to add accounts here for quick switching.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(
+                            items = accounts,
+                            key = { "${it.gridKey}|${it.residentName.lowercase()}" },
+                        ) { profile ->
+                            val isActive = profile.gridKey.equals(activeGrid, ignoreCase = true) &&
+                                profile.residentName.equals(activeName, ignoreCase = true)
+                            val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
+                            val hasSavedPwd = host.prefs.savedPassword(profile.gridKey, profile.residentName).isNotEmpty()
+                            SavedAccountRow(
+                                profile = profile,
+                                gridLabel = gridLabel,
+                                isActive = isActive,
+                                hasSavedPassword = hasSavedPwd,
+                                cardShape = MaterialTheme.shapes.medium,
+                                borderWidth = layout.borderWidth,
+                                onSwitch = {
+                                    onDismiss()
+                                    host.switchToSavedAccount(profile)
+                                },
+                                onRemove = { host.removeSavedAccount(profile) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@Composable
+private fun SavedAccountRow(
+    profile: SavedAccountProfile,
+    gridLabel: String,
+    isActive: Boolean,
+    hasSavedPassword: Boolean,
+    cardShape: androidx.compose.ui.graphics.Shape,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    onSwitch: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = cardShape,
+        color = if (isActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
+        border = BorderStroke(borderWidth, if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = profile.residentName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = if (isActive) "$gridLabel · Active" else gridLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasSavedPassword) {
+                        Icon(
+                            imageVector = Icons.Filled.Key,
+                            contentDescription = "Saved password",
+                            tint = cs.primary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+            }
+            if (!isActive) {
+                FilledTonalButton(
+                    onClick = onSwitch,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
+                ) {
+                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Switch")
+                }
+            }
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "Remove ${profile.residentName}",
+                    tint = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

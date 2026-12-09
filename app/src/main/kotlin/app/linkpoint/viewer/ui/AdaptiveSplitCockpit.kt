@@ -61,8 +61,9 @@ fun AdaptiveSplitCockpitPane(
     val cs = MaterialTheme.colorScheme
     val headerBg = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> cs.surface
-        NavChrome.BOTTOM_TERMINAL -> cs.background
-        NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh
+        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background
+        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
+        NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
 

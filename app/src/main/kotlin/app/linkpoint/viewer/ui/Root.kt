@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,9 +38,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -48,6 +51,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
@@ -68,10 +73,12 @@ fun LinkpointApp(host: ViewerHost) {
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
             layout = LayoutPacks.byKey(layoutKey),
+            crtEffectsEnabled = crtEffectsEnabled,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
@@ -432,6 +439,74 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 ) {
                     activeContent(tab, false) { zenMode = !zenMode }
                 }
+
+                NavChrome.PIP_BOY -> PipBoyConsoleShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.STARGATE_COMMAND -> StargateCommandShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.LIQUID_GLASS -> LiquidGlassShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
             }
         }
     }
@@ -518,8 +593,9 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun HeaderActionIcons(
+internal fun HeaderActionIcons(
     balance: String,
     onOpenBalance: () -> Unit,
     onOpenMyProfile: () -> Unit,
@@ -528,35 +604,11 @@ private fun HeaderActionIcons(
     host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (host != null) {
-        val teleportHistory by host.session.teleportHistory.collectAsState()
-        if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-            IconButton(
-                onClick = { host.session.teleportBack() },
-                enabled = teleportHistory.canGoBack,
-                modifier = Modifier
-                    .testTag("topbar_teleport_back_button")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Teleport Back",
-                )
-            }
-            IconButton(
-                onClick = { host.session.teleportForward() },
-                enabled = teleportHistory.canGoForward,
-                modifier = Modifier
-                    .testTag("topbar_teleport_forward_button")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Teleport Forward",
-                )
-            }
-        }
-    }
+    var showAccountHub by rememberSaveable { mutableStateOf(false) }
+    var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
+    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Anchor 1: Compact L$ Balance pill
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = cs.primaryContainer.copy(alpha = 0.55f),
@@ -586,23 +638,270 @@ private fun HeaderActionIcons(
             )
         }
     }
-    IconButton(
-        onClick = onOpenMyProfile,
-        modifier = Modifier.testTag("topbar_my_profile_button").minimumInteractiveComponentSize(),
-    ) {
-        Icon(Icons.Filled.AccountCircle, contentDescription = "My profile")
-    }
+
+    // Anchor 2: Theme & Layout selector
     IconButton(
         onClick = onOpenAppearance,
         modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
     ) {
         Icon(Icons.Filled.Palette, contentDescription = "Theme and layout")
     }
+
+    // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
+    val presenceStatus = if (host != null) {
+        host.session.presenceConfig.collectAsState().value.status
+    } else {
+        PresenceStatus.ONLINE
+    }
+    val presenceDotColor = when (presenceStatus) {
+        PresenceStatus.ONLINE -> cs.primary
+        PresenceStatus.AWAY -> cs.tertiary
+        PresenceStatus.BUSY -> cs.error
+    }
     IconButton(
-        onClick = onLogout,
-        modifier = Modifier.testTag("topbar_logout_button").minimumInteractiveComponentSize(),
+        onClick = { showAccountHub = true },
+        modifier = Modifier
+            .testTag("topbar_account_hub_button")
+            .minimumInteractiveComponentSize(),
     ) {
-        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Log out")
+        Box(contentAlignment = Alignment.BottomEnd) {
+            Icon(
+                imageVector = Icons.Filled.AccountCircle,
+                contentDescription = "Account menu (${presenceStatus.label})",
+            )
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(presenceDotColor)
+                    .border(1.5.dp, cs.surface, CircleShape),
+            )
+        }
+    }
+
+    if (showAccountHub) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val layout = LocalLinkpointLayout.current
+        ModalBottomSheet(
+            onDismissRequest = { showAccountHub = false },
+            sheetState = sheetState,
+            containerColor = cs.surfaceContainerLow,
+            contentColor = cs.onSurface,
+            modifier = Modifier.testTag("account_hub_sheet"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Resident Header
+                val residentName = host?.activeAccountLabel() ?: "Resident"
+                val gridLabel = if (host != null) {
+                    val customGrids by host.customGrids.collectAsState()
+                    Grid.byKey(host.prefs.gridKey, customGrids).label
+                } else {
+                    "—"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountCircle,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(38.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(presenceDotColor)
+                                .border(1.5.dp, cs.surfaceContainerLow, CircleShape),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = residentName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$gridLabel · ${presenceStatus.label} · $balance",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            showAccountHub = false
+                            onOpenMyProfile()
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("topbar_my_profile_button"),
+                    ) {
+                        Text("My Profile")
+                    }
+                }
+
+                // Presence Quick-Switch Strip
+                if (host != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        ThemedSectionTitle("Presence")
+                        TextButton(
+                            onClick = {
+                                showAccountHub = false
+                                showPresenceDialog = true
+                            },
+                            modifier = Modifier.testTag("account_hub_autoreply_button"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Auto-Reply")
+                        }
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PresenceStatus.entries.forEach { st ->
+                            ThemedHudChip(
+                                label = st.shortLabel,
+                                icon = st.icon(),
+                                active = presenceStatus == st,
+                                onClick = { host.setPresenceStatus(st) },
+                                modifier = Modifier.testTag("account_hub_presence_${st.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    // Teleport History (only shown when Back/Forward is available)
+                    val teleportHistory by host.session.teleportHistory.collectAsState()
+                    if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+                        ThemedSectionTitle("Teleport History")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    showAccountHub = false
+                                    host.session.teleportBack()
+                                },
+                                enabled = teleportHistory.canGoBack,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("topbar_teleport_back_button"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("TP Back")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    showAccountHub = false
+                                    host.session.teleportForward()
+                                },
+                                enabled = teleportHistory.canGoForward,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("topbar_teleport_forward_button"),
+                            ) {
+                                Text("TP Forward")
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    // Switch Alt & Quick Actions
+                    val savedAccounts by host.savedAccounts.collectAsState()
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                leadingContent = { Icon(Icons.Filled.SwitchAccount, contentDescription = null, tint = cs.primary) },
+                                headlineContent = { Text("Switch Alt Account") },
+                                supportingContent = {
+                                    Text(
+                                        if (savedAccounts.size > 1) {
+                                            "${savedAccounts.size} saved accounts ready"
+                                        } else {
+                                            "Manage saved accounts & instant switching"
+                                        },
+                                    )
+                                },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        showAccountHub = false
+                                        showAltSwitcher = true
+                                    }
+                                    .testTag("topbar_alt_switcher_button"),
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+                // Separated safe Log Out footer (never accidentally tapped next to Theme)
+                OutlinedButton(
+                    onClick = {
+                        showAccountHub = false
+                        onLogout()
+                    },
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("topbar_logout_button"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Log Out")
+                }
+            }
+        }
+    }
+
+    if (host != null && showAltSwitcher) {
+        AltAccountSwitcherDialog(
+            host = host,
+            onOpenPresenceSettings = { showPresenceDialog = true },
+            onDismiss = { showAltSwitcher = false },
+        )
+    }
+    if (host != null && showPresenceDialog) {
+        PresenceSettingsDialog(
+            host = host,
+            onDismiss = { showPresenceDialog = false },
+        )
     }
 }
 
@@ -612,7 +911,7 @@ private fun HeaderActionIcons(
  * composers and text fields sit flush above the keyboard without wasting vertical space.
  */
 @Composable
-private fun rememberImeVisible(): Boolean {
+internal fun rememberImeVisible(): Boolean {
     val density = LocalDensity.current
     return WindowInsets.ime.getBottom(density) > 0
 }
@@ -622,7 +921,7 @@ private fun rememberImeVisible(): Boolean {
  * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
  * visibly above the on-screen soft keyboard in edge-to-edge mode.
  */
-private fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier =
+internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier =
     this
         .padding(scaffoldPadding)
         .consumeWindowInsets(scaffoldPadding)

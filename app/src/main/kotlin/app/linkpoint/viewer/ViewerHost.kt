@@ -58,7 +58,17 @@ import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.tools.AoAnimEntry
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoRuntimeState
+import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.voice.VoiceSessionState
@@ -67,7 +77,12 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
@@ -88,6 +103,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -100,6 +116,14 @@ sealed class LoginUi {
     data object Working : LoginUi()
     data class NeedsMfa(val message: String) : LoginUi()
     data class Failed(val message: String) : LoginUi()
+}
+
+/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
+sealed class UnpackProgressState {
+    data object Idle : UnpackProgressState()
+    data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
+    data class Done(val itemName: String, val summary: String) : UnpackProgressState()
+    data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
 /**
@@ -225,7 +249,16 @@ class ViewerHost(
     /** Grid key whose critical login message has actually been shown to the user this session. */
     @Volatile private var criticalMessageSeenGridKey: String? = null
     val customGrids = MutableStateFlow(prefs.loadCustomGrids())
+    val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
     val contacts = MutableStateFlow(prefs.loadContacts())
+    val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
+    val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
+    val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
+    val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
+    private val aoController = ClientAoController()
+    val aoProfile = MutableStateFlow(AoProfile())
+    val aoRuntime = MutableStateFlow(AoRuntimeState())
+    val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
@@ -308,6 +341,8 @@ class ViewerHost(
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+    /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
+    val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
@@ -400,6 +435,8 @@ class ViewerHost(
                             syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
                         )
                     }
+                    aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    evaluateAoNow()
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     hoverSyncJob?.cancel()
@@ -407,7 +444,113 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    unpackProgress.value = UnpackProgressState.Idle
+                    aoController.reset()
+                    aoRuntime.value = AoRuntimeState(
+                        enabled = aoProfile.value.enabled,
+                        activeSetId = aoProfile.value.activeSet().id,
+                        activeSetName = aoProfile.value.activeSet().name,
+                    )
                     sharedRenderPool.clear()
+                }
+            }
+        }
+        // Restore persisted Away/Busy auto-response messages into ViewerSession.
+        session.updatePresenceConfig(
+            PresenceConfig(
+                status = PresenceStatus.ONLINE,
+                awayMessage = prefs.awayMessage,
+                busyMessage = prefs.busyMessage,
+                busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+            ),
+        )
+        // Drive built-in client-side Animation Overrider whenever locomotion or AO profile changes.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.locomotion,
+                aoProfile,
+            ) { st, _, _ -> st }.collect { st ->
+                if (st == ConnectionState.CONNECTED) {
+                    evaluateAoNow()
+                }
+            }
+        }
+        // Periodic 1s stand-cycling ticker for client-side AO when enabled & standing.
+        scope.launch {
+            while (true) {
+                delay(1_000L)
+                if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
+                    evaluateAoNow()
+                }
+            }
+        }
+        // Persist local chat & 1-to-1 IMs into per-account app-private transcripts.
+        scope.launch(Dispatchers.IO) {
+            var lastRecordedChatId = Long.MIN_VALUE
+            session.chat.collect { entries ->
+                if (!chatLogsEnabled.value) {
+                    entries.lastOrNull()?.let { lastRecordedChatId = maxOf(lastRecordedChatId, it.id) }
+                    return@collect
+                }
+                val account = activeAccountKey()
+                for (e in entries) {
+                    if (e.id <= lastRecordedChatId) continue
+                    lastRecordedChatId = e.id
+                    if (e.kind == ChatKind.SYSTEM) continue
+                    val (chKey, chLabel) = when (e.kind) {
+                        ChatKind.IM -> {
+                            val sid = e.sessionId?.toString() ?: e.fromId?.toString() ?: "im"
+                            val partner = if (!e.outgoing) e.fromName.ifBlank { "IM" }
+                            else e.fromId?.let { session.knownName(it) } ?: "IM"
+                            "im_$sid" to "IM · $partner"
+                        }
+                        ChatKind.OBJECT_IM -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
+                        ChatKind.LOCAL -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
+                        ChatKind.SYSTEM -> continue
+                    }
+                    chatLogStore.append(
+                        account,
+                        ChatLogRecord(
+                            timestampMs = e.timestampMs,
+                            channelKey = chKey,
+                            channelLabel = chLabel,
+                            senderName = e.fromName.ifBlank { "Resident" },
+                            message = e.text,
+                            outgoing = e.outgoing,
+                        ),
+                    )
+                }
+            }
+        }
+        // Persist group chat transcripts into the same per-account app-private log store.
+        scope.launch(Dispatchers.IO) {
+            val recordedCounts = HashMap<UUID, Int>()
+            session.groupChat.collect { byGroup ->
+                if (!chatLogsEnabled.value) {
+                    for ((gid, list) in byGroup) recordedCounts[gid] = list.size
+                    return@collect
+                }
+                val account = activeAccountKey()
+                for ((gid, list) in byGroup) {
+                    val prev = recordedCounts[gid] ?: 0
+                    if (list.size <= prev) continue
+                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                    for (idx in prev until list.size) {
+                        val g = list[idx]
+                        chatLogStore.append(
+                            account,
+                            ChatLogRecord(
+                                timestampMs = g.timestampMs,
+                                channelKey = "group_$gid",
+                                channelLabel = "Group · $groupName",
+                                senderName = g.fromName.ifBlank { "Resident" },
+                                message = g.text,
+                                outgoing = g.outgoing,
+                            ),
+                        )
+                    }
+                    recordedCounts[gid] = list.size
                 }
             }
         }
@@ -509,6 +652,17 @@ class ViewerHost(
                     prefs.savePassword(grid.key, name, password)
                 } else {
                     prefs.clearSavedPassword(grid.key, name)
+                }
+                if (remember && name.trim().isNotEmpty()) {
+                    savedAccounts.value = prefs.upsertSavedAccount(
+                        SavedAccountProfile(
+                            gridKey = grid.key,
+                            gridLabel = grid.label,
+                            residentName = name.trim(),
+                            startLocation = start.ifBlank { "last" },
+                            lastLoginMs = System.currentTimeMillis(),
+                        ),
+                    )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
                 session.voice.gridKey = grid.key
@@ -780,6 +934,11 @@ class ViewerHost(
         val resolved = LayoutPacks.byKey(key).key
         prefs.layoutKey = resolved
         layout.value = resolved
+    }
+
+    fun setCrtEffectsEnabled(enabled: Boolean) {
+        prefs.crtEffectsEnabled = enabled
+        crtEffectsEnabled.value = enabled
     }
 
     fun setDynamicSkyIbl(on: Boolean) { prefs.dynamicSkyIbl = on; dynamicSkyIbl.value = on }
@@ -1408,6 +1567,324 @@ class ViewerHost(
             meshes.trimMemory()
             materials.trimMemory()
             sounds.trimMemory()
+        }
+    }
+
+    // ---- Touch Joystick & Quick-Prefs ----------------------------------------------------------
+
+    fun setMovementControlStyle(style: MovementControlStyle) {
+        prefs.movementControlStyle = style
+        movementControlStyle.value = style
+    }
+
+    fun setJoystickHorizontalMode(mode: JoystickHorizontalMode) {
+        prefs.joystickHorizontalMode = mode
+        joystickHorizontalMode.value = mode
+    }
+
+    // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
+
+    fun setPresenceStatus(status: PresenceStatus) {
+        session.setPresence(status)
+    }
+
+    fun updatePresenceSettings(
+        awayMessage: String,
+        busyMessage: String,
+        busyAutoDeclineTp: Boolean,
+    ) {
+        prefs.awayMessage = awayMessage
+        prefs.busyMessage = busyMessage
+        prefs.busyAutoDeclineTp = busyAutoDeclineTp
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                awayMessage = prefs.awayMessage,
+                busyMessage = prefs.busyMessage,
+                busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+            ),
+        )
+    }
+
+    // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
+
+    fun activeAccountKey(): String {
+        val grid = prefs.gridKey.ifBlank { "agni" }
+        val name = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "resident" }
+        return "${grid}_$name"
+    }
+
+    fun activeAccountLabel(): String =
+        session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+
+    fun setChatLogsEnabled(enabled: Boolean) {
+        prefs.chatLogsEnabled = enabled
+        chatLogsEnabled.value = enabled
+    }
+
+    suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
+        chatLogStore.loadAll(activeAccountKey())
+    }
+
+    suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
+        chatLogStore.clear(activeAccountKey())
+    }
+
+    // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------
+
+    private fun evaluateAoNow(forceNextStand: Boolean = false) {
+        val (updates, runtime) = aoController.evaluate(
+            profile = aoProfile.value,
+            locomotion = session.locomotion.value,
+            nowMs = System.currentTimeMillis(),
+            forceNextStand = forceNextStand,
+        )
+        aoRuntime.value = runtime
+        if (updates.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
+            session.sendAnimations(updates)
+        }
+    }
+
+    private fun updateAoProfile(transform: (AoProfile) -> AoProfile) {
+        val updated = transform(aoProfile.value)
+        aoProfile.value = updated
+        prefs.saveAoProfile(activeAccountKey(), updated)
+        if (session.state.value == ConnectionState.CONNECTED) {
+            evaluateAoNow()
+        } else {
+            aoRuntime.value = AoRuntimeState(
+                enabled = updated.enabled,
+                activeSetId = updated.activeSet().id,
+                activeSetName = updated.activeSet().name,
+            )
+        }
+    }
+
+    fun setAoEnabled(enabled: Boolean) = updateAoProfile { it.copy(enabled = enabled) }
+
+    fun selectAoSet(setId: String) = updateAoProfile { profile ->
+        if (profile.sets.any { it.id == setId }) profile.copy(activeSetId = setId) else profile
+    }
+
+    fun createAoSet(name: String) {
+        val clean = name.trim().ifBlank { "AO Set ${aoProfile.value.sets.size + 1}" }.take(40)
+        val newSet = AoSet(name = clean)
+        updateAoProfile { it.copy(activeSetId = newSet.id, sets = it.sets + newSet) }
+    }
+
+    fun renameAoSet(setId: String, newName: String) {
+        val clean = newName.trim().take(40)
+        if (clean.isEmpty()) return
+        updateAoProfile { profile ->
+            profile.copy(sets = profile.sets.map { if (it.id == setId) it.copy(name = clean) else it })
+        }
+    }
+
+    fun deleteAoSet(setId: String) = updateAoProfile { profile ->
+        if (profile.sets.size <= 1) return@updateAoProfile profile
+        val remaining = profile.sets.filterNot { it.id == setId }
+        val nextActive = if (profile.activeSetId == setId) remaining.first().id else profile.activeSetId
+        profile.copy(activeSetId = nextActive, sets = remaining)
+    }
+
+    fun updateAoSetOptions(
+        setId: String,
+        standCycleSeconds: Int? = null,
+        randomizeStands: Boolean? = null,
+        overrideSits: Boolean? = null,
+    ) = updateAoProfile { profile ->
+        profile.copy(
+            sets = profile.sets.map { set ->
+                if (set.id != setId) set
+                else set.copy(
+                    standCycleSeconds = standCycleSeconds?.coerceIn(5, 600) ?: set.standCycleSeconds,
+                    randomizeStands = randomizeStands ?: set.randomizeStands,
+                    overrideSits = overrideSits ?: set.overrideSits,
+                )
+            },
+        )
+    }
+
+    fun addAnimationToAo(slot: AoSlot, item: InventoryItem) {
+        val assetId = item.assetId ?: item.id
+        val entry = AoAnimEntry(itemId = item.id, assetId = assetId, name = item.name.ifBlank { "Animation" })
+        updateAoProfile { profile ->
+            val activeId = profile.activeSet().id
+            profile.copy(
+                sets = profile.sets.map { set ->
+                    if (set.id == activeId) set.withAnimationAdded(slot, entry) else set
+                },
+            )
+        }
+    }
+
+    fun removeAnimationFromAo(slot: AoSlot, assetId: UUID) = updateAoProfile { profile ->
+        val activeId = profile.activeSet().id
+        profile.copy(
+            sets = profile.sets.map { set ->
+                if (set.id == activeId) set.withAnimationRemoved(slot, assetId) else set
+            },
+        )
+    }
+
+    fun cycleAoStandNow() {
+        if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
+            evaluateAoNow(forceNextStand = true)
+        }
+    }
+
+    // ---- Multi-Account Alt Switcher ------------------------------------------------------------
+
+    fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
+        if (alsoClearPassword) {
+            prefs.clearSavedPassword(profile.gridKey, profile.residentName)
+            savedPasswordCount.value = prefs.savedPasswordCount()
+        }
+        savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+    }
+
+    /**
+     * Switch cleanly to a saved alt profile. If currently logged in, logs out first; if a saved
+     * Keystore password exists and grid ToS is already accepted, signs right in automatically,
+     * otherwise lands on LoginScreen pre-filled for that alt.
+     */
+    fun switchToSavedAccount(profile: SavedAccountProfile) {
+        scope.launch {
+            if (session.state.value != ConnectionState.DISCONNECTED) {
+                activeBeacon.value = null
+                paymentTarget.value = null
+                profileTarget.value = null
+                pendingTeleportPrompt.value = null
+                session.logout()
+                app.stopService(Intent(app, ViewerService::class.java))
+                repeat(40) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) return@repeat
+                    delay(100L)
+                }
+            }
+            prefs.gridKey = profile.gridKey
+            prefs.rememberedName = profile.residentName
+            prefs.startLocation = profile.startLocation
+            prefs.remember = true
+            val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+            val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+            if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
+                login(
+                    grid = targetGrid,
+                    name = profile.residentName,
+                    password = pwd,
+                    remember = true,
+                    start = profile.startLocation,
+                    mfaToken = "",
+                    savePassword = true,
+                    tosAccepted = true,
+                )
+            }
+        }
+    }
+
+    // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker ------------------------------------
+
+    fun dismissUnpackProgress() {
+        unpackProgress.value = UnpackProgressState.Idle
+    }
+
+    /**
+     * Unpacks a boxed Inventory object (`assetType == 6`) by rezzing it briefly in front of the
+     * avatar, fetching its task inventory, copying all contents into a newly created matching folder,
+     * and cleaning up the temporary rezzed box.
+     */
+    fun unpackBoxItem(item: InventoryItem) {
+        if (session.state.value != ConnectionState.CONNECTED) {
+            unpackProgress.value = UnpackProgressState.Error(item.name, "Not connected to a region.")
+            return
+        }
+        scope.launch {
+            val boxName = item.name.ifBlank { "Unpacked Item" }
+            try {
+                unpackProgress.value = UnpackProgressState.Working(boxName, "Rezzing box in front of avatar…")
+                val beforeLocalIds = session.scene.snapshot().map { it.localId }.toSet()
+                val selfId = session.selfId
+                session.rezInventoryItem(item)
+
+                var rezzedObj: app.linkpoint.core.scene.SimObject? = null
+                repeat(16) {
+                    delay(300L)
+                    val candidates = session.scene.snapshot().filter { obj ->
+                        obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
+                    }
+                    rezzedObj = candidates.firstOrNull { obj ->
+                        val props = obj.fullId?.let { session.objectProperties.value[it] }
+                        props?.name.equals(boxName, ignoreCase = true) ||
+                            (selfId != null && obj.ownerId == selfId)
+                    } ?: candidates.firstOrNull()
+                    if (rezzedObj != null) return@repeat
+                }
+
+                val targetObj = rezzedObj
+                if (targetObj == null) {
+                    unpackProgress.value = UnpackProgressState.Error(
+                        boxName,
+                        "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.",
+                    )
+                    return@launch
+                }
+
+                unpackProgress.value = UnpackProgressState.Working(boxName, "Reading contents inside box…")
+                session.inspectObject(targetObj.localId)
+                session.requestTaskInventory(targetObj.localId)
+
+                val objId = targetObj.fullId
+                var contents = emptyList<app.linkpoint.core.model.TaskInventoryItem>()
+                repeat(14) {
+                    delay(350L)
+                    if (objId != null) {
+                        val fetched = session.taskInventories.value[objId].orEmpty()
+                        if (fetched.isNotEmpty()) {
+                            contents = fetched
+                            return@repeat
+                        }
+                    }
+                }
+
+                if (contents.isEmpty()) {
+                    runCatching { session.deleteObject(targetObj.localId) }
+                    unpackProgress.value = UnpackProgressState.Error(
+                        boxName,
+                        "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world).",
+                    )
+                    return@launch
+                }
+
+                unpackProgress.value = UnpackProgressState.Working(boxName, "Creating folder & copying ${contents.size} items…")
+                val parentId = item.parentId
+                val destFolderId = runCatching {
+                    session.createInventoryFolderAsync(parentId, boxName)
+                }.getOrElse { parentId }
+
+                var copied = 0
+                for (entry in contents) {
+                    session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
+                    copied++
+                    delay(60L)
+                }
+
+                unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
+                delay(350L)
+                runCatching { session.deleteObject(targetObj.localId) }
+                runCatching { session.fetchInventoryFolder(destFolderId) }
+
+                unpackProgress.value = UnpackProgressState.Done(
+                    boxName,
+                    "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\".",
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    e.message ?: "Unpacking failed.",
+                )
+            }
         }
     }
 }

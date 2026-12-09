@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.*
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 
@@ -68,6 +70,7 @@ fun AppearanceBottomSheet(
 ) {
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
+    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
@@ -130,10 +133,12 @@ fun AppearanceBottomSheet(
                 appearanceSettingsItems(
                     currentLayoutKey = layoutKey,
                     currentPaletteKey = paletteKey,
+                    crtEffectsEnabled = crtEffectsEnabled,
                     selectedFamily = family,
                     onSelectFamily = { family = it },
                     onSelectLayout = host::setLayout,
                     onSelectPalette = host::setPalette,
+                    onToggleCrtEffects = host::setCrtEffectsEnabled,
                 )
             }
         }
@@ -152,6 +157,8 @@ fun AppearanceSettingsPanel(
     onSelectFamily: (PaletteFamily) -> Unit,
     onSelectLayout: (String) -> Unit,
     onSelectPalette: (String) -> Unit,
+    crtEffectsEnabled: Boolean = LocalCrtEffectsEnabled.current,
+    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -165,9 +172,28 @@ fun AppearanceSettingsPanel(
         subtitle = "${activeLayout.name} · ${activePalette.name} (${activeGroup.label})",
         accentColor = panelAccent,
     ) {
+        LiveDesignPreviewCard(
+            activeLayout = activeLayout,
+            activePalette = activePalette,
+            crtEffectsEnabled = crtEffectsEnabled,
+        )
+        FeaturedDesignCombosStrip(
+            currentLayoutKey = currentLayoutKey,
+            currentPaletteKey = currentPaletteKey,
+            onSelectCombo = { combo ->
+                onSelectLayout(combo.layoutKey)
+                onSelectPalette(combo.paletteKey)
+            },
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            color = cs.outlineVariant.copy(alpha = 0.65f),
+        )
         AppearanceLayoutPackSection(
             currentLayoutKey = currentLayoutKey,
+            crtEffectsEnabled = crtEffectsEnabled,
             onSelectLayout = onSelectLayout,
+            onToggleCrtEffects = onToggleCrtEffects,
         )
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 4.dp),
@@ -193,11 +219,35 @@ fun LazyListScope.appearanceSettingsItems(
     onSelectFamily: (PaletteFamily) -> Unit,
     onSelectLayout: (String) -> Unit,
     onSelectPalette: (String) -> Unit,
+    crtEffectsEnabled: Boolean = true,
+    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
 ) {
+    item(key = "live_design_preview") {
+        val activeLayout = LayoutPacks.byKey(currentLayoutKey)
+        val activePalette = Palettes.byKey(currentPaletteKey)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LiveDesignPreviewCard(
+                activeLayout = activeLayout,
+                activePalette = activePalette,
+                crtEffectsEnabled = crtEffectsEnabled,
+            )
+            FeaturedDesignCombosStrip(
+                currentLayoutKey = currentLayoutKey,
+                currentPaletteKey = currentPaletteKey,
+                onSelectCombo = { combo ->
+                    onSelectLayout(combo.layoutKey)
+                    onSelectPalette(combo.paletteKey)
+                },
+            )
+        }
+    }
+
     item(key = "section_layout_packs") {
         AppearanceLayoutPackSection(
             currentLayoutKey = currentLayoutKey,
+            crtEffectsEnabled = crtEffectsEnabled,
             onSelectLayout = onSelectLayout,
+            onToggleCrtEffects = onToggleCrtEffects,
         )
     }
 
@@ -218,18 +268,204 @@ fun LazyListScope.appearanceSettingsItems(
     }
 }
 
+/** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
+@Composable
+private fun LiveDesignPreviewCard(
+    activeLayout: LayoutPack,
+    activePalette: PaletteDef,
+    crtEffectsEnabled: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val previewShape = MaterialTheme.shapes.medium
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+
+    Surface(
+        shape = previewShape,
+        color = cs.surfaceContainer,
+        border = BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("appearance_live_preview_card"),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LayoutWireframePreview(
+                    chrome = activeLayout.navChrome,
+                    selected = true,
+                    modifier = Modifier.size(width = 72.dp, height = 48.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = SettingsThemeStyle.formatTitle(
+                            if (isPipBoy) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
+                            activeLayout,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = activeLayout.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
+                        if (isPipBoy) {
+                            SettingsAccentBadge(
+                                text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
+                                accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
+                            )
+                        } else {
+                            SettingsAccentBadge(
+                                text = if (activePalette.light) "Daylight" else "Dark",
+                                accent = lp.info,
+                            )
+                        }
+                    }
+                }
+            }
+            if (isPipBoy && crtEffectsEnabled) {
+                CrtScanlineOverlay(
+                    enabled = true,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+        }
+    }
+}
+
+/** One-tap curated design combos (Pip-Boy 3000, Mojave Amber, Stargate Atlantis, Liquid Glass, etc.). */
+@Composable
+private fun FeaturedDesignCombosStrip(
+    currentLayoutKey: String,
+    currentPaletteKey: String,
+    onSelectCombo: (FeaturedDesignCombo) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ThemedSectionTitle("Featured Design Combos")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("appearance_featured_combos"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (combo in LayoutPacks.FEATURED_COMBOS) {
+                val comboPalette = Palettes.byKey(combo.paletteKey)
+                val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
+                val shape = SettingsThemeStyle.buttonShape(layout)
+                Surface(
+                    shape = shape,
+                    color = if (isSelected) cs.primaryContainer.copy(alpha = 0.65f) else cs.surfaceContainerLow,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) cs.primary else cs.outlineVariant,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(shape)
+                        .clickable(role = Role.Button) {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onSelectCombo(combo)
+                        }
+                        .testTag("featured_combo_${combo.id}"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (tok in listOf("bg", "pri", "sec")) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .background(Color(comboPalette.c.getValue(tok)))
+                                        .border(0.5.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                )
+                            }
+                        }
+                        Text(
+                            text = SettingsThemeStyle.formatTitle(combo.label, layout),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppearanceLayoutPackSection(
     currentLayoutKey: String,
+    crtEffectsEnabled: Boolean,
     onSelectLayout: (String) -> Unit,
+    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
 ) {
+    val performHaptic = rememberHapticPerformer()
+    val isPipBoy = LayoutPacks.byKey(currentLayoutKey).navChrome == NavChrome.PIP_BOY
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ThemedSectionTitle("Layout Pack")
+        ThemedSectionTitle("Layout Pack (${LayoutPacks.ALL.size})")
         Text(
-            text = "Structural geometry, framing, typography and navigation chrome — pairs independently with any colour preset group.",
+            text = "Structural geometry, framing, typography and navigation chrome — pairs independently with any of the ${Palettes.ALL.size} colour presets.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        AnimatedVisibility(
+            visible = isPipBoy && onToggleCrtEffects != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            if (onToggleCrtEffects != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ThemedSwitchRow(
+                        title = "CRT scanlines & phosphor vignette",
+                        summary = "Subtle retro CRT texture over Pip-Boy chrome",
+                        checked = crtEffectsEnabled,
+                        onCheckedChange = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onToggleCrtEffects(it)
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .testTag("appearance_crt_scanlines_switch"),
+                    )
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -245,7 +481,10 @@ private fun AppearanceLayoutPackSection(
                         LayoutPackTile(
                             pack = pack,
                             selected = currentLayoutKey == pack.key,
-                            onClick = { onSelectLayout(pack.key) },
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onSelectLayout(pack.key)
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -572,9 +811,10 @@ private fun LayoutWireframePreview(
         val h = size.height
         val r = when (chrome) {
             NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-            NavChrome.ORBITAL_HUD -> CornerRadius(9f, 9f)
+            NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
+            NavChrome.M3_EXPRESSIVE -> CornerRadius(9f, 9f)
             NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
-            NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
+            NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
             NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> CornerRadius(0f, 0f)
             else -> CornerRadius(2f, 2f)
         }
@@ -620,6 +860,40 @@ private fun LayoutWireframePreview(
                 drawLine(color = accent, start = Offset(3f, 7f), end = Offset(w - 3f, 7f), strokeWidth = 1.5f)
                 drawRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 18f))
                 drawLine(color = accent, start = Offset(3f, h - 6f), end = Offset(w - 3f, h - 6f), strokeWidth = 2f)
+            }
+            NavChrome.PIP_BOY -> {
+                // Notched top CRT tab bar + phosphor scanline screen + segmented bottom telemetry footer
+                drawLine(color = accent, start = Offset(2f, 7f), end = Offset(w - 2f, 7f), strokeWidth = 1.5f)
+                drawRect(color = accent, topLeft = Offset(4f, 3f), size = Size(w * 0.28f, 4f))
+                drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 16f))
+                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.42f), end = Offset(w - 3f, h * 0.42f), strokeWidth = 1f)
+                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.58f), end = Offset(w - 3f, h * 0.58f), strokeWidth = 1f)
+                // 3 bottom segmented telemetry blocks
+                val segW = (w - 8f) / 3f
+                for (i in 0..2) {
+                    drawRect(color = if (i == 0) accent else muted, topLeft = Offset(2f + i * (segW + 2f), h - 5f), size = Size(segW, 3f))
+                }
+            }
+            NavChrome.STARGATE_COMMAND -> {
+                // 7-chevron strip at top + angular viewport + tactical bottom dock
+                val segW = (w - 10f) / 7f
+                for (i in 0..6) {
+                    drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
+                }
+                drawRect(color = surface, topLeft = Offset(2f, 7f), size = Size(w - 4f, h - 14f))
+                drawRect(color = accent, topLeft = Offset(2f, h - 5f), size = Size(w - 4f, 3f))
+            }
+            NavChrome.LIQUID_GLASS -> {
+                // Floating translucent capsule canopy + floating capsule dock island
+                drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(5f, 2f), size = Size(w - 10f, 5f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = accent, topLeft = Offset(6f, h - 7f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(8f, 8f))
+            }
+            NavChrome.M3_EXPRESSIVE -> {
+                // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
+                drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
+                drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
+                drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
             }
         }
     }

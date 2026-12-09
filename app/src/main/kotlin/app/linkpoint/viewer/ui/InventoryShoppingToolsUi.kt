@@ -1,0 +1,608 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.UnpackProgressState
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Mode for [NotecardEditorDialog]: creating a brand-new notecard or editing an existing one. */
+sealed interface NotecardEditMode {
+    data class Create(val folderId: UUID) : NotecardEditMode
+    data class Edit(val item: InventoryItem, val initialText: String) : NotecardEditMode
+}
+
+/**
+ * Converts a bottom-up RGBA8 [TextureData] mip level 0 into an upright Android [ImageBitmap].
+ */
+private fun textureDataToImageBitmap(data: TextureData): ImageBitmap? {
+    val w = data.width
+    val h = data.height
+    val rgba = data.levels.firstOrNull() ?: return null
+    if (w <= 0 || h <= 0 || rgba.size < w * h * 4) return null
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        // TextureData stores row 0 at the bottom (SL v = 0); flip vertically for Android Bitmap.
+        val srcRow = h - 1 - y
+        val srcBase = srcRow * w * 4
+        val dstBase = y * w
+        for (x in 0 until w) {
+            val s = srcBase + x * 4
+            val r = rgba[s].toInt() and 0xFF
+            val g = rgba[s + 1].toInt() and 0xFF
+            val b = rgba[s + 2].toInt() and 0xFF
+            val a = rgba[s + 3].toInt() and 0xFF
+            pixels[dstBase + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    }
+    return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/**
+ * Inline zoomable J2K Texture Preview modal for Inventory texture items (`assetType == 0`).
+ * Strictly uses `MaterialTheme.colorScheme` (including the alpha checkerboard) and supports
+ * 1x / 2x / 4x presets, pinch/pan zoom, transparency toggle, and UUID copy.
+ */
+@Composable
+fun InventoryTexturePreviewDialog(
+    host: ViewerHost,
+    item: InventoryItem,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val clipboard = LocalClipboardManager.current
+
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var texWidth by remember { mutableIntStateOf(0) }
+    var texHeight by remember { mutableIntStateOf(0) }
+    var hasAlpha by remember { mutableStateOf(false) }
+    var showCheckerboard by remember { mutableStateOf(true) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var copiedNotice by remember { mutableStateOf(false) }
+
+    val assetId = item.assetId
+    LaunchedEffect(assetId, reloadNonce) {
+        if (assetId == null) {
+            loading = false
+            error = "This texture item has no asset UUID."
+            previewBitmap = null
+            return@LaunchedEffect
+        }
+        loading = true
+        error = null
+        previewBitmap = null
+        zoom = 1f
+        pan = Offset.Zero
+        try {
+            val decoded = host.textures.awaitTexture(assetId)
+            if (decoded == null) {
+                error = "Could not download or decode texture from region."
+            } else {
+                val bmp = withContext(Dispatchers.Default) { textureDataToImageBitmap(decoded) }
+                if (bmp == null) {
+                    error = "Texture image buffer was empty."
+                } else {
+                    texWidth = decoded.width
+                    texHeight = decoded.height
+                    hasAlpha = decoded.hasAlpha
+                    previewBitmap = bmp
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Failed to load texture preview."
+        } finally {
+            loading = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("inventory_texture_preview_dialog"),
+        icon = { Icon(Icons.Filled.Image, contentDescription = null) },
+        title = {
+            Text(
+                text = item.name,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.surfaceContainerHigh,
+                    border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .pointerInput(previewBitmap) {
+                            detectTransformGestures { _, panChange, zoomChange, _ ->
+                                val nextZoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                                zoom = nextZoom
+                                pan = if (nextZoom <= 1.01f) {
+                                    Offset.Zero
+                                } else {
+                                    Offset(
+                                        x = (pan.x + panChange.x).coerceIn(-360f, 360f),
+                                        y = (pan.y + panChange.y).coerceIn(-360f, 360f),
+                                    )
+                                }
+                            }
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (showCheckerboard && previewBitmap != null) {
+                            val tileA = cs.surfaceContainerLowest
+                            val tileB = cs.surfaceContainerHighest
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val cell = 14.dp.toPx()
+                                val cols = (size.width / cell).toInt() + 1
+                                val rows = (size.height / cell).toInt() + 1
+                                for (r in 0 until rows) {
+                                    for (c in 0 until cols) {
+                                        drawRect(
+                                            color = if ((r + c) % 2 == 0) tileA else tileB,
+                                            topLeft = Offset(c * cell, r * cell),
+                                            size = Size(cell, cell),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        when {
+                            loading -> {
+                                LinkpointLoadingState(
+                                    layout = LinkpointLoadingLayout.Block,
+                                    label = "Decoding J2K texture…",
+                                )
+                            }
+                            error != null -> {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = cs.error,
+                                    )
+                                    Text(
+                                        text = error!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.error,
+                                    )
+                                }
+                            }
+                            previewBitmap != null -> {
+                                Image(
+                                    bitmap = previewBitmap!!,
+                                    contentDescription = "Preview of ${item.name}",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = zoom
+                                            scaleY = zoom
+                                            translationX = pan.x
+                                            translationY = pan.y
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (previewBitmap != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (preset in listOf(1f, 2f, 4f)) {
+                            ThemedHudChip(
+                                label = "${preset.toInt()}x",
+                                active = kotlin.math.abs(zoom - preset) < 0.25f,
+                                onClick = {
+                                    zoom = preset
+                                    if (preset == 1f) pan = Offset.Zero
+                                },
+                                modifier = Modifier.testTag("texture_preview_zoom_${preset.toInt()}x"),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        ThemedHudChip(
+                            label = "Alpha",
+                            icon = Icons.Filled.GridOn,
+                            active = showCheckerboard,
+                            onClick = { showCheckerboard = !showCheckerboard },
+                            modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
+                        )
+                    }
+                    Text(
+                        text = "${texWidth} × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+
+                if (assetId != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = assetId.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(assetId.toString()))
+                                copiedNotice = true
+                            },
+                            modifier = Modifier.testTag("texture_preview_copy_uuid"),
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (copiedNotice) "Copied" else "Copy UUID")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (error != null && !loading && assetId != null) {
+                Button(
+                    onClick = { reloadNonce++ },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("texture_preview_retry"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Retry")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+/**
+ * Create or Edit an Inventory Notecard using `CreateInventoryItem` + two-step
+ * `UpdateNotecardAgentInventory` capability upload.
+ */
+@Composable
+fun NotecardEditorDialog(
+    host: ViewerHost,
+    mode: NotecardEditMode,
+    onSaved: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    val isCreate = mode is NotecardEditMode.Create
+    val initialBody = when (mode) {
+        is NotecardEditMode.Create -> ""
+        is NotecardEditMode.Edit -> mode.initialText
+    }
+    var title by remember(mode) {
+        mutableStateOf(
+            when (mode) {
+                is NotecardEditMode.Create -> "New Notecard"
+                is NotecardEditMode.Edit -> mode.item.name
+            },
+        )
+    }
+    var body by remember(mode) { mutableStateOf(initialBody) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val byteCount = remember(body) { body.toByteArray(Charsets.UTF_8).size }
+    val isDirty = isCreate || body != initialBody
+    val canSave = !saving && (!isCreate || title.isNotBlank())
+
+    DisposableEffect(host.worldInput) {
+        onDispose { host.worldInput.textInputFocused = false }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        modifier = Modifier.testTag("notecard_editor_dialog"),
+        icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+        title = {
+            Text(
+                text = if (isCreate) "New Notecard" else "Edit: ${(mode as NotecardEditMode.Edit).item.name}",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isCreate) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Notecard title") },
+                        singleLine = true,
+                        enabled = !saving,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("notecard_editor_title_input"),
+                    )
+                }
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text("Notecard body (UTF-8)") },
+                    minLines = 7,
+                    maxLines = 14,
+                    enabled = !saving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("notecard_editor_body_input"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$byteCount bytes UTF-8",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    if (isDirty) {
+                        Text(
+                            text = if (isCreate) "Ready to create" else "Unsaved changes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+                error?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = canSave,
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        error = null
+                        try {
+                            when (mode) {
+                                is NotecardEditMode.Create -> {
+                                    host.session.createNotecardAsync(
+                                        folderId = mode.folderId,
+                                        name = title.trim(),
+                                        bodyText = body,
+                                    )
+                                    onSaved(body)
+                                }
+                                is NotecardEditMode.Edit -> {
+                                    host.session.saveNotecardText(mode.item, body)
+                                    onSaved(body)
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.message ?: "Failed to save notecard."
+                        } finally {
+                            saving = false
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("notecard_editor_save_button"),
+            ) {
+                if (saving) {
+                    LinkpointLoadingState(
+                        layout = LinkpointLoadingLayout.Inline,
+                        size = 16.dp,
+                        label = "Saving notecard…",
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Saving…")
+                } else {
+                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isCreate) "Create" else "Save")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !saving,
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+/**
+ * Compact themed progress/status banner shown at the top of the Inventory tab while
+ * unpacking a boxed object (`Unpack Box`).
+ */
+@Composable
+fun InventoryUnpackStatusBanner(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val state by host.unpackProgress.collectAsState()
+    if (state is UnpackProgressState.Idle) return
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+
+    val (container, content, border) = when (state) {
+        is UnpackProgressState.Working -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary)
+        is UnpackProgressState.Done -> Triple(cs.primaryContainer, cs.onPrimaryContainer, cs.primary)
+        is UnpackProgressState.Error -> Triple(cs.errorContainer, cs.onErrorContainer, cs.error)
+        UnpackProgressState.Idle -> return
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = container,
+        border = BorderStroke(layout.borderWidth, border.copy(alpha = 0.65f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .linkpointPoliteStatus()
+            .testTag("inventory_unpack_banner"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (state) {
+                is UnpackProgressState.Working -> LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 20.dp,
+                    label = "Unpacking box…",
+                )
+                is UnpackProgressState.Done -> Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = content,
+                )
+                is UnpackProgressState.Error -> Icon(
+                    imageVector = Icons.Filled.Inventory2,
+                    contentDescription = null,
+                    tint = content,
+                )
+                UnpackProgressState.Idle -> Unit
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                val title = when (val s = state) {
+                    is UnpackProgressState.Working -> "Unpacking ${s.itemName}"
+                    is UnpackProgressState.Done -> "Unpacked ${s.itemName}"
+                    is UnpackProgressState.Error -> "Could not unpack ${s.itemName}"
+                    UnpackProgressState.Idle -> ""
+                }
+                val detail = when (val s = state) {
+                    is UnpackProgressState.Working -> s.stepLabel
+                    is UnpackProgressState.Done -> s.summary
+                    is UnpackProgressState.Error -> s.reason
+                    UnpackProgressState.Idle -> ""
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content,
+                )
+            }
+            if (state !is UnpackProgressState.Working) {
+                IconButton(
+                    onClick = host::dismissUnpackProgress,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("inventory_unpack_banner_dismiss"),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Dismiss unpack status", tint = content)
+                }
+            }
+        }
+    }
+}

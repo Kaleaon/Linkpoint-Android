@@ -172,4 +172,114 @@ class LocalGridServerTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test
+    fun agentUpdateAlignsHeadAndCameraWithBodyYawAndLocalGridMovesAlongHeading() = runBlocking {
+        val yawNorth = (kotlin.math.PI / 2.0).toFloat()
+        val agentId = java.util.UUID.randomUUID()
+        val sessionId = java.util.UUID.randomUUID()
+        val packet = Messages.agentUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            cameraX = 128f,
+            cameraY = 128f,
+            cameraZ = 25f,
+            controlFlags = app.linkpoint.core.net.AgentControl.AT_POS,
+            bodyYaw = yawNorth,
+        )
+        val reader = WireReader(packet.body)
+        reader.uuid(); reader.uuid()
+        val bodyRot = reader.vec3()
+        val headRot = reader.vec3()
+        reader.u8()
+        reader.vec3() // camera center
+        val camAt = reader.vec3()
+        val camLeft = reader.vec3()
+        assertEquals(kotlin.math.sin(yawNorth / 2f), bodyRot[2], 1e-4f)
+        assertEquals(bodyRot[2], headRot[2], 1e-4f)
+        assertEquals(0f, camAt[0], 1e-4f)
+        assertEquals(1f, camAt[1], 1e-4f)
+        assertEquals(-1f, camLeft[0], 1e-4f)
+        assertEquals(0f, camLeft[1], 1e-4f)
+
+        val directory = Files.createTempDirectory("linkpoint-local-grid-move").toFile()
+        val server = LocalGridServer(directory.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp()
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val result = LoginClient.login(http, LoginRequest(grid, "Walker Resident", "local", deviceId = "test-device"))
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 300
+                val target = InetAddress.getByName(result.simIp)
+                val sid = java.util.UUID.fromString(result.sessionId)
+                val aid = java.util.UUID.fromString(result.agentId)
+                var seq = 1
+                fun sendMsg(message: Outgoing) {
+                    val flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(seq++, flags, message.id, message.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, result.simPort))
+                }
+                sendMsg(Messages.useCircuitCode(result.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, result.circuitCode))
+
+                // Drain initial avatar spawn at (128, 128, 25)
+                var avatarObj: app.linkpoint.core.scene.SimObject? = null
+                val initDeadline = System.currentTimeMillis() + 3_000
+                val buf = ByteArray(65_507)
+                while (System.currentTimeMillis() < initDeadline && avatarObj == null) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            avatarObj = ObjectDecoder.decode(p.messageId, p.body)
+                                .filterIsInstance<ObjectChange.Full>()
+                                .map { it.obj }
+                                .firstOrNull { it.fullId == aid }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Initial avatar update missing", avatarObj != null)
+
+                // Face North (+Y) and move forward + fly up
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = app.linkpoint.core.net.AgentControl.AT_POS or
+                            app.linkpoint.core.net.AgentControl.UP_POS or
+                            app.linkpoint.core.net.AgentControl.FLY,
+                        bodyYaw = yawNorth,
+                    ),
+                )
+
+                var movedObj: app.linkpoint.core.scene.SimObject? = null
+                val moveDeadline = System.currentTimeMillis() + 3_000
+                while (System.currentTimeMillis() < moveDeadline && movedObj == null) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            movedObj = ObjectDecoder.decode(p.messageId, p.body)
+                                .filterIsInstance<ObjectChange.Full>()
+                                .map { it.obj }
+                                .firstOrNull { it.fullId == aid && it.position.y > 128.1f }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Avatar should advance along North (+Y) when facing yaw=pi/2", movedObj != null)
+                assertEquals(128f, movedObj!!.position.x, 0.05f)
+                assertTrue("Avatar Y should increase when walking North", movedObj.position.y > 128.2f)
+                assertTrue("Avatar Z should increase when flying up", movedObj.position.z > LocalGridServer.TERRAIN_HEIGHT + 1.1f)
+                assertEquals(kotlin.math.sin(yawNorth / 2f), movedObj.rotation.z, 0.02f)
+            }
+        } finally {
+            server.close()
+            directory.deleteRecursively()
+        }
+    }
 }

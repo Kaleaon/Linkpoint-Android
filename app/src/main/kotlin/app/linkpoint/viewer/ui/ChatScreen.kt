@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,9 +37,12 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.ViewerHost
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.clip
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -82,6 +86,9 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
 
+    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogsSheet by rememberSaveable { mutableStateOf(false) }
+
     Box(Modifier.fillMaxSize()) {
         if (liveAnnouncement.isNotBlank()) {
             Box(
@@ -91,6 +98,31 @@ fun ChatScreen(host: ViewerHost) {
             )
         }
         Column(Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PresenceStatusChip(
+                        host = host,
+                        onClick = { showPresenceDialog = true },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    ThemedHudChip(
+                        label = "Logs",
+                        icon = Icons.Filled.History,
+                        active = showLogsSheet,
+                        onClick = { showLogsSheet = true },
+                        modifier = Modifier.testTag("chat_open_logs_chip"),
+                    )
+                }
+            }
             SecondaryTabRow(selectedTabIndex = mode) {
                 Tab(mode == 0, { mode = 0 }, text = { Text("Local") }, modifier = Modifier.testTag("chat_tab_local"))
                 Tab(mode == 1, { mode = 1 }, text = { Text("Messages") }, modifier = Modifier.testTag("chat_tab_messages"))
@@ -102,6 +134,19 @@ fun ChatScreen(host: ViewerHost) {
                 else -> GroupsChat(host, groupTarget)
             }
         }
+    }
+
+    if (showPresenceDialog) {
+        PresenceSettingsDialog(
+            host = host,
+            onDismiss = { showPresenceDialog = false },
+        )
+    }
+    if (showLogsSheet) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showLogsSheet = false },
+        )
     }
 }
 
@@ -123,19 +168,60 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
         )
-        ThemedSwitchRow(
-            title = "Shout",
-            checked = shout,
-            onCheckedChange = { shout = it },
-            modifier = Modifier
-                .padding(horizontal = 12.dp)
-                .testTag("chat_shout_switch"),
-        )
+        val cs = MaterialTheme.colorScheme
+        val layout = LocalLinkpointLayout.current
         Composer(
             text = text,
             onText = { text = it },
-            hint = if (shout) "Shout to nearby region (or /tp, /home, /follow…)" else "Say something nearby (or /tp, /home, /follow…)",
+            hint = if (shout) "Shout to region (or /tp, /home…)" else "Say nearby (or /tp, /home…)",
             onFocusChange = { host.worldInput.textInputFocused = it },
+            leadingControl = {
+                val pillShape = MaterialTheme.shapes.small
+                val pillBg = if (shout) cs.tertiaryContainer else cs.surfaceContainerHigh
+                val pillFg = if (shout) cs.onTertiaryContainer else cs.onSurfaceVariant
+                val pillBorder = if (shout) cs.tertiary else cs.outlineVariant
+                Surface(
+                    shape = pillShape,
+                    color = pillBg,
+                    border = BorderStroke(layout.borderWidth, pillBorder),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(pillShape)
+                        .clickable(
+                            role = Role.Switch,
+                            onClickLabel = if (shout) "Switch to Say range" else "Switch to Shout range",
+                            onClick = { shout = !shout },
+                        )
+                        .semantics {
+                            contentDescription = if (shout) {
+                                "Shout mode enabled. Tap to switch to Say."
+                            } else {
+                                "Say mode enabled. Tap to switch to Shout."
+                            }
+                        }
+                        .testTag("chat_shout_switch"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Campaign,
+                            contentDescription = null,
+                            tint = pillFg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (shout) "Shout" else "Say",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (shout) FontWeight.Bold else FontWeight.Medium,
+                            color = pillFg,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            },
         ) {
             val defaultRange = if (shout) LocalChatRange.SHOUT else LocalChatRange.SAY
             if (dispatchChatOrSlashCommand(host, text, defaultRange, scope)) {
@@ -617,6 +703,7 @@ private fun Composer(
     onText: (String) -> Unit,
     hint: String,
     onFocusChange: (Boolean) -> Unit = {},
+    leadingControl: (@Composable () -> Unit)? = null,
     onSend: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -639,12 +726,20 @@ private fun Composer(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                leadingControl?.invoke()
                 OutlinedTextField(
                     value = text,
                     onValueChange = onText,
-                    label = { Text(hint) },
+                    placeholder = {
+                        Text(
+                            text = hint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    shape = MaterialTheme.shapes.medium,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
                         onSend = {
