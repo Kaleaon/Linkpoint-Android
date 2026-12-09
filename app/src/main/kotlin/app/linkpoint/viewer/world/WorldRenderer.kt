@@ -306,10 +306,10 @@ class WorldRenderer(
      */
     private var appliedSunShadowOptions: SunShadowOptions? = null
     private var appliedSunShadowCaster: Boolean? = null
-    private var appliedGlowBloom: GlowBloomOptions? = null
+    private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
+    private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
-    private var lastAppliedFogHash: Int = 0
     private var viewportWidth = 1
     private var viewportHeight = 1
     private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
@@ -345,9 +345,14 @@ class WorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
+                dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
-                environmentRenderer.setLayerVisibility(showSky = value.showSky, showWater = value.showWater)
+                environmentRenderer.setLayerVisibility(
+                    showSky = value.showSky,
+                    showWater = value.showWater,
+                    showCloudsAndStars = value.showCloudsAndStars,
+                )
             }
         }
     /** When true, taps on the 3D viewport cast a multi-hit diagnostic ray including self avatar & attachments. */
@@ -658,7 +663,10 @@ class WorldRenderer(
         if (!dynamicResDirty) return
         dynamicResDirty = false
         val profile = WorldRenderOptimization.resolveRenderResolutionProfile(
-            dynamicResolutionEnabled = dynamicResolutionEnabled,
+            dynamicResolutionEnabled = FilamentRenderPolicy.resolveDynamicResolutionEnabled(
+                userEnabled = dynamicResolutionEnabled,
+                filter = renderDebugFilter,
+            ),
             drawDistanceMeters = drawDistanceMeters,
             maxDrawnObjects = maxDrawnObjects,
             batterySaverEnabled = batterySaverEnabled,
@@ -1206,7 +1214,24 @@ class WorldRenderer(
         )
         latestAuroraFrame = auroraFrame
         val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null
-        environmentRenderer.updateAurora(auroraFrame, elapsedSeconds, safeAspect, showSkyLayer)
+        val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
+            rawStrength = auroraFrame.auroraStrength,
+            showSky = showSkyLayer,
+            filter = renderDebugFilter,
+        )
+        val effectiveGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
+            rawStrength = auroraFrame.godRaysStrength,
+            showSky = showSkyLayer,
+            filter = renderDebugFilter,
+        )
+        environmentRenderer.updateAurora(
+            aurora = auroraFrame,
+            timeSeconds = elapsedSeconds,
+            aspect = safeAspect,
+            showSky = showSkyLayer,
+            effectiveAuroraStrength = effectiveAuroraStrength,
+            effectiveGodRaysStrength = effectiveGodRaysStrength,
+        )
         syncGlow()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
@@ -3233,21 +3258,25 @@ class WorldRenderer(
      * must not tone-map twice. Off restores the post-processing-off view.
      */
     private fun syncGlow() {
-        val aurora = latestAuroraFrame
-        val scaledStrength = ((aurora?.bloomStrength ?: auroraSettings.bloomStrength) * 0.65f).coerceIn(0f, 1f)
-        val bloomOn = glowOn && auroraSettings.bloomStrength > 0.01f
-        val options = resolveGlowBloom(bloomOn, GlowSettings(strength = scaledStrength))
-        if (appliedGlowBloom == options) return
-        appliedGlowBloom = options
-        if (options.enabled) {
+        val plan = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = glowOn,
+            auroraSettings = auroraSettings,
+            auroraFrame = latestAuroraFrame,
+            filter = renderDebugFilter,
+        )
+        if (appliedPostProcessPlan == plan) return
+        appliedPostProcessPlan = plan
+        if (plan.bloomEnabled && plan.postProcessingEnabled) {
             view.setToneMapping(View.ToneMapping.LINEAR)
             val bloom = View.BloomOptions()
             bloom.enabled = true
-            bloom.strength = options.strength
-            bloom.resolution = options.resolution
-            bloom.levels = options.levels
-            bloom.threshold = options.threshold
-            bloom.blendMode = if (options.blendAdditive) View.BloomOptions.BlendMode.ADD
+            bloom.strength = plan.bloomStrength
+            bloom.resolution = plan.bloomResolution
+            bloom.levels = plan.bloomLevels
+            bloom.threshold = plan.bloomThreshold
+            bloom.highlight = plan.bloomHighlightClamp
+            bloom.lensFlare = plan.bloomLensFlare
+            bloom.blendMode = if (plan.bloomAdditive) View.BloomOptions.BlendMode.ADD
                 else View.BloomOptions.BlendMode.INTERPOLATE
             view.setBloomOptions(bloom)
             view.isPostProcessingEnabled = true
@@ -3260,34 +3289,27 @@ class WorldRenderer(
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
-        val enabled = aurora.fogDensity > 0.0005f
-        val quantizedDensity = (aurora.fogDensity * 1000f).roundToInt()
-        val quantizedFalloff = (aurora.fogHeightFalloff * 1000f).roundToInt()
-        val quantizedR = (aurora.fogHorizonColor[0] * 100f).roundToInt()
-        val quantizedG = (aurora.fogHorizonColor[1] * 100f).roundToInt()
-        val quantizedB = (aurora.fogHorizonColor[2] * 100f).roundToInt()
-        val sig = (((if (enabled) 1 else 0) * 31 + quantizedDensity) * 31 + quantizedFalloff) * 31 +
-            ((quantizedR * 31 + quantizedG) * 31 + quantizedB) + (if (aurora.underwater) 997 else 0)
-        if (sig == lastAppliedFogHash) return
-        lastAppliedFogHash = sig
+        val plan = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame = aurora,
+            drawDistanceMeters = drawDistanceMeters,
+            cameraFar = CAMERA_FAR,
+            filter = renderDebugFilter,
+        )
+        if (appliedViewFogPlan == plan) return
+        appliedViewFogPlan = plan
         val fog = View.FogOptions()
-        fog.enabled = enabled
-        if (enabled) {
-            fog.distance = if (aurora.underwater) 2.5f else 28f
-            fog.cutOffDistance = (drawDistanceMeters * 1.15f).coerceAtMost(CAMERA_FAR - 40f)
-            fog.maximumOpacity = if (aurora.underwater) 0.88f else (aurora.fogDensity * 20f).coerceIn(0.05f, 0.72f)
-            fog.density = if (aurora.underwater) (aurora.fogDensity * 0.06f).coerceIn(0.01f, 0.25f)
-                else (aurora.fogDensity * 0.45f).coerceIn(0.001f, 0.05f)
-            fog.height = camPos[2]
-            fog.heightFalloff = aurora.fogHeightFalloff
-            fog.inScatteringStart = if (aurora.underwater) 0f else 18f
-            fog.inScatteringSize = if (aurora.underwater) -1f else 24f
-            fog.fogColorFromIbl = dynamicSkyIbl && !aurora.underwater
-            fog.color = floatArrayOf(
-                aurora.fogHorizonColor[0],
-                aurora.fogHorizonColor[1],
-                aurora.fogHorizonColor[2],
-            )
+        fog.enabled = plan.enabled
+        if (plan.enabled) {
+            fog.distance = plan.distance
+            fog.cutOffDistance = plan.cutOffDistance
+            fog.maximumOpacity = plan.maximumOpacity
+            fog.density = plan.density
+            fog.height = plan.height
+            fog.heightFalloff = plan.heightFalloff
+            fog.inScatteringStart = plan.inScatteringStart
+            fog.inScatteringSize = plan.inScatteringSize
+            fog.fogColorFromIbl = plan.fogColorFromIbl
+            fog.color = floatArrayOf(plan.colorR, plan.colorG, plan.colorB)
         }
         view.setFogOptions(fog)
     }
@@ -3748,6 +3770,33 @@ class WorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val me = session.selfId
         val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
+        val postPlan = appliedPostProcessPlan ?: FilamentRenderPolicy.resolvePostProcess(
+            glowOn = glowOn,
+            auroraSettings = auroraSettings,
+            auroraFrame = latestAuroraFrame,
+            filter = renderDebugFilter,
+        )
+        val fogPlan = appliedViewFogPlan
+        val pipelineTelemetry = RenderPipelineTelemetry(
+            backendLabel = stats.engineLabel,
+            postProcessingEnabled = postPlan.postProcessingEnabled,
+            toneMapping = postPlan.toneMappingLabel,
+            bloomEnabled = postPlan.bloomEnabled,
+            bloomStrength = postPlan.bloomStrength,
+            bloomLevels = postPlan.bloomLevels,
+            bloomHighlightClamp = postPlan.bloomHighlightClamp,
+            viewFogEnabled = fogPlan?.enabled == true,
+            viewFogIblColor = fogPlan?.fogColorFromIbl == true,
+            dynamicResolutionEnabled = FilamentRenderPolicy.resolveDynamicResolutionEnabled(
+                userEnabled = dynamicResolutionEnabled,
+                filter = renderDebugFilter,
+            ),
+            maxRenderScalePercent = stats.maxRenderScalePercent,
+            auroraSkyActive = environmentRenderer.isAuroraSkyActive,
+            godRaysActive = environmentRenderer.isGodRaysActive,
+            godRaysStrength = environmentRenderer.activeGodRaysStrength,
+            refractionPassActive = refractionPass.texture != null,
+        )
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,
             drawn = toDiagnosticDrawnMap(),
@@ -3776,6 +3825,7 @@ class WorldRenderer(
             includeMeshIntegrityCheck = includeMeshIntegrityCheck,
             includeAllRegionObjects = includeAllRegionObjects,
             extraFaceBuilder = ::buildFilamentFacesDiag,
+            pipelineTelemetry = pipelineTelemetry,
         )
     }
 

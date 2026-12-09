@@ -5,7 +5,7 @@ material {
     blending : add,
     culling : none,
     depthWrite : false,
-    depthCulling : false,
+    depthCulling : true,
     vertexDomain : device,
     variables : [
         direction
@@ -22,8 +22,10 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         material.direction = vec4(getPosition().xyz, 0.0);
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz, 1.0);
-        material.worldPosition = clip.xyww;
+        // Follow camera on a 1050m sky dome (< CAMERA_FAR = 1100m) via Filament's projection matrix
+        // so foreground geometry cleanly occludes sky aurora on both GLES and Vulkan.
+        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz * 1050.0, 1.0);
+        material.worldPosition = clip;
     }
 }
 
@@ -33,8 +35,7 @@ fragment {
         vec3 d = normalize(variable_direction.xyz);
         float elev = clamp(d.z, 0.0, 1.0);
         if (elev <= 0.05 || materialParams.uAuroraStrength <= 0.005) {
-            material.baseColor = vec4(0.0);
-            return;
+            discard;
         }
         vec2 auv = d.xy / (elev + 0.32);
         float phase = materialParams.uAuroraPhase;

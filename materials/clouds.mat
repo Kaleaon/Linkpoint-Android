@@ -22,7 +22,7 @@ material {
     blending : transparent,
     culling : none,
     depthWrite : false,
-    depthCulling : false,
+    depthCulling : true,
     vertexDomain : device,
     variables : [
         direction
@@ -57,9 +57,9 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         material.direction = vec4(getPosition().xyz, 0.0);
-        // follow the camera, then pin to the far plane (z = w) so the dome only fills untouched pixels
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz, 1.0);
-        material.worldPosition = clip.xyww;
+        // follow the camera on a 1050m sky dome (< CAMERA_FAR = 1100m) via Filament's projection matrix so depth testing is exact on both GLES and Vulkan
+        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz * 1050.0, 1.0);
+        material.worldPosition = clip;
     }
 }
 
@@ -182,6 +182,10 @@ fragment {
         vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
         color = clamp(color, vec3(0.0), vec3(1.0));
         color *= 2.0;
-        material.baseColor = vec4(toneMapSky(color), alpha1);
+        if (alpha1 <= 0.001) {
+            discard;
+        }
+        vec3 mapped = toneMapSky(color);
+        material.baseColor = vec4(mapped * alpha1, alpha1);
     }
 }

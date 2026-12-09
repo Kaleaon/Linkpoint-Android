@@ -537,20 +537,22 @@ fun RadarScreen(host: ViewerHost) {
                 )
             }
             val radarShape = when (navChrome) {
-                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> MaterialTheme.shapes.medium
+                NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> MaterialTheme.shapes.medium
                 else -> MaterialTheme.shapes.small
             }
             val radarSurfaceColor = when (navChrome) {
-                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> cs.background
-                NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.78f)
-                NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
+                NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.WINAMP_CLASSIC -> cs.background
+                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.78f)
+                NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
+                NavChrome.M3_EXPRESSIVE, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
                 else -> cs.surfaceContainerLow
             }
             val radarBorder = when (navChrome) {
-                NavChrome.PIP_BOY -> BorderStroke(1.5.dp, primary.copy(alpha = 0.78f))
+                NavChrome.PIP_BOY, NavChrome.WINAMP_CLASSIC -> BorderStroke(1.5.dp, primary.copy(alpha = 0.78f))
                 NavChrome.STARGATE_COMMAND -> BorderStroke(1.5.dp, primary.copy(alpha = 0.58f))
-                NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, onSurface.copy(alpha = 0.22f))
-                NavChrome.M3_EXPRESSIVE -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
+                NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
+                NavChrome.PSP_XMB -> BorderStroke(1.dp, primary.copy(alpha = 0.42f))
+                NavChrome.M3_EXPRESSIVE, NavChrome.MAC_AQUA -> BorderStroke(1.25.dp, primary.copy(alpha = 0.45f))
                 else -> BorderStroke(1.dp, outline)
             }
             Surface(
@@ -746,6 +748,27 @@ fun RadarScreen(host: ViewerHost) {
                                     center = scopeCenter,
                                     style = Stroke(width = 2f),
                                 )
+                            }
+                            NavChrome.WINAMP_CLASSIC -> {
+                                // Sunken LED oscilloscope grid lines + crisp phosphor perimeter
+                                val step = 8
+                                for (i in 1 until step) {
+                                    val x = size.width * (i / step.toFloat())
+                                    val y = size.height * (i / step.toFloat())
+                                    drawLine(primary.copy(alpha = 0.14f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                                    drawLine(primary.copy(alpha = 0.14f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                                }
+                                drawCircle(primary.copy(alpha = 0.55f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 1.5f))
+                            }
+                            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
+                                // Glossy optical concentric glass rings
+                                drawCircle(primary.copy(alpha = 0.20f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 3.5f))
+                                drawCircle(Color.White.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
+                            }
+                            NavChrome.PSP_XMB -> {
+                                // Luminous minimal orbital rings
+                                drawCircle(primary.copy(alpha = 0.42f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 1.25f))
+                                drawCircle(primary.copy(alpha = 0.22f), radius = scopeRadius * 0.5f, center = scopeCenter, style = Stroke(width = 1f))
                             }
                             else -> Unit
                         }

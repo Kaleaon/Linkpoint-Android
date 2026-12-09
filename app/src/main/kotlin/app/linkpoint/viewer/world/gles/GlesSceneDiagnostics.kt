@@ -172,6 +172,7 @@ internal object GlesSceneDiagnostics {
         materialStatuses: List<MaterialCompileRecord>,
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
+        pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
     ): SceneDiagnosticsSnapshot {
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,
@@ -202,6 +203,7 @@ internal object GlesSceneDiagnostics {
             sculpts = sculpts,
             includeMeshIntegrityCheck = includeMeshIntegrityCheck,
             includeAllRegionObjects = includeAllRegionObjects,
+            pipelineTelemetry = pipelineTelemetry,
         )
     }
 

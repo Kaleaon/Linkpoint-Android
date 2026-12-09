@@ -36,11 +36,31 @@ enum class NavChrome {
     PIP_BOY,
     /** Stargate Command chevron console with 7-chevron telemetry strip and angular tactical framing. */
     STARGATE_COMMAND,
-    /** Translucent floating Liquid Glass capsule dock with specular hairline rims and airy pill radii. */
+    /** Translucent floating Liquid Glass capsule dock with AGSL refractive shaders and frosted panels. */
     LIQUID_GLASS,
     /** Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography. */
     M3_EXPRESSIVE,
+    /** Classic Winamp beveled gunmetal player with sunken LED readout, live spectrum EQ, and transport dock. */
+    WINAMP_CLASSIC,
+    /** Authentic Windows 95/98 chiseled 3D beveled desktop chrome with titlebars and bottom Start taskbar. */
+    WIN95_CLASSIC,
+    /** Late-2000s Frutiger Aero glossy wet-glass panels, 48% specular horizon reflection, and glowing orb taskbar. */
+    FRUTIGER_AERO,
+    /** PlayStation PSP XMB minimalist cross-media bar floating over animated undulating silk wave ribbons. */
+    PSP_XMB,
+    /** Classic Mac OS X Aqua brushed pinstripe chrome, left traffic-light gel controls, and floating glass dock. */
+    MAC_AQUA,
 }
+
+/** True when this layout pack utilizes frosted backdrop blur, refractive AGSL shaders, or animated glass atmosphere. */
+fun NavChrome.supportsGlassEffects(): Boolean = this in setOf(
+    NavChrome.LIQUID_GLASS,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.MAC_AQUA,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.PSP_XMB,
+)
 
 /**
  * Immutable structural geometry & typography contract for a layout pack.
@@ -238,7 +258,7 @@ object LayoutPacks {
     val LIQUID_GLASS = LayoutPack(
         key = "liquid_glass",
         name = "Liquid Glass",
-        subtitle = "Frosted floating capsule dock, specular rims & airy depth",
+        subtitle = "Frosted refractive AGSL glass capsules, specular rims & HUD lenses",
         navChrome = NavChrome.LIQUID_GLASS,
         cornerSmall = 16.dp,
         cornerMedium = 22.dp,
@@ -269,18 +289,110 @@ object LayoutPacks {
         headerLetterSpacing = 0.1f,
     )
 
+    val WINAMP = LayoutPack(
+        key = "winamp",
+        name = "Winamp Classic",
+        subtitle = "3D beveled gunmetal chassis, LED spectrum EQ & transport dock",
+        navChrome = NavChrome.WINAMP_CLASSIC,
+        cornerSmall = 0.dp,
+        cornerMedium = 1.dp,
+        cornerLarge = 2.dp,
+        borderWidth = 1.5.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = true,
+        displayFontFamily = FontFamily.Monospace,
+        bodyFontFamily = FontFamily.Monospace,
+        spacingUnit = 8.dp,
+        headerLetterSpacing = 1.1f,
+    )
+
+    val WIN95 = LayoutPack(
+        key = "win95",
+        name = "Windows 95",
+        subtitle = "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
+        navChrome = NavChrome.WIN95_CLASSIC,
+        cornerSmall = 0.dp,
+        cornerMedium = 0.dp,
+        cornerLarge = 0.dp,
+        borderWidth = 1.5.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 8.dp,
+        headerLetterSpacing = 0.0f,
+    )
+
+    val FRUTIGER_AERO = LayoutPack(
+        key = "frutiger_aero",
+        name = "Frutiger Aero",
+        subtitle = "Glossy wet-glass sheen, aurora glow & Vista/7 luminous dock",
+        navChrome = NavChrome.FRUTIGER_AERO,
+        cornerSmall = 10.dp,
+        cornerMedium = 14.dp,
+        cornerLarge = 18.dp,
+        borderWidth = 1.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 10.dp,
+        headerLetterSpacing = 0.2f,
+    )
+
+    val PSP_XMB = LayoutPack(
+        key = "psp_xmb",
+        name = "PSP XMB",
+        subtitle = "Cross-Media icon bar floating over animated silk wave ribbons",
+        navChrome = NavChrome.PSP_XMB,
+        cornerSmall = 8.dp,
+        cornerMedium = 12.dp,
+        cornerLarge = 16.dp,
+        borderWidth = 0.75.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 10.dp,
+        headerLetterSpacing = 0.45f,
+    )
+
+    val MAC_AQUA = LayoutPack(
+        key = "mac_aqua",
+        name = "Mac OS Aqua",
+        subtitle = "Brushed pinstripe chrome, traffic-light gels & floating glass dock",
+        navChrome = NavChrome.MAC_AQUA,
+        cornerSmall = 8.dp,
+        cornerMedium = 12.dp,
+        cornerLarge = 16.dp,
+        borderWidth = 1.dp,
+        useVoidBackground = false,
+        uppercaseHeaders = false,
+        displayFontFamily = FontFamily.SansSerif,
+        bodyFontFamily = FontFamily.SansSerif,
+        spacingUnit = 10.dp,
+        headerLetterSpacing = 0.15f,
+    )
+
     val ALL: List<LayoutPack> = listOf(
         POLISHED, TERMINAL, LCARS, METRO, RULE_RAIL, PRESS, ORBITAL, COMPACT,
         PIP_BOY, STARGATE, LIQUID_GLASS, M3_EXPRESSIVE,
+        WINAMP, WIN95, FRUTIGER_AERO, PSP_XMB, MAC_AQUA,
     )
     val DEFAULT: LayoutPack = POLISHED
 
-    /** Curated signature combinations from linkpoint-design for one-tap preview & selection. */
+    /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
         FeaturedDesignCombo("pipboy_3000", "Pip-Boy 3000", PIP_BOY.key, "pipboy_green"),
         FeaturedDesignCombo("mojave_amber", "Mojave Amber", PIP_BOY.key, "pipboy_amber"),
+        FeaturedDesignCombo("metro_zune_hd", "Zune Metro", METRO.key, "metro_zune"),
+        FeaturedDesignCombo("winamp_classic_combo", "Winamp 2.x", WINAMP.key, "winamp_classic"),
+        FeaturedDesignCombo("win95_desktop", "Windows 95", WIN95.key, "win95_classic"),
+        FeaturedDesignCombo("frutiger_aero_glass", "Frutiger Aero", FRUTIGER_AERO.key, "aero_aurora"),
+        FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
+        FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
-        FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
         FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
     )
@@ -301,15 +413,21 @@ object LayoutPacks {
         val bf = pack.bodyFontFamily
         val tracking = pack.headerLetterSpacing.sp
         val headlineWeight = when (pack.navChrome) {
-            NavChrome.TOP_PIVOT -> FontWeight.Light
+            NavChrome.TOP_PIVOT, NavChrome.PSP_XMB -> FontWeight.Light
             NavChrome.LCARS_SPLIT_FRAME,
             NavChrome.BOTTOM_TERMINAL,
             NavChrome.ORBITAL_HUD,
             NavChrome.PIP_BOY,
             NavChrome.STARGATE_COMMAND,
             NavChrome.M3_EXPRESSIVE,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.WIN95_CLASSIC,
             -> FontWeight.Bold
-            NavChrome.BOTTOM_EDITORIAL, NavChrome.LIQUID_GLASS -> FontWeight.SemiBold
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.LIQUID_GLASS,
+            NavChrome.FRUTIGER_AERO,
+            NavChrome.MAC_AQUA,
+            -> FontWeight.SemiBold
             else -> FontWeight.SemiBold
         }
         return Typography(
@@ -352,8 +470,8 @@ data class FeaturedDesignCombo(
 
 /**
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
- * repo's explicit FAMILIES table (palettes.js) — D220 + full 51-palette parity
- * (TERMINAL 16 / CONSOLE 12 / METAL 12 / DAYLIGHT 11). Light keys fall through
+ * repo's explicit FAMILIES table (palettes.js) — D220 + 5 classic app palettes
+ * (TERMINAL 17 / CONSOLE 13 / METAL 13 / DAYLIGHT 13 = 56). Light keys fall through
  * to DAYLIGHT; anything unlisted defaults to METAL & JEWEL.
  */
 fun PaletteDef.family(): PaletteFamily = when {
@@ -362,11 +480,12 @@ fun PaletteDef.family(): PaletteFamily = when {
         "ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor",
         "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark",
         "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice",
+        "winamp_classic",
     ) -> PaletteFamily.TERMINAL_NEON
     key in setOf(
         "lcars", "amber", "crimson", "obsidian_copper", "lcars_tng",
         "stargate_atlantis", "stargate_sg1", "forest", "royalb",
-        "pipboy_amber", "lcars_picard", "stargate_destiny",
+        "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora",
     ) -> PaletteFamily.CONSOLE_AMBER
     else -> PaletteFamily.METAL_JEWEL
 }

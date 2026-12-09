@@ -539,6 +539,7 @@ fun WorldDiagnosticsPanel(
             )
             DiagnosticsTab.LAYERS -> LayersTabContent(
                 host = host,
+                snapshot = snapshot,
                 filter = filter,
                 onUpdateFilter = onUpdateFilter,
             )
@@ -763,9 +764,12 @@ private fun ObjectsTabContent(
 @Composable
 private fun LayersTabContent(
     host: ViewerHost,
+    snapshot: SceneDiagnosticsSnapshot?,
     filter: RenderDebugFilter,
     onUpdateFilter: ((RenderDebugFilter) -> RenderDebugFilter) -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val telemetry = snapshot?.pipelineTelemetry
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -774,6 +778,57 @@ private fun LayersTabContent(
             .testTag("diag_layers_list"),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        if (telemetry != null) {
+            Surface(
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("diag_pipeline_telemetry_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Pipeline · ${telemetry.backendLabel}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = buildString {
+                            append("Post-process: ")
+                            append(if (telemetry.postProcessingEnabled) "ON (${telemetry.toneMapping})" else "OFF")
+                            append(" · Bloom: ")
+                            if (telemetry.bloomEnabled) {
+                                append(String.format(Locale.US, "%.2f (L%d, clamp %.1f)", telemetry.bloomStrength, telemetry.bloomLevels, telemetry.bloomHighlightClamp))
+                            } else {
+                                append("OFF")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = buildString {
+                            append("View Fog: ")
+                            append(if (telemetry.viewFogEnabled) "ON" else "OFF")
+                            append(" · DynRes: ")
+                            append(if (telemetry.dynamicResolutionEnabled) "ON (${telemetry.maxRenderScalePercent}%)" else "OFF")
+                            append(" · Aurora: ")
+                            append(if (telemetry.auroraSkyActive) "ON" else "OFF")
+                            append(" · Rays: ")
+                            append(if (telemetry.godRaysActive) String.format(Locale.US, "%.2f", telemetry.godRaysStrength) else "OFF")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         ThemedSectionTitle("Self & Avatars")
         ThemedSwitchRow(
             title = "Hide Self in Mouselook",
@@ -848,10 +903,54 @@ private fun LayersTabContent(
             modifier = Modifier.testTag("diag_layer_water"),
         )
         ThemedSwitchRow(
-            title = "Show Sky, Clouds & Stars",
+            title = "Show Sky Dome",
             checked = filter.showSky,
             onCheckedChange = { next -> onUpdateFilter { it.copy(showSky = next) } },
             modifier = Modifier.testTag("diag_layer_sky"),
+        )
+
+        ThemedSectionTitle("Filament Post-Processing & Passes", modifier = Modifier.padding(top = 6.dp))
+        ThemedSwitchRow(
+            title = "Show Clouds & Stars",
+            summary = "Isolates procedural sky clouds and starfield dome overlays",
+            checked = filter.showCloudsAndStars,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showCloudsAndStars = next) } },
+            modifier = Modifier.testTag("diag_layer_clouds_stars"),
+        )
+        ThemedSwitchRow(
+            title = "Show Sky Aurora Curtains",
+            summary = "Toggles additive twilight and night sky aurora overlay",
+            checked = filter.showSkyAurora,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showSkyAurora = next) } },
+            modifier = Modifier.testTag("diag_layer_sky_aurora"),
+        )
+        ThemedSwitchRow(
+            title = "Show Crepuscular God Rays",
+            summary = "Toggles radial sun and moon light shafts pass",
+            checked = filter.showGodRays,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showGodRays = next) } },
+            modifier = Modifier.testTag("diag_layer_god_rays"),
+        )
+        ThemedSwitchRow(
+            title = "Filament Bloom & Post-Process",
+            summary = "Toggles HDR bloom and Filament post-processing stage",
+            checked = filter.showFilamentBloom,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showFilamentBloom = next) } },
+            modifier = Modifier.testTag("diag_layer_filament_bloom"),
+        )
+        ThemedSwitchRow(
+            title = "Filament View Fog (Experimental)",
+            summary = "Off by default on Z-up worlds; enables flat distance-only Filament fog",
+            checked = filter.showFilamentViewFog,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(showFilamentViewFog = next) } },
+            modifier = Modifier.testTag("diag_layer_filament_view_fog"),
+        )
+        ThemedSwitchRow(
+            title = "Dynamic Resolution Scaling",
+            summary = "Allows adaptive viewport scaling under GPU load",
+            checked = filter.enableDynamicResolution,
+            onCheckedChange = { next -> onUpdateFilter { it.copy(enableDynamicResolution = next) } },
+            modifier = Modifier.testTag("diag_layer_dynamic_resolution"),
         )
     }
 }

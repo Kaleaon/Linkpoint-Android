@@ -5,7 +5,7 @@ material {
     blending : add,
     culling : none,
     depthWrite : false,
-    depthCulling : false,
+    depthCulling : true,
     flipUV : false,
     vertexDomain : device,
     requires : [
@@ -23,7 +23,10 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         vec4 p = getPosition();
-        material.worldPosition = vec4(p.xy, 0.0, 1.0);
+        // Compute exact clip-space depth at 1050m (< CAMERA_FAR = 1100m) from Filament's active
+        // projection matrix so opaque world geometry occludes god rays on both GLES and Vulkan.
+        vec4 farClip = getClipFromViewMatrix() * vec4(0.0, 0.0, -1050.0, 1.0);
+        material.worldPosition = vec4(p.xy, farClip.z / farClip.w, 1.0);
     }
 }
 
@@ -31,8 +34,7 @@ fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         if (materialParams.uRayStrength <= 0.005) {
-            material.baseColor = vec4(0.0);
-            return;
+            discard;
         }
         vec2 uv = getUV0();
         vec2 delta = uv - materialParams.uSunScreenPos;
@@ -45,10 +47,13 @@ fragment {
         float shafts2 = sin(angle * 23.0 - t * 0.15 + 1.3) * 0.5 + 0.5;
         float shafts3 = cos(angle * 7.0 + t * 0.09) * 0.5 + 0.5;
         float rayPattern = pow(shafts1 * 0.45 + shafts2 * 0.35 + shafts3 * 0.20, 2.2);
-        float radialDecay = exp(-dist * 2.15) * (0.45 + 0.95 * rayPattern);
-        float coreGlow = exp(-dist * 7.5) * 0.42;
+        float radialDecay = exp(-dist * 2.45) * (0.35 + 0.90 * rayPattern);
+        float coreGlow = exp(-dist * 9.0) * 0.24;
         float verticalMask = smoothstep(0.0, 0.28, uv.y + 0.15);
-        float intensity = clamp((radialDecay + coreGlow) * verticalMask * materialParams.uRayStrength * 0.52, 0.0, 0.85);
+        float intensity = clamp((radialDecay + coreGlow) * verticalMask * materialParams.uRayStrength * 0.42, 0.0, 0.45);
+        if (intensity <= 0.002) {
+            discard;
+        }
         material.baseColor = vec4(materialParams.uRayColor * intensity, intensity);
     }
 }

@@ -55,6 +55,9 @@ val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
 /** Whether the optional Pip-Boy CRT scanline & phosphor vignette overlay is active. */
 val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 
+/** Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled. */
+val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
+
 private fun PaletteDef.color(k: String) = Color(c.getValue(k))
 
 /**
@@ -244,6 +247,7 @@ fun LinkpointTheme(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
     crtEffectsEnabled: Boolean = true,
+    glassEffectsEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scheme = remember(palette.key, layout.key) { buildLinkpointColorScheme(palette, layout) }
@@ -268,6 +272,7 @@ fun LinkpointTheme(
         LocalLinkpoint provides extra,
         LocalLinkpointLayout provides layout,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
+        LocalGlassEffectsEnabled provides glassEffectsEnabled,
     ) {
         MaterialTheme(
             colorScheme = scheme,

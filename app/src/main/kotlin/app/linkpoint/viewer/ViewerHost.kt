@@ -343,6 +343,8 @@ class ViewerHost(
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
+    /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
+    val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
     /** Set when the resident picks someone to message; the chat screen opens that conversation. */
@@ -939,6 +941,11 @@ class ViewerHost(
     fun setCrtEffectsEnabled(enabled: Boolean) {
         prefs.crtEffectsEnabled = enabled
         crtEffectsEnabled.value = enabled
+    }
+
+    fun setGlassEffectsEnabled(enabled: Boolean) {
+        prefs.glassEffectsEnabled = enabled
+        glassEffectsEnabled.value = enabled
     }
 
     fun setDynamicSkyIbl(on: Boolean) { prefs.dynamicSkyIbl = on; dynamicSkyIbl.value = on }

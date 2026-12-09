@@ -150,10 +150,10 @@ class Materials(private val engine: Engine, private val context: Context) {
     val water = load("water")
     /** The water surface seen from below, compiled from materials/underwater.mat (design §6, water bullet; session 249, E-4). */
     val underwater = load("underwater")
-    /** Procedural cloud layer on the sky dome, compiled from materials/clouds.mat (design §6, clouds). */
-    val clouds = load("clouds")
-    /** Star field on the sky dome, compiled from materials/stars.mat (design §6, stars — W-1, session 211). */
-    val stars = load("stars")
+    /** Procedural cloud layer on the sky dome (mobile-compiled override fixes reversed-Z depth & premultiplied alpha). */
+    val clouds = MobileMaterialCompiler.loadOrCompile(engine, context, "clouds", preferSourceOverAsset = true) ?: load("clouds")
+    /** Star field on the sky dome (mobile-compiled override fixes reversed-Z far-plane depth culling). */
+    val stars = MobileMaterialCompiler.loadOrCompile(engine, context, "stars", preferSourceOverAsset = true) ?: load("stars")
     /** Additive pulsing 3D beacon shader compiled natively on mobile via filamat-android (cached as .filamat). */
     val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
     /** GPU-skinned PBR lit material compiled natively on mobile via filamat-android (cached as .filamat). */

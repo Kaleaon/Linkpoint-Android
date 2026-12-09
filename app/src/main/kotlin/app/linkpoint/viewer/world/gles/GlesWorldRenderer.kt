@@ -335,6 +335,23 @@ class GlesWorldRenderer(
             materialStatuses = shaders?.compileRecords().orEmpty(),
             includeMeshIntegrityCheck = includeMeshIntegrityCheck,
             includeAllRegionObjects = includeAllRegionObjects,
+            pipelineTelemetry = app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
+                backendLabel = if (glContext.isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
+                postProcessingEnabled = glowOn,
+                toneMapping = if (glowOn) "ACES" else "DIRECT",
+                bloomEnabled = glowOn && renderDebugFilter.showFilamentBloom,
+                bloomStrength = if (glowOn) auroraSettings.bloomStrength else 0f,
+                bloomLevels = if (glowOn) 2 else 0,
+                bloomHighlightClamp = 1f,
+                viewFogEnabled = false,
+                viewFogIblColor = false,
+                dynamicResolutionEnabled = false,
+                maxRenderScalePercent = 100,
+                auroraSkyActive = renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
+                godRaysActive = renderDebugFilter.showSky && renderDebugFilter.showGodRays && auroraSettings.godRaysEnabled,
+                godRaysStrength = if (renderDebugFilter.showGodRays) auroraSettings.godRaysIntensity else 0f,
+                refractionPassActive = false,
+            ),
         )
     }
 
@@ -1377,7 +1394,7 @@ class GlesWorldRenderer(
         }
 
         // 7. Sun & Moon crepuscular god rays (additive screen-space scattering)
-        if (renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && aurora.godRaysStrength > 0.004f) {
+        if (renderDebugFilter.showSky && renderDebugFilter.showGodRays && renderDebugFilter.isolatedLocalId == null && aurora.godRaysStrength > 0.004f) {
             post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, elapsedSeconds, vpAspect)
         }
     }

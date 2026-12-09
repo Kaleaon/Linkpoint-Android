@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 /**
  * Non-blocking, pointer-transparent CRT phosphor scanline and subtle vignette overlay
@@ -306,24 +308,28 @@ internal fun PipBoyConsoleShell(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     PipBoyTelemetryCell(
-                                        label = "TAB",
+                                        label = "MOD",
                                         value = selectedTab.label.uppercase(),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    PipBoyTelemetryCell(
-                                        label = "BAL",
-                                        value = balance,
-                                        modifier = Modifier.weight(1f),
+                                    PipBoyLinkGaugeCell(
+                                        statusLabel = presence.status.label.uppercase(),
+                                        modifier = Modifier.weight(1.15f),
                                     )
                                     PipBoyTelemetryCell(
-                                        label = "STAT",
-                                        value = presence.status.label.uppercase(),
-                                        modifier = Modifier.weight(1f),
+                                        label = "L$",
+                                        value = balance.removePrefix("L$").trim().ifBlank { "—" },
+                                        modifier = Modifier.weight(0.9f),
+                                    )
+                                    PipBoyTelemetryCell(
+                                        label = "CRT",
+                                        value = if (crtEnabled) "ON" else "OFF",
+                                        modifier = Modifier.weight(0.75f),
                                     )
                                 }
                             }
@@ -351,24 +357,80 @@ private fun PipBoyTelemetryCell(
         modifier = modifier
             .background(cs.primaryContainer.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
             .border(1.dp, cs.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
             color = cs.onSurfaceVariant,
             maxLines = 1,
         )
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = cs.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun PipBoyLinkGaugeCell(
+    statusLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val filledBars = if (statusLabel.contains("AWAY") || statusLabel.contains("BUSY")) 5 else 8
+    Column(
+        modifier = modifier
+            .background(cs.primaryContainer.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
+            .border(1.dp, cs.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "LINK",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 8.sp,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            for (i in 0 until 8) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .background(
+                            if (i < filledBars) cs.primary else cs.primary.copy(alpha = 0.18f),
+                        ),
+                )
+            }
+        }
     }
 }
 
@@ -426,8 +488,9 @@ internal fun StargateCommandShell(
                 HorizontalDivider(color = cs.primary.copy(alpha = 0.55f))
                 Tab.entries.forEach { t ->
                     val active = selectedTab == t
+                    val chamferShape = ChamferedCornerShape(6.dp)
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = chamferShape,
                         color = if (active) cs.primaryContainer.copy(alpha = 0.72f) else cs.surfaceContainer,
                         border = BorderStroke(
                             width = if (active) 1.5.dp else 1.dp,
@@ -436,7 +499,7 @@ internal fun StargateCommandShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(chamferShape)
                             .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
                             .testTag("nav_tab_${t.name.lowercase()}"),
                     ) {
@@ -477,14 +540,30 @@ internal fun StargateCommandShell(
                         .background(cs.surfaceContainerLow)
                         .statusBarsPadding(),
                 ) {
-                    // 7-chevron telemetry strip across top edge
-                    StargateChevronStrip(
-                        activeChevron = activeChevronIndex,
+                    // 7-chevron telemetry strip + technical coordinate lock readout
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
                             .padding(horizontal = 12.dp, vertical = 2.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StargateChevronStrip(
+                            activeChevron = activeChevronIndex,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(10.dp),
+                        )
+                        Text(
+                            text = "CHV-0${activeChevronIndex + 1} // LOCKED",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = cs.primary,
+                            maxLines = 1,
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -539,16 +618,17 @@ internal fun StargateCommandShell(
                             ) {
                                 Tab.entries.forEach { t ->
                                     val active = selectedTab == t
+                                    val tabShape = ChamferedCornerShape(5.dp)
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 52.dp)
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(tabShape)
                                             .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
                                             .border(
                                                 width = if (active) 1.25.dp else 0.75.dp,
                                                 color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = tabShape,
                                             )
                                             .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
@@ -630,7 +710,8 @@ private fun StargateChevronStrip(
 
 /**
  * 11. Liquid Glass: luminous floating frosted capsule canopy & bottom navigation island
- * with vertical specular hairline rim borders and generous pill geometry.
+ * backed by AGSL Fresnel refraction shaders on API 33+ (with smooth specular glass fallback
+ * on API 26–32 and full support for the user's Glass Effects toggle).
  */
 @Composable
 internal fun LiquidGlassShell(
@@ -650,12 +731,6 @@ internal fun LiquidGlassShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val imeVisible = rememberImeVisible()
-    val glassRim = Brush.verticalGradient(
-        listOf(
-            cs.onSurface.copy(alpha = 0.26f),
-            cs.primary.copy(alpha = 0.18f),
-        ),
-    )
 
     Row(
         modifier = Modifier
@@ -670,15 +745,15 @@ internal fun LiquidGlassShell(
                     .navigationBarsPadding()
                     .padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = cs.surfaceContainerHigh.copy(alpha = 0.84f),
-                    border = BorderStroke(1.dp, glassRim),
-                    tonalElevation = 6.dp,
-                    shadowElevation = 6.dp,
+                Box(
                     modifier = Modifier
                         .width(84.dp)
                         .fillMaxHeight()
+                        .themedLiquidGlass(
+                            cornerRadius = 28.dp,
+                            alpha = 0.78f,
+                            refractionStrength = 1.0f,
+                        )
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     Column(
@@ -696,8 +771,20 @@ internal fun LiquidGlassShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 52.dp)
-                                    .clip(pillShape)
-                                    .background(if (active) cs.primaryContainer.copy(alpha = 0.85f) else Color.Transparent)
+                                    .then(
+                                        if (active) {
+                                            Modifier
+                                                .clip(pillShape)
+                                                .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                .border(
+                                                    1.dp,
+                                                    Color.White.copy(alpha = 0.34f),
+                                                    pillShape,
+                                                )
+                                        } else {
+                                            Modifier.clip(pillShape)
+                                        },
+                                    )
                                     .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
                                     .padding(vertical = 6.dp, horizontal = 4.dp)
                                     .testTag("nav_tab_${t.name.lowercase()}"),
@@ -736,13 +823,15 @@ internal fun LiquidGlassShell(
                         .statusBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = cs.surfaceContainerHigh.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, glassRim),
-                        tonalElevation = 4.dp,
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.fillMaxWidth(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .themedLiquidGlass(
+                                cornerRadius = 24.dp,
+                                alpha = 0.80f,
+                                refractionStrength = 1.0f,
+                            )
+                            .testTag("shell_liquid_glass_topbar"),
                     ) {
                         Row(
                             modifier = Modifier
@@ -783,13 +872,14 @@ internal fun LiquidGlassShell(
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                             .testTag("shell_liquid_glass_dock"),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(28.dp),
-                            color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-                            border = BorderStroke(1.dp, glassRim),
-                            tonalElevation = 6.dp,
-                            shadowElevation = 6.dp,
-                            modifier = Modifier.fillMaxWidth(),
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .themedLiquidGlass(
+                                    cornerRadius = 28.dp,
+                                    alpha = 0.82f,
+                                    refractionStrength = 1.1f,
+                                ),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -805,8 +895,20 @@ internal fun LiquidGlassShell(
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .clip(pillShape)
-                                            .background(if (active) cs.primaryContainer.copy(alpha = 0.85f) else Color.Transparent)
+                                            .then(
+                                                if (active) {
+                                                    Modifier
+                                                        .clip(pillShape)
+                                                        .background(cs.primaryContainer.copy(alpha = 0.85f))
+                                                        .border(
+                                                            1.dp,
+                                                            Color.White.copy(alpha = 0.34f),
+                                                            pillShape,
+                                                        )
+                                                } else {
+                                                    Modifier.clip(pillShape)
+                                                },
+                                            )
                                             .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(t) })
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
                                             .testTag("nav_tab_${t.name.lowercase()}"),

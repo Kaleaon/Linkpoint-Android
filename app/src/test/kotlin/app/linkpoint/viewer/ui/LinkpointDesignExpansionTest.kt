@@ -106,5 +106,94 @@ class LinkpointDesignExpansionTest {
         assertTrue("ThemedToolChrome must adapt for STARGATE_COMMAND", chrome.contains("NavChrome.STARGATE_COMMAND"))
         assertTrue("ThemedToolChrome must adapt for LIQUID_GLASS", chrome.contains("NavChrome.LIQUID_GLASS"))
         assertTrue("ThemedToolChrome must adapt for M3_EXPRESSIVE", chrome.contains("NavChrome.M3_EXPRESSIVE"))
+        assertTrue("ThemedToolChrome must adapt for WINAMP_CLASSIC", chrome.contains("NavChrome.WINAMP_CLASSIC"))
+        assertTrue("ThemedToolChrome must adapt for WIN95_CLASSIC", chrome.contains("NavChrome.WIN95_CLASSIC"))
+        assertTrue("ThemedToolChrome must adapt for FRUTIGER_AERO", chrome.contains("NavChrome.FRUTIGER_AERO"))
+        assertTrue("ThemedToolChrome must adapt for PSP_XMB", chrome.contains("NavChrome.PSP_XMB"))
+        assertTrue("ThemedToolChrome must adapt for MAC_AQUA", chrome.contains("NavChrome.MAC_AQUA"))
+    }
+
+    @Test
+    fun liquidGlassAgslShadersAndToggleAreWiredWithoutHardcodedHex() {
+        val shaders = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt")
+        assertTrue("Must define REFRACTIVE_GLASS_AGSL shader source", shaders.contains("const val REFRACTIVE_GLASS_AGSL"))
+        assertTrue("Must define FRUTIGER_AERO_GLOSS_AGSL shader source", shaders.contains("const val FRUTIGER_AERO_GLOSS_AGSL"))
+        assertTrue("Must guard AGSL RuntimeShader behind API 33 (TIRAMISU)", shaders.contains("Build.VERSION_CODES.TIRAMISU"))
+        assertTrue("Must define themedLiquidGlass modifier", shaders.contains("fun Modifier.themedLiquidGlass("))
+        assertTrue("Must define frutigerAeroGloss modifier", shaders.contains("fun Modifier.frutigerAeroGloss("))
+        assertTrue("Must define bevel3DFrame modifier", shaders.contains("fun Modifier.bevel3DFrame("))
+        assertTrue("Must define macAquaPinstripe modifier", shaders.contains("fun Modifier.macAquaPinstripe("))
+        assertTrue("Must define XmbSilkWaveBackdrop composable", shaders.contains("fun XmbSilkWaveBackdrop("))
+        assertTrue("Must define WinampEqVisualizer composable", shaders.contains("fun WinampEqVisualizer("))
+        assertFalse(
+            "LiquidGlassShaders must not hardcode raw hex Color(0x...) literals",
+            Regex("""Color\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(shaders),
+        )
+
+        val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        assertTrue("Prefs must persist glassEffectsEnabled", prefs.contains("var glassEffectsEnabled: Boolean"))
+
+        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        assertTrue("ViewerHost must expose glassEffectsEnabled StateFlow", host.contains("val glassEffectsEnabled = MutableStateFlow("))
+        assertTrue("ViewerHost must expose setGlassEffectsEnabled", host.contains("fun setGlassEffectsEnabled("))
+
+        val theme = readAppSource("src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt")
+        assertTrue("Theme must provide LocalGlassEffectsEnabled", theme.contains("val LocalGlassEffectsEnabled"))
+
+        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
+        assertTrue("Appearance Studio must expose appearance_glass_effects_switch", picker.contains("appearance_glass_effects_switch"))
+    }
+
+    @Test
+    fun classicAppShellsAndSkinNativeControlsCoverAllFiveClassicSkins() {
+        val classic = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
+        assertTrue("Must define WinampClassicShell", classic.contains("fun WinampClassicShell("))
+        assertTrue("Must expose shell_winamp_root testTag", classic.contains("shell_winamp_root"))
+        assertTrue("Must define Win95ClassicShell", classic.contains("fun Win95ClassicShell("))
+        assertTrue("Must expose shell_win95_root testTag", classic.contains("shell_win95_root"))
+        assertTrue("Must define FrutigerAeroShell", classic.contains("fun FrutigerAeroShell("))
+        assertTrue("Must expose shell_frutiger_aero_root testTag", classic.contains("shell_frutiger_aero_root"))
+        assertTrue("Must define PspXmbShell", classic.contains("fun PspXmbShell("))
+        assertTrue("Must expose shell_psp_xmb_root testTag", classic.contains("shell_psp_xmb_root"))
+        assertTrue("Must define MacAquaShell", classic.contains("fun MacAquaShell("))
+        assertTrue("Must expose shell_mac_aqua_root testTag", classic.contains("shell_mac_aqua_root"))
+        assertFalse(
+            "ClassicAppShells must not hardcode raw hex Color(0x...) literals",
+            Regex("""Color\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(classic),
+        )
+        assertFalse(
+            "ClassicAppShells must not use CircularProgressIndicator",
+            classic.contains("CircularProgressIndicator"),
+        )
+
+        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        assertTrue("Root must route WINAMP_CLASSIC", root.contains("NavChrome.WINAMP_CLASSIC -> WinampClassicShell("))
+        assertTrue("Root must route WIN95_CLASSIC", root.contains("NavChrome.WIN95_CLASSIC -> Win95ClassicShell("))
+        assertTrue("Root must route FRUTIGER_AERO", root.contains("NavChrome.FRUTIGER_AERO -> FrutigerAeroShell("))
+        assertTrue("Root must route PSP_XMB", root.contains("NavChrome.PSP_XMB -> PspXmbShell("))
+        assertTrue("Root must route MAC_AQUA", root.contains("NavChrome.MAC_AQUA -> MacAquaShell("))
+
+        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        assertTrue("Must define SkinSwitchIndicator", controls.contains("fun SkinSwitchIndicator("))
+        assertTrue("Must define SkinCheckboxIndicator", controls.contains("fun SkinCheckboxIndicator("))
+        assertTrue("Must define SkinRadioIndicator", controls.contains("fun SkinRadioIndicator("))
+        assertTrue("Must define SkinSlider", controls.contains("fun SkinSlider("))
+        assertFalse(
+            "SkinNativeControls must not hardcode raw hex Color(0x...) literals",
+            Regex("""Color\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(controls),
+        )
+
+        val accessible = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        assertTrue("AccessibleControls must delegate to SkinSwitchIndicator", accessible.contains("SkinSwitchIndicator("))
+        assertTrue("AccessibleControls must delegate to SkinCheckboxIndicator", accessible.contains("SkinCheckboxIndicator("))
+        assertTrue("AccessibleControls must delegate to SkinRadioIndicator", accessible.contains("SkinRadioIndicator("))
+        assertTrue("AccessibleControls must delegate to SkinSlider", accessible.contains("SkinSlider("))
+
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        assertTrue("LoginScreen must adapt header for WINAMP_CLASSIC", login.contains("login_header_winamp"))
+        assertTrue("LoginScreen must adapt header for WIN95_CLASSIC", login.contains("login_header_win95"))
+        assertTrue("LoginScreen must adapt header for FRUTIGER_AERO", login.contains("login_header_frutiger_aero"))
+        assertTrue("LoginScreen must adapt header for PSP_XMB", login.contains("login_header_psp_xmb"))
+        assertTrue("LoginScreen must adapt header for MAC_AQUA", login.contains("login_header_mac_aqua"))
     }
 }

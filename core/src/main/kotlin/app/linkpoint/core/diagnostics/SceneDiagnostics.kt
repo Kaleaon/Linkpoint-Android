@@ -30,6 +30,13 @@ data class RenderDebugFilter(
     val showTerrain: Boolean = true,
     val showWater: Boolean = true,
     val showSky: Boolean = true,
+    val showCloudsAndStars: Boolean = true,
+    val showSkyAurora: Boolean = true,
+    val showGodRays: Boolean = true,
+    val showFilamentBloom: Boolean = true,
+    /** Filament built-in Y-up View.FogOptions (off by default for Z-up world space). */
+    val showFilamentViewFog: Boolean = false,
+    val enableDynamicResolution: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
 ) {
@@ -45,6 +52,12 @@ data class RenderDebugFilter(
             !showTerrain ||
             !showWater ||
             !showSky ||
+            !showCloudsAndStars ||
+            !showSkyAurora ||
+            !showGodRays ||
+            !showFilamentBloom ||
+            showFilamentViewFog ||
+            !enableDynamicResolution ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null
 
@@ -196,6 +209,24 @@ data class DiagnosticPickHit(
     val hitSource: String,
 )
 
+data class RenderPipelineTelemetry(
+    val backendLabel: String,
+    val postProcessingEnabled: Boolean,
+    val toneMapping: String,
+    val bloomEnabled: Boolean,
+    val bloomStrength: Float,
+    val bloomLevels: Int,
+    val bloomHighlightClamp: Float,
+    val viewFogEnabled: Boolean,
+    val viewFogIblColor: Boolean,
+    val dynamicResolutionEnabled: Boolean,
+    val maxRenderScalePercent: Int,
+    val auroraSkyActive: Boolean,
+    val godRaysActive: Boolean,
+    val godRaysStrength: Float,
+    val refractionPassActive: Boolean,
+)
+
 data class SceneDiagnosticsSnapshot(
     val timestampMs: Long = System.currentTimeMillis(),
     val regionName: String,
@@ -221,6 +252,7 @@ data class SceneDiagnosticsSnapshot(
     val materialStatuses: List<MaterialCompileRecord>,
     val objects: List<SceneObjectDiagnostics>,
     val missingNameRequests: List<Pair<Long, UUID?>> = emptyList(),
+    val pipelineTelemetry: RenderPipelineTelemetry? = null,
 )
 
 data class RayTestableEntity(
@@ -647,8 +679,19 @@ object SceneDiagnosticsFormatter {
                 "- **Active Layer Filters:** SelfAv=${f.showSelfAvatar}, HideSelfMouselook=${f.hideSelfInMouselook}, SelfAtt=${f.showSelfAttachments}, " +
                     "OtherAv=${f.showOtherAvatars}, OtherAtt=${f.showOtherAttachments}, Meshes=${f.showMeshes}, Sculpts=${f.showSculpts}, " +
                     "Prims=${f.showPrims}, Particles=${f.showParticles}, Terrain=${f.showTerrain}, Water=${f.showWater}, Sky=${f.showSky}, " +
+                    "CloudsStars=${f.showCloudsAndStars}, Aurora=${f.showSkyAurora}, GodRays=${f.showGodRays}, " +
+                    "FilamentBloom=${f.showFilamentBloom}, FilamentViewFog=${f.showFilamentViewFog}, DynRes=${f.enableDynamicResolution}, " +
                     "HiddenIDs=${f.hiddenLocalIds.size}, Isolated=${f.isolatedLocalId ?: "none"}",
             )
+            snapshot.pipelineTelemetry?.let { pt ->
+                appendLine()
+                appendLine("## Render Pipeline & Post-Processing Telemetry")
+                appendLine("- **Backend:** `${pt.backendLabel}` · **Post-Processing:** `${pt.postProcessingEnabled}` · **Tone Mapping:** `${pt.toneMapping}`")
+                appendLine("- **Bloom:** enabled=`${pt.bloomEnabled}`, strength=`${f3(pt.bloomStrength)}`, levels=`${pt.bloomLevels}`, highlightClamp=`${f2(pt.bloomHighlightClamp)}`")
+                appendLine("- **Filament View Fog:** enabled=`${pt.viewFogEnabled}`, iblColor=`${pt.viewFogIblColor}`")
+                appendLine("- **Dynamic Resolution:** enabled=`${pt.dynamicResolutionEnabled}`, maxScale=`${pt.maxRenderScalePercent}%`")
+                appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`${pt.auroraSkyActive}`, godRays=`${pt.godRaysActive}` (strength=`${f3(pt.godRaysStrength)}`), refractionPass=`${pt.refractionPassActive}`")
+            }
             appendLine()
 
             if (snapshot.materialStatuses.isNotEmpty()) {

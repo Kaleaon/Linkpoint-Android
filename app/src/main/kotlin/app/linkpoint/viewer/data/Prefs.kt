@@ -26,6 +26,10 @@ class Prefs(private val sp: SharedPreferences) {
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", true)
         set(v) = sp.edit().putBoolean("crt_effects_enabled", v).apply()
+    /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
+    var glassEffectsEnabled: Boolean
+        get() = sp.getBoolean("glass_effects_enabled", true)
+        set(v) = sp.edit().putBoolean("glass_effects_enabled", v).apply()
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"

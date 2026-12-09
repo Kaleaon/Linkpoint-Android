@@ -70,8 +70,11 @@ class StarMaterialTest {
     }
 
     @Test fun vertexPinsToFarPlaneAndRotatesAboutZ() {
-        // starsV.glsl:46 — pos.z = pos.w ("smash the star into the back of the z-buffer").
-        assertTrue("far-plane pin", src.contains("material.worldPosition = clip.xyww;"))
+        // Project onto the 1050m sky dome via Filament's active projection matrix so depth
+        // culling occludes stars behind foreground geometry on both OpenGL ES and Vulkan.
+        assertTrue("hardware depth culling enabled", src.contains("depthCulling : true"))
+        assertTrue("projection-derived 1050m dome", src.contains("getWorldCameraPosition() + p * 1050.0"))
+        assertFalse("must not use OpenGL near-plane clip.xyww under reversed-Z", src.contains("clip.xyww"))
         // lldrawpoolwlsky.cpp:267 — rotatef(gFrameTimeSeconds*0.01f, 0, 0, 1).
         assertTrue("Z rotation by uStarAngle", src.contains("p.xy = mat2(c, s, -s, c) * p.xy;"))
         // starsV.glsl:50-51 — screenpos from the UNROTATED position.

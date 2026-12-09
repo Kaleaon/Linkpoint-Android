@@ -27,10 +27,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -50,10 +53,18 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.WinampEqVisualizer
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -411,6 +422,113 @@ fun LoginScreen(host: ViewerHost) {
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                NavChrome.WINAMP_CLASSIC -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_winamp"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.surfaceContainerHighest)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "WINAMP // LINKPOINT DECK",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = cs.primary,
+                            )
+                            Text(
+                                text = "128KBPS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.secondary,
+                            )
+                        }
+                        WinampEqVisualizer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(16.dp),
+                            bars = 14,
+                        )
+                    }
+                }
+                NavChrome.WIN95_CLASSIC -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.primary)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .testTag("login_header_win95"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Linkpoint 95 — Grid Sign-In",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onPrimary,
+                        )
+                    }
+                }
+                NavChrome.FRUTIGER_AERO -> {
+                    Box(
+                        modifier = Modifier
+                            .frutigerAeroGloss(cornerRadius = 20.dp, tint = cs.primaryContainer)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .testTag("login_header_frutiger_aero"),
+                    ) {
+                        Text(
+                            text = "Aero Glass · Grid Access",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onPrimaryContainer,
+                        )
+                    }
+                }
+                NavChrome.PSP_XMB -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_psp_xmb"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(cs.primary),
+                        )
+                        Text(
+                            text = "XMB™ Cross Media · Grid Access",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                NavChrome.MAC_AQUA -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .macAquaPinstripe()
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("login_header_mac_aqua"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MacAquaTrafficLights()
+                        Text(
+                            text = "Linkpoint Aqua — Sign In",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
                         )
                     }
                 }
@@ -858,7 +976,7 @@ fun LoginScreen(host: ViewerHost) {
             NavChrome.STARGATE_COMMAND -> {
                 Surface(
                     modifier = containerMod,
-                    shape = RoundedCornerShape(4.dp),
+                    shape = ChamferedCornerShape(8.dp),
                     color = cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
                     border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.60f)),
@@ -871,15 +989,75 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             NavChrome.LIQUID_GLASS -> {
-                Surface(
-                    modifier = containerMod,
-                    shape = RoundedCornerShape(28.dp),
-                    color = cs.surface.copy(alpha = 0.86f),
-                    contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.22f)),
+                Box(
+                    modifier = containerMod.themedLiquidGlass(
+                        cornerRadius = 28.dp,
+                        alpha = 0.84f,
+                        refractionStrength = 1.0f,
+                    ),
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                Surface(
+                    modifier = containerMod.bevel3DFrame(raised = true, thickness = 2.dp),
+                    shape = RectangleShape,
+                    color = cs.surfaceContainer,
+                    contentColor = cs.onSurface,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.FRUTIGER_AERO -> {
+                Surface(
+                    modifier = containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh),
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.surfaceContainerHigh.copy(alpha = 0.86f),
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.PSP_XMB -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+            NavChrome.MAC_AQUA -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.surface,
+                    contentColor = cs.onSurface,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    shadowElevation = 6.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = formContent,
                     )
@@ -924,6 +1102,9 @@ fun LoginScreen(host: ViewerHost) {
             .systemBarsPadding()
             .imePadding(),
     ) {
+        if (layout.navChrome == NavChrome.PSP_XMB) {
+            XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
+        }
         val wideLayout = maxWidth >= 860.dp
         Column(
             modifier = Modifier

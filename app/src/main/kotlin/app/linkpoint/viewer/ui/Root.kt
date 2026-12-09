@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -74,11 +80,13 @@ fun LinkpointApp(host: ViewerHost) {
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
+    val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
             layout = LayoutPacks.byKey(layoutKey),
             crtEffectsEnabled = crtEffectsEnabled,
+            glassEffectsEnabled = glassEffectsEnabled,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
@@ -492,6 +500,91 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 }
 
                 NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.WINAMP_CLASSIC -> WinampClassicShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.WIN95_CLASSIC -> Win95ClassicShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.PSP_XMB -> PspXmbShell(
+                    title = formattedTitle,
+                    subtitle = residentSubtitle,
+                    balance = balanceText,
+                    selectedTab = tab,
+                    isWide = isWide,
+                    snack = snack,
+                    host = host,
+                    onSelectTab = { tab = it },
+                    onOpenBalance = onOpenBalancePill,
+                    onOpenMyProfile = host::openOwnProfile,
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    onLogout = host::logout,
+                ) {
+                    activeContent(tab, false) { zenMode = !zenMode }
+                }
+
+                NavChrome.MAC_AQUA -> MacAquaShell(
                     title = formattedTitle,
                     subtitle = residentSubtitle,
                     balance = balanceText,
@@ -1286,9 +1379,10 @@ private fun LcarsSplitFrameShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val spineWidth = if (isWide) 108.dp else 72.dp
+    val spineWidth = if (isWide) 114.dp else 78.dp
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
+    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-RDR", "04-MAP", "05-WRL", "06-SYS")
 
     Scaffold(
         containerColor = Color.Black,
@@ -1306,33 +1400,63 @@ private fun LcarsSplitFrameShell(
                 .testTag("shell_lcars_frame"),
         ) {
             ErrorRecoveryBanner(host)
-            // Top LCARS sweeping header elbow bar
+            // Top LCARS authentic swept concave-inner-radius elbow bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(58.dp)
                     .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                // Elbow corner cap
+                // Swept LCARS elbow (outer top-left arc + inner concave quarter-arc cut)
                 Box(
                     modifier = Modifier
-                        .width(spineWidth)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 4.dp))
-                        .background(cs.primary)
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.BottomEnd,
+                        .width(spineWidth + 20.dp)
+                        .fillMaxHeight(),
                 ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val spineW = spineWidth.toPx()
+                        val barH = 16.dp.toPx()
+                        val outerR = 26.dp.toPx().coerceAtMost(size.height * 0.7f)
+                        val innerR = 16.dp.toPx().coerceAtMost(size.height - barH)
+                        val elbowPath = Path().apply {
+                            moveTo(0f, size.height)
+                            lineTo(0f, outerR)
+                            arcTo(
+                                rect = Rect(0f, 0f, outerR * 2f, outerR * 2f),
+                                startAngleDegrees = 180f,
+                                sweepAngleDegrees = 90f,
+                                forceMoveTo = false,
+                            )
+                            lineTo(size.width, 0f)
+                            lineTo(size.width, barH)
+                            lineTo(spineW + innerR, barH)
+                            arcTo(
+                                rect = Rect(spineW, barH, spineW + innerR * 2f, barH + innerR * 2f),
+                                startAngleDegrees = 270f,
+                                sweepAngleDegrees = -90f,
+                                forceMoveTo = false,
+                            )
+                            lineTo(spineW, size.height)
+                            close()
+                        }
+                        drawPath(elbowPath, color = cs.primary)
+                    }
                     Text(
-                        text = "LP-01",
+                        text = "LCARS-47",
                         style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp,
                         color = cs.onPrimary,
                         maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .width(spineWidth)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(3.dp))
                 // Horizontal sweep bar + live title
                 Column(
                     modifier = Modifier
@@ -1343,8 +1467,8 @@ private fun LcarsSplitFrameShell(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .height(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Box(
                             Modifier
@@ -1354,13 +1478,13 @@ private fun LcarsSplitFrameShell(
                         )
                         Box(
                             Modifier
-                                .width(42.dp)
+                                .width(44.dp)
                                 .fillMaxHeight()
                                 .background(cs.secondary),
                         )
                         Box(
                             Modifier
-                                .width(22.dp)
+                                .width(24.dp)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
                                 .background(cs.tertiary),
@@ -1370,10 +1494,12 @@ private fun LcarsSplitFrameShell(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
                             Text(
-                                text = title,
+                                text = title.uppercase(),
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.2.sp,
                                 color = cs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1383,7 +1509,7 @@ private fun LcarsSplitFrameShell(
                                 Text(
                                     text = subtitle.uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = cs.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1394,9 +1520,9 @@ private fun LcarsSplitFrameShell(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
 
-            // Split-frame body: left colour-blocked LCARS spine + pure-black framed viewport
+            // Split-frame body: left colour-blocked LCARS numeric spine + pure-black framed viewport
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -1409,15 +1535,16 @@ private fun LcarsSplitFrameShell(
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Tab.entries.forEachIndexed { idx, t ->
                         val active = selectedTab == t
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
                         val fg = if (active) Color.Black else blockOnColors[idx % blockOnColors.size]
+                        val code = lcarsCodes.getOrElse(idx) { "0${idx + 1}-LP" }
                         val shape = RoundedCornerShape(
-                            topStart = if (idx == 0) 4.dp else 4.dp,
-                            bottomStart = if (idx == Tab.entries.lastIndex) 20.dp else 4.dp,
+                            topStart = 2.dp,
+                            bottomStart = if (idx == Tab.entries.lastIndex) 20.dp else 2.dp,
                             topEnd = 14.dp,
                             bottomEnd = 14.dp,
                         )
@@ -1433,22 +1560,53 @@ private fun LcarsSplitFrameShell(
                                     onClick = { onSelectTab(t) },
                                     role = Role.Tab,
                                 )
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .padding(horizontal = 6.dp, vertical = 5.dp)
                                 .testTag("nav_tab_${t.name.lowercase()}"),
                             horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.Center,
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = code,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fg.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                )
+                                Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                            }
                             Text(
                                 text = t.label.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
+                                letterSpacing = 0.8.sp,
                                 color = fg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                    // Decorative LCARS lower spine fill block anchoring the vertical column
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .clip(RoundedCornerShape(topStart = 2.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                            .background(cs.tertiary.copy(alpha = 0.72f))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Text(
+                            text = "47-OK",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            color = cs.onTertiary,
+                        )
                     }
                 }
 
@@ -1470,7 +1628,11 @@ private fun LcarsSplitFrameShell(
     }
 }
 
-/** 4. Metro: flat 0dp typography-forward header + horizontal scrollable top pivot strip. */
+/**
+ * 4. Metro / Zune HD: authentic Windows Phone 7 & Zune HD typographic panorama shell —
+ * uppercase crisp app eyebrow, massive Light-weight lowercase pivot headers with off-edge
+ * muted peek, 0dp flat chrome, and subtle WP7 bottom application bar ellipsis cue.
+ */
 @Composable
 private fun MetroPivotShell(
     title: String,
@@ -1487,6 +1649,7 @@ private fun MetroPivotShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val imeVisible = rememberImeVisible()
     Scaffold(
         containerColor = cs.background,
         snackbarHost = { SnackbarHost(snack) },
@@ -1499,16 +1662,19 @@ private fun MetroPivotShell(
                     .testTag("shell_metro_pivot"),
             ) {
                 ErrorRecoveryBanner(host)
+                // Crisp WP7/Zune uppercase app eyebrow row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 6.dp, top = 8.dp),
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = title,
+                            text = "LINKPOINT · ${title.uppercase()}",
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
                             color = cs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1516,7 +1682,7 @@ private fun MetroPivotShell(
                         )
                         if (subtitle.isNotBlank()) {
                             Text(
-                                text = subtitle,
+                                text = subtitle.lowercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -1526,14 +1692,14 @@ private fun MetroPivotShell(
                     }
                     HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
                 }
-                // Classic Metro horizontal pivot strip (oversized typography, 0dp accent bar)
+                // Oversized Zune/WP7 horizontal panorama pivot strip (30sp Light lowercase, 0dp accent rule)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .padding(start = 16.dp, end = 24.dp, top = 0.dp, bottom = 4.dp)
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     for (t in Tab.entries) {
@@ -1547,26 +1713,57 @@ private fun MetroPivotShell(
                                     onClick = { onSelectTab(t) },
                                     role = Role.Tab,
                                 )
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .padding(top = 2.dp, bottom = 4.dp)
                                 .testTag("nav_tab_${t.name.lowercase()}"),
                             verticalArrangement = Arrangement.Bottom,
                         ) {
                             Text(
                                 text = t.label.lowercase(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = if (active) FontWeight.Normal else FontWeight.Light,
-                                color = if (active) cs.onBackground else cs.onSurfaceVariant,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontSize = 30.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Light,
+                                letterSpacing = (-0.5).sp,
+                                color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
                                 maxLines = 1,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Box(
                                 modifier = Modifier
-                                    .width(36.dp)
+                                    .width(if (active) 44.dp else 0.dp)
                                     .height(3.dp)
                                     .background(if (active) cs.primary else Color.Transparent),
                             )
                         }
                     }
+                }
+            }
+        },
+        bottomBar = {
+            if (!imeVisible) {
+                // Authentic WP7 minimalist application bar strip with right-aligned ellipsis cue
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainerLow)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("shell_metro_appbar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${selectedTab.label.lowercase()}  ·  $balance",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "· · ·",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurfaceVariant,
+                    )
                 }
             }
         },

@@ -95,6 +95,8 @@ class EnvironmentRenderer(
     private var waterInScene = false
     private var skyLayerVisible = true
     private var waterLayerVisible = true
+    private var cloudsAndStarsVisible = true
+    private var lastAppliedGodRaysStrength = 0f
     /** Whether the star field is currently in the scene: it is added on the
      * first successful bloom-texture bind and removed again if the bound id
      * moves to a map that has not landed yet, or while star_alpha is below
@@ -108,10 +110,16 @@ class EnvironmentRenderer(
     val isWaterVisible: Boolean get() = waterInScene
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
     val isGodRaysActive: Boolean get() = godRaysInScene
+    val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
 
-    fun setLayerVisibility(showSky: Boolean, showWater: Boolean) {
+    fun setLayerVisibility(
+        showSky: Boolean,
+        showWater: Boolean,
+        showCloudsAndStars: Boolean = true,
+    ) {
         skyLayerVisible = showSky
         waterLayerVisible = showWater
+        cloudsAndStarsVisible = showCloudsAndStars
         if (skyEntity != 0) {
             if (showSky && !skyInScene) {
                 scene.addEntity(skyEntity)
@@ -121,7 +129,7 @@ class EnvironmentRenderer(
                 skyInScene = false
             }
         }
-        if (!showSky) {
+        if (!showSky || !showCloudsAndStars) {
             if (cloudInScene && cloudEntity != 0) {
                 scene.remove(cloudEntity)
                 cloudInScene = false
@@ -130,6 +138,8 @@ class EnvironmentRenderer(
                 scene.remove(starEntity)
                 starInScene = false
             }
+        }
+        if (!showSky) {
             if (auroraSkyInScene && auroraSkyEntity != 0) {
                 scene.remove(auroraSkyEntity)
                 auroraSkyInScene = false
@@ -137,6 +147,7 @@ class EnvironmentRenderer(
             if (godRaysInScene && godRaysEntity != 0) {
                 scene.remove(godRaysEntity)
                 godRaysInScene = false
+                lastAppliedGodRaysStrength = 0f
             }
         }
         if (waterEntity != 0) {
@@ -482,14 +493,21 @@ class EnvironmentRenderer(
     }
 
     /** Update per-frame sky aurora curtains and sun/moon radial god-ray uniforms + visibility. */
-    fun updateAurora(aurora: AuroraAtmosphereFrame, timeSeconds: Float, aspect: Float, showSky: Boolean) {
+    fun updateAurora(
+        aurora: AuroraAtmosphereFrame,
+        timeSeconds: Float,
+        aspect: Float,
+        showSky: Boolean,
+        effectiveAuroraStrength: Float = aurora.auroraStrength,
+        effectiveGodRaysStrength: Float = aurora.godRaysStrength,
+    ) {
         val auroraMi = auroraSkyMi
-        if (showSky && skyLayerVisible && auroraMi != null && auroraSkyEntity != 0 && aurora.auroraStrength > 0.005f) {
+        if (showSky && skyLayerVisible && auroraMi != null && auroraSkyEntity != 0 && effectiveAuroraStrength > 0.005f) {
             if (!auroraSkyInScene) {
                 scene.addEntity(auroraSkyEntity)
                 auroraSkyInScene = true
             }
-            auroraMi.setParameter("uAuroraStrength", aurora.auroraStrength)
+            auroraMi.setParameter("uAuroraStrength", effectiveAuroraStrength)
             auroraMi.setParameter("uAuroraPhase", aurora.auroraPhase)
             auroraMi.setParameter("uTime", timeSeconds)
             auroraMi.setParameter("uAuroraPrimary", aurora.auroraPrimaryColor[0], aurora.auroraPrimaryColor[1], aurora.auroraPrimaryColor[2])
@@ -500,19 +518,23 @@ class EnvironmentRenderer(
         }
 
         val raysMi = godRaysMi
-        if (showSky && skyLayerVisible && raysMi != null && godRaysEntity != 0 && aurora.godRaysStrength > 0.005f) {
+        if (showSky && skyLayerVisible && raysMi != null && godRaysEntity != 0 && effectiveGodRaysStrength > 0.005f) {
             if (!godRaysInScene) {
                 scene.addEntity(godRaysEntity)
                 godRaysInScene = true
             }
             raysMi.setParameter("uSunScreenPos", aurora.sunScreenU, aurora.sunScreenV)
             raysMi.setParameter("uRayColor", aurora.godRaysColor[0], aurora.godRaysColor[1], aurora.godRaysColor[2])
-            raysMi.setParameter("uRayStrength", aurora.godRaysStrength)
+            raysMi.setParameter("uRayStrength", effectiveGodRaysStrength)
             raysMi.setParameter("uTime", timeSeconds)
             raysMi.setParameter("uAspect", aspect.coerceAtLeast(0.2f))
-        } else if (godRaysInScene && godRaysEntity != 0) {
-            scene.remove(godRaysEntity)
-            godRaysInScene = false
+            lastAppliedGodRaysStrength = effectiveGodRaysStrength
+        } else {
+            if (godRaysInScene && godRaysEntity != 0) {
+                scene.remove(godRaysEntity)
+                godRaysInScene = false
+            }
+            lastAppliedGodRaysStrength = 0f
         }
     }
 
@@ -763,7 +785,7 @@ class EnvironmentRenderer(
     }
 
     private fun bindCloudNoise(s: EnvSample) {
-        if (!skyLayerVisible) {
+        if (!skyLayerVisible || !cloudsAndStarsVisible) {
             if (cloudInScene && cloudEntity != 0) {
                 scene.remove(cloudEntity)
                 cloudInScene = false
@@ -823,7 +845,7 @@ class EnvironmentRenderer(
      * constant rotation offset differs, which is unobservable.
      */
     private fun bindStarBloom(s: EnvSample, timeSeconds: Float) {
-        if (!skyLayerVisible) {
+        if (!skyLayerVisible || !cloudsAndStarsVisible) {
             if (starInScene && starEntity != 0) {
                 scene.remove(starEntity)
                 starInScene = false

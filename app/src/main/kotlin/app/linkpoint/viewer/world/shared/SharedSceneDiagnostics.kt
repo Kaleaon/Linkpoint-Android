@@ -88,6 +88,7 @@ object SharedSceneDiagnostics {
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
         extraFaceBuilder: ((SimObject, DiagnosticDrawnRecord?, Boolean) -> List<DrawnFaceDiagnostics>)? = null,
+        pipelineTelemetry: RenderPipelineTelemetry? = null,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
@@ -262,6 +263,7 @@ object SharedSceneDiagnostics {
             materialStatuses = materialStatuses,
             objects = results,
             missingNameRequests = missingNameRequests,
+            pipelineTelemetry = pipelineTelemetry,
         )
     }
 

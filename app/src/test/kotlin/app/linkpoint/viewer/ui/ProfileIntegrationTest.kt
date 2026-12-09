@@ -130,6 +130,12 @@ class ProfileIntegrationTest {
             4,
             Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(designShellsSrc).count(),
         )
+        val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
+        assertEquals(
+            "All 5 ClassicAppShells must forward onOpenMyProfile to HeaderActionIcons",
+            5,
+            Regex("""HeaderActionIcons\(\s*balance\s*,\s*onOpenBalance\s*,\s*onOpenMyProfile""").findAll(classicShellsSrc).count(),
+        )
 
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText()
         assertTrue("MoreScreen must expose My Profile entry", moreSrc.contains("more_item_my_profile"))

@@ -43,6 +43,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,12 +76,16 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -240,51 +246,75 @@ fun MoreScreen(host: ViewerHost) {
 
         val hubSpacing = SettingsThemeStyle.listSpacing(layout)
         val profileShape = when (navChrome) {
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
             NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
             NavChrome.LIQUID_GLASS -> RoundedCornerShape(26.dp)
+            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
+            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
             NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
             else -> MaterialTheme.shapes.large
         }
         val tileShape = when (navChrome) {
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
             NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-            NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(5.dp)
             NavChrome.LIQUID_GLASS -> RoundedCornerShape(20.dp)
+            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(12.dp)
+            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
             NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(18.dp)
             else -> MaterialTheme.shapes.medium
         }
         val sectionShape = when (navChrome) {
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
             NavChrome.PIP_BOY -> RoundedCornerShape(3.dp)
-            NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
+            NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
             NavChrome.LIQUID_GLASS -> RoundedCornerShape(22.dp)
+            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
+            NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
             NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
             else -> MaterialTheme.shapes.medium
         }
         val profileSurfaceColor = when (navChrome) {
             NavChrome.PIP_BOY -> cs.background
             NavChrome.STARGATE_COMMAND -> cs.surfaceContainer
-            NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.78f)
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+            NavChrome.LIQUID_GLASS -> Color.Transparent
+            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
+            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.78f)
+            NavChrome.MAC_AQUA -> cs.surface
             NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
             else -> cs.surfaceContainerHigh
         }
         val tileSurfaceColor = when (navChrome) {
             NavChrome.PIP_BOY -> cs.background
             NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.LIQUID_GLASS -> cs.surfaceContainer.copy(alpha = 0.74f)
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+            NavChrome.LIQUID_GLASS -> Color.Transparent
+            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.80f)
+            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.72f)
+            NavChrome.MAC_AQUA -> cs.surfaceContainerLow
             NavChrome.M3_EXPRESSIVE -> cs.surfaceContainer
             else -> cs.surfaceContainer
         }
         val sectionSurfaceColor = when (navChrome) {
             NavChrome.PIP_BOY -> cs.background
             NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
-            NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.72f)
+            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+            NavChrome.LIQUID_GLASS -> cs.surfaceContainerLow.copy(alpha = 0.76f)
+            NavChrome.FRUTIGER_AERO -> cs.surfaceContainerLow.copy(alpha = 0.82f)
+            NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.70f)
+            NavChrome.MAC_AQUA -> cs.surface
             NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerLow
             else -> cs.surfaceContainerLow
         }
         val cardBorder = when (navChrome) {
             NavChrome.PIP_BOY -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.70f))
             NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, cs.primary.copy(alpha = 0.48f))
-            NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.20f))
+            NavChrome.LIQUID_GLASS, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
+            NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
+            NavChrome.PSP_XMB -> BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.34f))
+            NavChrome.MAC_AQUA -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f))
             NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
             else -> if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null
         }
@@ -305,12 +335,19 @@ fun MoreScreen(host: ViewerHost) {
                 } else {
                     host.activeAccountLabel()
                 }
+                val profileDecor = when (navChrome) {
+                    NavChrome.LIQUID_GLASS -> Modifier.themedLiquidGlass(cornerRadius = 26.dp, alpha = 0.80f, refractionStrength = 0.9f)
+                    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+                    NavChrome.FRUTIGER_AERO -> Modifier.frutigerAeroGloss(cornerRadius = 14.dp, tint = cs.surfaceContainerHigh)
+                    else -> Modifier
+                }
                 Surface(
                     shape = profileShape,
                     color = profileSurfaceColor,
                     border = cardBorder,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(profileDecor)
                         .clip(profileShape)
                         .clickable(role = Role.Button) { host.openOwnProfile() }
                         .testTag("more_item_my_profile"),
@@ -325,7 +362,7 @@ fun MoreScreen(host: ViewerHost) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND) RoundedCornerShape(4.dp) else CircleShape)
+                                .clip(if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.TOP_PIVOT) RoundedCornerShape(0.dp) else CircleShape)
                                 .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -379,73 +416,120 @@ fun MoreScreen(host: ViewerHost) {
             }
 
             item(key = "quick_tiles") {
+                val metroTileColors = listOf(
+                    cs.primary to cs.onPrimary,
+                    cs.secondary to cs.onSecondary,
+                    cs.tertiary to cs.onTertiary,
+                    cs.primaryContainer to cs.onPrimaryContainer,
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("more_quick_tiles"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    quickTiles.chunked(2).forEach { rowItems ->
+                    quickTiles.chunked(2).forEachIndexed { rowIdx, rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            rowItems.forEach { tile ->
-                                Surface(
-                                    shape = tileShape,
-                                    color = tileSurfaceColor,
-                                    border = cardBorder,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 68.dp)
-                                        .clip(tileShape)
-                                        .clickable(role = Role.Button) { openItem(tile) }
-                                        .testTag("more_item_${tile.name.lowercase()}"),
-                                ) {
-                                    Row(
+                            rowItems.forEachIndexed { colIdx, tile ->
+                                val tileIndex = rowIdx * 2 + colIdx
+                                if (navChrome == NavChrome.TOP_PIVOT) {
+                                    // Authentic Windows Phone 7 / Metro 0dp solid-accent Live Tile
+                                    val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 96.dp)
+                                            .background(liveBg, RectangleShape)
+                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .padding(12.dp)
+                                            .testTag("more_item_${tile.name.lowercase()}"),
                                     ) {
-                                        Box(
+                                        Icon(
+                                            imageVector = tile.icon,
+                                            contentDescription = null,
+                                            tint = liveFg,
                                             modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(
-                                                    when (navChrome) {
-                                                        NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
-                                                        else -> MaterialTheme.shapes.small
-                                                    },
-                                                )
-                                                .background(
-                                                    if (navChrome == NavChrome.PIP_BOY) cs.primary.copy(alpha = 0.16f)
-                                                    else cs.primaryContainer.copy(alpha = 0.72f),
-                                                ),
-                                            contentAlignment = Alignment.Center,
+                                                .size(30.dp)
+                                                .align(Alignment.Center),
+                                        )
+                                        Text(
+                                            text = tile.shortTitle.lowercase(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = liveFg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.align(Alignment.BottomStart),
+                                        )
+                                    }
+                                } else {
+                                    val tileDecor = when (navChrome) {
+                                        NavChrome.LIQUID_GLASS -> Modifier.themedLiquidGlass(cornerRadius = 20.dp, alpha = 0.76f, refractionStrength = 0.85f)
+                                        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier.bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                        NavChrome.FRUTIGER_AERO -> Modifier.frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
+                                        else -> Modifier
+                                    }
+                                    Surface(
+                                        shape = tileShape,
+                                        color = tileSurfaceColor,
+                                        border = cardBorder,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 68.dp)
+                                            .then(tileDecor)
+                                            .clip(tileShape)
+                                            .clickable(role = Role.Button) { openItem(tile) }
+                                            .testTag("more_item_${tile.name.lowercase()}"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            Icon(
-                                                imageVector = tile.icon,
-                                                contentDescription = null,
-                                                tint = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onPrimaryContainer,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = SettingsThemeStyle.formatTitle(tile.shortTitle, layout),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = tile.subtitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(
+                                                        when (navChrome) {
+                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
+                                                            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
+                                                            else -> MaterialTheme.shapes.small
+                                                        },
+                                                    )
+                                                    .background(
+                                                        if (navChrome == NavChrome.PIP_BOY) cs.primary.copy(alpha = 0.16f)
+                                                        else cs.primaryContainer.copy(alpha = 0.72f),
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = tile.icon,
+                                                    contentDescription = null,
+                                                    tint = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onPrimaryContainer,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = SettingsThemeStyle.formatTitle(tile.shortTitle, layout),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = tile.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -806,6 +890,7 @@ internal fun SettingsScreen(
             }
             item(key = "settings_appearance_panel") {
                 val crtEnabled by host.crtEffectsEnabled.collectAsState()
+                val glassEnabled by host.glassEffectsEnabled.collectAsState()
                 AppearanceSettingsPanel(
                     currentLayoutKey = currentLayout,
                     currentPaletteKey = currentPalette,
@@ -815,6 +900,8 @@ internal fun SettingsScreen(
                     onSelectPalette = host::setPalette,
                     crtEffectsEnabled = crtEnabled,
                     onToggleCrtEffects = host::setCrtEffectsEnabled,
+                    glassEffectsEnabled = glassEnabled,
+                    onToggleGlassEffects = host::setGlassEffectsEnabled,
                 )
             }
             item(key = "settings_graphics_panel") {

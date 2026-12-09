@@ -62,8 +62,11 @@ fun AdaptiveSplitCockpitPane(
     val headerBg = when (pack.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> cs.surface
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background
-        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh
-        NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow
+        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE,
+        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
+        -> cs.surfaceContainerHigh
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer
+        NavChrome.STARGATE_COMMAND, NavChrome.PSP_XMB -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
 

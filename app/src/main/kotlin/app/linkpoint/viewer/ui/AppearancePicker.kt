@@ -33,6 +33,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -43,12 +45,18 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.WinampEqVisualizer
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -71,6 +79,7 @@ fun AppearanceBottomSheet(
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
+    val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
@@ -134,11 +143,13 @@ fun AppearanceBottomSheet(
                     currentLayoutKey = layoutKey,
                     currentPaletteKey = paletteKey,
                     crtEffectsEnabled = crtEffectsEnabled,
+                    glassEffectsEnabled = glassEffectsEnabled,
                     selectedFamily = family,
                     onSelectFamily = { family = it },
                     onSelectLayout = host::setLayout,
                     onSelectPalette = host::setPalette,
                     onToggleCrtEffects = host::setCrtEffectsEnabled,
+                    onToggleGlassEffects = host::setGlassEffectsEnabled,
                 )
             }
         }
@@ -159,6 +170,8 @@ fun AppearanceSettingsPanel(
     onSelectPalette: (String) -> Unit,
     crtEffectsEnabled: Boolean = LocalCrtEffectsEnabled.current,
     onToggleCrtEffects: ((Boolean) -> Unit)? = null,
+    glassEffectsEnabled: Boolean = LocalGlassEffectsEnabled.current,
+    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -176,6 +189,7 @@ fun AppearanceSettingsPanel(
             activeLayout = activeLayout,
             activePalette = activePalette,
             crtEffectsEnabled = crtEffectsEnabled,
+            glassEffectsEnabled = glassEffectsEnabled,
         )
         FeaturedDesignCombosStrip(
             currentLayoutKey = currentLayoutKey,
@@ -192,8 +206,10 @@ fun AppearanceSettingsPanel(
         AppearanceLayoutPackSection(
             currentLayoutKey = currentLayoutKey,
             crtEffectsEnabled = crtEffectsEnabled,
+            glassEffectsEnabled = glassEffectsEnabled,
             onSelectLayout = onSelectLayout,
             onToggleCrtEffects = onToggleCrtEffects,
+            onToggleGlassEffects = onToggleGlassEffects,
         )
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 4.dp),
@@ -221,6 +237,8 @@ fun LazyListScope.appearanceSettingsItems(
     onSelectPalette: (String) -> Unit,
     crtEffectsEnabled: Boolean = true,
     onToggleCrtEffects: ((Boolean) -> Unit)? = null,
+    glassEffectsEnabled: Boolean = true,
+    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
 ) {
     item(key = "live_design_preview") {
         val activeLayout = LayoutPacks.byKey(currentLayoutKey)
@@ -230,6 +248,7 @@ fun LazyListScope.appearanceSettingsItems(
                 activeLayout = activeLayout,
                 activePalette = activePalette,
                 crtEffectsEnabled = crtEffectsEnabled,
+                glassEffectsEnabled = glassEffectsEnabled,
             )
             FeaturedDesignCombosStrip(
                 currentLayoutKey = currentLayoutKey,
@@ -246,8 +265,10 @@ fun LazyListScope.appearanceSettingsItems(
         AppearanceLayoutPackSection(
             currentLayoutKey = currentLayoutKey,
             crtEffectsEnabled = crtEffectsEnabled,
+            glassEffectsEnabled = glassEffectsEnabled,
             onSelectLayout = onSelectLayout,
             onToggleCrtEffects = onToggleCrtEffects,
+            onToggleGlassEffects = onToggleGlassEffects,
         )
     }
 
@@ -274,21 +295,42 @@ private fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
     activePalette: PaletteDef,
     crtEffectsEnabled: Boolean,
+    glassEffectsEnabled: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val previewShape = MaterialTheme.shapes.medium
-    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+    val chrome = activeLayout.navChrome
+    val isPipBoy = chrome == NavChrome.PIP_BOY
+    val supportsGlass = chrome.supportsGlassEffects()
+
+    val cardModifier = when (chrome) {
+        NavChrome.LIQUID_GLASS -> Modifier
+            .fillMaxWidth()
+            .themedLiquidGlass(cornerRadius = activeLayout.cornerMedium, alpha = 0.80f, refractionStrength = 1.0f)
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier
+            .fillMaxWidth()
+            .bevel3DFrame(raised = true, thickness = 2.dp)
+        NavChrome.FRUTIGER_AERO -> Modifier
+            .fillMaxWidth()
+            .frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
+        else -> Modifier.fillMaxWidth()
+    }
 
     Surface(
         shape = previewShape,
-        color = cs.surfaceContainer,
-        border = BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("appearance_live_preview_card"),
+        color = if (chrome == NavChrome.LIQUID_GLASS) Color.Transparent else cs.surfaceContainer,
+        border = if (chrome == NavChrome.LIQUID_GLASS || chrome == NavChrome.WINAMP_CLASSIC || chrome == NavChrome.WIN95_CLASSIC) {
+            null
+        } else {
+            BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
+        },
+        modifier = cardModifier.testTag("appearance_live_preview_card"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            if (chrome == NavChrome.PSP_XMB) {
+                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -297,7 +339,7 @@ private fun LiveDesignPreviewCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 LayoutWireframePreview(
-                    chrome = activeLayout.navChrome,
+                    chrome = chrome,
                     selected = true,
                     modifier = Modifier.size(width = 72.dp, height = 48.dp),
                 )
@@ -305,17 +347,26 @@ private fun LiveDesignPreviewCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = SettingsThemeStyle.formatTitle(
-                            if (isPipBoy) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
-                            activeLayout,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (chrome == NavChrome.MAC_AQUA) {
+                            MacAquaTrafficLights()
+                        }
+                        Text(
+                            text = SettingsThemeStyle.formatTitle(
+                                if (isPipBoy) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
+                                activeLayout,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Text(
                         text = activeLayout.subtitle,
                         style = MaterialTheme.typography.labelSmall,
@@ -323,18 +374,29 @@ private fun LiveDesignPreviewCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (chrome == NavChrome.WINAMP_CLASSIC) {
+                        WinampEqVisualizer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(14.dp),
+                            bars = 12,
+                        )
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
-                        if (isPipBoy) {
-                            SettingsAccentBadge(
+                        when {
+                            isPipBoy -> SettingsAccentBadge(
                                 text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
                                 accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
                             )
-                        } else {
-                            SettingsAccentBadge(
+                            supportsGlass -> SettingsAccentBadge(
+                                text = if (glassEffectsEnabled) "GLASS ON" else "GLASS OFF",
+                                accent = if (glassEffectsEnabled) lp.info else cs.onSurfaceVariant,
+                            )
+                            else -> SettingsAccentBadge(
                                 text = if (activePalette.light) "Daylight" else "Dark",
                                 accent = lp.info,
                             )
@@ -426,11 +488,15 @@ private fun FeaturedDesignCombosStrip(
 private fun AppearanceLayoutPackSection(
     currentLayoutKey: String,
     crtEffectsEnabled: Boolean,
+    glassEffectsEnabled: Boolean,
     onSelectLayout: (String) -> Unit,
     onToggleCrtEffects: ((Boolean) -> Unit)? = null,
+    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
 ) {
     val performHaptic = rememberHapticPerformer()
-    val isPipBoy = LayoutPacks.byKey(currentLayoutKey).navChrome == NavChrome.PIP_BOY
+    val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
+    val isPipBoy = activeChrome == NavChrome.PIP_BOY
+    val supportsGlass = activeChrome.supportsGlassEffects()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemedSectionTitle("Layout Pack (${LayoutPacks.ALL.size})")
@@ -462,6 +528,33 @@ private fun AppearanceLayoutPackSection(
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
                             .testTag("appearance_crt_scanlines_switch"),
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = supportsGlass && onToggleGlassEffects != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            if (onToggleGlassEffects != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ThemedSwitchRow(
+                        title = "Refractive glass & specular blur",
+                        summary = "AGSL fluid refraction on Android 13+ with crisp specular glass fallback",
+                        checked = glassEffectsEnabled,
+                        onCheckedChange = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onToggleGlassEffects(it)
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .testTag("appearance_glass_effects_switch"),
                     )
                 }
             }
@@ -894,6 +987,56 @@ private fun LayoutWireframePreview(
                 drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
                 drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
                 drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
+            }
+            NavChrome.WINAMP_CLASSIC -> {
+                // Beveled dark player deck + glowing green LCD EQ spectrum + bottom transport keys
+                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 4f))
+                drawRect(color = Color.Black, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f))
+                val barW = (w - 14f) / 6f
+                val heights = floatArrayOf(0.55f, 0.85f, 0.65f, 0.95f, 0.50f, 0.72f)
+                for (i in 0..5) {
+                    val bh = (h - 19f) * heights[i]
+                    drawRect(color = accent, topLeft = Offset(5f + i * (barW + 1f), h - 9f - bh), size = Size(barW, bh))
+                }
+                drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 4f))
+            }
+            NavChrome.WIN95_CLASSIC -> {
+                // Classic blue titlebar + beveled 3D window + bottom Start taskbar
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
+                drawRect(color = surface, topLeft = Offset(2f, 8f), size = Size(w - 4f, h - 15f))
+                drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f))
+                drawRect(color = accent, topLeft = Offset(3f, h - 5f), size = Size(w * 0.26f, 3f))
+            }
+            NavChrome.FRUTIGER_AERO -> {
+                // Wet-glass Aurora reflection band + glossy orb bottom taskbar
+                drawRoundRect(color = accent.copy(alpha = 0.55f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 16f), cornerRadius = CornerRadius(5f, 5f))
+                drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawCircle(color = accent, radius = 3.2f, center = Offset(8f, h - 3.5f))
+            }
+            NavChrome.PSP_XMB -> {
+                // Flowing sine ribbon backdrop + horizontal floating icon cross-bar
+                val wave = Path().apply {
+                    moveTo(2f, h * 0.65f)
+                    cubicTo(w * 0.35f, h * 0.35f, w * 0.65f, h * 0.85f, w - 2f, h * 0.50f)
+                }
+                drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
+                for (i in 0..4) {
+                    drawCircle(
+                        color = if (i == 2) accent else muted,
+                        radius = if (i == 2) 3.2f else 2f,
+                        center = Offset(7f + i * ((w - 14f) / 4f), 9f),
+                    )
+                }
+            }
+            NavChrome.MAC_AQUA -> {
+                // Brushed pinstripe header with 3 traffic lights + floating bottom Aqua dock
+                drawRoundRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
+                drawCircle(color = cs.error, radius = 1.6f, center = Offset(6f, 5f))
+                drawCircle(color = cs.tertiary, radius = 1.6f, center = Offset(10.5f, 5f))
+                drawCircle(color = cs.primary, radius = 1.6f, center = Offset(15f, 5f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
             }
         }
     }

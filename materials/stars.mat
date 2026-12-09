@@ -21,7 +21,7 @@ material {
     blending : add,
     culling : none,
     depthWrite : false,
-    depthCulling : false,
+    depthCulling : true,
     vertexDomain : device,
     variables : [
         starScreenPos
@@ -59,9 +59,9 @@ vertex {
         float s = sin(materialParams.uStarAngle);
         vec3 p = getPosition().xyz;
         p.xy = mat2(c, s, -s, c) * p.xy;
-        // follow the camera, then pin to the far plane (z = w) so the dome only fills untouched pixels
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + p, 1.0);
-        material.worldPosition = clip.xyww;
+        // follow the camera on a 1050m sky dome (< CAMERA_FAR = 1100m) via Filament's projection matrix so depth testing is exact on both GLES and Vulkan
+        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + p * 1050.0, 1.0);
+        material.worldPosition = clip;
     }
 }
 

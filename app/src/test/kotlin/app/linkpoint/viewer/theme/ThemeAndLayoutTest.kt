@@ -13,8 +13,8 @@ import org.junit.Test
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
- * 51 Ktheme palettes × 12 layout packs = 612 combinations (all 24 original palettes and
- * all 6 original layout packs preserved plus D219/D220 linkpoint-design additions).
+ * 56 Ktheme palettes × 17 layout packs = 952 combinations (all 24 original palettes and
+ * all 6 original layout packs preserved plus D219/D220 linkpoint-design and classic app skin additions).
  */
 class ThemeAndLayoutTest {
 
@@ -40,7 +40,7 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
-        assertEquals(51, Palettes.ALL.size)
+        assertEquals(56, Palettes.ALL.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(
@@ -115,17 +115,21 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
-        assertEquals(12, LayoutPacks.ALL.size)
+        assertEquals(17, LayoutPacks.ALL.size)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
-        assertEquals(12, layoutKeys.size)
-        assertEquals(12, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
+        assertEquals(17, layoutKeys.size)
+        assertEquals(17, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
         assertTrue(
             "All 6 original layout packs must remain preserved",
             layoutKeys.containsAll(originalLayoutKeys),
         )
         assertTrue(
-            "All 4 new linkpoint-design layout packs must be present",
+            "All 4 linkpoint-design layout packs must be present",
             layoutKeys.containsAll(setOf("pipboy", "stargate", "liquid_glass", "m3_expressive")),
+        )
+        assertTrue(
+            "All 5 classic app skin layout packs must be present",
+            layoutKeys.containsAll(setOf("winamp", "win95", "frutiger_aero", "psp_xmb", "mac_aqua")),
         )
 
         for (pack in LayoutPacks.ALL) {
@@ -162,11 +166,21 @@ class ThemeAndLayoutTest {
         assertEquals("liquid_glass", LayoutPacks.LIQUID_GLASS.key)
         assertEquals("Material 3 Expressive", LayoutPacks.M3_EXPRESSIVE.name)
         assertEquals("m3_expressive", LayoutPacks.M3_EXPRESSIVE.key)
+        assertEquals("Winamp Classic", LayoutPacks.WINAMP.name)
+        assertEquals("winamp", LayoutPacks.WINAMP.key)
+        assertEquals("Windows 95", LayoutPacks.WIN95.name)
+        assertEquals("win95", LayoutPacks.WIN95.key)
+        assertEquals("Frutiger Aero", LayoutPacks.FRUTIGER_AERO.name)
+        assertEquals("frutiger_aero", LayoutPacks.FRUTIGER_AERO.key)
+        assertEquals("PSP XMB", LayoutPacks.PSP_XMB.name)
+        assertEquals("psp_xmb", LayoutPacks.PSP_XMB.key)
+        assertEquals("Mac OS Aqua", LayoutPacks.MAC_AQUA.name)
+        assertEquals("mac_aqua", LayoutPacks.MAC_AQUA.key)
     }
 
     @Test
     fun featuredDesignCombosResolveToValidLayoutsAndPalettes() {
-        assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 5)
+        assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 12)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
         val paletteKeys = Palettes.ALL.map { it.key }.toSet()
         val comboIds = LayoutPacks.FEATURED_COMBOS.map { it.id }
@@ -365,11 +379,11 @@ class ThemeAndLayoutTest {
         val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
 
-        // Exact 51-palette Ktheme family parity: 16 / 12 / 12 / 11
-        assertEquals(16, terminalNeon.size)
-        assertEquals(12, consoleAmber.size)
-        assertEquals(12, metalJewel.size)
-        assertEquals(11, daylight.size)
+        // Exact 56-palette family partition: 17 / 13 / 13 / 13
+        assertEquals(17, terminalNeon.size)
+        assertEquals(13, consoleAmber.size)
+        assertEquals(13, metalJewel.size)
+        assertEquals(13, daylight.size)
         assertTrue(daylight.all { it.light })
 
         val nonDaylight = Palettes.ALL.filter { it.family() != PaletteFamily.DAYLIGHT }

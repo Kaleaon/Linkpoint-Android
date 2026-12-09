@@ -10,11 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -458,9 +454,8 @@ fun ThemedSwitchRow(
                 )
             }
         }
-        Switch(
+        SkinSwitchIndicator(
             checked = checked,
-            onCheckedChange = null,
             enabled = enabled,
         )
     }
@@ -500,9 +495,8 @@ fun ThemedCheckboxRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
+        SkinCheckboxIndicator(
             checked = checked,
-            onCheckedChange = null,
             enabled = enabled,
         )
         Spacer(Modifier.width(10.dp))
@@ -561,9 +555,8 @@ fun ThemedRadioRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        RadioButton(
+        SkinRadioIndicator(
             selected = selected,
-            onClick = null,
             enabled = enabled,
         )
         leadingPreview?.invoke()
@@ -657,7 +650,7 @@ fun ThemedLabeledSlider(
                 color = cs.onSurfaceVariant,
             )
         }
-        Slider(
+        SkinSlider(
             value = value,
             onValueChange = { next ->
                 if (hapticTracker.onUserValueChange(next, valueRange, steps)) {

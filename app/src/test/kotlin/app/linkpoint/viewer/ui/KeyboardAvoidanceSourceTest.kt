@@ -59,6 +59,19 @@ class KeyboardAvoidanceSourceTest {
             "Expected all 4 DesignPackShells to hide bottomBar when IME is visible, found $designBottomBarGuards",
             designBottomBarGuards >= 4,
         )
+
+        // All 5 classic app shells in ClassicAppShells must also apply keyboardSafeScaffoldBody(pad) and hide bottom bars when IME is visible.
+        val classicShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
+        val classicHelperUsages = Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(classicShells).count()
+        assertTrue(
+            "Expected all 5 ClassicAppShells to use keyboardSafeScaffoldBody(pad), found $classicHelperUsages",
+            classicHelperUsages >= 5,
+        )
+        val classicBottomBarGuards = Regex("""if\s*\(\s*!isWide\s*&&\s*!imeVisible\s*\)""").findAll(classicShells).count()
+        assertTrue(
+            "Expected all 5 ClassicAppShells to hide bottomBar when IME is visible, found $classicBottomBarGuards",
+            classicBottomBarGuards >= 5,
+        )
     }
 
     @Test

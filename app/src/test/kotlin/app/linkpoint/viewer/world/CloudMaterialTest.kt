@@ -102,8 +102,10 @@ class CloudMaterialTest {
             src.contains("vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;"))
         assertTrue("colour clamped", src.contains("color = clamp(color, vec3(0.0), vec3(1.0));"))
         assertTrue("colour doubled", src.contains("color *= 2.0;"))
-        assertTrue("tone-mapped like the sky dome",
-            src.contains("material.baseColor = vec4(toneMapSky(color), alpha1);"))
+        assertTrue("hardware depth culling enabled", src.contains("depthCulling : true"))
+        assertTrue("premultiplied tone-mapped output for Filament transparent blending",
+            src.contains("vec3 mapped = toneMapSky(color);") &&
+                src.contains("material.baseColor = vec4(mapped * alpha1, alpha1);"))
     }
 
     @Test fun noiseTexturesMixByBlendFactor() {
