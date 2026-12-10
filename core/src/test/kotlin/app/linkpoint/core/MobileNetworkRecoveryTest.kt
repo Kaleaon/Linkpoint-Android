@@ -513,6 +513,7 @@ class MobileNetworkRecoveryTest {
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
 
                     // Start logout in background, then immediately cancel it before LogoutReply arrives.
+                    sim1.suppressLogoutReply = true
                     val logoutJob = sc.launch { s.logout() }
                     eventually(timeoutMs = 2_000) {
                         if (s.state.value == ConnectionState.LOGGING_OUT) Unit else null
