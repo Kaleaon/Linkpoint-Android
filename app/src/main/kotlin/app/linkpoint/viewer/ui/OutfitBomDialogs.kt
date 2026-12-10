@@ -125,7 +125,7 @@ fun BomWearablesStatusCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val selfId = host.session.selfId
-    val selfAttachments = remember(selfId, host.session.scene.version) {
+    val selfAttachments = remember(selfId, host.session.scene.structuralVersion) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
         host.session.scene.snapshot().filter { it.parentId == me.localId }
     }

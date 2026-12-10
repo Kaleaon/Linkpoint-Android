@@ -392,20 +392,33 @@ class ViewerSession(
      * full of media prims cannot spike the cap; the next batch picks up the
      * rest. A failed fetch cools down for [MEDIA_FETCH_COOLDOWN_MS].
      */
-    private fun checkObjectMedia() {
+    private fun checkObjectMedia(killed: Set<UUID> = emptySet()) {
+        if (killed.isNotEmpty()) {
+            pruneKilledMediaImpls(killed)
+        }
         val cap = _capabilities.value["ObjectMedia"] ?: return
+        val dirty = scene.drainDirtyMediaObjects()
+        if (dirty.isEmpty()) return
         var launched = 0
-        scene.forEachObject { obj ->
-            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) return@forEachObject
-            val fullId = obj.fullId ?: return@forEachObject
-            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: return@forEachObject
-            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) return@forEachObject
-            if (mediaFetchJobs[fullId]?.isActive == true) return@forEachObject
-            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) return@forEachObject
+        for (obj in dirty) {
+            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
+            val fullId = obj.fullId ?: continue
+            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: continue
+            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) continue
+            if (mediaFetchJobs[fullId]?.isActive == true) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
+            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
             launched++
             mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
         }
-        pruneMediaImpls()
     }
 
     /** One ObjectMedia cap fetch: POST `{object_id, media_version}`, apply the per-face entries. */
@@ -443,20 +456,28 @@ class ViewerSession(
      * clearing the marker drops the settings. Bounded per batch like the media
      * fetches; the next batch picks up the rest. Attachments are ignored.
      */
-    private fun checkWaterPrimMarkers() {
+    private fun checkWaterPrimMarkers(killed: Set<UUID> = emptySet()) {
+        if (killed.isNotEmpty()) {
+            if (_waterPrims.value.isNotEmpty() && _waterPrims.value.keys.any { it in killed }) {
+                _waterPrims.update { it - killed }
+            }
+            waterPrimTracker.removeAll(killed)
+        }
+        val dirty = scene.drainDirtyWaterObjects()
+        if (dirty.isEmpty()) return
         val c = circuit
         var launched = 0
-        val needPrune = waterPrimTracker.markedCount > 0 || _waterPrims.value.isNotEmpty()
-        val live = if (needPrune) HashSet<UUID>() else null
-        scene.forEachObject { obj ->
-            val id = obj.fullId ?: return@forEachObject
-            live?.add(id)
+        for (obj in dirty) {
+            val id = obj.fullId ?: continue
             val isMarker = WaterPrim.isWaterMarker(obj.text)
-            if (!isMarker && !waterPrimTracker.isMarked(id)) return@forEachObject
+            if (!isMarker && !waterPrimTracker.isMarked(id)) continue
             val attached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
-            when (val e = waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
+            when (waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
                 is WaterPrimTracker.Event.Fetch -> {
-                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) return@forEachObject
+                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) {
+                        scene.requeueDirtyWater(obj.localId)
+                        continue
+                    }
                     launched++
                     waterPrimTracker.markFetched(id)
                     c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, id))
@@ -464,12 +485,6 @@ class ViewerSession(
                 is WaterPrimTracker.Event.Clear -> _waterPrims.update { it - id }
                 WaterPrimTracker.Event.None -> Unit
             }
-        }
-        if (live != null) {
-            if (_waterPrims.value.keys.any { it !in live }) {
-                _waterPrims.update { it.filterKeys { k -> k in live } }
-            }
-            waterPrimTracker.prune(live)
         }
     }
 
@@ -675,6 +690,12 @@ class ViewerSession(
     private fun pruneMediaImpls() {
         if (mediaImpls.isEmpty()) return
         mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }
+    }
+
+    /** Drop impls for specific killed objects in O(k) without scanning the scene. */
+    private fun pruneKilledMediaImpls(killed: Set<UUID>) {
+        if (mediaImpls.isEmpty() || killed.isEmpty()) return
+        mediaImpls.keys.removeAll { (id, _) -> id in killed }
     }
 
     /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */
@@ -1106,6 +1127,10 @@ class ViewerSession(
             try {
                 val caps = Caps.fetch(http, seed)
                 _capabilities.value = caps
+                if (caps.containsKey("ObjectMedia")) {
+                    scene.markAllMediaDirty()
+                    checkObjectMedia()
+                }
                 launch { fetchPendingGestureAssets() }
                 // Voice gate (U-10): SimulatorFeatures are fetched per region
                 // entry; entering a region leaves the old region's voice.
@@ -1294,8 +1319,9 @@ class ViewerSession(
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
             for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
-            checkObjectMedia()
-            checkWaterPrimMarkers()
+            val killed = scene.drainKilledFullIds()
+            checkObjectMedia(killed)
+            checkWaterPrimMarkers(killed)
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {

@@ -649,7 +649,7 @@ class WorldRenderer(
     private var appliedSurfaceFrameRate: Float = -1f
     private var appliedSurfaceFixedCompat: Boolean = false
 
-    private var lastVersion = -1L
+    private var lastStructuralVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
     @Volatile private var lastRenderedFrameNanos = 0L
@@ -1254,21 +1254,29 @@ class WorldRenderer(
         if (isMouselookNow != lastSyncedMouselook && renderDebugFilter.hideSelfInMouselook) {
             forceSync = true
         }
-        val v = session.scene.version
+        val structuralVer = session.scene.structuralVersion
+        val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        if (motionBatch.overflowed) {
+            forceSync = true
+        }
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(hasPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
             nowMs = now / 1_000_000L,
             lastSyncMs = lastSync / 1_000_000L,
-            sceneVersionChanged = v != lastVersion,
+            sceneVersionChanged = structuralVer != lastStructuralVersion,
             forceSync = forceSync || (hasPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
         )
+        var posesUpdatedThisFrame = false
         if (shouldSyncNow) {
-            lastVersion = v; lastSync = now; forceSync = false
-            syncObjects(now)
+            lastStructuralVersion = structuralVer; lastSync = now; forceSync = false
+            syncObjects(now, dt)
+            posesUpdatedThisFrame = true
+        } else if (motionBatch.localIds.isNotEmpty()) {
+            patchMovedDrawnTransforms(motionBatch.localIds)
         }
-        updateAvatarsEveryFrame(dt, now)
+        updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
         stepDynamicEffects()
         syncBeacon()
         hudRenderer.sync()
@@ -1375,7 +1383,53 @@ class WorldRenderer(
     @Volatile private var nearbyInteractiveTargets: List<InteractiveSceneTarget> = emptyList()
     private var lastA11yTargetsSyncNs: Long = 0L
 
-    private fun syncObjects(now: Long) {
+    /**
+     * Fast-path O(k) transform patch for objects that received texture-free `ObjectChange.Motion`
+     * updates without bumping [SceneStore.structuralVersion]. Updates Filament `TransformManager`
+     * matrices in place and skips `refreshTextures` / `ResolvedPbr.resolve`.
+     */
+    private fun patchMovedDrawnTransforms(movedIds: LongArray) {
+        val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        for (i in movedIds.indices) {
+            val localId = movedIds[i]
+            val d = drawn[localId] ?: continue
+            val o = session.scene.get(localId) ?: continue
+            if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null)) {
+                val wt = session.scene.worldTransform(o) ?: continue
+                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+            } else if (d.ownerAvatarLocalId != null) {
+                if (localId !in animatedDrawnIds) {
+                    val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
+                    val attachRoot = session.scene.attachmentRoot(o) ?: continue
+                    val avatarWt = session.scene.worldTransform(owner) ?: continue
+                    val tr = avatarRenderer.attachmentWorldTransform(
+                        owner, avatarWt.first, avatarWt.second, attachRoot, o, session.scene, d.isRiggedAttachment,
+                    ) ?: continue
+                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                }
+            } else {
+                val wt = session.scene.worldTransform(o) ?: continue
+                applyTransformIfChanged(
+                    d,
+                    wt.first.x, wt.first.y, wt.first.z,
+                    wt.second.x, wt.second.y, wt.second.z, wt.second.w,
+                    abs(o.scale.x), abs(o.scale.y), abs(o.scale.z),
+                )
+                if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
+                    val dx = wt.first.x - camPos[0]
+                    val dy = wt.first.y - camPos[1]
+                    val dz = wt.first.z - camPos[2]
+                    val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                    val desiredLod = MeshLod.selectLodName(dist, meshRadius(o), effectiveLodFactor)
+                    if (desiredLod != d.meshLod) {
+                        forceSync = true
+                    }
+                }
+            }
+        }
+    }
+
+    private fun syncObjects(now: Long, dt: Float = 0f) {
         val budget = currentBudget
         // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
         sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
@@ -1398,7 +1452,7 @@ class WorldRenderer(
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         avatarRenderer.updatePoses(
             scene = session.scene,
-            dt = 0f,
+            dt = dt,
             nowNanos = now,
             ownAvatarId = me,
             cameraPos = camVec,
@@ -1410,7 +1464,7 @@ class WorldRenderer(
         val drawDist = drawDistanceMeters
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
-        val sceneVersion = session.scene.version
+        val sceneVersion = session.scene.structuralVersion
         val culling = bgPrepWorker.consumeIfFresh(
             sceneVersion = sceneVersion,
             camPos = camVec,
@@ -2136,18 +2190,20 @@ class WorldRenderer(
      * Advance avatar & Animesh skeletal animations, re-skin nearby avatars & rigged mesh
      * attachments in place, and keep all rigid attachment bones synchronized every frame.
      */
-    private fun updateAvatarsEveryFrame(dt: Float, now: Long) {
+    private fun updateAvatarsEveryFrame(dt: Float, now: Long, posesAlreadyUpdated: Boolean = false) {
         val avatars = session.scene.avatars()
         val animesh = session.scene.animeshObjects()
         if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
-        avatarRenderer.updatePoses(
-            scene = session.scene,
-            dt = dt,
-            nowNanos = now,
-            ownAvatarId = session.selfId,
-            cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
-            readyAttachmentIds = drawn.keys,
-        )
+        if (!posesAlreadyUpdated) {
+            avatarRenderer.updatePoses(
+                scene = session.scene,
+                dt = dt,
+                nowNanos = now,
+                ownAvatarId = session.selfId,
+                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                readyAttachmentIds = drawn.keys,
+            )
+        }
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
         val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
         for (localId in animatedDrawnIds) {

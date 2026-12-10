@@ -203,7 +203,7 @@ class GlesWorldRenderer(
     private val camPos = FloatArray(3)
     @Volatile private var lastCameraPose: CameraPose = CameraPose(Vec3(122f, 128f, 32f), Vec3(128f, 128f, 30f), Vec3(0f, 0f, 1f))
     @Volatile private var frustumCuller: FrustumCuller? = null
-    private var lastSceneVersion = -1L
+    private var lastStructuralVersion = -1L
     private var lastSyncNanos = 0L
     private var lastEnvSyncNanos = 0L
     private var forceSync = true
@@ -567,9 +567,13 @@ class GlesWorldRenderer(
             readyAttachmentIds = drawn.keys,
         )
 
-        val ver = session.scene.version
-        if (forceSync || ver != lastSceneVersion || nowNanos - lastSyncNanos > 200_000_000L) {
-            lastSceneVersion = ver
+        val structuralVer = session.scene.structuralVersion
+        val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+        if (motionBatch.overflowed) {
+            forceSync = true
+        }
+        if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
+            lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId)
@@ -577,10 +581,49 @@ class GlesWorldRenderer(
             syncLights(pose.eye)
             syncWaterPrims(waterHeight)
             textures?.pruneMediaTextures(System.currentTimeMillis())
+        } else if (motionBatch.localIds.isNotEmpty()) {
+            patchMovedDrawnTransforms(motionBatch.localIds)
         }
 
         stepDynamicGeometry(dt)
         stepParticles(dt)
+    }
+
+    /**
+     * Fast-path O(k) transform patch for objects that received texture-free `ObjectChange.Motion`
+     * updates without bumping [SceneStore.structuralVersion]. Updates `d.tx` in place (shared with
+     * cached [GlesDrawItem.modelMatrix]) and invalidates [retainedDrawCache] only when a moved
+     * object has transparent faces (depth-sort order) or changes mesh LOD.
+     */
+    private fun patchMovedDrawnTransforms(movedIds: LongArray) {
+        var invalidateDrawCache = false
+        val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        for (i in movedIds.indices) {
+            val localId = movedIds[i]
+            val d = drawn[localId] ?: continue
+            val o = session.scene.get(localId) ?: continue
+            val wt = session.scene.worldTransform(o) ?: continue
+            val ownerAv = d.ownerAvatarLocalId?.let { session.scene.get(it) }
+            val attachRoot = if (ownerAv != null) session.scene.attachmentRoot(o) else null
+            updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot)
+            if (d.hasTransparentFace) {
+                invalidateDrawCache = true
+            }
+            if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
+                val dx = wt.first.x - camPos[0]
+                val dy = wt.first.y - camPos[1]
+                val dz = wt.first.z - camPos[2]
+                val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
+                val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
+                val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor)
+                if (desiredLod != d.meshLod) {
+                    forceSync = true
+                    invalidateDrawCache = true
+                }
+            }
+        }
+        if (invalidateDrawCache) retainedDrawCache.invalidate()
     }
 
     private fun syncSceneObjects(selfLocalId: Long?) {
@@ -589,7 +632,7 @@ class GlesWorldRenderer(
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
         val drawDist = drawDistanceMeters
         val culler = frustumCuller
-        val sceneVersion = session.scene.version
+        val sceneVersion = session.scene.structuralVersion
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         val keep = HashSet<Long>()
         val culling = bgPrepWorker.consumeIfFresh(
@@ -1246,7 +1289,7 @@ class GlesWorldRenderer(
             retainedDrawCache.invalidate()
         }
         val buckets = retainedDrawCache.getOrRebuild(
-            sceneVersion = session.scene.version,
+            sceneVersion = session.scene.structuralVersion,
             glowOn = glowOn,
             camX = camPos[0],
             camY = camPos[1],
@@ -1412,6 +1455,7 @@ class GlesWorldRenderer(
         var anyPendingTextures = false
         for ((localId, d) in drawn.entries) {
             val o = session.scene.get(localId) ?: continue
+            d.hasTransparentFace = false
             val dx = d.worldCenterPos.x - fogEye.x
             val dy = d.worldCenterPos.y - fogEye.y
             val dz = d.worldCenterPos.z - fogEye.z
@@ -1537,6 +1581,7 @@ class GlesWorldRenderer(
                 val bomClearAlphaSkin = isBom && glesTex?.isFullyTransparent == true
                 val useAlphaMask = isBom && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent && alpha >= 0.98f
                 val isTransparent = !useAlphaMask && (alpha < 0.98f || (!bomClearAlphaSkin && glesTex?.hasAlpha == true))
+                if (isTransparent) d.hasTransparentFace = true
                 val alphaCutoff = if (useAlphaMask) 0.5f else 0f
                 val fullbright = app?.fullbright == true
                 val rot = app?.rotation ?: 0f

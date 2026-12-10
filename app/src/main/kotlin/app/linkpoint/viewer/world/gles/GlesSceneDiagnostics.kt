@@ -51,6 +51,7 @@ internal class GlesDrawnObject(
     val appliedIsBom = BooleanArray(faces.size)
     val appliedFaceAlpha = FloatArray(faces.size) { 1f }
     val appliedTextureIds = arrayOfNulls<UUID>(faces.size)
+    var hasTransparentFace: Boolean = false
 
     fun destroy() {
         if (ownsFaces) {

@@ -1,7 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.RefractionMode
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimTracker
 import java.util.UUID
@@ -250,5 +256,45 @@ class WaterPrimTest {
         assertFalse(t.isMarked(idB))
         t.clear()
         assertEquals(0, t.markedCount)
+    }
+
+    @Test fun trackerRemoveAllDropsKilledObjectsDirectly() {
+        val t = WaterPrimTracker()
+        t.note(idA, true, true); t.markFetched(idA)
+        t.note(idB, true, true); t.markFetched(idB)
+        t.removeAll(setOf(idB))
+        assertTrue(t.isMarked(idA))
+        assertFalse(t.isMarked(idB))
+        assertEquals(1, t.markedCount)
+    }
+
+    @Test fun dirtyWaterQueueTracksMarkerChangesSkipsMotionAndCleansUpOnKill() {
+        val store = SceneStore()
+        // Object without text does not enter dirty water queue.
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(10, fullId = idA, position = Vec3.ZERO, text = ""))))
+        assertTrue(store.drainDirtyWaterObjects().isEmpty())
+
+        // Adding the U+2800 marker marks it dirty.
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(10, fullId = idA, position = Vec3.ZERO, text = marker))))
+        assertEquals(listOf(10L), store.drainDirtyWaterObjects().map { it.localId })
+        assertTrue(store.drainDirtyWaterObjects().isEmpty())
+
+        // Pure terse motion does not re-dirty water markers.
+        store.process(Received(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(10L, Vec3(20f, 20f, 25f))))
+        assertTrue(store.drainDirtyWaterObjects().isEmpty())
+
+        // Requeue rollover preserves pending fetch for next tick.
+        store.requeueDirtyWater(10L)
+        assertEquals(listOf(10L), store.drainDirtyWaterObjects().map { it.localId })
+
+        // Clearing the marker marks it dirty so ViewerSession can clear water settings.
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(10, fullId = idA, position = Vec3.ZERO, text = ""))))
+        assertEquals(listOf(10L), store.drainDirtyWaterObjects().map { it.localId })
+
+        // KillObject removes from dirty queue and records killed fullId.
+        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(11, fullId = idB, position = Vec3.ZERO, text = marker))))
+        store.process(Received(Msg.KillObject, ObjectPackets.kill(listOf(11L))))
+        assertTrue(store.drainDirtyWaterObjects().isEmpty())
+        assertEquals(setOf(idB), store.drainKilledFullIds())
     }
 }
