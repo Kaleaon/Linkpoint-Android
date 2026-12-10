@@ -2280,7 +2280,8 @@ class WorldRenderer(
                     isBom = resolved.isBom,
                     textureHasAlpha = resident?.hasAlpha == true,
                     textureFullyTransparent = resident?.isFullyTransparent == true,
-                    alphaMode = pbr?.alphaMode ?: AlphaMode.OPAQUE,
+                    alphaMode = pbr?.alphaMode,
+                    glow = app.glow,
                     hasMaskedSkinnedShader = materials.primLitSkinnedMask != null,
                     hasUnlitSkinnedShader = materials.primUnlitSkinned != null,
                 )
@@ -2405,7 +2406,9 @@ class WorldRenderer(
                         val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
                         val mi = rm.getMaterialInstanceAt(inst, i)
                         runCatching {
-                            if (d.isGpuSkinned) {
+                            val usesLitSkinnedUvParams =
+                                d.isGpuSkinned && d.appliedShaderPath.getOrNull(i) != "prim_unlit_skinned"
+                            if (usesLitSkinnedUvParams) {
                                 mi.setParameter("uvTransform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
                                 mi.setParameter("uvRotation", animated.rotation)
                             } else {
@@ -3279,7 +3282,8 @@ class WorldRenderer(
                     isBom = isBom,
                     textureHasAlpha = tex?.hasAlpha == true,
                     textureFullyTransparent = tex?.isFullyTransparent == true,
-                    alphaMode = pbr?.alphaMode ?: AlphaMode.OPAQUE,
+                    alphaMode = pbr?.alphaMode,
+                    glow = app?.glow ?: 0f,
                     hasMaskedSkinnedShader = materials.primLitSkinnedMask != null,
                     hasUnlitSkinnedShader = materials.primUnlitSkinned != null,
                 )
@@ -3330,8 +3334,10 @@ class WorldRenderer(
             }
             if (texHidden) {
                 val hiddenMi = if (d.isGpuSkinned) {
-                    materials.faceLitSkinnedMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
-                        ?: materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    materials.faceLitSkinnedMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) ?: run {
+                        if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
+                        return
+                    }
                 } else {
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }

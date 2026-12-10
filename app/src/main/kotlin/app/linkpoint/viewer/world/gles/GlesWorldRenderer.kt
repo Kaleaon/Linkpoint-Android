@@ -1195,7 +1195,11 @@ class GlesWorldRenderer(
                 } else {
                     val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
                     if (rawFace != null) {
-                        GlesGeometryBuilder.updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFace, skin, pose, pal))
+                        GlesGeometryBuilder.updateStaticVertices(
+                            d.faces[i],
+                            MeshSkinner.skinFace(rawFace, skin, pose, pal),
+                            scratchPool = sharedPool.geometryScratchPool,
+                        )
                     }
                 }
             }
@@ -1208,7 +1212,11 @@ class GlesWorldRenderer(
         val pal = MeshSkinner.palette(skin, pose)
         for (i in d.faces.indices) {
             if (i < rawFaces.size) {
-                GlesGeometryBuilder.updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFaces[i], skin, pose, pal))
+                GlesGeometryBuilder.updateStaticVertices(
+                    d.faces[i],
+                    MeshSkinner.skinFace(rawFaces[i], skin, pose, pal),
+                    scratchPool = sharedPool.geometryScratchPool,
+                )
             }
         }
     }
@@ -1270,7 +1278,13 @@ class GlesWorldRenderer(
                     } else {
                         val skinned = AvatarBodyMesh.skinFor(st.pose)
                         for (i in d.faces.indices) {
-                            if (i < skinned.size) GlesGeometryBuilder.updateStaticVertices(d.faces[i], skinned[i])
+                            if (i < skinned.size) {
+                                GlesGeometryBuilder.updateStaticVertices(
+                                    d.faces[i],
+                                    skinned[i],
+                                    scratchPool = sharedPool.geometryScratchPool,
+                                )
+                            }
                         }
                     }
                     d.appliedPoseRevision = st.poseRevision
@@ -1296,7 +1310,11 @@ class GlesWorldRenderer(
                     for (i in d.faces.indices) {
                         if (i < d.baseFlexMesh.size) {
                             val deformed = flex.deformFace(d.baseFlexMesh[i], elapsedSeconds)
-                            GlesGeometryBuilder.updateStaticVertices(d.faces[i], deformed)
+                            GlesGeometryBuilder.updateStaticVertices(
+                                d.faces[i],
+                                deformed,
+                                scratchPool = sharedPool.geometryScratchPool,
+                            )
                         }
                     }
                 }
@@ -1313,7 +1331,11 @@ class GlesWorldRenderer(
                 for (i in d.faces.indices) {
                     if (i < d.baseFlexMesh.size) {
                         val deformed = flex.deformFace(d.baseFlexMesh[i], elapsedSeconds)
-                        GlesGeometryBuilder.updateStaticVertices(d.faces[i], deformed)
+                        GlesGeometryBuilder.updateStaticVertices(
+                            d.faces[i],
+                            deformed,
+                            scratchPool = sharedPool.geometryScratchPool,
+                        )
                     }
                 }
             }
@@ -2184,6 +2206,7 @@ class GlesWorldRenderer(
             shaders?.destroy(); shaders = null
         }
         avatarTracker.clear()
+        GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
     }
 

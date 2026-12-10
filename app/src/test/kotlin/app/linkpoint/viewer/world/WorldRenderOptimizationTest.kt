@@ -329,6 +329,85 @@ class WorldRenderOptimizationTest {
                 hasUnlitSkinnedShader = false,
             ),
         )
+        // Non-PBR hidden faces (alpha <= 0.01 or fully transparent non-BoM texture with null alphaMode)
+        // require the masked skinned shader, not the unlit skinned shader.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 0f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = null,
+                hasMaskedSkinnedShader = true,
+                hasUnlitSkinnedShader = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 0f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = null,
+                hasMaskedSkinnedShader = false,
+                hasUnlitSkinnedShader = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = true, textureFullyTransparent = true,
+                alphaMode = null,
+                hasMaskedSkinnedShader = false,
+                hasUnlitSkinnedShader = true,
+            ),
+        )
+        // Non-PBR translucent BoM face requires unlit skinned shader, while opaque/cutout BoM
+        // is evaluated before fullbright so it matches WorldRenderer's BoM dispatch order.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 0.5f, isInvisible = false, isBom = true,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = null,
+                hasMaskedSkinnedShader = false,
+                hasUnlitSkinnedShader = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 0.5f, isInvisible = false, isBom = true,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = null,
+                hasMaskedSkinnedShader = true,
+                hasUnlitSkinnedShader = false,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = true, alpha = 1f, isInvisible = false, isBom = true,
+                textureHasAlpha = true, textureFullyTransparent = false,
+                alphaMode = null,
+                hasMaskedSkinnedShader = false,
+                hasUnlitSkinnedShader = true,
+            ),
+        )
+        // PBR AlphaMode.MASK with glow > 0 routes to unlit skinned shader (matching LitMaterial.litVariant).
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+                glow = 0.25f,
+                hasMaskedSkinnedShader = false,
+                hasUnlitSkinnedShader = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+                glow = 0.25f,
+                hasMaskedSkinnedShader = true,
+                hasUnlitSkinnedShader = false,
+            ),
+        )
     }
 
     @Test

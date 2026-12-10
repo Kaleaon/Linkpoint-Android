@@ -525,7 +525,8 @@ object WorldRenderOptimization {
         isBom: Boolean,
         textureHasAlpha: Boolean,
         textureFullyTransparent: Boolean,
-        alphaMode: AlphaMode = AlphaMode.OPAQUE,
+        alphaMode: AlphaMode? = null,
+        glow: Float = 0f,
         hasMaskedSkinnedShader: Boolean = true,
         hasUnlitSkinnedShader: Boolean = true,
     ): Boolean {
@@ -538,15 +539,15 @@ object WorldRenderOptimization {
             textureFullyTransparent = textureFullyTransparent,
         )
         if (hidden) return !hasMaskedSkinnedShader
-        if (fullbright) return !hasUnlitSkinnedShader
         if (isBom) {
             val pbrOpaque = alphaMode == AlphaMode.OPAQUE
             if (!pbrOpaque && alpha < 0.99f) return !hasUnlitSkinnedShader
             if (textureHasAlpha && !textureFullyTransparent) return !hasMaskedSkinnedShader
             return false
         }
-        return when (alphaMode) {
-            AlphaMode.MASK -> !hasMaskedSkinnedShader
+        if (fullbright) return !hasUnlitSkinnedShader
+        return when (alphaMode ?: AlphaMode.OPAQUE) {
+            AlphaMode.MASK -> if (glow > 0f) !hasUnlitSkinnedShader else !hasMaskedSkinnedShader
             AlphaMode.BLEND -> !hasUnlitSkinnedShader
             AlphaMode.OPAQUE -> if (alpha < 0.99f || textureHasAlpha) !hasUnlitSkinnedShader else false
         }
