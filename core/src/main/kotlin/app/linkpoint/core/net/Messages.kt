@@ -103,6 +103,19 @@ sealed class Incoming {
         val avatarId: UUID,
         val animations: List<UUID>,
     ) : Incoming()
+    /** AgentWearablesUpdate (Low 382): active wearable slots reported by the simulator. */
+    data class AgentWearablesUpdate(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val serialNum: Long,
+        val wearables: List<WearableEntry>,
+    ) : Incoming() {
+        data class WearableEntry(
+            val itemId: UUID,
+            val assetId: UUID,
+            val wearableType: Int,
+        )
+    }
     data class AgentMovementComplete(val position: FloatArray, val lookAt: FloatArray, val regionHandle: Long) : Incoming()
     data class OnlineStatus(val ids: List<UUID>, val online: Boolean) : Incoming()
     data class UuidNames(val names: List<Triple<UUID, String, String>>) : Incoming()
@@ -1539,6 +1552,22 @@ object Messages {
         true,
     )
 
+    fun agentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<Triple<UUID, UUID, Int>>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId)
+            .u32(serialNum)
+            .u8(list.size)
+        for ((itemId, assetId, wearableType) in list) {
+            w.uuid(itemId).uuid(assetId).u8(wearableType and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
     fun agentCachedTexture(
         agentId: UUID,
         sessionId: UUID,
@@ -2369,6 +2398,22 @@ object Messages {
                 val n = r.u8()
                 val list = List(n) { r.uuid() to r.s32() }
                 Incoming.ChangeUserRights(aid, list)
+            }
+            Msg.AgentWearablesUpdate -> {
+                val aid = r.uuid()
+                val sid = r.uuid()
+                val serial = r.u32()
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val entries = ArrayList<Incoming.AgentWearablesUpdate.WearableEntry>(count)
+                for (i in 0 until count) {
+                    if (r.remaining < 33) break
+                    entries += Incoming.AgentWearablesUpdate.WearableEntry(
+                        itemId = r.uuid(),
+                        assetId = r.uuid(),
+                        wearableType = r.u8(),
+                    )
+                }
+                Incoming.AgentWearablesUpdate(aid, sid, serial, entries)
             }
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)

@@ -1173,6 +1173,11 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_OBJECT,
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
+                        val isWearable = item.assetType == InventoryActionLogic.ASSET_CLOTHING ||
+                            item.assetType == InventoryActionLogic.ASSET_BODY_PART
+                        val wornWearables by host.session.wornWearables.collectAsState()
+                        val wearableType = item.wearableType
+                        val isWornWearable = wearableType != null && wornWearables[wearableType]?.itemId == item.id
                         ListItem(
                             headlineContent = {
                                 Text(if (item.assetType == InventoryActionLogic.ASSET_OBJECT) "Wear / Attach" else "Wear")
@@ -1180,9 +1185,25 @@ private fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
-                                host.session.attachInventoryItem(item)
+                                if (isWearable) {
+                                    host.session.wearItem(item)
+                                } else {
+                                    host.session.attachInventoryItem(item)
+                                }
                             },
                         )
+                        if (isWornWearable && wearableType != null && !wearableType.isMandatoryBodyPart) {
+                            ListItem(
+                                headlineContent = { Text("Take Off (${wearableType.label})") },
+                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.removeWearable(wearableType)
+                                    }
+                                    .testTag("inventory_sheet_take_off_wearable"),
+                            )
+                        }
                         if (item.assetType == InventoryActionLogic.ASSET_OBJECT) {
                             ListItem(
                                 headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },

@@ -945,6 +945,7 @@ fun ThemedHudChip(
     accent: Color = MaterialTheme.colorScheme.primary,
     role: Role = Role.Button,
     selected: Boolean? = null,
+    enabled: Boolean = true,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -1018,15 +1019,18 @@ fun ThemedHudChip(
     val interactionModifier = if (selected != null || role == Role.Tab) {
         Modifier.selectable(
             selected = isActive,
+            enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
     } else {
         Modifier.clickable(
+            enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
     }
+    val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skinSurfaceModifier = when {
         pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,
@@ -1064,7 +1068,7 @@ fun ThemedHudChip(
             )
         }
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
         }
         Text(
             text = displayLabel,
@@ -1072,7 +1076,7 @@ fun ThemedHudChip(
                 fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
                 letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
             ),
-            color = fg,
+            color = effectiveFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

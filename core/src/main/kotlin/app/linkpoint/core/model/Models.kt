@@ -100,10 +100,25 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
 
     val isBomLayer: Boolean get() = this == ALPHA || this == TATTOO || this == UNIVERSAL
 
+    /** Mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) cannot be removed without a replacement. */
+    val isMandatoryBodyPart: Boolean
+        get() = this == SHAPE || this == SKIN || this == HAIR || this == EYES
+
+    /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
+    val rlvaName: String get() = name.lowercase()
+
     companion object {
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
 }
+
+/** An actively worn clothing or body-part wearable slot tracked from `AgentWearablesUpdate` and local mutations. */
+data class WornWearable(
+    val type: WearableType,
+    val itemId: UUID,
+    val assetId: UUID,
+    val name: String = "",
+)
 
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
