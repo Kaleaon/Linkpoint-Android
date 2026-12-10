@@ -3474,15 +3474,21 @@ class ViewerSession(
     }
 
     /**
-     * Resolve the [WearableType] slot (`flags & 0xFF`) for a clothing (`assetType == 5`) or
-     * body-part (`assetType == 13`) item. Returns null for objects/meshes or other non-wearables.
+     * Resolve the [WearableType] slot (`flags & 0xFF`) for a clothing (`assetType == 5`),
+     * body-part (`assetType == 13`), or `AT_LINK` wearable item. Returns null for objects/meshes
+     * or other non-wearables.
      * Guards against uninitialized `flags == 0` on clothing items so clothing never overwrites `SHAPE`.
      */
     fun resolveWearableType(item: InventoryItem): WearableType? {
-        val resolved = resolveLinkedItem(item)
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
         return when (resolved.assetType) {
             13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
             5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
+            AT_LINK -> {
+                inv.resolveWearableType(item)
+                    ?: _wornWearables.value.values.firstOrNull { it.itemId == inv.linkTargetId(item) }?.wearableType
+            }
             else -> null
         }
     }
@@ -3512,7 +3518,7 @@ class ViewerSession(
     /** True when [item] (or its link target) occupies a mandatory base body-part slot (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
     fun isBodyPartItem(item: InventoryItem, state: InventoryState = _inventory.value): Boolean {
         val eff = state.effectiveAssetType(item)
-        if (eff == 13) return true
+        if (eff == 13 || state.resolveWearableType(item)?.isBodyPart == true) return true
         val targetId = state.linkTargetId(item)
         return _wornWearables.value.values.any {
             (it.itemId == item.id || it.itemId == targetId) && it.wearableType.isBodyPart
@@ -3803,13 +3809,19 @@ class ViewerSession(
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
      * attachment (`DetachAttachmentIntoInv`) for [item], unwrapping `AT_LINK` items cleanly.
+     * Refuses to remove mandatory base body parts without a replacement.
      */
     fun takeOffOrDetachItem(item: InventoryItem): Boolean {
         requireConnected()
         val inv = _inventory.value
+        if (isBodyPartItem(item, inv)) {
+            val slot = resolveWearableSlot(item, inv)
+            _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: "Body part"}) without a replacement"))
+            return false
+        }
         val targetId = inv.linkTargetId(item)
         if (isWearableItem(item, inv)) {
-            return takeOffWearableItem(targetId) || takeOffWearableItem(item.id)
+            return takeOffWearableItem(targetId) || (item.id != targetId && takeOffWearableItem(item.id))
         }
         return detachInventoryItem(targetId)
     }
@@ -3860,7 +3872,7 @@ class ViewerSession(
                 }
             }
             if (cofId != null) {
-                val existingCof = _inventory.value.items[cofId].orEmpty()
+                val existingCof = inv.items[cofId].orEmpty()
                 val staleLinkIds = mutableListOf<UUID>()
                 for (cofEntry in existingCof) {
                     val cofTargetId = inv.linkTargetId(cofEntry)
@@ -3901,7 +3913,7 @@ class ViewerSession(
             updatedWearables[slot] = WornWearable(
                 wearableType = slot,
                 itemId = targetId,
-                assetId = resolved.assetId ?: Messages.NULL_UUID,
+                assetId = if (resolved.assetType == AT_LINK) Messages.NULL_UUID else (resolved.assetId ?: Messages.NULL_UUID),
                 name = resolved.name.ifBlank { slot.label },
             )
             appliedWearableItems += item
