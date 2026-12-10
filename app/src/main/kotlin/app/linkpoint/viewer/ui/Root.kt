@@ -288,10 +288,13 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val activeContent = remember(host) {
         movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
             val autoPilot by session.autoPilot.collectAsState()
+            val doNotDisturb by session.doNotDisturb.collectAsState()
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     if (!isZen) {
-                        OffersBanner(host)
+                        if (!doNotDisturb) {
+                            OffersBanner(host)
+                        }
                         if (currentTab != Tab.RADAR) {
                             AutoPilotStatusBanner(
                                 autoPilot = autoPilot,
@@ -299,7 +302,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                             )
                         }
                         ScriptPermissionBanner(host)
-                        ScriptDialogCard(host)
+                        if (!doNotDisturb) {
+                            ScriptDialogCard(host)
+                        }
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
@@ -700,6 +705,14 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         )
     }
     ExternalTeleportConfirmDialog(host)
+    val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
+    if (showNotificationDrawer) {
+        NotificationCenterDrawer(
+            host = host,
+            onDismiss = host::closeNotificationDrawer,
+        )
+    }
+    LoadUrlCautionModal(host)
 }
 
 @Composable
@@ -804,6 +817,14 @@ internal fun HeaderActionIcons(
                 maxLines = 1,
             )
         }
+    }
+
+    // Anchor 1b: Notification Center Bell with unread badge across all shells
+    if (host != null) {
+        NotificationBellButton(
+            host = host,
+            onClick = host::openNotificationDrawer,
+        )
     }
 
     // Anchor 2: Theme & Layout selector

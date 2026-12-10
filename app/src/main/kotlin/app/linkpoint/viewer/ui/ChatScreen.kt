@@ -280,6 +280,8 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     val me = host.session.selfId
     val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
     val lines = ims.filter { it.sessionId == sid }
+    val typingPeers by host.session.typingPeers.collectAsState()
+    val peerIsTyping = id in typingPeers
     val blocked = id in mutedIds
     var text by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
@@ -312,6 +314,16 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             }
         }
         Transcript(lines, Modifier.weight(1f))
+        if (peerIsTyping) {
+            Text(
+                text = "$openName is typing…",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("im_typing_indicator"),
+            )
+        }
         Composer(
             text = text,
             onText = { text = it },

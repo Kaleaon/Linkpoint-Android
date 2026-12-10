@@ -1381,26 +1381,40 @@ fun WorldScreen(
                 }
             }
 
-            // 1-tap Zen 3D toggle cleanly alone in the Top-End corner
-            FilledTonalIconButton(
-                onClick = {
-                    LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
-                    onToggleZen()
-                },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = cs.surface.copy(alpha = 0.78f),
-                    contentColor = cs.onSurface,
-                ),
+            // 1-tap Zen 3D toggle (plus compact Notification Center badge while in Zen mode)
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_zen_toggle"),
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                    contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
-                )
+                if (zenMode) {
+                    NotificationBellButton(
+                        host = host,
+                        onClick = host::openNotificationDrawer,
+                        tonalFloating = true,
+                        testTagName = "world_zen_notifications_button",
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
+                        onToggleZen()
+                    },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = cs.surface.copy(alpha = 0.78f),
+                        contentColor = cs.onSurface,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_zen_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+                    )
+                }
             }
 
             if (!zenMode && hudEditLayoutMode && displayedHud != null) {

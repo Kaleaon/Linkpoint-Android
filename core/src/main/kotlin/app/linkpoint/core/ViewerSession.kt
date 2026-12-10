@@ -158,6 +158,7 @@ class ViewerSession(
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
+    private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     private val assetDiskCache: DiskByteCache? = null,
     private val networkMonitor: NetworkMonitor? = null,
     private val errorRecoveryManager: ErrorRecoveryManager? = null,
@@ -243,6 +244,20 @@ class ViewerSession(
     private val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    @Volatile
+    private var notificationsAgentId: UUID? = null
+    private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
+    /** Unified persistent Notification Center feed (alerts, links, offers, dialogs, script permissions), newest first. */
+    val notifications: StateFlow<List<NotificationRecord>> = _notifications
+    private val _unreadNotificationCount = MutableStateFlow(0)
+    /** Count of unread notifications in [notifications]. */
+    val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
+    private val _doNotDisturb = MutableStateFlow(false)
+    /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
+    val doNotDisturb: StateFlow<Boolean> = _doNotDisturb
+    private val _typingPeers = MutableStateFlow<Set<UUID>>(emptySet())
+    /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
+    val typingPeers: StateFlow<Set<UUID>> = _typingPeers
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
     /** Full grid-synchronised mute / block list entries (residents, objects, groups, legacy by-name). */
     val muteList: StateFlow<List<MuteEntry>> = _muteList
@@ -846,6 +861,8 @@ class ViewerSession(
             _knownNames.value = names.toMap()
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
+            restoreNotificationsForAgent(agentId)
+            _typingPeers.value = emptySet()
             _inventory.value = InventoryState(
                 rootId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
                 folders = result.inventorySkeleton.associateBy { it.id },
@@ -1344,7 +1361,7 @@ class ViewerSession(
         }
     }
 
-    private suspend fun onEvent(e: SimEvent) {
+    internal suspend fun onEvent(e: SimEvent) {
         when (e.message) {
             "TeleportFinish" -> {
                 val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>) ?: return
@@ -1491,6 +1508,48 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
                 }
             }
+            "AlertMessage" -> {
+                val alertData = (e.body["AlertData"] as? List<*>)?.firstOrNull().asLlsdMap()
+                    ?: e.body["AlertData"].asLlsdMap()
+                val msg = (alertData?.get("Message") ?: e.body["Message"])?.toString().orEmpty()
+                if (msg.isNotBlank()) {
+                    onAlertMessage(message = msg, modal = false)
+                }
+            }
+            "AgentAlertMessage" -> {
+                val alertData = (e.body["AlertData"] as? List<*>)?.firstOrNull().asLlsdMap()
+                    ?: e.body["AlertData"].asLlsdMap()
+                val msg = (alertData?.get("Message") ?: e.body["Message"])?.toString().orEmpty()
+                val modalRaw = alertData?.get("Modal") ?: e.body["Modal"]
+                val modal = when (modalRaw) {
+                    is Boolean -> modalRaw
+                    is Number -> modalRaw.toInt() != 0
+                    else -> false
+                }
+                if (msg.isNotBlank()) {
+                    onAlertMessage(message = msg, modal = modal)
+                }
+            }
+            "LoadURL" -> {
+                val data = (e.body["Data"] as? List<*>)?.firstOrNull().asLlsdMap()
+                    ?: e.body["Data"].asLlsdMap()
+                    ?: e.body
+                val objectName = data["ObjectName"]?.toString().orEmpty()
+                val objectId = (data["ObjectID"] as? UUID)
+                    ?: data["ObjectID"]?.toString()?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    ?: Messages.NULL_UUID
+                val ownerId = (data["OwnerID"] as? UUID)
+                    ?: data["OwnerID"]?.toString()?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    ?: Messages.NULL_UUID
+                val ownerIsGroup = when (val raw = data["OwnerIsGroup"]) {
+                    is Boolean -> raw
+                    is Number -> raw.toInt() != 0
+                    else -> false
+                }
+                val message = data["Message"]?.toString().orEmpty()
+                val url = data["URL"]?.toString().orEmpty()
+                onLoadUrl(objectName, objectId, ownerId, ownerIsGroup, message, url)
+            }
         }
     }
 
@@ -1577,33 +1636,46 @@ class ViewerSession(
             }
             is Incoming.ScriptQuestion -> {
                 if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
+                val prompt = ScriptPermissionPrompt(
+                    taskId = m.taskId,
+                    itemId = m.itemId,
+                    objectName = m.objectName,
+                    objectOwner = m.objectOwner,
+                    questions = m.questions,
+                    receivedAt = clock(),
+                )
                 _scriptPermissions.update { queue ->
-                    (queue + ScriptPermissionPrompt(
-                        taskId = m.taskId,
-                        itemId = m.itemId,
-                        objectName = m.objectName,
-                        objectOwner = m.objectOwner,
-                        questions = m.questions,
-                        receivedAt = clock(),
-                    )).takeLast(MAX_PENDING_DIALOGS)
+                    (queue + prompt).takeLast(MAX_PENDING_DIALOGS)
                 }
+                recordScriptPermissionNotification(prompt)
             }
             is Incoming.ScriptDialog -> {
                 val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
                 if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
+                val dialog = ScriptDialog(
+                    objectId = m.objectId,
+                    objectName = m.objectName,
+                    ownerName = ownerName,
+                    message = m.message,
+                    channel = m.channel,
+                    imageId = m.imageId,
+                    buttons = m.buttons,
+                    ownerId = m.ownerId,
+                    receivedAt = clock(),
+                )
                 _dialogs.update { queue ->
-                    (queue + ScriptDialog(
-                        objectId = m.objectId,
-                        objectName = m.objectName,
-                        ownerName = ownerName,
-                        message = m.message,
-                        channel = m.channel,
-                        imageId = m.imageId,
-                        buttons = m.buttons,
-                        ownerId = m.ownerId,
-                        receivedAt = clock(),
-                    )).takeLast(MAX_PENDING_DIALOGS)
+                    (queue + dialog).takeLast(MAX_PENDING_DIALOGS)
                 }
+                recordScriptDialogNotification(dialog)
+            }
+            is Incoming.AlertMessage -> {
+                if (m.message.isNotBlank()) onAlertMessage(message = m.message, modal = false)
+            }
+            is Incoming.AgentAlertMessage -> {
+                if (m.message.isNotBlank()) onAlertMessage(message = m.message, modal = m.modal)
+            }
+            is Incoming.LoadURL -> {
+                onLoadUrl(m.objectName, m.objectId, m.ownerId, m.ownerIsGroup, m.message, m.url)
             }
             is Incoming.RegionHandshake -> {
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
@@ -2086,6 +2158,7 @@ class ViewerSession(
         when (m.dialog) {
             ImDialog.MESSAGE_FROM_AGENT -> {
                 if (!m.fromGroup) {
+                    _typingPeers.update { it - from }
                     addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
                     val autoReply = presenceAutoReplyPolicy.evaluateReply(
                         config = _presenceConfig.value,
@@ -2163,6 +2236,7 @@ class ViewerSession(
                 )
                 system("${m.fromName} offered you an item: $text")
                 _offers.update { list -> if (list.any { it.id == offer.id }) list else list + offer }
+                recordOfferNotification(offer)
             }
             ImDialog.GROUP_INVITATION -> {
                 val parsed = Messages.parseGroupInvitationBucket(m.binaryBucket)
@@ -2187,6 +2261,7 @@ class ViewerSession(
                 )
                 system("${m.fromName} invited you to join group $displayGroup")
                 _offers.update { list -> if (list.any { it.id == invite.id }) list else list + invite }
+                recordOfferNotification(invite)
             }
             ImDialog.GROUP_NOTICE -> {
                 // Ignore non-group synthetic packets without notice delimiter or notice binary bucket.
@@ -2231,7 +2306,9 @@ class ViewerSession(
                     system("Auto-declined teleport offer from ${m.fromName} while Busy")
                 } else {
                     system("${m.fromName} offered you a teleport: $text")
-                    _offers.update { it + PendingOffer.Lure(m.sessionId, m.fromName, text, from) }
+                    val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
+                    _offers.update { it + lure }
+                    recordOfferNotification(lure)
                 }
             }
             ImDialog.TELEPORT_REQUEST -> {
@@ -2244,6 +2321,39 @@ class ViewerSession(
                 )
                 system("${m.fromName} requested a teleport: $text")
                 _offers.update { list -> if (list.any { it.id == req.id }) list else list + req }
+                recordOfferNotification(req)
+            }
+            ImDialog.MESSAGE_BOX -> {
+                if (text.isNotBlank()) {
+                    onAlertMessage(
+                        message = text,
+                        modal = true,
+                        senderName = m.fromName,
+                        senderId = from.takeIf { it != Messages.NULL_UUID },
+                    )
+                }
+            }
+            ImDialog.GOTO_URL -> {
+                val (prompt, url) = Messages.parseGotoUrlPayload(text, m.binaryBucket)
+                onLoadUrl(
+                    objectName = m.fromName,
+                    objectId = from,
+                    ownerId = from,
+                    ownerIsGroup = m.fromGroup,
+                    message = prompt,
+                    url = url,
+                )
+            }
+            ImDialog.FROM_TASK_AS_ALERT -> {
+                if (text.isNotBlank()) {
+                    onAlertMessage(
+                        message = text,
+                        modal = false,
+                        senderName = m.fromName,
+                        senderId = from.takeIf { it != Messages.NULL_UUID },
+                        senderIsObject = true,
+                    )
+                }
             }
             ImDialog.FRIENDSHIP_ACCEPTED -> {
                 system("${m.fromName} accepted your friendship offer")
@@ -2257,13 +2367,21 @@ class ViewerSession(
                 onGroupNoticeIm(m)
             } else {
                 system("${m.fromName} sent a friendship offer: $text")
-                _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) }
+                val friendOffer = PendingOffer.Friend(m.sessionId, m.fromName, text, from)
+                _offers.update { it + friendOffer }
+                recordOfferNotification(friendOffer)
             }
             ImDialog.TYPING_START -> {
-                system("${m.fromName} sent a friendship offer: $text")
-                _offers.update { it + PendingOffer.Friend(m.sessionId, m.fromName, text, from) }
+                if (from != Messages.NULL_UUID) {
+                    _typingPeers.update { it + from }
+                }
             }
-            else -> Unit // typing stop and other dialogs are not shown
+            ImDialog.TYPING_STOP -> {
+                if (from != Messages.NULL_UUID) {
+                    _typingPeers.update { it - from }
+                }
+            }
+            else -> Unit // other dialogs are not shown
         }
     }
 
@@ -4536,12 +4654,387 @@ class ViewerSession(
         }
     }
 
-    /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny). */
+    /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny) and log a nearby-chat audit entry. */
     fun answerScriptPermission(prompt: ScriptPermissionPrompt, grant: Boolean) {
         requireConnected()
         val answerBits = if (grant) prompt.questions else 0
         circuit!!.send(Messages.scriptAnswerYes(agentId, sessionId, prompt.taskId, prompt.itemId, answerBits))
         _scriptPermissions.update { list -> list - prompt }
+        val action = if (grant) "Granted" else "Denied"
+        val perms = prompt.permissionLabels.joinToString(", ")
+        val obj = prompt.objectName.ifBlank { "Scripted Object" }
+        val owner = prompt.objectOwner.ifBlank { "Unknown" }
+        val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
+        system("$prefix$action $perms for $obj (Owner: $owner)")
+        resolveNotificationsByReference(
+            referenceId = scriptPermissionRefId(prompt),
+            status = NotificationStatus.RESOLVED,
+            resolutionSummary = action,
+        )
+    }
+
+    // ---- Persistent Notification Center & LoadURL ---------------------------------------------
+
+    fun setDoNotDisturb(enabled: Boolean) {
+        _doNotDisturb.value = enabled
+        persistNotifications()
+    }
+
+    fun markNotificationRead(id: String) {
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.id == id && item.status == NotificationStatus.UNREAD) {
+                    item.copy(status = NotificationStatus.READ)
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.status == NotificationStatus.UNREAD) {
+                    item.copy(status = NotificationStatus.READ)
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    fun dismissNotification(id: String) {
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.id == id && item.isActive) {
+                    item.copy(status = NotificationStatus.DISMISSED, resolutionSummary = item.resolutionSummary ?: "Dismissed")
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    fun markWebLinkOpened(id: String) {
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.id == id) {
+                    item.copy(status = NotificationStatus.RESOLVED, resolutionSummary = "Opened")
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    /** Remove read, resolved, dismissed, and expired notifications from the Notification Center. */
+    fun clearReadNotifications() {
+        mutateNotifications { list ->
+            list.filter { it.status == NotificationStatus.UNREAD }
+        }
+    }
+
+    fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String =
+        "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
+
+    fun scriptDialogRefId(dialog: ScriptDialog): String =
+        "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
+
+    private fun onAlertMessage(
+        message: String,
+        modal: Boolean,
+        senderName: String = "",
+        senderId: UUID? = null,
+        senderIsObject: Boolean = false,
+    ) {
+        val clean = message.trim()
+        if (clean.isEmpty()) return
+        val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
+        val subtitle = senderName.trim()
+        system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
+        addNotification(
+            NotificationRecord(
+                id = "alert:${nextId()}:${clock()}",
+                category = NotificationCategory.ALERTS,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = title,
+                subtitle = subtitle,
+                body = clean,
+                timestampMs = clock(),
+                status = NotificationStatus.UNREAD,
+                modal = modal,
+                senderId = senderId?.toString(),
+                senderName = subtitle.ifEmpty { null },
+                senderIsObject = senderIsObject,
+                sessionBound = false,
+            ),
+        )
+    }
+
+    private fun onLoadUrl(
+        objectName: String,
+        objectId: UUID,
+        ownerId: UUID,
+        ownerIsGroup: Boolean,
+        message: String,
+        url: String,
+    ) {
+        if (isMuted(objectId, objectName) || (!ownerIsGroup && ownerId != Messages.NULL_UUID && isMuted(ownerId, ""))) {
+            return
+        }
+        val cleanUrl = url.trim()
+        val validation = LoadUrlValidator.validate(cleanUrl)
+        val validHost = (validation as? LoadUrlValidationResult.Valid)?.host
+        val senderLabel = objectName.ifBlank { "Scripted Object" }
+        val cleanMessage = message.trim()
+        system(
+            if (validHost != null) {
+                "[Web Link] $senderLabel sent a link ($validHost): $cleanUrl"
+            } else {
+                "[Web Link] $senderLabel sent a link: $cleanUrl"
+            },
+        )
+        addNotification(
+            NotificationRecord(
+                id = "url:${nextId()}:${clock()}",
+                category = NotificationCategory.LINKS,
+                kind = NotificationKind.WEB_LINK,
+                title = "Web Link Request",
+                subtitle = senderLabel,
+                body = cleanMessage,
+                timestampMs = clock(),
+                status = NotificationStatus.UNREAD,
+                url = cleanUrl,
+                host = validHost,
+                senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
+                senderName = senderLabel,
+                senderIsObject = true,
+                sessionBound = false,
+            ),
+        )
+    }
+
+    private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {
+        val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
+        val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
+        val permsLabel = prompt.permissionLabels.joinToString(", ")
+        val title = when {
+            prompt.isDebitRequest -> "L$ Debit Permission Warning"
+            prompt.requiresCaution -> "Elevated Script Permission Warning"
+            else -> "Script Permission Request"
+        }
+        val body = when {
+            prompt.isDebitRequest ->
+                "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+            prompt.requiresCaution ->
+                "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
+            else -> "Requests: $permsLabel"
+        }
+        addNotification(
+            NotificationRecord(
+                id = "notif_perm:${nextId()}:${clock()}",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.SCRIPT_PERMISSION,
+                title = title,
+                subtitle = "$objectLabel · Owner: $ownerLabel",
+                body = body,
+                timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock(),
+                status = NotificationStatus.UNREAD,
+                requiresCaution = prompt.requiresCaution,
+                senderId = prompt.taskId.toString(),
+                senderName = objectLabel,
+                senderIsObject = true,
+                referenceId = scriptPermissionRefId(prompt),
+                sessionBound = true,
+            ),
+        )
+    }
+
+    private fun recordScriptDialogNotification(dialog: ScriptDialog) {
+        val objectLabel = dialog.objectName.ifBlank { "Scripted Object" }
+        val subtitle = if (dialog.ownerName.isNotBlank()) "$objectLabel · by ${dialog.ownerName}" else objectLabel
+        addNotification(
+            NotificationRecord(
+                id = "notif_dlg:${nextId()}:${clock()}",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.SCRIPT_DIALOG,
+                title = "Script Dialog",
+                subtitle = subtitle,
+                body = dialog.message.ifBlank { "Script menu awaiting response" },
+                timestampMs = dialog.receivedAt.takeIf { it > 0L } ?: clock(),
+                status = NotificationStatus.UNREAD,
+                senderId = dialog.objectId.toString(),
+                senderName = objectLabel,
+                senderIsObject = true,
+                referenceId = scriptDialogRefId(dialog),
+                sessionBound = true,
+            ),
+        )
+    }
+
+    private fun recordOfferNotification(offer: PendingOffer) {
+        val (title, subtitle, body, senderId, senderName, isObj) = when (offer) {
+            is PendingOffer.Lure -> OfferNotifParts(
+                title = "Teleport Offer",
+                subtitle = offer.fromName.ifBlank { "—" },
+                body = offer.text.ifBlank { "${offer.fromName} offered you a teleport." },
+                senderId = offer.fromAgentId?.toString(),
+                senderName = offer.fromName,
+                isObject = false,
+            )
+            is PendingOffer.TeleportRequest -> OfferNotifParts(
+                title = "Teleport Request",
+                subtitle = offer.fromName.ifBlank { "—" },
+                body = offer.text.ifBlank { "${offer.fromName} requested a teleport." },
+                senderId = offer.fromId.toString(),
+                senderName = offer.fromName,
+                isObject = false,
+            )
+            is PendingOffer.Friend -> OfferNotifParts(
+                title = "Friendship Offer",
+                subtitle = offer.fromName.ifBlank { "—" },
+                body = offer.text.ifBlank { "${offer.fromName} wants to be friends." },
+                senderId = offer.fromAgentId?.toString(),
+                senderName = offer.fromName,
+                isObject = false,
+            )
+            is PendingOffer.InventoryOffer -> OfferNotifParts(
+                title = if (offer.isTaskOffer) "Object Inventory Offer" else "Inventory Offer",
+                subtitle = offer.fromName.ifBlank { "—" },
+                body = "${offer.assetTypeLabel}: ${offer.text.ifBlank { "Item" }}",
+                senderId = offer.fromId.toString(),
+                senderName = offer.fromName,
+                isObject = offer.isTaskOffer,
+            )
+            is PendingOffer.GroupInvitation -> OfferNotifParts(
+                title = "Group Invitation",
+                subtitle = offer.groupName.ifBlank { "—" },
+                body = buildString {
+                    append("Invited by ${offer.fromName.ifBlank { "—" }}")
+                    if (offer.membershipFee > 0) append(" · Fee: L$${offer.membershipFee}")
+                },
+                senderId = offer.groupId.toString(),
+                senderName = offer.groupName,
+                isObject = false,
+            )
+        }
+        addNotification(
+            NotificationRecord(
+                id = "notif_offer:${offer.id}",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.OFFER,
+                title = title,
+                subtitle = subtitle,
+                body = body,
+                timestampMs = clock(),
+                status = NotificationStatus.UNREAD,
+                senderId = senderId,
+                senderName = senderName,
+                senderIsObject = isObj,
+                referenceId = offer.id.toString(),
+                sessionBound = offer is PendingOffer.Lure || offer is PendingOffer.TeleportRequest,
+            ),
+        )
+    }
+
+    private data class OfferNotifParts(
+        val title: String,
+        val subtitle: String,
+        val body: String,
+        val senderId: String?,
+        val senderName: String?,
+        val isObject: Boolean,
+    )
+
+    private fun addNotification(record: NotificationRecord) {
+        mutateNotifications { list ->
+            (listOf(record) + list.filterNot { it.id == record.id }).take(NotificationCodec.MAX_HISTORY)
+        }
+    }
+
+    private fun resolveNotificationsByReference(
+        referenceId: String,
+        status: NotificationStatus,
+        resolutionSummary: String,
+    ) {
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.referenceId == referenceId && item.isActive) {
+                    item.copy(status = status, resolutionSummary = resolutionSummary)
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    private fun mutateNotifications(transform: (List<NotificationRecord>) -> List<NotificationRecord>) {
+        val updated = _notifications.updateAndGet { current ->
+            transform(current).take(NotificationCodec.MAX_HISTORY)
+        }
+        _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
+        persistNotifications()
+    }
+
+    private fun restoreNotificationsForAgent(id: UUID) {
+        notificationsAgentId = id
+        val stored = notificationStore.load(id)
+        if (stored == null) {
+            _notifications.value = emptyList()
+            _unreadNotificationCount.value = 0
+            _doNotDisturb.value = false
+            return
+        }
+        var changed = false
+        val normalized = stored.items.take(NotificationCodec.MAX_HISTORY).map { item ->
+            if (item.sessionBound && item.isActive) {
+                changed = true
+                item.copy(
+                    status = NotificationStatus.EXPIRED,
+                    resolutionSummary = item.resolutionSummary ?: "Expired (previous session)",
+                )
+            } else {
+                item
+            }
+        }
+        _doNotDisturb.value = stored.doNotDisturb
+        _notifications.value = normalized
+        _unreadNotificationCount.value = normalized.count { it.status == NotificationStatus.UNREAD }
+        if (changed) persistNotifications()
+    }
+
+    private fun expireSessionBoundNotifications() {
+        if (notificationsAgentId == null) return
+        val updated = _notifications.updateAndGet { list ->
+            list.map { item ->
+                if (item.sessionBound && item.isActive) {
+                    item.copy(
+                        status = NotificationStatus.EXPIRED,
+                        resolutionSummary = item.resolutionSummary ?: "Expired (logged out)",
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+        _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
+        persistNotifications()
+        notificationsAgentId = null
+        _notifications.value = emptyList()
+        _unreadNotificationCount.value = 0
+        _doNotDisturb.value = false
+    }
+
+    private fun persistNotifications() {
+        val targetId = notificationsAgentId ?: return
+        notificationStore.save(
+            targetId,
+            PersistedNotifications(
+                items = _notifications.value.take(NotificationCodec.MAX_HISTORY),
+                doNotDisturb = _doNotDisturb.value,
+            ),
+        )
     }
 
     // ---- Grid Mute / Block List Sync & Enforcement --------------------------------------------
@@ -6196,6 +6689,7 @@ class ViewerSession(
             }
         }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
+        resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
     }
 
     fun declineOffer(offer: PendingOffer) {
@@ -6274,6 +6768,7 @@ class ViewerSession(
             }
         }
         _offers.update { list -> list.filterNot { it.id == offer.id } }
+        resolveNotificationsByReference(offer.id.toString(), NotificationStatus.DISMISSED, "Declined")
     }
 
     /**
@@ -6291,6 +6786,7 @@ class ViewerSession(
         if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
         _dialogs.update { list -> list - dialog }
+        resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Selected: $label")
         return true
     }
 
@@ -6308,12 +6804,14 @@ class ViewerSession(
         if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
         _dialogs.update { list -> list - dialog }
+        resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Replied")
         return true
     }
 
     /** Close a dialog without answering it. Nothing is sent; the script's listen times out on its own. */
     fun dismissDialog(dialog: ScriptDialog) {
         _dialogs.update { list -> list - dialog }
+        resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.DISMISSED, "Dismissed")
     }
 
     /**
@@ -6900,6 +7398,8 @@ class ViewerSession(
         startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _scriptPermissions.value = emptyList()
+        _typingPeers.value = emptySet()
+        expireSessionBoundNotifications()
         _activeGestures.value = emptyList()
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()

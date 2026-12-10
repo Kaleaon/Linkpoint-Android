@@ -113,6 +113,10 @@ object Msg {
     val ObjectGrabUpdate = low(118)
     val ObjectDeGrab = low(119)
     val ModifyLand = low(124)
+    /** AlertMessage: Low 134, Trusted, Unencoded (message_template.msg). Simulator broadcast or region alert. */
+    val AlertMessage = low(134)
+    /** AgentAlertMessage: Low 135, Trusted, Unencoded (message_template.msg). Targeted alert for a single agent with modal flag. */
+    val AgentAlertMessage = low(135)
     val ChatFromSimulator = low(139)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)
@@ -138,6 +142,8 @@ object Msg {
     val PickDelete = low(186)
     val ScriptQuestion = low(188)
     val ScriptAnswerYes = low(189)
+    /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
+    val LoadURL = low(194)
     val ParcelPropertiesUpdate = low(198)
     val ParcelReturnObjects = low(199)
     val EstateCovenantRequest = low(203)

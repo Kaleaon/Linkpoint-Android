@@ -251,10 +251,31 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         muteCacheStore = prefs.muteCacheStore,
+        notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
     )
+    /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
+    val notificationDrawerOpen = MutableStateFlow(false)
+    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
+    val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
+
+    fun openNotificationDrawer() {
+        notificationDrawerOpen.value = true
+    }
+
+    fun closeNotificationDrawer() {
+        notificationDrawerOpen.value = false
+    }
+
+    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
+        pendingWebLinkModal.value = record
+    }
+
+    fun dismissWebLinkCaution() {
+        pendingWebLinkModal.value = null
+    }
     val textures = TextureFetcher(
         http = http,
         scope = scope,
@@ -565,6 +586,8 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    notificationDrawerOpen.value = false
+                    pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -1059,6 +1082,8 @@ class ViewerHost(
             paymentTarget.value = null
             profileTarget.value = null
             pendingTeleportPrompt.value = null
+            notificationDrawerOpen.value = false
+            pendingWebLinkModal.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
@@ -2303,6 +2328,8 @@ class ViewerHost(
      */
     fun switchToSavedAccount(profile: SavedAccountProfile) {
         scope.launch {
+            notificationDrawerOpen.value = false
+            pendingWebLinkModal.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null
