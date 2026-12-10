@@ -9,14 +9,28 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 interface NetworkMonitor {
     val isOnline: StateFlow<Boolean>
+    val networkGeneration: StateFlow<Long>
     fun setOnlineStatus(online: Boolean)
+    fun notifyNetworkHandover() {}
 }
 
 class BasicNetworkMonitor(initialOnline: Boolean = true) : NetworkMonitor {
     private val _isOnline = MutableStateFlow(initialOnline)
     override val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
+    private val _networkGeneration = MutableStateFlow(0L)
+    override val networkGeneration: StateFlow<Long> = _networkGeneration.asStateFlow()
+
     override fun setOnlineStatus(online: Boolean) {
+        val wasOnline = _isOnline.value
         _isOnline.value = online
+        if (!wasOnline && online) {
+            _networkGeneration.value += 1L
+        }
+    }
+
+    override fun notifyNetworkHandover() {
+        _isOnline.value = true
+        _networkGeneration.value += 1L
     }
 }

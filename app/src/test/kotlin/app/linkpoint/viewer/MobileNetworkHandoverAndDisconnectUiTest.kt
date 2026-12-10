@@ -1,0 +1,152 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.OkHttpViewerHttp
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Unit tests for Android connectivity handover detection, OkHttp coroutine cancellation,
+ * DisconnectNotice formatting, and UI/service contract checks across shells and screens.
+ */
+class MobileNetworkHandoverAndDisconnectUiTest {
+
+    @Test
+    fun connectivityObserverDetectsSeamlessHandoverAndOfflineRestore() {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val observer = AndroidConnectivityObserver(context = null, networkMonitor = monitor)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(0L, observer.handoverCount.value)
+
+        // Initial network snapshot establishes baseline handle without false handover.
+        observer.onNetworkSnapshot(networkHandle = 1001L, online = true)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(0L, observer.handoverCount.value)
+
+        // Same network handle update (e.g. signal strength change) is not a handover.
+        observer.onNetworkSnapshot(networkHandle = 1001L, online = true)
+        assertEquals(0L, observer.handoverCount.value)
+
+        // Seamless Wi-Fi -> Cellular handover (handle changes while staying online).
+        observer.onNetworkSnapshot(networkHandle = 2002L, online = true)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(1L, observer.handoverCount.value)
+
+        // Stale offline callback from abandoned Wi-Fi interface must NOT mark cellular offline.
+        observer.onNetworkSnapshot(networkHandle = 1001L, online = false)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(1L, observer.handoverCount.value)
+
+        // Dropping offline on the active interface does not increment handover counter.
+        observer.onNetworkSnapshot(networkHandle = 2002L, online = false)
+        assertFalse(monitor.isOnline.value)
+        assertEquals(1L, observer.handoverCount.value)
+
+        // Coming back online (even on the original Wi-Fi handle) increments handover counter.
+        observer.onNetworkSnapshot(networkHandle = 1001L, online = true)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(2L, observer.handoverCount.value)
+    }
+
+    @Test
+    fun okHttpViewerHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val accepted = CompletableDeferred<Unit>()
+            val serverJob = launch(Dispatchers.IO) {
+                try {
+                    server.accept().use { sock ->
+                        accepted.complete(Unit)
+                        sock.getInputStream().read(ByteArray(1024))
+                        delay(15_000)
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+
+            val http = OkHttpViewerHttp()
+            val reqJob = launch(Dispatchers.IO) {
+                http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
+            }
+
+            withTimeout(3_000) { accepted.await() }
+            val startCancel = System.currentTimeMillis()
+            reqJob.cancelAndJoin()
+            val elapsedMs = System.currentTimeMillis() - startCancel
+            assertTrue("Expected cancelled OkHttp call to abort within 1s, took ${elapsedMs}ms", elapsedMs < 1_000)
+            serverJob.cancel()
+        }
+    }
+
+    @Test
+    fun disconnectNoticeFormatsReasonAndRegionClearly() {
+        val withRegion = DisconnectNotice(
+            reason = "The simulator stopped responding",
+            regionName = "Ahern",
+            timestampMs = 1_700_000_000_000L,
+        )
+        assertEquals("The simulator stopped responding in Ahern.", withRegion.formattedDetail())
+
+        val withoutRegion = DisconnectNotice(
+            reason = "Logged in elsewhere",
+            regionName = null,
+            timestampMs = 1_700_000_000_000L,
+        )
+        assertEquals("Logged in elsewhere.", withoutRegion.formattedDetail())
+    }
+
+    @Test
+    fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
+        val rootDir = listOf(File("."), File("..")).first {
+            File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
+        }
+        val hostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val rootSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val designPackSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
+        val recoverySrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
+        val loginSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+
+        // ViewerHost wires monitor, recovery manager, service stop on DISCONNECTED, and login cancel.
+        assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))
+        assertTrue(hostSrc.contains("errorRecoveryManager = errorRecoveryManager"))
+        assertTrue(hostSrc.contains("app.stopService(Intent(app, ViewerService::class.java))"))
+        assertTrue(hostSrc.contains("fun cancelLogin()"))
+        assertTrue(hostSrc.contains("fun dismissDisconnectNotice()"))
+        assertTrue(hostSrc.contains("fun retryActiveRecovery()"))
+
+        // Root keeps Main mounted during RECONNECTING, passes statusBarsPadding to ErrorRecoveryBanner in Zen mode, and shows Cancel on ConnectingScreen.
+        assertTrue(rootSrc.contains("ConnectionState.RECONNECTING"))
+        assertTrue(rootSrc.contains("ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())"))
+        assertTrue(rootSrc.contains("connecting_cancel_button"))
+        assertTrue(rootSrc.contains("host.cancelLogin()"))
+
+        // All 4 DesignPackShells render ErrorRecoveryBanner(host).
+        val bannerOccurrences = Regex("""ErrorRecoveryBanner\(host\)""").findAll(designPackSrc).count()
+        assertTrue("Expected ErrorRecoveryBanner(host) in all 4 DesignPackShells, found $bannerOccurrences", bannerOccurrences >= 4)
+
+        // ErrorRecoveryComponents wires Safe Home to teleportHome() and removes raw jargon.
+        assertTrue(recoverySrc.contains("host.session.teleportHome()"))
+        assertTrue(recoverySrc.contains("ConnectionState.RECONNECTING"))
+        assertFalse(recoverySrc.contains("System Recovery"))
+        assertFalse(recoverySrc.contains("Diagnostic Telemetry"))
+
+        // LoginScreen renders persistent disconnect banner with Reconnect and side-by-side Cancel.
+        assertTrue(loginSrc.contains("lastDisconnectNotice"))
+        assertTrue(loginSrc.contains("login_disconnect_banner"))
+        assertTrue(loginSrc.contains("login_disconnect_dismiss"))
+        assertTrue(loginSrc.contains("login_disconnect_reconnect"))
+        assertTrue(loginSrc.contains("login_cancel_button"))
+    }
+}

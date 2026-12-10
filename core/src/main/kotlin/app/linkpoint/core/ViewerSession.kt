@@ -159,8 +159,18 @@ class ViewerSession(
     private val tentativeAutoPlay: () -> Boolean = { true },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val assetDiskCache: DiskByteCache? = null,
+    private val networkMonitor: NetworkMonitor? = null,
+    private val errorRecoveryManager: ErrorRecoveryManager? = null,
+    private val teleportTimeoutMs: Long = 45_000L,
+    private val reconnectProbeMs: Long = 3_000L,
+    private val eventQueueBaseBackoffMs: Long = 1_000L,
 ) {
     private val ids = AtomicLong(1)
+    private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var currentSeedCapability: String = ""
+    @Volatile private var currentCircuitCode: Int = 0
+    private var teleportDeadlineJob: Job? = null
+    @Volatile private var teleportCancelled: Boolean = false
     /** Monotonic teleport-attempt epoch (session 236): every TeleportSessionState is stamped with the id its attempt started under, so a stale attempt's async failure can be told apart from the current attempt's (see failTeleportSession). */
     private val teleportAttemptIds = AtomicLong(0)
     private fun nextTeleportAttemptId() = teleportAttemptIds.incrementAndGet()
@@ -210,6 +220,7 @@ class ViewerSession(
     /** Currently active wearable slots (body parts & clothing layers) from `AgentWearablesUpdate` and local wear actions. */
     val wornWearables: StateFlow<Map<WearableType, WornWearable>> = _wornWearables
     private val wearableSerial = AtomicLong(1L)
+    private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
     @Volatile private var wearablesSyncedFromServer = false
     private val _groups = MutableStateFlow<List<GroupInfo>>(emptyList())
     val groups: StateFlow<List<GroupInfo>> = _groups
@@ -374,6 +385,19 @@ class ViewerSession(
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
     private var environmentGeneration = 0
 
+    private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
+        val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!r.ok) throw java.io.IOException("ExtEnvironment answered HTTP ${r.status}")
+        if (generation == environmentGeneration) {
+            RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
+                regionEnvironment = it
+                // A fixed sky sticks: region/parcel fetches update the REGION slot
+                // but do not reach the effective environment while one is installed.
+                if (localEnvironment == null) _environment.value = it
+            }
+        }
+    }
+
     /** Fetch the region (parcelLocalId null) or parcel environment and apply it when it carries a day cycle. */
     private fun requestEnvironment(parcelLocalId: Int?, envVersion: Int? = null) {
         val base = environmentBaseUrl ?: return
@@ -382,15 +406,20 @@ class ViewerSession(
         val generation = environmentGeneration
         environmentJob = scope.launch {
             try {
-                val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
-                if (r.ok && generation == environmentGeneration)
-                    RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
-                        regionEnvironment = it
-                        // A fixed sky sticks: region/parcel fetches update the REGION slot
-                        // but do not reach the effective environment while one is installed.
-                        if (localEnvironment == null) _environment.value = it
+                fetchEnvironmentOnce(base, parcelLocalId, generation)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                errorRecoveryManager?.enqueueRetryAsync(
+                    category = "environment",
+                    code = "ENV_FETCH",
+                    description = "Refresh region environment",
+                ) {
+                    if (generation == environmentGeneration && _state.value != ConnectionState.DISCONNECTED) {
+                        fetchEnvironmentOnce(base, parcelLocalId, generation)
                     }
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the built-in default */ }
+                }
+            }
         }
     }
 
@@ -780,7 +809,7 @@ class ViewerSession(
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
-        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap()
+        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -824,7 +853,7 @@ class ViewerSession(
      * us to open a circuit to each (UseCircuitCode) so that a region crossing or teleport can hand our agent over;
      * without them OpenSim answers a crossing with "agent update failed".
      */
-    private class Child(val circuit: Circuit, val job: Job, val openedAt: Long, @Volatile var handshake: Received?) {
+    private class Child(val circuit: Circuit, val job: Job, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
     }
@@ -844,19 +873,41 @@ class ViewerSession(
     /** After a re-request: true until OpenSim announces the new attempt (TeleportStart); a failure before that is the old one. */
     @Volatile private var awaitingRetryStart = false
     private fun sendTeleportRequest(msg: Outgoing) {
+        if (teleportCancelled && _teleportSession.value == null) return
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
         }
         setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+        teleportCancelled = false
         lastTeleportRequest = msg; teleportRetriesLeft = 1
         teleportAskedAt = clock()
         circuit?.send(msg)
+        val attempt = _teleportSession.value?.attemptId
+        teleportDeadlineJob?.cancel()
+        if (teleportTimeoutMs > 0L && attempt != null) {
+            teleportDeadlineJob = scope.launch {
+                delay(teleportTimeoutMs)
+                val cur = _teleportSession.value
+                val stillWaiting = !teleportCancelled && teleportAskedAt != 0L &&
+                    cur != null && cur.attemptId == attempt &&
+                    cur.phase != TeleportPhase.COMPLETED && cur.phase != TeleportPhase.FAILED
+                if (stillWaiting) {
+                    teleportAskedAt = 0
+                    lastTeleportRequest = null
+                    awaitingRetryStart = false
+                    failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
+                    _notices.tryEmit(ViewerNotice.Error("Teleport timed out"))
+                }
+            }
+        }
     }
 
     fun startTeleportSession(
         destination: String,
         presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
     ): TeleportSessionState {
+        teleportCancelled = false
+        teleportDeadlineJob?.cancel()
         val state = TeleportSessionState(
             active = true,
             destination = destination,
@@ -875,9 +926,11 @@ class ViewerSession(
         phase: TeleportPhase,
         stepPercent: Int,
         statusText: String,
-        regionName: String? = null
+        regionName: String? = null,
+        requireActive: Boolean = false,
     ) {
         val cur = _teleportSession.value
+        if (requireActive && (cur == null || teleportCancelled)) return
         val validPercent = stepPercent.coerceIn(0, 100)
         _teleportSession.value = if (cur == null) {
             TeleportSessionState(
@@ -931,6 +984,8 @@ class ViewerSession(
     }
 
     fun completeTeleportSession(regionName: String? = null) {
+        teleportDeadlineJob?.cancel()
+        teleportCancelled = false
         val cur = _teleportSession.value ?: return
         val dismissDelayMs = if (cur.presentationMode == TeleportPresentationMode.SILENT_LOCAL) 0L else 180L
         _teleportSession.value = cur.copy(
@@ -947,6 +1002,8 @@ class ViewerSession(
     }
 
     fun cancelTeleportSession() {
+        teleportDeadlineJob?.cancel()
+        teleportCancelled = true
         teleportAskedAt = 0
         lastTeleportRequest = null
         awaitingRetryStart = false
@@ -1018,7 +1075,7 @@ class ViewerSession(
                 }
             }
         }
-        child = Child(c, job, clock(), null)
+        child = Child(c, job, clock(), circuitCode, null)
         children[key] = child
         c.send(Messages.useCircuitCode(circuitCode, sessionId, agentId))
     }
@@ -1091,9 +1148,18 @@ class ViewerSession(
         movementDone = done
         circuitJobs = mutableListOf()
         circuit = fresh
+        currentCircuitCode = code
         if (promoted == null) fresh.start()
         // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { fresh.messages.collect { onMessage(it) } }
+        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            fresh.messages.collect { rx ->
+                if (_state.value == ConnectionState.RECONNECTING) {
+                    _state.value = ConnectionState.CONNECTED
+                    errorRecoveryManager?.clearActiveError()
+                }
+                onMessage(rx)
+            }
+        }
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) { fresh.lost.collect { if (it == Msg.UseCircuitCode && !(lastTeleportRequest != null && teleportRetriesLeft > 0)) _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request")) } }
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
         promoted?.handshake?.let { onMessage(it) }
@@ -1125,42 +1191,132 @@ class ViewerSession(
         startCaps(seedCapability)
     }
 
+    /**
+     * Rebinds the active root and child UDP [Circuit] sockets in place after a mobile network
+     * handover (e.g. Wi-Fi <-> cellular) or transient signal drop without wiping [scene],
+     * [heightmap], or [chat]. Re-sends `UseCircuitCode`, `AgentUpdate`, and `StartPingCheck`
+     * across active circuits and restarts supervised region capabilities.
+     */
+    suspend fun rebindActiveTransport(): Boolean = switchLock.withLock {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock false
+        val root = circuit ?: return@withLock false
+        if (!root.rebind()) return@withLock false
+        val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
+        val p = _region.value?.position
+        val x = p?.get(0) ?: 128f
+        val y = p?.get(1) ?: 128f
+        val z = p?.get(2) ?: 30f
+        root.send(Messages.useCircuitCode(code, sessionId, agentId))
+        sendAgentUpdate()
+        root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
+        for (child in children.values) {
+            if (child.circuit.rebind()) {
+                child.circuit.send(Messages.useCircuitCode(child.circuitCode, sessionId, agentId))
+                child.circuit.send(Messages.agentUpdate(agentId, sessionId, x, y, z, controlFlags = controlFlags, bodyYaw = bodyYaw))
+                child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
+            }
+        }
+        val seed = currentSeedCapability
+        if (seed.isNotBlank()) {
+            startCaps(seed, preserveEnvironment = true)
+        }
+        true
+    }
+
     private var capsJob: Job? = null
-    private fun startCaps(seed: String) {
+    private fun startCaps(seed: String, preserveEnvironment: Boolean = false) {
         capsJob?.cancel()
-        // A new region means a new environment: forget the old parcel, cancel
-        // any in-flight fetch, and bump the generation so a late response from
-        // the old region cannot overwrite the new one. The REGION slot resets
-        // to the fallback; a fixed (LOCAL) environment is untouched — the
-        // viewer's fixed sky sticks across region changes.
-        environmentJob?.cancel()
-        environmentTracker.reset()
-        environmentGeneration++
-        regionEnvironment = RegionEnvironment.FALLBACK
-        environmentBaseUrl = null
+        currentSeedCapability = seed
+        if (!preserveEnvironment) {
+            // A new region means a new environment: forget the old parcel, cancel
+            // any in-flight fetch, and bump the generation so a late response from
+            // the old region cannot overwrite the new one. The REGION slot resets
+            // to the fallback; a fixed (LOCAL) environment is untouched — the
+            // viewer's fixed sky sticks across region changes.
+            environmentJob?.cancel()
+            environmentTracker.reset()
+            environmentGeneration++
+            regionEnvironment = RegionEnvironment.FALLBACK
+            environmentBaseUrl = null
+        }
         if (seed.isBlank()) return
         capsJob = scope.launch {
-            try {
-                val caps = Caps.fetch(http, seed)
-                _capabilities.value = caps
-                if (caps.containsKey("ObjectMedia")) {
-                    scene.markAllMediaDirty()
-                    checkObjectMedia()
+            var goneRefreshes = 0
+            while (isActive && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                try {
+                    val caps = Caps.fetch(http, seed)
+                    _capabilities.value = caps
+                    if (caps.containsKey("ObjectMedia")) {
+                        scene.markAllMediaDirty()
+                        checkObjectMedia()
+                    }
+                    launch { fetchPendingGestureAssets() }
+                    // Voice gate (U-10): SimulatorFeatures are fetched per region
+                    // entry; entering a region leaves the old region's voice.
+                    launch { voice.onRegionEntered(seed) }
+                    caps["ExtEnvironment"]?.let { url ->
+                        environmentBaseUrl = url
+                        if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
+                            requestEnvironment(null)
+                        }
+                    }
+                    val eq = caps["EventQueueGet"] ?: return@launch
+                    val exit = EventQueue(
+                        http = http,
+                        url = eq,
+                        isOnline = networkMonitor?.isOnline,
+                        baseBackoffMs = eventQueueBaseBackoffMs,
+                    ).run(this, ::onEvent) { err ->
+                        if (!err.contains("HTTP 404")) {
+                            _notices.tryEmit(ViewerNotice.Error(err))
+                        }
+                    }
+                    when (exit) {
+                        EventQueueExit.GONE_404 -> {
+                            goneRefreshes++
+                            if (goneRefreshes >= MAX_CAP_REFRESHES) {
+                                _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
+                                return@launch
+                            }
+                            if (eventQueueBaseBackoffMs > 0L) delay(eventQueueBaseBackoffMs * goneRefreshes)
+                            continue
+                        }
+                        EventQueueExit.MAX_FAILURES -> {
+                            errorRecoveryManager?.enqueueRetryAsync(
+                                category = "caps",
+                                code = "EVENT_QUEUE_RECOVERY",
+                                description = "Restart region event queue",
+                            ) {
+                                if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                                    val refreshed = Caps.fetch(http, seed)
+                                    _capabilities.value = refreshed
+                                    startCaps(seed, preserveEnvironment = true)
+                                }
+                            }
+                            return@launch
+                        }
+                        EventQueueExit.CANCELLED -> return@launch
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (errorRecoveryManager != null && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                        errorRecoveryManager.enqueueRetryAsync(
+                            category = "caps",
+                            code = "CAPS_FETCH",
+                            description = "Refresh region capabilities",
+                        ) {
+                            if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                                val refreshed = Caps.fetch(http, seed)
+                                _capabilities.value = refreshed
+                                startCaps(seed, preserveEnvironment = true)
+                            }
+                        }
+                    } else {
+                        _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                    }
+                    return@launch
                 }
-                launch { fetchPendingGestureAssets() }
-                // Voice gate (U-10): SimulatorFeatures are fetched per region
-                // entry; entering a region leaves the old region's voice.
-                launch { voice.onRegionEntered(seed) }
-                caps["ExtEnvironment"]?.let { url ->
-                    environmentBaseUrl = url
-                    requestEnvironment(null)
-                }
-                val eq = caps["EventQueueGet"] ?: return@launch
-                EventQueue(http, eq).run(this, ::onEvent) { _notices.tryEmit(ViewerNotice.Error(it)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
             }
         }
     }
@@ -1177,8 +1333,10 @@ class ViewerSession(
                 val port = (info["SimPort"] as? Number)?.toInt() ?: return
                 val seed = info["SeedCapability"]?.toString() ?: ""
                 val code = (info["CircuitCode"] as? Number)?.toInt() ?: login!!.circuitCode
+                val attempt = _teleportSession.value?.attemptId
+                teleportDeadlineJob?.cancel()
                 _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
-                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...")
+                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
                 val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
                 try {
                     // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
@@ -1188,13 +1346,15 @@ class ViewerSession(
                     if (retry != null && teleportRetriesLeft > 0) {
                         teleportRetriesLeft--
                         _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
-                        updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…")
+                        updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
                         delay(1_000)
                         teleportAskedAt = clock()
                         retriedAt = clock(); awaitingRetryStart = true
                         circuit?.send(retry)
                     } else {
-                        failTeleportSession(ex.message ?: "Teleport failed")
+                        if (!teleportCancelled && attempt != null) {
+                            failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
+                        }
                         _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
                     }
                 }
@@ -1594,29 +1754,41 @@ class ViewerSession(
             }
             is Incoming.TeleportStart -> {
                 awaitingRetryStart = false
-                updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Contacting destination region...")
-                _notices.tryEmit(ViewerNotice.Teleport("Teleport started"))
+                if (!teleportCancelled || _teleportSession.value != null) {
+                    updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Contacting destination region...", requireActive = true)
+                    _notices.tryEmit(ViewerNotice.Teleport("Teleport started"))
+                }
             }
             is Incoming.TeleportProgress -> {
-                val currentPct = _teleportSession.value?.stepPercent ?: 40
-                val nextPct = if (currentPct < 65) 65 else currentPct
-                val msg = m.message.ifBlank { "Preparing avatar transfer..." }
-                updateTeleportProgress(TeleportPhase.PREPARING, nextPct, msg)
-                _notices.tryEmit(ViewerNotice.Teleport(m.message.ifBlank { "Teleporting…" }))
+                if (!teleportCancelled || _teleportSession.value != null) {
+                    val currentPct = _teleportSession.value?.stepPercent ?: 40
+                    val nextPct = if (currentPct < 65) 65 else currentPct
+                    val msg = m.message.ifBlank { "Preparing avatar transfer..." }
+                    updateTeleportProgress(TeleportPhase.PREPARING, nextPct, msg, requireActive = true)
+                    _notices.tryEmit(ViewerNotice.Teleport(m.message.ifBlank { "Teleporting…" }))
+                }
             }
             is Incoming.TeleportFailed -> if (awaitingRetryStart && clock() - retriedAt < STALE_FAILURE_WINDOW_MS) {
                 // OpenSim reports the abandoned first attempt as failed before it starts the one we re-requested
                 // (it handles the new request only once the old transfer has timed out).
                 awaitingRetryStart = false
-                updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Continuing with the new teleport request")
+                updateTeleportProgress(TeleportPhase.CONTACTING, 40, "Continuing with the new teleport request", requireActive = true)
                 _notices.tryEmit(ViewerNotice.Teleport("Continuing with the new teleport request"))
             } else {
+                teleportDeadlineJob?.cancel()
                 teleportAskedAt = 0
-                failTeleportSession(m.reason)
-                _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${m.reason}"))
+                val activeAttempt = _teleportSession.value?.attemptId
+                if (!teleportCancelled && activeAttempt != null) {
+                    failTeleportSession(m.reason, attemptId = activeAttempt)
+                }
+                if (!teleportCancelled) {
+                    _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${m.reason}"))
+                }
             }
             is Incoming.TeleportLocal -> {
                 // Same region, new spot: our position (which is also the camera we report) must follow.
+                teleportDeadlineJob?.cancel()
+                teleportCancelled = false
                 teleportAskedAt = 0; lastTeleportRequest = null
                 _region.update { it?.copy(position = m.position) }
                 sendAgentUpdate()
@@ -2582,6 +2754,28 @@ class ViewerSession(
         override fun removeItem(itemId: UUID) {
             circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
+
+        override fun linkItem(
+            folderId: UUID,
+            targetId: UUID,
+            assetType: Int,
+            invType: Int,
+            name: String,
+            description: String,
+        ) {
+            circuit?.send(
+                Messages.linkInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = folderId,
+                    oldItemId = targetId,
+                    assetType = assetType,
+                    invType = invType,
+                    name = name,
+                    description = description,
+                ),
+            )
+        }
     }
 
     private fun buildInventoryRepository(pendingFolderId: UUID? = null): InventoryRepository {
@@ -3466,11 +3660,22 @@ class ViewerSession(
     fun myOutfitsFolderId(): UUID? =
         _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
 
-    /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item when loaded. */
-    private fun resolveLinkedItem(item: InventoryItem): InventoryItem {
+    /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item (or synthesize an unwrapped target when not yet loaded). */
+    private fun resolveLinkedItem(item: InventoryItem, inv: InventoryState = _inventory.value): InventoryItem {
         if (item.assetType != AT_LINK) return item
         val targetId = item.assetId ?: return item
-        return _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == targetId } ?: item
+        inv.findItem(targetId)?.let { return it }
+        val inferredAssetType = when (item.invType) {
+            18 -> if (WearableType.fromCode(item.flags and 0xFF)?.isBodyPart == true) 13 else 5
+            6 -> 6
+            else -> item.assetType
+        }
+        val knownAssetId = _wornWearables.value.values.firstOrNull { it.itemId == targetId }?.assetId
+        return item.copy(
+            id = targetId,
+            assetType = inferredAssetType,
+            assetId = knownAssetId,
+        )
     }
 
     /**
@@ -3567,48 +3772,28 @@ class ViewerSession(
         name: String,
         description: String = "",
     ): UUID {
-        val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
-        if (aisUrl != null) {
-            val payload = buildJsonObject {
-                putJsonArray("links") {
-                    addJsonObject {
-                        put("linked_id", targetId.toString())
-                        put("type", assetType)
-                        put("inv_type", invType)
-                        put("name", name.take(254))
-                        put("desc", description.take(254))
-                    }
-                }
-            }.toString()
-            try {
-                val returned = AisClient(HttpAisTransport(http), aisUrl).postInventory(folderId.toString(), payload)
-                return runCatching { UUID.fromString(returned) }.getOrElse { UUID.randomUUID() }
-            } catch (_: AisCapabilityUnavailableException) {
-                // Fall through to UDP LinkInventoryItem.
-            } catch (e: AisHttpException) {
-                if (e.statusCode != 405 && e.statusCode != 501) {
-                    // Fall through to UDP LinkInventoryItem on unsupported grid endpoints.
-                }
-            } catch (_: Exception) {
-                // Fall through to UDP LinkInventoryItem.
-            }
-        }
-        circuit?.send(
-            Messages.linkInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
-                folderId = folderId,
-                oldItemId = targetId,
+        val repo = buildInventoryRepository()
+        val returned = runCatching {
+            repo.createLink(
+                folderId = folderId.toString(),
+                targetId = targetId.toString(),
                 assetType = assetType,
                 invType = invType,
                 name = name,
                 description = description,
-            ),
-        )
-        return UUID.randomUUID()
+            )
+        }.getOrNull()
+        return returned?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
     }
 
     private suspend fun removeCofLinkItems(cofId: UUID, linkItemIds: List<UUID>) {
+        if (linkItemIds.isEmpty()) return
+        cofSyncMutex.withLock {
+            removeCofLinkItemsLocked(cofId, linkItemIds)
+        }
+    }
+
+    private suspend fun removeCofLinkItemsLocked(cofId: UUID, linkItemIds: List<UUID>) {
         if (linkItemIds.isEmpty()) return
         val repo = buildInventoryRepository()
         for (linkId in linkItemIds) {
@@ -3625,15 +3810,15 @@ class ViewerSession(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
-    ) {
-        val cofId = currentOutfitFolderId() ?: return
+    ) = cofSyncMutex.withLock {
+        val cofId = currentOutfitFolderId() ?: return@withLock
         val inv = _inventory.value
         val existingCof = inv.items[cofId].orEmpty()
         if (replacedItemIds.isNotEmpty()) {
             val staleLinks = existingCof.filter { cofEntry ->
                 cofEntry.id in replacedItemIds || (cofEntry.assetType == AT_LINK && cofEntry.assetId in replacedItemIds)
             }.map { it.id }
-            removeCofLinkItems(cofId, staleLinks)
+            removeCofLinkItemsLocked(cofId, staleLinks)
         }
         val currentCof = _inventory.value.items[cofId].orEmpty()
         val addedEntries = mutableListOf<InventoryItem>()
@@ -3665,7 +3850,7 @@ class ViewerSession(
         }
         if (baseOutfitFolder != null) {
             val oldFolderLinks = currentCof.filter { it.assetType == AT_LINK_FOLDER }.map { it.id }
-            removeCofLinkItems(cofId, oldFolderLinks)
+            removeCofLinkItemsLocked(cofId, oldFolderLinks)
             val linkId = createInventoryLink(
                 folderId = cofId,
                 targetId = baseOutfitFolder.id,
@@ -3732,6 +3917,9 @@ class ViewerSession(
         return true
     }
 
+    /** Alias for [takeOffWearable]. */
+    fun removeWearable(type: WearableType): Boolean = takeOffWearable(type)
+
     /**
      * Remove a worn clothing wearable from [wearableType], updating `AgentWearablesUpdate`,
      * `AgentIsNowWearing`, COF links, and `AgentSetAppearance`.
@@ -3755,11 +3943,15 @@ class ViewerSession(
         transmitWornWearables(updated)
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
-            val staleLinks = _inventory.value.items[cofId].orEmpty()
-                .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
-                .map { it.id }
-            if (staleLinks.isNotEmpty()) {
-                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
+            scope.launch {
+                runCatching {
+                    cofSyncMutex.withLock {
+                        val staleLinks = _inventory.value.items[cofId].orEmpty()
+                            .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
+                            .map { it.id }
+                        removeCofLinkItemsLocked(cofId, staleLinks)
+                    }
+                }
             }
         }
         syncAppearanceToGrid()
@@ -4071,14 +4263,37 @@ class ViewerSession(
         return true
     }
 
-    /** Detach an attachment back into inventory. Respects RLVa `@detach=n`. */
+    /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
     fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean {
         requireConnected()
+        val wornMatch = _wornWearables.value.values.firstOrNull { it.itemId == itemId }
+            ?: run {
+                val cofId = currentOutfitFolderId()
+                val cofLink = cofId?.let { _inventory.value.items[it] }?.firstOrNull { it.id == itemId }
+                val targetId = cofLink?.assetId
+                if (targetId != null) _wornWearables.value.values.firstOrNull { it.itemId == targetId } else null
+            }
+        if (wornMatch != null) {
+            return takeOffWearable(wornMatch.wearableType)
+        }
         if (!rlva.canDetach(attachmentPointName)) {
             _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
             return false
         }
-        circuit!!.send(Messages.detachAttachmentIntoInv(agentId, itemId))
+        val cofId = currentOutfitFolderId()
+        val targetId = cofId
+            ?.let { _inventory.value.items[it] }
+            ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
+            ?.assetId ?: itemId
+        circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+        if (cofId != null) {
+            val staleLinks = _inventory.value.items[cofId].orEmpty()
+                .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
+                .map { it.id }
+            if (staleLinks.isNotEmpty()) {
+                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
+            }
+        }
         return true
     }
 
@@ -5077,6 +5292,21 @@ class ViewerSession(
                 ),
             )
             sentCount++
+        }
+        for (worn in _wornWearables.value.values) {
+            if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
+            c.send(
+                Messages.linkInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = newFolderId,
+                    oldItemId = worn.itemId,
+                    assetType = 24, // AT_LINK
+                    invType = 18,
+                    name = worn.name.ifBlank { worn.wearableType.label },
+                    description = "",
+                ),
+            )
         }
         _inventory.update { st ->
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
@@ -6464,17 +6694,32 @@ class ViewerSession(
         )
     }
 
+    /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
+    suspend fun cancelConnection() {
+        if (_state.value == ConnectionState.DISCONNECTED) return
+        logoutDone?.cancel()
+        logoutDone = null
+        teardown()
+    }
+
     suspend fun logout() {
         if (_state.value == ConnectionState.DISCONNECTED) return
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
         withTimeoutOrNull(5_000) { done.await() }
-        teardown()
+        if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
+            logoutDone = null
+            teardown()
+        }
     }
 
     private suspend fun teardown() {
         voice.onDisconnected()
+        teleportDeadlineJob?.cancel()
+        teleportCancelled = false
+        currentSeedCapability = ""
+        currentCircuitCode = 0
         jobs.forEach { it.cancel() }; jobs.clear()
         capsJob?.cancel()
         circuitJobs.forEach { it.cancel() }; circuitJobs.clear()
@@ -6522,6 +6767,7 @@ class ViewerSession(
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
         _wornWearables.value = emptyMap()
+        wearableSerial.set(1L)
         _isSeated.value = false
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
@@ -6635,6 +6881,7 @@ class ViewerSession(
         const val AT_LINK_FOLDER = 25
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
+        private const val MAX_CAP_REFRESHES = 4
     }
 
     private suspend fun agentUpdateLoop() {
@@ -6651,9 +6898,49 @@ class ViewerSession(
             delay(watchdogIntervalMs)
             val c = circuit ?: continue
             if (_state.value == ConnectionState.CONNECTED && clock() - c.lastReceivedAt > silenceTimeoutMs) {
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                teardown()
-                return
+                val recovery = errorRecoveryManager
+                if (recovery == null) {
+                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                    teardown()
+                    return
+                }
+                _state.value = ConnectionState.RECONNECTING
+                if (!recovery.isOnline.value) {
+                    withTimeoutOrNull(silenceTimeoutMs) {
+                        recovery.isOnline.first { it }
+                    }
+                }
+                if (_state.value == ConnectionState.CONNECTED) continue
+                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return
+
+                if (recovery.isOnline.value) {
+                    recovery.enqueueRetry(
+                        category = "session",
+                        code = "CIRCUIT_TIMEOUT",
+                        description = "Reconnecting to region simulator",
+                        maxRetries = 3,
+                    ) {
+                        if (_state.value == ConnectionState.CONNECTED) return@enqueueRetry
+                        val before = c.lastReceivedAt
+                        rebindActiveTransport()
+                        val deadline = clock() + reconnectProbeMs
+                        while (clock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= before) {
+                            delay(50)
+                        }
+                        if (c.lastReceivedAt > before || _state.value == ConnectionState.CONNECTED) {
+                            _state.value = ConnectionState.CONNECTED
+                            recovery.clearActiveError()
+                        } else {
+                            throw java.io.IOException("Simulator did not respond after rebind")
+                        }
+                    }
+                }
+                if (_state.value == ConnectionState.CONNECTED) continue
+                if (_state.value != ConnectionState.DISCONNECTED) {
+                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                    teardown()
+                    return
+                }
             }
         }
     }

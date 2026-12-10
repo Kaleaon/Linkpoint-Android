@@ -797,6 +797,95 @@ object MeshSkinner {
     }
 
     /**
+     * A rigged [MeshFace] whose per-vertex joint indices have been remapped into a compact
+     * local palette (`0 until activeJointIndices.size`) containing only joints weighted by this face.
+     */
+    data class CompactedRiggedFace(
+        val face: MeshFace,
+        val activeJointIndices: IntArray,
+    ) {
+        val boneCount: Int get() = activeJointIndices.size
+    }
+
+    /**
+     * Compact the active weighted joints of [face] into a contiguous `0..N-1` local palette so
+     * Bento meshes and `AvatarBodyMesh` parts whose whole-skeleton joint count exceeds a GPU
+     * backend's uniform limit (e.g. 56 on OpenGL ES 3.0 or 24 on ES 2.0) can still run on GPU
+     * skinning whenever the face itself references at most [maxBones] distinct joints.
+     *
+     * Returns `null` if [face] is not rigged, [maxBones] <= 0, or the face references more than
+     * [maxBones] distinct weighted joints (in which case that face stays on CPU skinning).
+     */
+    fun compactFaceJoints(
+        face: MeshFace,
+        skinJointCount: Int,
+        maxBones: Int,
+    ): CompactedRiggedFace? {
+        val joints = face.skinJoints ?: return null
+        val weights = face.skinWeights ?: return null
+        if (skinJointCount <= 0 || maxBones <= 0 || face.vertexCount <= 0) return null
+        val n = face.vertexCount
+        if (joints.size < n * 4 || weights.size < n * 4) return null
+
+        val oldToNew = IntArray(skinJointCount) { -1 }
+        val active = IntArray(minOf(skinJointCount, maxBones))
+        var activeCount = 0
+
+        for (v in 0 until n) {
+            val base = v * 4
+            for (k in 0 until 4) {
+                val w = weights[base + k]
+                if (w <= 1e-6f) continue
+                val orig = joints[base + k]
+                if (orig !in 0 until skinJointCount) continue
+                if (oldToNew[orig] < 0) {
+                    if (activeCount >= maxBones) return null
+                    oldToNew[orig] = activeCount
+                    active[activeCount++] = orig
+                }
+            }
+        }
+
+        if (activeCount == 0) {
+            oldToNew[0] = 0
+            active[0] = 0
+            activeCount = 1
+        }
+
+        val remappedJoints = IntArray(joints.size)
+        for (v in 0 until n) {
+            val base = v * 4
+            for (k in 0 until 4) {
+                val w = weights[base + k]
+                if (w > 1e-6f) {
+                    val orig = joints[base + k]
+                    remappedJoints[base + k] = if (orig in 0 until skinJointCount && oldToNew[orig] >= 0) {
+                        oldToNew[orig]
+                    } else {
+                        0
+                    }
+                } else {
+                    remappedJoints[base + k] = 0
+                }
+            }
+        }
+
+        val compactedFace = MeshFace(
+            faceIndex = face.faceIndex,
+            positions = face.positions,
+            normals = face.normals,
+            uvs = face.uvs,
+            indices = face.indices,
+            skinJoints = remappedJoints,
+            skinWeights = weights,
+        )
+        return CompactedRiggedFace(
+            face = compactedFace,
+            activeJointIndices = active.copyOf(activeCount),
+        )
+    }
+
+    /**
      * Flatten a joint matrix [palette] into a contiguous column-major float array (`count * 16` floats)
      * ready for Filament's `RenderableManager.setBonesAsMatrices(...)` GPU hardware skinning.
      */
@@ -806,6 +895,26 @@ object MeshSkinner {
             System.arraycopy(palette[j], 0, out, j * 16, 16)
         }
         return out
+    }
+
+    /**
+     * Gather only [activeJointIndices] from a full [fullPalette] into a contiguous column-major
+     * float array (`activeJointIndices.size * 16` floats) for per-face compacted GPU skinning.
+     */
+    fun flattenCompactedPalette(
+        fullPalette: Array<FloatArray>,
+        activeJointIndices: IntArray,
+        out: FloatArray? = null,
+    ): FloatArray {
+        val needed = activeJointIndices.size * 16
+        val dst = if (out != null && out.size >= needed) out else FloatArray(needed)
+        for (i in activeJointIndices.indices) {
+            val srcIdx = activeJointIndices[i]
+            if (srcIdx in fullPalette.indices) {
+                System.arraycopy(fullPalette[srcIdx], 0, dst, i * 16, 16)
+            }
+        }
+        return dst
     }
 
     /**

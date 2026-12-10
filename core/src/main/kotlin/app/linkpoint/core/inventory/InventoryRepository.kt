@@ -58,6 +58,19 @@ class InventoryRepository(
             udpCall = { udpDataSource.deleteItem(itemId) },
         )
 
+    suspend fun createLink(
+        folderId: String,
+        targetId: String,
+        assetType: Int = 24,
+        invType: Int = 18,
+        name: String,
+        description: String = "",
+    ): String =
+        withFallback(
+            aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
+            udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },
+        )
+
     private suspend inline fun <T> withFallback(
         aisCall: (AisOperations) -> T,
         udpCall: () -> T,

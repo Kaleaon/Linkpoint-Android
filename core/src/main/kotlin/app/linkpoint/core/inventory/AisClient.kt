@@ -84,6 +84,17 @@ interface AisOperations {
     suspend fun purgeFolder(folderId: String): Boolean {
         throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
     }
+
+    suspend fun createLink(
+        folderId: String,
+        targetId: String,
+        assetType: Int = 24,
+        invType: Int = 18,
+        name: String,
+        description: String = "",
+    ): String {
+        throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
+    }
 }
 
 interface AisTransport {
@@ -284,6 +295,33 @@ class AisClient(
             headers = mapOf("Content-Type" to "application/json")
         )
         return extractIdFromResponse(response.body, folderId)
+    }
+
+    override suspend fun createLink(
+        folderId: String,
+        targetId: String,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String,
+    ): String {
+        val linkEntry = buildJsonObject {
+            put("linked_id", targetId)
+            put("type", assetType)
+            put("inv_type", invType)
+            put("name", name)
+            put("desc", description)
+        }
+        val bodyPayload = buildJsonObject {
+            put("links", JsonArray(listOf(linkEntry)))
+        }.toString()
+        val response = transport.execute(
+            method = "POST",
+            url = "$baseUrl/category/$folderId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to "application/json")
+        )
+        return extractIdFromResponse(response.body, targetId)
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {

@@ -1008,7 +1008,6 @@ fun ThemedHudChip(
         pack.uppercaseHeaders -> label.uppercase()
         else -> label
     }
-    val effectiveFg = if (enabled) fg else fg.copy(alpha = 0.42f)
     val performHaptic = rememberHapticPerformer()
     val hapticClick = {
         if (enabled) {
@@ -1033,6 +1032,7 @@ fun ThemedHudChip(
             role = role,
         )
     }
+    val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skinSurfaceModifier = when {
         pack.navChrome == NavChrome.LIQUID_GLASS && !isActive -> Modifier.themedLiquidGlass(
             cornerRadius = 999.dp,

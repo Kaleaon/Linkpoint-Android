@@ -1659,11 +1659,24 @@ class WorldRenderer(
             if (d == null) {
                 if (created >= budget.maxCreatePerSync) { keep += o.localId; continue }
                 if (o.isAvatar) {
-                    val faces = avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
+                    val useGpuAvatar = gpuSkinningEnabled &&
+                        materials.primLitSkinned != null &&
+                        materials.primLitSkinnedMask != null
+                    val faces = if (useGpuAvatar) {
+                        avatarRenderer.buildGpuSkinnedAvatarBodyFaces()
+                    } else {
+                        avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
+                    }
+                    val boneCount = if (useGpuAvatar) AvatarBodyMesh.SKIN.jointNames.size else 0
                     d = buildDrawn(
-                        o, sig, faces, ownsFaces = true, ownerAvatarLocalId = o.localId, castShadows = castShadows,
+                        o, sig, faces, ownsFaces = true, ownerAvatarLocalId = o.localId,
+                        isGpuSkinned = useGpuAvatar, boneCount = boneCount,
+                        castShadows = castShadows,
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
                     ) ?: continue
+                    if (useGpuAvatar) {
+                        avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, d, rm)
+                    }
                     d.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
                 } else if (c.ownerAvatar != null && o.sculpt?.kind == SculptKind.MESH) {
                     val assetId = o.sculpt!!.assetId
@@ -2297,7 +2310,10 @@ class WorldRenderer(
                     isBom = resolved.isBom,
                     textureHasAlpha = resident?.hasAlpha == true,
                     textureFullyTransparent = resident?.isFullyTransparent == true,
-                    alphaMode = pbr?.alphaMode ?: AlphaMode.OPAQUE,
+                    alphaMode = pbr?.alphaMode,
+                    glow = app.glow,
+                    hasMaskedSkinnedShader = materials.primLitSkinnedMask != null,
+                    hasUnlitSkinnedShader = materials.primUnlitSkinned != null,
                 )
             ) {
                 anyFaceRequiresCpu = true
@@ -2420,7 +2436,9 @@ class WorldRenderer(
                         val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
                         val mi = rm.getMaterialInstanceAt(inst, i)
                         runCatching {
-                            if (d.isGpuSkinned) {
+                            val usesLitSkinnedUvParams =
+                                d.isGpuSkinned && d.appliedShaderPath.getOrNull(i) != "prim_unlit_skinned"
+                            if (usesLitSkinnedUvParams) {
                                 mi.setParameter("uvTransform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
                                 mi.setParameter("uvRotation", animated.rotation)
                             } else {
@@ -2682,7 +2700,10 @@ class WorldRenderer(
     internal fun signature(o: SimObject, meshLod: String? = null, ownerKey: Long = 0L): Int {
         // System avatars keep a stable entity signature across appearance changes; baked textures
         // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
-        if (o.isAvatar) return 0x41564154
+        if (o.isAvatar) {
+            val gpuFlag = if (gpuSkinningEnabled && materials.primLitSkinned != null && materials.primLitSkinnedMask != null) 1 else 0
+            return 0x41564154 xor gpuFlag
+        }
         var h = o.params.hashCode()
         h = h * 31 + ownerKey.hashCode()
         h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
@@ -2844,6 +2865,15 @@ class WorldRenderer(
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
+            if (f.isGpuSkinned) {
+                if (tex != null && tex.hasAlpha) {
+                    materials.faceLitSkinnedMasked(baseApp, tex.texture, AVATAR_SKIN_PBR, cutoff = 0.5f)
+                        ?.let { return it to "prim_lit_skinned_mask" }
+                } else {
+                    materials.faceLitSkinned(baseApp, tex?.texture, AVATAR_SKIN_PBR)
+                        ?.let { return it to "prim_lit_skinned" }
+                }
+            }
             return if (tex != null && tex.hasAlpha) {
                 materials.faceLitMasked(baseApp, tex.texture, AVATAR_SKIN_PBR, cutoff = 0.5f) to "prim_lit_mask"
             } else {
@@ -2853,17 +2883,79 @@ class WorldRenderer(
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
         if (!hud && f.isGpuSkinned) {
             val resolved = pbr ?: resolvePbr(o, f)
+            val effectiveRawTexId = effectiveBaseColorTexture(
+                resolved,
+                if (app.hasTexture) app.textureId else null,
+                o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID },
+            )
+            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(effectiveRawTexId)
+            if (WorldRenderOptimization.shouldHideTransparentFace(
+                    hud = false,
+                    isInvisibleTexture = isInvisibleTex,
+                    alpha = app.color[3],
+                    isBom = isBom,
+                    pbrAlphaMode = resolved?.alphaMode,
+                    textureFullyTransparent = tex?.isFullyTransparent == true,
+                )
+            ) {
+                materials.faceLitSkinnedMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                    ?.let { return it to "hidden" }
+            }
             // Non-PBR rigged bodies/clothing must default to matte skin/fabric PBR (metallic=0),
             // never ResolvedPbr.sDefault (metallic=1.0), which makes mesh avatars look chrome.
             val skinnedPbr = resolved ?: AVATAR_SKIN_PBR
-            materials.faceLitSkinned(
-                app = app,
-                texture = tex?.texture,
-                pbr = skinnedPbr,
-                normalTexture = normalTex?.texture,
-                mrTexture = mrTex?.texture,
-                emissiveTexture = emissiveTex?.texture,
-            )?.let { return it to "prim_lit_skinned" }
+            if (isBom) {
+                val pbrOpaque = resolved != null && resolved.alphaMode == AlphaMode.OPAQUE
+                if (!pbrOpaque && app.color[3] < 0.99f) {
+                    materials.faceUnlitSkinned(app, tex?.texture, lighting, doubleSided = skinnedPbr.doubleSided)
+                        ?.let { return it to "prim_unlit_skinned" }
+                }
+                if (tex != null && tex.hasAlpha && !tex.isFullyTransparent) {
+                    materials.faceLitSkinnedMasked(
+                        app = app,
+                        texture = tex.texture,
+                        pbr = skinnedPbr,
+                        normalTexture = normalTex?.texture,
+                        mrTexture = mrTex?.texture,
+                        emissiveTexture = emissiveTex?.texture,
+                        cutoff = resolved?.alphaCutoff ?: 0.5f,
+                    )?.let { return it to "prim_lit_skinned_mask" }
+                }
+                materials.faceLitSkinned(
+                    app = app,
+                    texture = tex?.texture,
+                    pbr = skinnedPbr,
+                    normalTexture = normalTex?.texture,
+                    mrTexture = mrTex?.texture,
+                    emissiveTexture = emissiveTex?.texture,
+                )?.let { return it to "prim_lit_skinned" }
+            }
+            val blend = app.color[3] < 0.99f || (tex?.hasAlpha == true)
+            when (LitMaterial.litVariant(app, blend, resolved?.alphaMode ?: AlphaMode.OPAQUE)) {
+                LitMaterial.LitVariant.MASKED -> materials.faceLitSkinnedMasked(
+                    app = app,
+                    texture = tex?.texture,
+                    pbr = skinnedPbr,
+                    normalTexture = normalTex?.texture,
+                    mrTexture = mrTex?.texture,
+                    emissiveTexture = emissiveTex?.texture,
+                    cutoff = resolved?.alphaCutoff ?: 0.5f,
+                )?.let { return it to "prim_lit_skinned_mask" }
+                LitMaterial.LitVariant.OPAQUE -> materials.faceLitSkinned(
+                    app = app,
+                    texture = tex?.texture,
+                    pbr = skinnedPbr,
+                    normalTexture = normalTex?.texture,
+                    mrTexture = mrTex?.texture,
+                    emissiveTexture = emissiveTex?.texture,
+                )?.let { return it to "prim_lit_skinned" }
+                LitMaterial.LitVariant.UNLIT -> materials.faceUnlitSkinned(
+                    app = app,
+                    texture = tex?.texture,
+                    light = lighting,
+                    doubleSided = skinnedPbr.doubleSided,
+                )?.let { return it to "prim_unlit_skinned" }
+            }
         }
         val resolved = if (hud) null else (pbr ?: resolvePbr(o, f))
         val effectiveRawTexId = effectiveBaseColorTexture(
@@ -3030,7 +3122,7 @@ class WorldRenderer(
             ((maxY - minY) * 0.5f).coerceAtLeast(0.02f),
             ((maxZ - minZ) * 0.5f).coerceAtLeast(0.02f),
         )
-        if (isGpuSkinned && (isRiggedAttachment || isAnimesh)) {
+        if (isGpuSkinned && (isRiggedAttachment || isAnimesh || o.isAvatar)) {
             // GPU-skinned vertices are stored in bind-pose space before bindShape + skeletal pose
             // transforms (pelvis height, seated offsets, gestures). Expand local bounds to cover
             // the posed avatar envelope so Filament never frustum-culls rigged parts mid-motion.
@@ -3040,7 +3132,7 @@ class WorldRenderer(
         b.boundingBox(Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2))
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
-        val hasBlendFace = !hud && initialShaderPaths.any { it == "prim_blend" }
+        val hasBlendFace = !hud && initialShaderPaths.any { it == "prim_blend" || it == "prim_unlit_skinned" }
         val renderPriority = if (hasBlendFace) {
             FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
         } else {
@@ -3159,14 +3251,13 @@ class WorldRenderer(
                 !d.appliedPreview[i] && !d.appliedPbrPreview[i]) continue
 
             if (staticHidden || hudInvisible) {
-                if (d.isGpuSkinned) {
-                    // Never bind a non-skinned masked material onto a GPU-skinned entity:
-                    // fall back cleanly to CPU skinning on the next sync so hidden faces vanish.
-                    if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
-                    return
-                }
                 val hiddenMi = if (hud) {
                     materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting)
+                } else if (d.isGpuSkinned) {
+                    materials.faceLitSkinnedMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) ?: run {
+                        if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
+                        return
+                    }
                 } else {
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
@@ -3221,11 +3312,13 @@ class WorldRenderer(
                     isBom = isBom,
                     textureHasAlpha = tex?.hasAlpha == true,
                     textureFullyTransparent = tex?.isFullyTransparent == true,
-                    alphaMode = pbr?.alphaMode ?: AlphaMode.OPAQUE,
+                    alphaMode = pbr?.alphaMode,
+                    glow = app?.glow ?: 0f,
+                    hasMaskedSkinnedShader = materials.primLitSkinnedMask != null,
+                    hasUnlitSkinnedShader = materials.primUnlitSkinned != null,
                 )
             ) {
-                // Opaque GPU-skinned shader cannot alpha-cut/blend hair, eyelashes, PBR MASK/BLEND, or BoM cutouts:
-                // promote this attachment to CPU skinning cleanly on the very next frame.
+                // Only fall back to CPU skinning when the required skinned masked/unlit shader is unavailable.
                 if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
                 return
             }
@@ -3270,7 +3363,15 @@ class WorldRenderer(
                 continue
             }
             if (texHidden) {
-                rm.setMaterialInstanceAt(inst, i, materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f))
+                val hiddenMi = if (d.isGpuSkinned) {
+                    materials.faceLitSkinnedMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) ?: run {
+                        if (cpuSkinRequiredIds.add(o.localId)) forceSync = true
+                        return
+                    }
+                } else {
+                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
+                }
+                rm.setMaterialInstanceAt(inst, i, hiddenMi)
                 d.applied[i] = effectiveId
                 d.appliedHidden[i] = true
                 d.appliedIsBom[i] = isBom
@@ -3308,7 +3409,7 @@ class WorldRenderer(
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
             if (!hud) {
-                val hasBlend = d.appliedShaderPath.any { it == "prim_blend" }
+                val hasBlend = d.appliedShaderPath.any { it == "prim_blend" || it == "prim_unlit_skinned" }
                 rm.setPriority(
                     inst,
                     if (hasBlend) FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES else FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
@@ -3328,7 +3429,11 @@ class WorldRenderer(
             if (!d.appliedJellyDoll) {
                 val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
                 val jellyApp = FaceAppearance(FaceAppearance.NULL_ID, rgba, 1f, 1f, 0f)
-                val mi = materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                val mi = if (d.isGpuSkinned) {
+                    materials.faceLitSkinned(jellyApp, null, AVATAR_SKIN_PBR) ?: materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                } else {
+                    materials.faceLit(jellyApp, null, AVATAR_SKIN_PBR)
+                }
                 for (i in d.faces.indices) {
                     rm.setMaterialInstanceAt(inst, i, mi)
                     d.applied[i] = null
@@ -3385,7 +3490,13 @@ class WorldRenderer(
                 // Baked texture is downloading; if this face was previously hidden (e.g. mesh body detached),
                 // immediately unhide with neutral fallback tone until the texture arrives.
                 if (d.appliedHidden[i]) {
-                    rm.setMaterialInstanceAt(inst, i, materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR))
+                    val fallbackMi = if (d.isGpuSkinned) {
+                        materials.faceLitSkinned(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
+                            ?: materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
+                    } else {
+                        materials.faceLit(avatarFallbackAppearance(f.faceIndex), null, AVATAR_SKIN_PBR)
+                    }
+                    rm.setMaterialInstanceAt(inst, i, fallbackMi)
                     d.applied[i] = null
                     d.appliedHidden[i] = false
                     d.appliedPreview[i] = false
@@ -3404,7 +3515,13 @@ class WorldRenderer(
                 d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1) continue
 
             val (mi, shaderLabel) = if (hidden) {
-                materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f) to "hidden"
+                val hiddenMi = if (d.isGpuSkinned) {
+                    materials.faceLitSkinnedMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f)
+                        ?: materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f)
+                } else {
+                    materials.faceLitMasked(INVISIBLE_APPEARANCE, null, AVATAR_SKIN_PBR, cutoff = 1.0f)
+                }
+                hiddenMi to "hidden"
             } else {
                 instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
             }

@@ -14,15 +14,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +55,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -134,6 +139,7 @@ internal object LoginMfaUiLogic {
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
     val ui by host.loginUi.collectAsState()
+    val disconnectNotice by host.lastDisconnectNotice.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
@@ -623,6 +629,97 @@ fun LoginScreen(host: ViewerHost) {
 
             Spacer(Modifier.height(4.dp))
 
+            disconnectNotice?.let { notice ->
+                val canReconnect = !working && name.isNotBlank() && password.isNotEmpty() && tosAccepted
+                val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
+                    stringResource(R.string.login_reconnect_region, notice.regionName)
+                } else {
+                    stringResource(R.string.login_reconnect_generic)
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.errorContainer.copy(alpha = 0.35f),
+                    contentColor = cs.onErrorContainer,
+                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_disconnect_banner"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.login_disconnect_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.error,
+                                    )
+                                    Text(
+                                        text = notice.formattedDetail(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurface,
+                                        modifier = Modifier.linkpointAssertiveAlert(),
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { host.dismissDisconnectNotice() },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("login_disconnect_dismiss"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                host.login(grid, name, password, rememberMe, "last", mfa, savePassword, tosAccepted)
+                            },
+                            enabled = canReconnect,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_disconnect_reconnect"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(reconnectLabel)
+                        }
+                    }
+                }
+            }
+
             if (savedAccounts.isNotEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1018,18 +1115,46 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 else -> Unit
             }
-            Button(
-                onClick = submitLogin,
-                enabled = canSubmit,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("login_submit_button"),
-            ) {
-                if (working) {
-                    CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
-                } else {
+            if (working) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                        onClick = {},
+                        enabled = false,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_submit_button"),
+                    ) {
+                        CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (layout.uppercaseHeaders) "CONNECTING…" else "Connecting…")
+                    }
+                    OutlinedButton(
+                        onClick = { host.cancelLogin() },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_cancel_button"),
+                    ) {
+                        val cancelLabel = stringResource(R.string.action_cancel)
+                        Text(if (layout.uppercaseHeaders) cancelLabel.uppercase() else cancelLabel)
+                    }
+                }
+            } else {
+                Button(
+                    onClick = submitLogin,
+                    enabled = canSubmit,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("login_submit_button"),
+                ) {
                     val submitLabel = when {
                         needsMfa != null && layout.uppercaseHeaders -> "VERIFY & LOG IN"
                         needsMfa != null -> "Verify & Log in"
