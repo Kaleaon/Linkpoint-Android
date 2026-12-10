@@ -648,6 +648,32 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("mcp_lan_enabled", false)
         set(v) = sp.edit { putBoolean("mcp_lan_enabled", v) }
 
+    var mcpAccessScope: app.linkpoint.core.mcp.McpAccessScope
+        get() {
+            val saved = sp.getString("mcp_access_scope", null)
+            val parsed = saved?.let { raw ->
+                runCatching { app.linkpoint.core.mcp.McpAccessScope.valueOf(raw) }.getOrNull()
+            }
+            if (parsed != null) return parsed
+            return if (mcpLanEnabled) {
+                app.linkpoint.core.mcp.McpAccessScope.LAN
+            } else {
+                app.linkpoint.core.mcp.McpAccessScope.LOOPBACK
+            }
+        }
+        set(v) = sp.edit {
+            putString("mcp_access_scope", v.name)
+            putBoolean("mcp_lan_enabled", v == app.linkpoint.core.mcp.McpAccessScope.LAN || v == app.linkpoint.core.mcp.McpAccessScope.REMOTE_PUBLIC)
+        }
+
+    var mcpPublicEndpointUrl: String
+        get() = sp.getString("mcp_public_endpoint_url", "")?.trim().orEmpty()
+        set(v) = sp.edit { putString("mcp_public_endpoint_url", v.trim().take(512)) }
+
+    var mcpRelayUrl: String
+        get() = sp.getString("mcp_relay_url", "")?.trim().orEmpty()
+        set(v) = sp.edit { putString("mcp_relay_url", v.trim().take(512)) }
+
     var mcpPort: Int
         get() = sp.getInt("mcp_port", app.linkpoint.core.mcp.McpLocalServer.DEFAULT_PORT).coerceIn(1024, 65535)
         set(v) = sp.edit { putInt("mcp_port", v.coerceIn(1024, 65535)) }
@@ -692,4 +718,24 @@ class Prefs(private val sp: SharedPreferences) {
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
+
+    /** Per-grid persisted recent teleport history for the searchable dropdown picker. */
+    fun loadRecentTeleportLocations(gridKey: String): List<app.linkpoint.core.model.TeleportHistoryEntry> {
+        val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
+        return RecentTeleportCodec.decode(sp.getString("recent_teleports_$safe", null))
+    }
+
+    fun saveRecentTeleportLocations(
+        gridKey: String,
+        entries: List<app.linkpoint.core.model.TeleportHistoryEntry>,
+    ) {
+        val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
+        val normalized = app.linkpoint.core.model.TeleportHistoryFilter.mergeRecent(entries, emptyList())
+        sp.edit { putString("recent_teleports_$safe", RecentTeleportCodec.encode(normalized)) }
+    }
+
+    fun clearRecentTeleportLocations(gridKey: String) {
+        val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
+        sp.edit { remove("recent_teleports_$safe") }
+    }
 }

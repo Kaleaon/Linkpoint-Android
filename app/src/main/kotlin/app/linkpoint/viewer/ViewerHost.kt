@@ -25,7 +25,9 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
@@ -41,6 +43,7 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -55,6 +58,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -398,6 +403,8 @@ class ViewerHost(
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+    /** Persisted + live recent teleport locations for the searchable dropdown picker (newest first). */
+    val recentTeleportLocations = MutableStateFlow(prefs.loadRecentTeleportLocations(prefs.gridKey))
     /** Aurora-Viewer shader, god-rays, sky-aurora, fog, bloom, and progressive streaming config. */
     val auroraSettings = MutableStateFlow(
         AuroraRenderSettings(
@@ -433,13 +440,32 @@ class ViewerHost(
     }
     private val mcpBridge = McpSessionBridgeImpl(this)
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
+    val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
-    val mcpLanEnabled = MutableStateFlow(prefs.mcpLanEnabled)
+    val mcpAccessScope = MutableStateFlow(prefs.mcpAccessScope)
+    val mcpLanEnabled = MutableStateFlow(
+        prefs.mcpAccessScope == McpAccessScope.LAN || prefs.mcpAccessScope == McpAccessScope.REMOTE_PUBLIC,
+    )
+    val mcpPublicEndpointUrl = MutableStateFlow(prefs.mcpPublicEndpointUrl)
+    val mcpRelayUrl = MutableStateFlow(prefs.mcpRelayUrl)
     val mcpPort = MutableStateFlow(prefs.mcpPort)
     val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
+
+    /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
+    val activeAppTab = MutableStateFlow("CHAT")
+    val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val activeMoreSubscreen = MutableStateFlow<String?>(null)
+    val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
+    val activeWorldToolName = MutableStateFlow("NONE")
+    val pendingWorldToolNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val zenModeActive = MutableStateFlow(false)
+    val pendingZenModeRequest = MutableStateFlow<Pair<Long, Boolean>?>(null)
+    val activeStartupOverlay = MutableStateFlow("NONE")
+    val pendingStartupOverlayNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
         McpRuntime.policyController = mcpPolicy
@@ -657,6 +683,18 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.teleportHistory.collect { hist ->
+                if (hist.recentLocations.isEmpty()) return@collect
+                val activeGrid = prefs.gridKey
+                val merged = TeleportHistoryFilter.mergeRecent(
+                    incoming = hist.recentLocations,
+                    existing = prefs.loadRecentTeleportLocations(activeGrid),
+                )
+                prefs.saveRecentTeleportLocations(activeGrid, merged)
+                recentTeleportLocations.value = merged
+            }
+        }
+        scope.launch {
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
@@ -784,6 +822,7 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.voice.gridKey = grid.key
                 session.connect(result)
                 loginUi.value = LoginUi.Idle
@@ -1047,6 +1086,24 @@ class ViewerHost(
         scope.launch {
             runCatching { session.teleport(target, x, y, z) }
         }
+    }
+
+    /** Launch a teleport to a saved recent location entry from the searchable dropdown. */
+    fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        scope.launch {
+            runCatching {
+                if (!session.teleportToHistoryEntry(entry)) {
+                    session.teleport(entry.regionName, entry.x, entry.y, entry.z)
+                }
+            }
+        }
+    }
+
+    /** Clear persisted recent teleport locations for the active grid. */
+    fun clearRecentTeleportLocations() {
+        prefs.clearRecentTeleportLocations(prefs.gridKey)
+        recentTeleportLocations.value = emptyList()
     }
 
     /**
@@ -1337,25 +1394,53 @@ class ViewerHost(
         }
     }
 
-    // ---- Local MCP Server Control & Safety ----
+    // ---- Local & Internet MCP Server Control & Safety ----
     fun setMcpServerEnabled(enabled: Boolean) {
         prefs.mcpEnabled = enabled
+        val scopeMode = mcpAccessScope.value
         val intent = Intent(app, McpBridgeService::class.java)
             .putExtra(McpBridgeService.EXTRA_ENABLED, enabled)
-            .putExtra(McpBridgeService.EXTRA_LAN_ENABLED, mcpLanEnabled.value)
+            .putExtra(McpBridgeService.EXTRA_SCOPE, scopeMode.name)
+            .putExtra(McpBridgeService.EXTRA_LAN_ENABLED, scopeMode == McpAccessScope.LAN || scopeMode == McpAccessScope.REMOTE_PUBLIC)
+            .putExtra(McpBridgeService.EXTRA_PUBLIC_URL, mcpPublicEndpointUrl.value)
+            .putExtra(McpBridgeService.EXTRA_RELAY_URL, mcpRelayUrl.value)
             .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
         if (enabled) {
             ContextCompat.startForegroundService(app, intent)
         } else {
             app.stopService(Intent(app, McpBridgeService::class.java))
             McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
+            McpRuntime.updateRelayState(McpRelayConnectionState())
+        }
+    }
+
+    fun setMcpAccessScope(scopeMode: McpAccessScope) {
+        prefs.mcpAccessScope = scopeMode
+        mcpAccessScope.value = scopeMode
+        mcpLanEnabled.value = scopeMode == McpAccessScope.LAN || scopeMode == McpAccessScope.REMOTE_PUBLIC
+        if (mcpStatus.value is McpRuntimeStatus.Running) {
+            setMcpServerEnabled(true)
         }
     }
 
     fun setMcpLanEnabled(lan: Boolean) {
-        prefs.mcpLanEnabled = lan
-        mcpLanEnabled.value = lan
-        if (mcpStatus.value is McpRuntimeStatus.Running) {
+        setMcpAccessScope(if (lan) McpAccessScope.LAN else McpAccessScope.LOOPBACK)
+    }
+
+    fun setMcpPublicEndpointUrl(url: String) {
+        val cleaned = url.trim()
+        prefs.mcpPublicEndpointUrl = cleaned
+        mcpPublicEndpointUrl.value = prefs.mcpPublicEndpointUrl
+        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.REMOTE_PUBLIC) {
+            setMcpServerEnabled(true)
+        }
+    }
+
+    fun setMcpRelayUrl(url: String) {
+        val cleaned = url.trim()
+        prefs.mcpRelayUrl = cleaned
+        mcpRelayUrl.value = prefs.mcpRelayUrl
+        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.INTERNET_RELAY) {
             setMcpServerEnabled(true)
         }
     }
@@ -1382,6 +1467,11 @@ class ViewerHost(
         prefs.saveMcpToolPermissions(mcpPolicy.exportPermissions())
     }
 
+    fun applyMcpPermissionProfile(profile: McpPermissionProfile) {
+        mcpPolicy.applyPermissionProfile(profile)
+        prefs.saveMcpToolPermissions(mcpPolicy.exportPermissions())
+    }
+
     fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) {
         mcpPolicy.resolveApproval(requestId, choice)
     }
@@ -1396,6 +1486,103 @@ class ViewerHost(
 
     fun clearMcpAuditLog() {
         mcpPolicy.clearAuditLog()
+    }
+
+    fun requestAppNavigation(
+        tab: String? = null,
+        moreScreen: String? = null,
+        clearMoreScreen: Boolean = false,
+        worldTool: String? = null,
+        zenMode: Boolean? = null,
+        startupOverlay: String? = null,
+    ) {
+        val stamp = System.nanoTime()
+        if (!tab.isNullOrBlank()) {
+            val cleanTab = tab.trim().uppercase()
+            activeAppTab.value = cleanTab
+            pendingTabNavigation.value = stamp to cleanTab
+        }
+        if (clearMoreScreen) {
+            activeMoreSubscreen.value = null
+            pendingMoreNavigation.value = stamp to null
+        } else if (!moreScreen.isNullOrBlank()) {
+            val cleanMore = moreScreen.trim().uppercase()
+            activeMoreSubscreen.value = cleanMore
+            pendingMoreNavigation.value = stamp to cleanMore
+        }
+        if (!worldTool.isNullOrBlank()) {
+            val cleanTool = worldTool.trim().uppercase()
+            activeWorldToolName.value = cleanTool
+            pendingWorldToolNavigation.value = stamp to cleanTool
+        }
+        if (zenMode != null) {
+            zenModeActive.value = zenMode
+            pendingZenModeRequest.value = stamp to zenMode
+        }
+        if (!startupOverlay.isNullOrBlank()) {
+            val cleanOverlay = startupOverlay.trim().uppercase()
+            activeStartupOverlay.value = cleanOverlay
+            pendingStartupOverlayNavigation.value = stamp to cleanOverlay
+        }
+    }
+
+    fun reportAppTab(tabName: String) {
+        activeAppTab.value = tabName
+    }
+
+    fun consumeTabNavigation(requestId: Long) {
+        if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
+    }
+
+    fun reportMoreSubscreen(screenName: String?) {
+        activeMoreSubscreen.value = screenName
+    }
+
+    fun consumeMoreNavigation(requestId: Long) {
+        if (pendingMoreNavigation.value?.first == requestId) pendingMoreNavigation.value = null
+    }
+
+    fun reportWorldTool(toolName: String) {
+        activeWorldToolName.value = toolName
+    }
+
+    fun consumeWorldToolNavigation(requestId: Long) {
+        if (pendingWorldToolNavigation.value?.first == requestId) pendingWorldToolNavigation.value = null
+    }
+
+    fun reportZenMode(enabled: Boolean) {
+        zenModeActive.value = enabled
+    }
+
+    fun consumeZenModeRequest(requestId: Long) {
+        if (pendingZenModeRequest.value?.first == requestId) pendingZenModeRequest.value = null
+    }
+
+    fun reportStartupOverlay(overlayName: String) {
+        activeStartupOverlay.value = overlayName
+    }
+
+    fun consumeStartupOverlayNavigation(requestId: Long) {
+        if (pendingStartupOverlayNavigation.value?.first == requestId) pendingStartupOverlayNavigation.value = null
+    }
+
+    fun updateLatestWorldStats(stats: WorldStats) {
+        latestWorldStats.value = stats
+    }
+
+    fun startLocalGrid(shareable: Boolean = false) {
+        prefs.localGridEnabled = true
+        prefs.localGridShareable = shareable
+        val intent = Intent(app, LocalGridService::class.java)
+            .putExtra(LocalGridService.EXTRA_ENABLED, true)
+            .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
+        ContextCompat.startForegroundService(app, intent)
+    }
+
+    fun stopLocalGrid() {
+        prefs.localGridEnabled = false
+        app.stopService(Intent(app, LocalGridService::class.java))
+        LocalGridRuntime.update(LocalGridStatus.Stopped)
     }
 
     fun setAuroraSkyForcePreview(preview: Boolean) {

@@ -1,9 +1,11 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.RecentTeleportCodec
 import app.linkpoint.viewer.data.SavedAccountCodec
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -160,5 +162,20 @@ class MobileDailyDriverTest {
         )
         assertEquals("Texture", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_TEXTURE))
         assertEquals("Animation", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_ANIMATION))
+    }
+
+    @Test
+    fun `RecentTeleportCodec round-trips, escapes, deduplicates, and sorts newest first`() {
+        val older = TeleportHistoryEntry("Ahern | Hub", 101L, 128f, 128f, 30f, 1_000L)
+        val nearby = TeleportHistoryEntry("Ahern | Hub", 101L, 128.4f, 128.2f, 30f, 2_000L)
+        val newest = TeleportHistoryEntry("Sandbox \\ Plaza", 202L, 64f, 192f, 24f, 5_000L)
+
+        val encoded = RecentTeleportCodec.encode(listOf(older, nearby, newest))
+        val decoded = RecentTeleportCodec.decode(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals("Sandbox \\ Plaza", decoded[0].regionName)
+        assertEquals(202L, decoded[0].regionHandle)
+        assertEquals("Ahern | Hub", decoded[1].regionName)
+        assertEquals(2_000L, decoded[1].timestampMs)
     }
 }

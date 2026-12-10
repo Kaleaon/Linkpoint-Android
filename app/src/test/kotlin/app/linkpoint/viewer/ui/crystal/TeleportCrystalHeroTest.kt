@@ -1,7 +1,14 @@
 package app.linkpoint.viewer.ui.crystal
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.TeleportSessionState
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,5 +113,45 @@ class TeleportCrystalHeroTest {
 
         // At 100%: All 4 remain reached
         assertEquals(4, reachedCount(100))
+    }
+
+    @Test
+    fun testLightweightTeleportBannerTransitionAndPyramidLogo() {
+        assertFalse(TeleportBannerTransitionDefaults.shouldShowBanner(null))
+
+        val silentLocal = TeleportSessionState(
+            active = true,
+            destination = "Local Hop",
+            phase = TeleportPhase.INITIATING,
+            presentationMode = TeleportPresentationMode.SILENT_LOCAL,
+        )
+        assertFalse(TeleportBannerTransitionDefaults.shouldShowBanner(silentLocal))
+        assertTrue(
+            TeleportBannerTransitionDefaults.shouldShowBanner(
+                silentLocal.copy(phase = TeleportPhase.FAILED),
+            ),
+        )
+
+        val remoteBanner = silentLocal.copy(presentationMode = TeleportPresentationMode.BANNER_REMOTE)
+        assertTrue(TeleportBannerTransitionDefaults.shouldShowBanner(remoteBanner))
+
+        assertEquals(EnterTransition.None, TeleportBannerTransitionDefaults.enterTransition(reducedMotion = true))
+        assertEquals(ExitTransition.None, TeleportBannerTransitionDefaults.exitTransition(reducedMotion = true))
+        assertNotEquals(EnterTransition.None, TeleportBannerTransitionDefaults.enterTransition(reducedMotion = false))
+        assertNotEquals(ExitTransition.None, TeleportBannerTransitionDefaults.exitTransition(reducedMotion = false))
+
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt"),
+        )
+        val bannerSource = candidates.first { it.exists() }.readText()
+        assertTrue(bannerSource.contains("AnimatedVisibility"))
+        assertTrue(bannerSource.contains("slideInVertically"))
+        assertTrue(bannerSource.contains("fadeOut"))
+        assertTrue(bannerSource.contains("LinkpointLogo"))
+        assertTrue(bannerSource.contains("teleport_banner_pyramid_logo"))
+        assertTrue(bannerSource.contains("SearchableTeleportHistoryDropdown"))
+        assertTrue(bannerSource.contains("teleport_banner_history_toggle"))
+        assertTrue(bannerSource.contains("teleport_banner_history_search"))
     }
 }

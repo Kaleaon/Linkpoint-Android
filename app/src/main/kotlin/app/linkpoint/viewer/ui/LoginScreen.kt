@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -78,7 +79,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
 
-private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS }
+private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 /**
@@ -194,6 +195,20 @@ fun LoginScreen(host: ViewerHost) {
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startupOverlay) {
+        host.reportStartupOverlay(startupOverlay.name)
+    }
+    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsState()
+    LaunchedEffect(mcpOverlayReq) {
+        val req = mcpOverlayReq ?: return@LaunchedEffect
+        StartupOverlay.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+            if (target == StartupOverlay.DIAGNOSTICS) {
+                openedDiagnosticsDirectly = true
+            }
+            startupOverlay = target
+        }
+        host.consumeStartupOverlayNavigation(req.first)
+    }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
 
@@ -255,7 +270,7 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
             StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
-            StartupOverlay.SETTINGS -> StartupOverlay.NONE
+            StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
     }
@@ -266,6 +281,7 @@ fun LoginScreen(host: ViewerHost) {
             StartupOverlay.CONTROLS -> "Controls & Keybindings"
             StartupOverlay.DEVELOPER_SETTINGS -> "Developer Settings"
             StartupOverlay.DIAGNOSTICS -> "Diagnostics & Bug Reports"
+            StartupOverlay.MCP_AGENT -> "MCP Agent Server"
             StartupOverlay.NONE -> ""
         }
         Column(
@@ -294,7 +310,7 @@ fun LoginScreen(host: ViewerHost) {
                                     else -> StartupOverlay.SETTINGS
                                 }
                             }
-                            StartupOverlay.SETTINGS -> StartupOverlay.NONE
+                            StartupOverlay.SETTINGS, StartupOverlay.MCP_AGENT -> StartupOverlay.NONE
                             else -> StartupOverlay.SETTINGS
                         }
                     },
@@ -328,6 +344,7 @@ fun LoginScreen(host: ViewerHost) {
                     },
                 )
                 StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
+                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
                 StartupOverlay.NONE -> Unit
             }
         }
@@ -1367,6 +1384,18 @@ fun LoginScreen(host: ViewerHost) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                OutlinedButton(
+                    onClick = { startupOverlay = StartupOverlay.MCP_AGENT },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("login_mcp_button"),
+                ) {
+                    Icon(Icons.Filled.SmartToy, contentDescription = "MCP Agent", modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("MCP", style = MaterialTheme.typography.labelMedium)
                 }
                 FilledTonalButton(
                     onClick = { startupOverlay = StartupOverlay.SETTINGS },

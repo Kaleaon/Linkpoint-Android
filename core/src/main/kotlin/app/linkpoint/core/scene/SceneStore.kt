@@ -575,6 +575,8 @@ class SceneStore {
     }
 
     private fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
+        val visited = HashSet<Long>()
+        if (!visited.add(root.localId)) return
         out += root
         var frontier = listOf(root.localId)
         var depth = 0
@@ -583,6 +585,7 @@ class SceneStore {
             for (pid in frontier) {
                 val children = childrenByParent[pid] ?: continue
                 for (cid in children) {
+                    if (!visited.add(cid)) continue
                     val child = objects[cid] ?: continue
                     out += child
                     next += child.localId
@@ -621,10 +624,20 @@ class SceneStore {
             childrenByParent[removed.parentId]?.remove(removed.localId)
         }
         worldSpatialIndex.remove(removed.localId)
-        val orphaned = childrenByParent[removed.localId] ?: return
-        for (cid in orphaned) {
-            worldSpatialIndex.remove(cid)
-            animeshIds.remove(cid)
+        val initialChildren = childrenByParent[removed.localId]?.toList().orEmpty()
+        if (initialChildren.isEmpty()) return
+        val visited = HashSet<Long>()
+        var frontier = initialChildren
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ <= 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                if (!visited.add(cid)) continue
+                worldSpatialIndex.remove(cid)
+                animeshIds.remove(cid)
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
         }
     }
 

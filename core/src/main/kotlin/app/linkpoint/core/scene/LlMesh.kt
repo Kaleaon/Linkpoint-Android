@@ -69,7 +69,8 @@ object LlMesh {
             fun matrix(v: Any?): FloatArray? = (v.asLlsdList()?.mapNotNull { (it as? Number)?.toFloat() })?.toFloatArray()?.takeIf { it.size == 16 }
             val inverse = m["inverse_bind_matrix"].asLlsdList()?.map { matrix(it) ?: return null } ?: return null
             if (inverse.size != names.size) return null
-            val alt = m["alt_inverse_bind_matrix"].asLlsdList()?.map { matrix(it) ?: return null }?.takeIf { it.size == names.size }
+            val altList = m["alt_inverse_bind_matrix"].asLlsdList()?.mapNotNull { matrix(it) }
+            val alt = altList?.takeIf { it.size == names.size }
             MeshSkin(names, matrix(m["bind_shape_matrix"]) ?: IDENTITY, inverse, alt, (m["pelvis_offset"] as? Number)?.toFloat())
         } catch (_: Exception) { null }
     }
@@ -135,13 +136,47 @@ object LlMesh {
             val min = floats(dom?.get("Min")) ?: floatArrayOf(-0.5f, -0.5f, -0.5f)
             val max = floats(dom?.get("Max")) ?: floatArrayOf(0.5f, 0.5f, 0.5f)
             val n = posBytes.size / 6
+            if (n <= 0) continue
             val pos = FloatArray(n * 3)
             for (i in 0 until n) for (a in 0..2) pos[i * 3 + a] = min[a] + u16(posBytes, i * 6 + a * 2) / 65535f * (max[a] - min[a])
 
-            val idx = IntArray(tris.size / 2) { u16(tris, it * 2) }.filter { it < n }.let { f -> IntArray(f.size - f.size % 3) { f[it] } }
+            val u16Count = tris.size / 2
+            val validIndices = ArrayList<Int>((u16Count / 3) * 3)
+            var t = 0
+            while (t + 2 < u16Count) {
+                val i0 = u16(tris, t * 2)
+                val i1 = u16(tris, (t + 1) * 2)
+                val i2 = u16(tris, (t + 2) * 2)
+                if (i0 < n && i1 < n && i2 < n) {
+                    validIndices += i0
+                    validIndices += i1
+                    validIndices += i2
+                }
+                t += 3
+            }
+            val idx = validIndices.toIntArray()
 
             val nb = m["Normal"] as? ByteArray
-            val normals = if (nb != null && nb.size >= n * 6) FloatArray(n * 3) { u16(nb, it * 2) / 65535f * 2f - 1f } else computeNormals(pos, idx)
+            val normals = if (nb != null && nb.size >= n * 6) {
+                FloatArray(n * 3).also { arr ->
+                    for (i in 0 until n) {
+                        val b = i * 3
+                        val nx = u16(nb, b * 2) / 65535f * 2f - 1f
+                        val ny = u16(nb, (b + 1) * 2) / 65535f * 2f - 1f
+                        val nz = u16(nb, (b + 2) * 2) / 65535f * 2f - 1f
+                        val len = sqrt(nx * nx + ny * ny + nz * nz)
+                        if (len > 1e-6f) {
+                            arr[b] = nx / len
+                            arr[b + 1] = ny / len
+                            arr[b + 2] = nz / len
+                        } else {
+                            arr[b + 2] = 1f
+                        }
+                    }
+                }
+            } else {
+                computeNormals(pos, idx)
+            }
 
             val tb = m["TexCoord0"] as? ByteArray
             val td = m["TexCoord0Domain"].asLlsdMap()

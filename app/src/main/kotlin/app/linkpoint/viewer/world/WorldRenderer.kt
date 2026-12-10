@@ -901,6 +901,8 @@ class WorldRenderer(
                 scene = session.scene,
                 ignoreLocalId = ignoreId,
                 geometryProvider = ::cpuFacesForPick,
+                transformProvider = ::pickTransformForObject,
+                isRiggedProvider = ::isRiggedMeshObject,
             )
             if (hit != null && !destroyed && pickGeneration.get() == gen) {
                 hostView.post {
@@ -1181,6 +1183,8 @@ class WorldRenderer(
             scene = session.scene,
             ignoreLocalId = ownLocalId,
             geometryProvider = ::cpuFacesForPick,
+            transformProvider = ::pickTransformForObject,
+            isRiggedProvider = ::isRiggedMeshObject,
         )
     }
 
@@ -1193,10 +1197,46 @@ class WorldRenderer(
             scene = session.scene,
             ignoreLocalId = ownLocalId,
             geometryProvider = ::cpuFacesForPick,
+            transformProvider = ::pickTransformForObject,
+            isRiggedProvider = ::isRiggedMeshObject,
         )
     }
 
-    /** Thread-safe CPU triangle faces for exact ray-picking of prims, meshes, and sculpts. */
+    /** Thread-safe check whether [o] renders as a rigged mesh (attachment or Animesh). */
+    internal fun isRiggedMeshObject(o: SimObject): Boolean {
+        if (o.isAvatar || o.pcode != PCode.PRIM) return false
+        val s = o.sculpt ?: return false
+        if (s.kind != SculptKind.MESH) return false
+        val attachRoot = session.scene.attachmentRoot(o)
+        val isBodyAttach = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)
+        if (!isBodyAttach && !o.isAnimesh) return false
+        val decoded = meshes.peek(s.assetId) ?: return false
+        return decoded.skin != null && decoded.faces.any { it.isRigged }
+    }
+
+    /** Thread-safe world transform for picking, resolving bone-anchored and rigged body attachments. */
+    internal fun pickTransformForObject(o: SimObject): Pair<Vec3, Quat>? {
+        val attachRoot = session.scene.attachmentRoot(o) ?: return session.scene.worldTransform(o)
+        if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
+        val ownerAv = session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
+            ?: return session.scene.worldTransform(o)
+        val (avPos, avRot) = session.scene.worldTransform(ownerAv) ?: return null
+        if (isRiggedMeshObject(o)) {
+            return avPos to avRot
+        }
+        val pose = AvatarRig.computePose(ownerAv.scale.z)
+        val (bonePos, boneRot) = pose.attachmentTransform(attachRoot.attachmentPoint)
+        val (relPos, relRot) = if (o.localId == attachRoot.localId) {
+            attachRoot.position to attachRoot.rotation
+        } else {
+            session.scene.relativeTransform(o, attachRoot) ?: return null
+        }
+        val finalLocalPos = bonePos + boneRot.rotate(relPos)
+        val finalLocalRot = boneRot * relRot
+        return (avPos + avRot.rotate(finalLocalPos)) to (avRot * finalLocalRot)
+    }
+
+    /** Thread-safe CPU triangle faces for exact ray-picking of prims, meshes, sculpts, and rigged attachments. */
     internal fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
         if (o.isAvatar || o.pcode != PCode.PRIM) return null
         val s = o.sculpt
@@ -1217,7 +1257,23 @@ class WorldRenderer(
             }
             val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactor)
             meshes.request(s.assetId)
-            return meshes.peek(s.assetId, lod)?.faces
+            val decoded = meshes.peek(s.assetId, lod) ?: return null
+            val skin = decoded.skin
+            if (skin != null && decoded.faces.any { it.isRigged }) {
+                val attachRoot = session.scene.attachmentRoot(o)
+                val ownerAv = if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+                    session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
+                } else {
+                    null
+                }
+                if (ownerAv != null || o.isAnimesh) {
+                    val h = ownerAv?.scale?.z ?: o.scale.z.coerceIn(0.5f, 3f)
+                    val pose = AvatarRig.computePose(h)
+                    val pal = MeshSkinner.palette(skin, pose)
+                    return decoded.faces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
+                }
+            }
+            return decoded.faces
         }
         return WorldPicker.primFaces(o.params)
     }
@@ -2992,7 +3048,7 @@ class WorldRenderer(
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
-            val mediaId = o.mediaTextureIds.getOrNull(i)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
             val rawNormalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
             val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
@@ -3166,9 +3222,6 @@ class WorldRenderer(
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex
             val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom)
             rm.setMaterialInstanceAt(inst, i, mi)
-            if (!hud && shaderLabel == "prim_blend") {
-                rm.setPriority(inst, FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
-            }
             d.applied[i] = effectiveId
             d.appliedHidden[i] = false
             d.appliedIsBom[i] = isBom
@@ -3182,6 +3235,13 @@ class WorldRenderer(
             d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
+            if (!hud) {
+                val hasBlend = d.appliedShaderPath.any { it == "prim_blend" }
+                rm.setPriority(
+                    inst,
+                    if (hasBlend) FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES else FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
+                )
+            }
         }
     }
 
@@ -3232,7 +3292,7 @@ class WorldRenderer(
         }
         for (i in d.faces.indices) {
             val f = d.faces[i]
-            val slot = AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(i) { AvatarTextureSlots.UPPER_BAKED }
+            val slot = AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(f.faceIndex) { AvatarTextureSlots.UPPER_BAKED }
             val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot)
             val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures)
             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures)

@@ -58,6 +58,11 @@ object InventoryActionLogic {
     const val ASSET_BODY_PART = 13
     const val ASSET_ANIMATION = 20
     const val ASSET_GESTURE = 21
+    const val ASSET_LINK = 24
+    const val ASSET_LINK_FOLDER = 25
+    const val ASSET_MESH = 49
+    const val ASSET_SETTINGS = 56
+    const val ASSET_MATERIAL = 57
 
     fun assetTypeLabel(type: Int): String = when (type) {
         ASSET_TEXTURE -> "Texture"
@@ -71,9 +76,29 @@ object InventoryActionLogic {
         ASSET_BODY_PART -> "Body part"
         ASSET_ANIMATION -> "Animation"
         ASSET_GESTURE -> "Gesture"
-        49 -> "Mesh"
-        56 -> "Settings"
+        ASSET_LINK -> "Link"
+        ASSET_LINK_FOLDER -> "Folder link"
+        ASSET_MESH -> "Mesh"
+        ASSET_SETTINGS -> "Settings"
+        ASSET_MATERIAL -> "Material"
         else -> "Item ($type)"
+    }
+
+    /** Human-readable asset type label that unwraps `AT_LINK` items when possible. */
+    fun assetTypeLabel(state: InventoryState, item: InventoryItem): String {
+        val resolved = state.resolveItem(item)
+        return if (item.assetType == ASSET_LINK) {
+            val eff = state.effectiveAssetType(item)
+            if (eff == ASSET_LINK) "Link" else "${assetTypeLabel(eff)} link"
+        } else {
+            assetTypeLabel(resolved.assetType)
+        }
+    }
+
+    /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */
+    fun isWearableOrAttachable(state: InventoryState, item: InventoryItem): Boolean {
+        val eff = state.effectiveAssetType(item)
+        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART || eff == ASSET_OBJECT
     }
 
     /**
@@ -103,7 +128,14 @@ object InventoryActionLogic {
     }
 
     /** Primary single-tap behavior on an [InventoryItem]. */
-    fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision = when (item.assetType) {
+    fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision =
+        primaryTapDecisionForType(item.assetType)
+
+    /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` targets. */
+    fun primaryTapDecision(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision =
+        primaryTapDecisionForType(state.resolveItem(item).assetType)
+
+    private fun primaryTapDecisionForType(assetType: Int): InventoryPrimaryTapDecision = when (assetType) {
         ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
