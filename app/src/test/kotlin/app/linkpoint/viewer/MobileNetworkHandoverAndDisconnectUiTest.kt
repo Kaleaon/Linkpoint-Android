@@ -45,8 +45,13 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(monitor.isOnline.value)
         assertEquals(1L, observer.handoverCount.value)
 
-        // Dropping offline does not increment handover counter.
-        observer.onNetworkSnapshot(networkHandle = null, online = false)
+        // Stale offline callback from abandoned Wi-Fi interface must NOT mark cellular offline.
+        observer.onNetworkSnapshot(networkHandle = 1001L, online = false)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(1L, observer.handoverCount.value)
+
+        // Dropping offline on the active interface does not increment handover counter.
+        observer.onNetworkSnapshot(networkHandle = 2002L, online = false)
         assertFalse(monitor.isOnline.value)
         assertEquals(1L, observer.handoverCount.value)
 
@@ -121,8 +126,9 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(hostSrc.contains("fun dismissDisconnectNotice()"))
         assertTrue(hostSrc.contains("fun retryActiveRecovery()"))
 
-        // Root keeps Main mounted during RECONNECTING and shows Cancel on ConnectingScreen.
+        // Root keeps Main mounted during RECONNECTING, passes statusBarsPadding to ErrorRecoveryBanner in Zen mode, and shows Cancel on ConnectingScreen.
         assertTrue(rootSrc.contains("ConnectionState.RECONNECTING"))
+        assertTrue(rootSrc.contains("ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())"))
         assertTrue(rootSrc.contains("connecting_cancel_button"))
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 

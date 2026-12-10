@@ -30,7 +30,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
 @Composable
-fun ErrorRecoveryBanner(host: ViewerHost) {
+fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
     val isOnline by host.errorRecoveryManager.isOnline.collectAsState()
     val isRetrying by host.errorRecoveryManager.isRetrying.collectAsState()
     val sessionState by host.session.state.collectAsState()
@@ -50,7 +50,7 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
     val bannerFg = if (!isOnline) cs.onErrorContainer else extra.onWarn
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("error_recovery_banner"),
         color = bannerBg,

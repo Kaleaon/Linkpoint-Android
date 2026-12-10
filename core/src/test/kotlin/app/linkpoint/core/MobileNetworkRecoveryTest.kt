@@ -1,6 +1,9 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
@@ -405,12 +408,19 @@ class MobileNetworkRecoveryTest {
                 s.cancelTeleportSession()
                 assertNull(s.teleportSession.value)
 
-                // Inject late TeleportStart and TeleportProgress packets from the simulator.
+                // Inject late TeleportStart, TeleportProgress, and TeleportFailed packets from the simulator.
                 sim.inject(Outgoing(Msg.TeleportStart, WireWriter().u32(0).toByteArray(), true))
                 sim.inject(
                     Outgoing(
                         Msg.TeleportProgress,
                         WireWriter().uuid(sim.agent).u32(0).str1("Contacting region").toByteArray(),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.TeleportFailed,
+                        WireWriter().uuid(sim.agent).str1("Late failure").u8(0).toByteArray(),
                         true,
                     ),
                 )
@@ -451,6 +461,75 @@ class MobileNetworkRecoveryTest {
             val elapsedMs = System.currentTimeMillis() - startCancel
             assertTrue("Expected cancelled UrlConnectionHttp call to abort within 1s, took ${elapsedMs}ms", elapsedMs < 1_000)
             serverJob.cancel()
+        }
+    }
+
+    // ---- LoginClient overall timeout wraps TimeoutCancellationException as IOException -------
+
+    @Test
+    fun loginClientTimeoutThrowsIoExceptionInsteadOfCancellationException(): Unit = runBlocking {
+        val hangingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                delay(10_000)
+                return HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+            ): HttpResponse {
+                delay(10_000)
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+        val req = LoginRequest(
+            grid = Grid.LOCAL,
+            username = "Test Resident",
+            password = "secret",
+            deviceId = "test-device",
+            tosAccepted = true,
+        )
+        try {
+            LoginClient.login(hangingHttp, req, stepTimeoutMs = 5_000, overallTimeoutMs = 150L)
+            fail("Expected IOException on login timeout")
+        } catch (e: IOException) {
+            assertTrue("Expected timeout message, got: ${e.message}", e.message.orEmpty().contains("timed out", ignoreCase = true))
+        }
+    }
+
+    // ---- cancelConnection during logout must not tear down a subsequent session --------------
+
+    @Test
+    fun cancelConnectionAbortsPendingLogoutWithoutTearingDownNextSession(): Unit = runBlocking {
+        FakeSim("SessionOne").use { sim1 ->
+            FakeSim("SessionTwo").use { sim2 ->
+                val sc = scope()
+                val s = ViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(sim1.socket.localPort, sim1.agent))
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                    // Start logout in background, then immediately cancel it before LogoutReply arrives.
+                    val logoutJob = sc.launch { s.logout() }
+                    eventually(timeoutMs = 2_000) {
+                        if (s.state.value == ConnectionState.LOGGING_OUT) Unit else null
+                    }
+                    s.cancelConnection()
+                    assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+
+                    // Reconnect to a new session immediately and verify the cancelled logout does not tear it down.
+                    s.connect(login(sim2.socket.localPort, sim2.agent))
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    logoutJob.join()
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                } finally {
+                    s.cancelConnection()
+                    sc.cancel()
+                }
+            }
         }
     }
 }

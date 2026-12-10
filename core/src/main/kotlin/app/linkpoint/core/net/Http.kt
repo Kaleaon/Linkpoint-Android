@@ -14,9 +14,6 @@ import java.net.URL
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.withContext
 
 class HttpResponse(val status: Int, val body: ByteArray) {
     val text: String get() = body.toString(Charsets.UTF_8)
@@ -102,6 +99,7 @@ class UrlConnectionHttp : Http {
             var conn: HttpURLConnection? = null
             try {
                 conn = (u.openConnection() as HttpURLConnection).also { activeConn.set(it) }
+                if (!cont.isActive) return@dispatch
                 conn.requestMethod = upperMethod
                 conn.connectTimeout = timeoutMs
                 conn.readTimeout = timeoutMs
@@ -121,8 +119,9 @@ class UrlConnectionHttp : Http {
             } catch (_: ProtocolException) {
                 activeConn.set(null)
                 runCatching { conn?.disconnect() }
+                if (!cont.isActive) return@dispatch
                 try {
-                    val response = rawSocketRequest(u, upperMethod, body, contentType, headers, timeoutMs, activeSocket)
+                    val response = rawSocketRequest(u, upperMethod, body, contentType, headers, timeoutMs, activeSocket) { cont.isActive }
                     if (cont.isActive) cont.resumeWith(Result.success(response))
                 } catch (t: Throwable) {
                     if (cont.isActive) cont.resumeWith(Result.failure(t))
@@ -148,6 +147,7 @@ class UrlConnectionHttp : Http {
         headers: Map<String, String>,
         timeoutMs: Int,
         activeSocket: java.util.concurrent.atomic.AtomicReference<Socket?>? = null,
+        isActive: () -> Boolean = { true },
     ): HttpResponse {
         val isHttps = u.protocol.equals("https", ignoreCase = true)
         val port = if (u.port != -1) u.port else if (isHttps) 443 else 80
@@ -159,6 +159,7 @@ class UrlConnectionHttp : Http {
         val rawSocket = Socket()
         activeSocket?.set(rawSocket)
         try {
+            if (!isActive()) throw java.io.IOException("Request cancelled")
             rawSocket.connect(InetSocketAddress(u.host, port), timeoutMs)
             val socket: Socket = if (isHttps) {
                 ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, u.host, port, true) as SSLSocket).apply {

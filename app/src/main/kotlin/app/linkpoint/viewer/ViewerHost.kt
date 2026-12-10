@@ -557,6 +557,7 @@ class ViewerHost(
                     evaluateAoNow()
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    errorRecoveryManager.clearActiveError()
                     runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
                     userInitiatedLogout = false
                     hoverSyncJob?.cancel()
@@ -850,7 +851,9 @@ class ViewerHost(
             } catch (e: Exception) {
                 loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
             } finally {
-                loginJob = null
+                if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
+                    loginJob = null
+                }
             }
         }
     }
@@ -879,7 +882,13 @@ class ViewerHost(
             errorRecoveryManager.clearActiveError()
             errorRecoveryManager.processRetryQueue()
             if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
-                session.rebindActiveTransport()
+                errorRecoveryManager.enqueueRetry(
+                    category = "network",
+                    code = "TRANSPORT_REBIND",
+                    description = "Reconnecting to region simulator",
+                ) {
+                    session.rebindActiveTransport()
+                }
             }
         }
     }

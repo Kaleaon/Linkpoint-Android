@@ -104,8 +104,8 @@ class OkHttpViewerHttp(
                             HttpResponse(resp.code, resp.body?.bytes() ?: ByteArray(0))
                         }
                         if (cont.isActive) cont.resume(httpResponse)
-                    } catch (e: IOException) {
-                        if (cont.isActive) cont.resumeWithException(e)
+                    } catch (t: Throwable) {
+                        if (cont.isActive) cont.resumeWithException(t)
                     }
                 }
             })

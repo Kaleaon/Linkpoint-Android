@@ -43,12 +43,12 @@ class AndroidConnectivityObserver(
         }
 
         override fun onLost(network: Network) {
-            synchronized(handleLock) {
-                if (activeNetworkHandle == network.networkHandle) {
-                    activeNetworkHandle = null
-                }
+            val active = runCatching { cm?.activeNetwork }.getOrNull()
+            if (active == null || active.networkHandle == network.networkHandle) {
+                onNetworkSnapshot(network.networkHandle, online = false)
+            } else {
+                refreshNow()
             }
-            refreshNow()
         }
 
         override fun onUnavailable() {
@@ -64,12 +64,16 @@ class AndroidConnectivityObserver(
      */
     internal fun onNetworkSnapshot(networkHandle: Long?, online: Boolean) {
         if (!online) {
-            synchronized(handleLock) {
-                if (networkHandle == null || activeNetworkHandle == networkHandle) {
+            val shouldMarkOffline = synchronized(handleLock) {
+                val matchesActive = networkHandle == null || activeNetworkHandle == null || activeNetworkHandle == networkHandle
+                if (matchesActive) {
                     activeNetworkHandle = null
                 }
+                matchesActive
             }
-            networkMonitor.setOnlineStatus(false)
+            if (shouldMarkOffline) {
+                networkMonitor.setOnlineStatus(false)
+            }
             return
         }
         val wasOnline = networkMonitor.isOnline.value

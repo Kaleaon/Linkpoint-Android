@@ -872,6 +872,7 @@ class ViewerSession(
     /** After a re-request: true until OpenSim announces the new attempt (TeleportStart); a failure before that is the old one. */
     @Volatile private var awaitingRetryStart = false
     private fun sendTeleportRequest(msg: Outgoing) {
+        if (teleportCancelled && _teleportSession.value == null) return
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
         }
@@ -882,13 +883,13 @@ class ViewerSession(
         circuit?.send(msg)
         val attempt = _teleportSession.value?.attemptId
         teleportDeadlineJob?.cancel()
-        if (teleportTimeoutMs > 0L) {
+        if (teleportTimeoutMs > 0L && attempt != null) {
             teleportDeadlineJob = scope.launch {
                 delay(teleportTimeoutMs)
                 val cur = _teleportSession.value
                 val stillWaiting = !teleportCancelled && teleportAskedAt != 0L &&
-                    (attempt == null || cur?.attemptId == attempt) &&
-                    (cur == null || (cur.phase != TeleportPhase.COMPLETED && cur.phase != TeleportPhase.FAILED))
+                    cur != null && cur.attemptId == attempt &&
+                    cur.phase != TeleportPhase.COMPLETED && cur.phase != TeleportPhase.FAILED
                 if (stillWaiting) {
                     teleportAskedAt = 0
                     lastTeleportRequest = null
@@ -1285,7 +1286,9 @@ class ViewerSession(
                                 code = "EVENT_QUEUE_RECOVERY",
                                 description = "Restart region event queue",
                             ) {
-                                if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                                if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                                    val refreshed = Caps.fetch(http, seed)
+                                    _capabilities.value = refreshed
                                     startCaps(seed, preserveEnvironment = true)
                                 }
                             }
@@ -1302,7 +1305,9 @@ class ViewerSession(
                             code = "CAPS_FETCH",
                             description = "Refresh region capabilities",
                         ) {
-                            if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                            if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                                val refreshed = Caps.fetch(http, seed)
+                                _capabilities.value = refreshed
                                 startCaps(seed, preserveEnvironment = true)
                             }
                         }
@@ -1327,9 +1332,10 @@ class ViewerSession(
                 val port = (info["SimPort"] as? Number)?.toInt() ?: return
                 val seed = info["SeedCapability"]?.toString() ?: ""
                 val code = (info["CircuitCode"] as? Number)?.toInt() ?: login!!.circuitCode
+                val attempt = _teleportSession.value?.attemptId
                 teleportDeadlineJob?.cancel()
                 _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
-                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...")
+                updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
                 val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
                 try {
                     // With a retry available, do not wait the full handshake budget on a connection that is not going to work.
@@ -1339,13 +1345,15 @@ class ViewerSession(
                     if (retry != null && teleportRetriesLeft > 0) {
                         teleportRetriesLeft--
                         _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
-                        updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…")
+                        updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
                         delay(1_000)
                         teleportAskedAt = clock()
                         retriedAt = clock(); awaitingRetryStart = true
                         circuit?.send(retry)
                     } else {
-                        failTeleportSession(ex.message ?: "Teleport failed")
+                        if (!teleportCancelled && attempt != null) {
+                            failTeleportSession(ex.message ?: "Teleport failed", attemptId = attempt)
+                        }
                         _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${ex.message}"))
                     }
                 }
@@ -1768,8 +1776,11 @@ class ViewerSession(
             } else {
                 teleportDeadlineJob?.cancel()
                 teleportAskedAt = 0
-                if (!teleportCancelled || _teleportSession.value != null) {
-                    failTeleportSession(m.reason, attemptId = _teleportSession.value?.attemptId)
+                val activeAttempt = _teleportSession.value?.attemptId
+                if (!teleportCancelled && activeAttempt != null) {
+                    failTeleportSession(m.reason, attemptId = activeAttempt)
+                }
+                if (!teleportCancelled) {
                     _notices.tryEmit(ViewerNotice.Error("Teleport failed: ${m.reason}"))
                 }
             }
@@ -6627,6 +6638,8 @@ class ViewerSession(
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
     suspend fun cancelConnection() {
         if (_state.value == ConnectionState.DISCONNECTED) return
+        logoutDone?.cancel()
+        logoutDone = null
         teardown()
     }
 
@@ -6636,7 +6649,10 @@ class ViewerSession(
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
         withTimeoutOrNull(5_000) { done.await() }
-        teardown()
+        if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
+            logoutDone = null
+            teardown()
+        }
     }
 
     private suspend fun teardown() {

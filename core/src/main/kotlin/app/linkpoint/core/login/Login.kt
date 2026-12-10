@@ -324,33 +324,37 @@ object LoginClient {
         req: LoginRequest,
         stepTimeoutMs: Int = DEFAULT_STEP_TIMEOUT_MS,
         overallTimeoutMs: Long = DEFAULT_OVERALL_TIMEOUT_MS,
-    ): LoginResult = kotlinx.coroutines.withTimeout(overallTimeoutMs) {
-        var url = req.grid.loginUrl
-        var params = buildParams(req)
-        repeat(4) {
-            val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
-            val response = http.post(url, body, "text/xml", mapOf("Accept" to "text/xml, application/xml"), stepTimeoutMs)
-            if (!response.ok) throw java.io.IOException("The login server answered HTTP ${response.status}")
-            val value = try {
-                XmlRpc.parseResponse(response.text)
-            } catch (e: XmlRpc.Fault) {
-                throw LoginFailure("", "login_failed", false, "Login failed: ${e.text}", e.text)
-            }
-            @Suppress("UNCHECKED_CAST")
-            val map = value as? Map<String, Any?> ?: throw IllegalArgumentException("Unexpected login response")
-            when (map["login"]?.toString()) {
-                "true" -> return@withTimeout parseResult(map)
-                "indeterminate" -> {
-                    // The grid redirects the login to another service, with extra options to request.
-                    val next = map["next_url"]?.toString() ?: throw describeFailure(map)
-                    url = next
-                    val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
-                    params = params + ("options" to extra.ifEmpty { OPTIONS })
+    ): LoginResult = try {
+        kotlinx.coroutines.withTimeout(overallTimeoutMs) {
+            var url = req.grid.loginUrl
+            var params = buildParams(req)
+            repeat(4) {
+                val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
+                val response = http.post(url, body, "text/xml", mapOf("Accept" to "text/xml, application/xml"), stepTimeoutMs)
+                if (!response.ok) throw java.io.IOException("The login server answered HTTP ${response.status}")
+                val value = try {
+                    XmlRpc.parseResponse(response.text)
+                } catch (e: XmlRpc.Fault) {
+                    throw LoginFailure("", "login_failed", false, "Login failed: ${e.text}", e.text)
                 }
-                else -> throw describeFailure(map)
+                @Suppress("UNCHECKED_CAST")
+                val map = value as? Map<String, Any?> ?: throw IllegalArgumentException("Unexpected login response")
+                when (map["login"]?.toString()) {
+                    "true" -> return@withTimeout parseResult(map)
+                    "indeterminate" -> {
+                        // The grid redirects the login to another service, with extra options to request.
+                        val next = map["next_url"]?.toString() ?: throw describeFailure(map)
+                        url = next
+                        val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+                        params = params + ("options" to extra.ifEmpty { OPTIONS })
+                    }
+                    else -> throw describeFailure(map)
+                }
             }
+            throw LoginFailure("", "login_failed", false, "The grid kept redirecting the login.")
         }
-        throw LoginFailure("", "login_failed", false, "The grid kept redirecting the login.")
+    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        throw java.io.IOException("Login timed out after ${overallTimeoutMs / 1000}s", e)
     }
 
     private const val DEFAULT_STEP_TIMEOUT_MS = 20_000

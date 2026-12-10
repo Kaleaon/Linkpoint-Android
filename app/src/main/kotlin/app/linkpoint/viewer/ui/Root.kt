@@ -373,9 +373,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { pad ->
             Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                Box(Modifier.statusBarsPadding()) {
-                    ErrorRecoveryBanner(host)
-                }
+                ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     activeContent(tab, true) { zenMode = false }
                 }
