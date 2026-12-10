@@ -27,11 +27,13 @@ jobs:
           test -x gradlew
           test -x .githooks/pre-commit
 
-      - name: Set up JDK 17
+      # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
+      # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Locate Android SDK
         id: android-sdk
@@ -96,11 +98,13 @@ jobs:
           test -x gradlew
           test -x .githooks/pre-commit
 
-      - name: Set up JDK 17
+      # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
+      # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Locate Android SDK
         id: android-sdk

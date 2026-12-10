@@ -54,6 +54,63 @@ class DeclutterUiContractTest {
     }
 
     @Test
+    fun zenModeHidesAllWorldChromeAndSupportsBackHandlerExit() {
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+
+        val zenEffect = world.substringAfter("LaunchedEffect(zenMode)").substringBefore("var diagnosticHits")
+        assertTrue("Zen entry must reset activeTool", zenEffect.contains("activeTool = ActiveWorldTool.NONE"))
+        assertTrue("Zen entry must close hudMenuOpen", zenEffect.contains("hudMenuOpen = false"))
+        assertTrue("Zen entry must clear selectedPick", zenEffect.contains("selectedPick = null"))
+        assertTrue("Zen entry must exit hudEditLayoutMode", zenEffect.contains("hudEditLayoutMode = false"))
+
+        assertTrue(
+            "Movement controls and bottom cluster must be gated behind !zenMode",
+            world.contains("if (!zenMode && !imeVisible)"),
+        )
+        assertTrue(
+            "Open tool drawers must be gated behind !zenMode",
+            world.contains("if (!zenMode && pick == null)"),
+        )
+        assertTrue(
+            "WorldChatBar must be hidden in Zen mode via !zenMode",
+            world.contains("val chatBarVisible = !zenMode && pick == null"),
+        )
+        assertTrue(
+            "Zen toggle button must remain available as 48dp exit control",
+            world.contains("world_zen_toggle"),
+        )
+        assertTrue(
+            "Root must register BackHandler to exit Zen mode on World tab",
+            root.contains("BackHandler(enabled = zenMode && tab == Tab.WORLD)") &&
+                root.substringAfter("BackHandler(enabled = zenMode && tab == Tab.WORLD)").substringBefore("if (zenMode").contains("zenMode = false"),
+        )
+    }
+
+    @Test
+    fun adjustHudModeGatesHudGesturesAndFallsThroughMissedHudTaps() {
+        val engine = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
+        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+
+        assertTrue("WorldRenderEngine must declare hudEditLayoutMode", engine.contains("var hudEditLayoutMode: Boolean"))
+        assertTrue("WorldRenderer must gate HUD touch gestures on hudEditLayoutMode", filament.contains("displayedHudId != null && hudEditLayoutMode"))
+        assertTrue("GlesWorldRenderer must gate HUD touch gestures on hudEditLayoutMode", gles.contains("displayedHudId != null && hudEditLayoutMode"))
+
+        val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("val pose = lastCameraPose")
+        val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("val pose = lastCameraPose")
+        assertTrue("WorldRenderer.dispatchViewportTap must only return early when HUD onTap handles the tap", filamentTap.contains("if (hudRenderer.onTap(") && filamentTap.contains("return true"))
+        assertFalse("WorldRenderer.dispatchViewportTap must not return false from HUD miss before WorldPicker", filamentTap.contains("return handled"))
+        assertTrue("GlesWorldRenderer.dispatchViewportTap must only return early when HUD onTap handles the tap", glesTap.contains("if (hudPass?.onTap(") && glesTap.contains("return true"))
+        assertFalse("GlesWorldRenderer.dispatchViewportTap must not return false from HUD miss before WorldPicker", glesTap.contains("return handled"))
+
+        assertTrue("WorldScreen must expose Adjust HUD toggle button", world.contains("world_hud_adjust_toggle"))
+        assertTrue("WorldScreen must render Adjust HUD top bar with Reset and Done", world.contains("world_hud_adjust_bar") && world.contains("world_hud_adjust_reset") && world.contains("world_hud_adjust_done"))
+        assertTrue("WorldScreen BackHandler must clear hudEditLayoutMode", world.contains("hudEditLayoutMode -> hudEditLayoutMode = false"))
+    }
+
+    @Test
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
         val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")

@@ -230,4 +230,32 @@ class CameraRigCouplingTest {
         assertEquals(CameraRig.MAX_DISTANCE, clamped.distanceMeters, 1e-4f)
         assertFalse(clamped.decouplesAvatar)
     }
+
+    @Test
+    fun copyFromPreservesPoseModeOffsetsAndStereoAcrossEngineSwap() {
+        val source = CameraRig().apply {
+            mode = CameraMode.FREE_PAN
+            yaw = 1.35f
+            pitch = 0.42f
+            distance = 11.5f
+            fovDegrees = 52f
+            focusTarget = app.linkpoint.core.scene.Vec3(120f, 130f, 28f)
+            freeOffset = app.linkpoint.core.scene.Vec3(1.5f, -2.0f, 0.75f)
+            lockedYawOffset = 0.25f
+            stereo = app.linkpoint.core.scene.StereoConfig(enabled = true, ipdMeters = 0.068f)
+        }
+
+        val target = CameraRig()
+        target.copyFrom(source)
+
+        assertEquals(source.mode, target.mode)
+        assertEquals(source.yaw, target.yaw, 1e-5f)
+        assertEquals(source.pitch, target.pitch, 1e-5f)
+        assertEquals(source.distance, target.distance, 1e-5f)
+        assertEquals(source.fovDegrees, target.fovDegrees, 1e-5f)
+        assertEquals(source.focusTarget, target.focusTarget)
+        assertEquals(source.freeOffset, target.freeOffset)
+        assertEquals(source.lockedYawOffset, target.lockedYawOffset, 1e-5f)
+        assertEquals(source.stereo, target.stereo)
+    }
 }
