@@ -475,6 +475,24 @@ class Prefs(private val sp: SharedPreferences) {
         override fun save(agentId: UUID, rawText: String, crc: Long) = saveCachedMuteList(agentId, rawText, crc)
     }
 
+    /** Load persisted per-agent Notification Center items and Do Not Disturb state. */
+    fun loadNotifications(agentId: UUID): app.linkpoint.core.model.PersistedNotifications? {
+        val raw = sp.getString("notifications_$agentId", null) ?: return null
+        return app.linkpoint.core.model.NotificationCodec.decode(raw)
+    }
+
+    /** Persist per-agent Notification Center items (capped at 200) and Do Not Disturb state. */
+    fun saveNotifications(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications) {
+        val encoded = app.linkpoint.core.model.NotificationCodec.encode(state)
+        sp.edit { putString("notifications_$agentId", encoded) }
+    }
+
+    /** [app.linkpoint.core.model.NotificationStore] backed by SharedPreferences. */
+    val notificationStore: app.linkpoint.core.model.NotificationStore = object : app.linkpoint.core.model.NotificationStore {
+        override fun load(agentId: UUID) = loadNotifications(agentId)
+        override fun save(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications) = saveNotifications(agentId, state)
+    }
+
     /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */
     var cacheTotalLimitMb: Int
         get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)

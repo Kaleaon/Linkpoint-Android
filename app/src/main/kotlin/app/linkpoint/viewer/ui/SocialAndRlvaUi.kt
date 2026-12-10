@@ -45,6 +45,17 @@ fun ScriptPermissionBanner(
     modifier: Modifier = Modifier,
 ) {
     val prompts by host.session.scriptPermissions.collectAsState()
+    val doNotDisturb by host.session.doNotDisturb.collectAsState()
+    val cautionPrompt = prompts.firstOrNull { it.requiresCaution }
+    if (cautionPrompt != null) {
+        ScriptCautionModal(
+            prompt = cautionPrompt,
+            onDeny = { host.session.answerScriptPermission(cautionPrompt, grant = false) },
+            onGrant = { host.session.answerScriptPermission(cautionPrompt, grant = true) },
+        )
+        return
+    }
+    if (doNotDisturb) return
     val prompt = prompts.firstOrNull() ?: return
     val cs = MaterialTheme.colorScheme
 

@@ -25,6 +25,7 @@ import java.util.UUID
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
 object ImDialog {
     const val MESSAGE_FROM_AGENT = 0
+    const val MESSAGE_BOX = 1
     const val GROUP_INVITATION = 3
     const val INVENTORY_OFFERED = 4
     const val INVENTORY_ACCEPTED = 5
@@ -42,6 +43,8 @@ object ImDialog {
     const val ACCEPT_LURE = 23
     const val DENY_LURE = 24
     const val TELEPORT_REQUEST = 26
+    const val GOTO_URL = 28
+    const val FROM_TASK_AS_ALERT = 31
     const val GROUP_NOTICE = 32
     const val GROUP_NOTICE_INVENTORY_ACCEPTED = 33
     const val GROUP_NOTICE_INVENTORY_DECLINED = 34
@@ -187,6 +190,26 @@ sealed class Incoming {
         val objectName: String,
         val objectOwner: String,
         val questions: Int,
+    ) : Incoming()
+    /** AlertMessage (Low 134): simulator broadcast or region alert with optional AlertInfo pairs. */
+    data class AlertMessage(
+        val message: String,
+        val extraParams: List<Pair<String, String>> = emptyList(),
+    ) : Incoming()
+    /** AgentAlertMessage (Low 135): targeted simulator alert for a specific agent, optionally modal. */
+    data class AgentAlertMessage(
+        val agentId: UUID,
+        val modal: Boolean,
+        val message: String,
+    ) : Incoming()
+    /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */
+    data class LoadURL(
+        val objectName: String,
+        val objectId: UUID,
+        val ownerId: UUID,
+        val ownerIsGroup: Boolean,
+        val message: String,
+        val url: String,
     ) : Incoming()
     /**
      * SimulatorViewerTimeMessage (Low 150): the simulator's space-time counter plus the sun's
@@ -2415,8 +2438,56 @@ object Messages {
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
+            Msg.AlertMessage -> {
+                val message = r.str1()
+                val extras = ArrayList<Pair<String, String>>()
+                if (r.remaining > 0) {
+                    val count = r.u8()
+                    repeat(count) {
+                        if (r.remaining > 0) {
+                            val k = r.str1()
+                            val v = if (r.remaining > 0) r.str1() else ""
+                            extras += k to v
+                        }
+                    }
+                }
+                Incoming.AlertMessage(message = message, extraParams = extras)
+            }
+            Msg.AgentAlertMessage -> Incoming.AgentAlertMessage(
+                agentId = r.uuid(),
+                modal = r.bool(),
+                message = r.str1(),
+            )
+            Msg.LoadURL -> Incoming.LoadURL(
+                objectName = r.str1(),
+                objectId = r.uuid(),
+                ownerId = r.uuid(),
+                ownerIsGroup = r.bool(),
+                message = r.str1(),
+                url = r.str1(),
+            )
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)
         }
+    }
+
+    /**
+     * Extract the prompt text and target URL from an `IM_GOTO_URL` (`dialog = 28`) instant message.
+     * Official simulators place the NUL-terminated URL in `binaryBucket` and the prompt in `message`;
+     * if `binaryBucket` is empty, falls back to extracting a URL from `message`.
+     */
+    fun parseGotoUrlPayload(message: String, binaryBucket: ByteArray): Pair<String, String> {
+        val bucketUrl = binaryBucket.toString(Charsets.UTF_8).trimEnd('\u0000').trim()
+        if (bucketUrl.isNotEmpty()) {
+            return message.trim() to bucketUrl
+        }
+        val urlRegex = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+        val match = urlRegex.find(message)
+        if (match != null) {
+            val extracted = match.value.trimEnd('.', ',', ';', ')')
+            val prompt = message.removeRange(match.range).trim()
+            return prompt to extracted
+        }
+        return message.trim() to ""
     }
 }

@@ -641,21 +641,61 @@ data class ScriptPermissionPrompt(
     val questions: Int,
     val receivedAt: Long = 0L,
 ) {
-    /** Human-readable list of requested LSL permission flags. */
+    /** True when the script requests a high-risk financial/elevated permission (`0x0002` or `0x80000`). */
+    val requiresCaution: Boolean get() = (questions and CAUTION_PERMISSIONS) != 0
+
+    /** True when the script specifically requests `PERMISSION_DEBIT` (`0x0002`) to take L$ from the account. */
+    val isDebitRequest: Boolean get() = (questions and PERM_DEBIT) != 0
+
+    /** Human-readable list of requested LSL permission flags matching `llscriptruntimeperms.h`. */
     val permissionLabels: List<String> get() {
         val out = ArrayList<String>()
-        if (questions and 0x0002 != 0) out += "Debit L$"
-        if (questions and 0x0004 != 0) out += "Take Controls"
-        if (questions and 0x0010 != 0) out += "Animate Avatar"
-        if (questions and 0x0020 != 0) out += "Attach to Avatar"
-        if (questions and 0x0100 != 0) out += "Change Links"
-        if (questions and 0x0400 != 0) out += "Track Camera"
-        if (questions and 0x0800 != 0) out += "Control Camera"
-        if (questions and 0x1000 != 0) out += "Teleport"
-        if (questions and 0x4000 != 0) out += "Override Animations"
-        if (questions and 0x8000 != 0) out += "Return Objects"
+        if (questions and PERM_DEBIT != 0) out += "Debit L$"
+        if (questions and PERM_TAKE_CONTROLS != 0) out += "Take Controls"
+        if (questions and PERM_REMAP_CONTROLS != 0) out += "Remap Controls"
+        if (questions and PERM_TRIGGER_ANIMATION != 0) out += "Animate Avatar"
+        if (questions and PERM_ATTACH != 0) out += "Attach to Avatar"
+        if (questions and PERM_RELEASE_OWNERSHIP != 0) out += "Release Ownership"
+        if (questions and PERM_CHANGE_LINKS != 0) out += "Change Links"
+        if (questions and PERM_CHANGE_JOINTS != 0) out += "Change Joints"
+        if (questions and PERM_CHANGE_PERMISSIONS != 0) out += "Change Permissions"
+        if (questions and PERM_TRACK_CAMERA != 0) out += "Track Camera"
+        if (questions and PERM_CONTROL_CAMERA != 0) out += "Control Camera"
+        if (questions and PERM_TELEPORT != 0) out += "Teleport"
+        if (questions and PERM_EXPERIENCE != 0) out += "Experience"
+        if (questions and PERM_SILENT_ESTATE_MANAGEMENT != 0) out += "Manage Estate"
+        if (questions and PERM_OVERRIDE_ANIMATIONS != 0) out += "Override Animations"
+        if (questions and PERM_RETURN_OBJECTS != 0) out += "Return Objects"
+        if (questions and PERM_FORCE_SIT_AVATAR != 0) out += "Force Sit Avatar"
+        if (questions and PERM_CHANGE_ENV != 0) out += "Change Environment"
+        if (questions and PERM_PRIVILEGED_DEBIT != 0) out += "Transfer L$ (Elevated)"
         if (out.isEmpty()) out += "Script Permission (0x${questions.toString(16)})"
         return out
+    }
+
+    companion object {
+        const val PERM_DEBIT = 0x0002
+        const val PERM_TAKE_CONTROLS = 0x0004
+        const val PERM_REMAP_CONTROLS = 0x0008
+        const val PERM_TRIGGER_ANIMATION = 0x0010
+        const val PERM_ATTACH = 0x0020
+        const val PERM_RELEASE_OWNERSHIP = 0x0040
+        const val PERM_CHANGE_LINKS = 0x0080
+        const val PERM_CHANGE_JOINTS = 0x0100
+        const val PERM_CHANGE_PERMISSIONS = 0x0200
+        const val PERM_TRACK_CAMERA = 0x0400
+        const val PERM_CONTROL_CAMERA = 0x0800
+        const val PERM_TELEPORT = 0x1000
+        const val PERM_EXPERIENCE = 0x2000
+        const val PERM_SILENT_ESTATE_MANAGEMENT = 0x4000
+        const val PERM_OVERRIDE_ANIMATIONS = 0x8000
+        const val PERM_RETURN_OBJECTS = 0x10000
+        const val PERM_FORCE_SIT_AVATAR = 0x20000
+        const val PERM_CHANGE_ENV = 0x40000
+        const val PERM_PRIVILEGED_DEBIT = 0x80000
+
+        /** Caution bitmask: financial debit (`0x0002`) and elevated transfer (`0x80000`). */
+        const val CAUTION_PERMISSIONS = PERM_DEBIT or PERM_PRIVILEGED_DEBIT
     }
 }
 

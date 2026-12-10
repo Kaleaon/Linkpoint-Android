@@ -229,8 +229,29 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         muteCacheStore = prefs.muteCacheStore,
+        notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
     )
+    /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
+    val notificationDrawerOpen = MutableStateFlow(false)
+    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
+    val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
+
+    fun openNotificationDrawer() {
+        notificationDrawerOpen.value = true
+    }
+
+    fun closeNotificationDrawer() {
+        notificationDrawerOpen.value = false
+    }
+
+    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
+        pendingWebLinkModal.value = record
+    }
+
+    fun dismissWebLinkCaution() {
+        pendingWebLinkModal.value = null
+    }
     val textures = TextureFetcher(
         http = http,
         scope = scope,

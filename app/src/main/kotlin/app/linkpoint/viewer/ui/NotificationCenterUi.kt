@@ -1,0 +1,1020 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Intent
+import androidx.core.net.toUri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.GppMaybe
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import app.linkpoint.core.model.LoadUrlValidationResult
+import app.linkpoint.core.model.LoadUrlValidator
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import java.util.UUID
+
+/** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
+enum class NotificationFilterTab(val label: String) {
+    ALL("All"),
+    ACTIONABLE("Actionable"),
+    LINKS("Links"),
+    ALERTS("Alerts"),
+}
+
+/**
+ * Badged Notification Center bell button used in [HeaderActionIcons] (all shells) and
+ * in [WorldScreen] Zen mode. Uses `MaterialTheme.colorScheme` tokens exclusively.
+ */
+@Composable
+fun NotificationBellButton(
+    host: ViewerHost,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tonalFloating: Boolean = false,
+    testTagName: String = "topbar_notifications_button",
+) {
+    val unreadCount by host.session.unreadNotificationCount.collectAsState()
+    val doNotDisturb by host.session.doNotDisturb.collectAsState()
+    val permissions by host.session.scriptPermissions.collectAsState()
+    val hasCaution = permissions.any { it.requiresCaution }
+    val cs = MaterialTheme.colorScheme
+
+    val badgeLabel = when {
+        unreadCount <= 0 -> null
+        unreadCount > 99 -> "99+"
+        else -> unreadCount.toString()
+    }
+    val accessibilityDesc = buildString {
+        append("Notifications")
+        if (unreadCount > 0) append(", $unreadCount unread")
+        if (hasCaution) append(", security warning pending")
+        if (doNotDisturb) append(", Do Not Disturb enabled")
+    }
+
+    val iconContent: @Composable () -> Unit = {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (doNotDisturb) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                contentDescription = null,
+                tint = when {
+                    hasCaution -> cs.error
+                    unreadCount > 0 -> cs.primary
+                    else -> cs.onSurfaceVariant
+                },
+            )
+            if (badgeLabel != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (hasCaution) cs.error else cs.primaryContainer,
+                    contentColor = if (hasCaution) cs.onError else cs.onPrimaryContainer,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(start = 14.dp, bottom = 14.dp)
+                        .testTag("${testTagName}_badge"),
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (tonalFloating) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
+                contentColor = if (hasCaution) cs.onErrorContainer else cs.onSurface,
+            ),
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = accessibilityDesc }
+                .testTag(testTagName),
+            content = iconContent,
+        )
+    } else {
+        IconButton(
+            onClick = onClick,
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = accessibilityDesc }
+                .testTag(testTagName),
+            content = iconContent,
+        )
+    }
+}
+
+/**
+ * Critical security modal shown when an in-world script requests `PERMISSION_DEBIT` (`0x0002`)
+ * or elevated transfer (`0x80000`). Defaults visual emphasis to `Deny` with error-container styling
+ * and logs the user's decision into nearby chat via `ViewerSession.answerScriptPermission`.
+ */
+@Composable
+fun ScriptCautionModal(
+    prompt: ScriptPermissionPrompt,
+    onDeny: () -> Unit,
+    onGrant: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
+    val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
+    val permsLabel = prompt.permissionLabels.joinToString(", ")
+    val title = if (prompt.isDebitRequest) {
+        "L$ Debit Permission Warning"
+    } else {
+        "Elevated Script Permission Warning"
+    }
+    val warningBody = if (prompt.isDebitRequest) {
+        "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+    } else {
+        "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
+    }
+
+    Dialog(onDismissRequest = onDeny) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cs.errorContainer,
+            contentColor = cs.onErrorContainer,
+            border = BorderStroke(1.5.dp, cs.error),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+                .testTag("script_caution_modal"),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GppMaybe,
+                        contentDescription = null,
+                        tint = cs.error,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onErrorContainer,
+                        )
+                        Text(
+                            text = "$objectLabel · Owner: $ownerLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+
+                Text(
+                    text = warningBody,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onErrorContainer,
+                    modifier = Modifier.linkpointAssertiveAlert(
+                        announcement = "$title from $objectLabel, owner $ownerLabel. $warningBody",
+                    ),
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = cs.surface.copy(alpha = 0.35f),
+                    contentColor = cs.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Requested: $permsLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onGrant,
+                        border = BorderStroke(1.dp, cs.onErrorContainer.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onErrorContainer),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
+                            }
+                            .testTag("script_caution_grant"),
+                    ) {
+                        Text("Grant")
+                    }
+                    Button(
+                        onClick = onDeny,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.error,
+                            contentColor = cs.onError,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics {
+                                contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
+                            }
+                            .testTag("script_caution_deny"),
+                    ) {
+                        Text("Deny", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Confirmation modal for `LoadURL` (`Low 194`) and `IM_GOTO_URL` (`28`) links.
+ * Displays sender details, full destination host, and full URL, and permits launching
+ * only validated `https` or `http` URLs.
+ */
+@Composable
+fun LoadUrlCautionModal(
+    host: ViewerHost,
+) {
+    val record by host.pendingWebLinkModal.collectAsState()
+    val item = record ?: return
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val validation = remember(item.url) { LoadUrlValidator.validate(item.url) }
+
+    Dialog(onDismissRequest = host::dismissWebLinkCaution) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cs.surfaceContainerHigh,
+            contentColor = cs.onSurface,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+                .testTag("load_url_caution_modal"),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Link,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Open External Web Link?",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                text = "From: ${item.subtitle}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (item.body.isNotBlank()) {
+                    Text(
+                        text = item.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+
+                when (validation) {
+                    is LoadUrlValidationResult.Valid -> {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = cs.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "Destination host: ${validation.host}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.primary,
+                                    modifier = Modifier.testTag("load_url_host"),
+                                )
+                                Text(
+                                    text = validation.url,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("load_url_full"),
+                                )
+                            }
+                        }
+                        Text(
+                            text = "This link will open in your device browser outside Linkpoint. Verify the host before continuing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    is LoadUrlValidationResult.Rejected -> {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = cs.errorContainer,
+                            contentColor = cs.onErrorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Blocked unsafe link: ${validation.reason}",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .testTag("load_url_rejected_reason"),
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = host::dismissWebLinkCaution,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("load_url_cancel"),
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        enabled = validation is LoadUrlValidationResult.Valid,
+                        onClick = {
+                            val valid = validation as? LoadUrlValidationResult.Valid ?: return@Button
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, valid.url.toUri()).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                            host.session.markWebLinkOpened(item.id)
+                            host.dismissWebLinkCaution()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("load_url_open"),
+                    ) {
+                        Text("Open Link")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Persistent slide-over Notification Center drawer matching the approved Stitch layout.
+ * Includes `Do Not Disturb`, category filter chips (`All`, `Actionable`, `Links`, `Alerts`),
+ * interactive cards for debit warnings, web links, offers, script dialogs, and simulator alerts,
+ * plus dismissed/archived history and `Clear Read`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NotificationCenterDrawer(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val notifications by host.session.notifications.collectAsState()
+    val doNotDisturb by host.session.doNotDisturb.collectAsState()
+    val livePermissions by host.session.scriptPermissions.collectAsState()
+    val liveOffers by host.session.offers.collectAsState()
+    val liveDialogs by host.session.dialogs.collectAsState()
+    var selectedFilter by rememberSaveable { mutableStateOf(NotificationFilterTab.ALL) }
+
+    BackHandler(enabled = true) { onDismiss() }
+
+    val filtered = remember(notifications, selectedFilter) {
+        when (selectedFilter) {
+            NotificationFilterTab.ALL -> notifications
+            NotificationFilterTab.ACTIONABLE -> notifications.filter { it.category == NotificationCategory.ACTIONABLE }
+            NotificationFilterTab.LINKS -> notifications.filter { it.category == NotificationCategory.LINKS }
+            NotificationFilterTab.ALERTS -> notifications.filter { it.category == NotificationCategory.ALERTS }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().testTag("notification_center_overlay")) {
+        // Scrim overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(cs.scrim.copy(alpha = 0.55f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .testTag("notification_center_scrim"),
+        )
+
+        // Slide-over drawer panel
+        Surface(
+            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            color = cs.surfaceContainer,
+            contentColor = cs.onSurface,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 420.dp)
+                .systemBarsPadding()
+                .testTag("notification_center_drawer"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Notifications",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { host.session.clearReadNotifications() },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notification_clear_read"),
+                        ) {
+                            Text("Clear Read", color = cs.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("notification_drawer_close"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // Compact Do Not Disturb row
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(role = Role.Switch) { host.session.setDoNotDisturb(!doNotDisturb) }
+                        .testTag("notification_dnd_row"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DoNotDisturbOn,
+                                contentDescription = null,
+                                tint = if (doNotDisturb) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "Do Not Disturb",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                            )
+                        }
+                        Switch(
+                            checked = doNotDisturb,
+                            onCheckedChange = { host.session.setDoNotDisturb(it) },
+                            modifier = Modifier
+                                .semantics { contentDescription = "Do Not Disturb" }
+                                .testTag("notification_dnd_switch"),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Horizontal filter chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NotificationFilterTab.entries.forEach { tab ->
+                        val active = tab == selectedFilter
+                        Surface(
+                            shape = CircleShape,
+                            color = if (active) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) cs.primary else cs.outlineVariant,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Tab) { selectedFilter = tab }
+                                .testTag("notification_filter_${tab.name.lowercase()}"),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) cs.primary else cs.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Notification cards list
+                if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "No notifications in ${selectedFilter.label}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("notification_empty_state"),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(filtered, key = { it.id }) { item ->
+                            NotificationCard(
+                                host = host,
+                                item = item,
+                                livePermissions = livePermissions,
+                                liveOffers = liveOffers,
+                                liveDialogs = liveDialogs,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotificationCard(
+    host: ViewerHost,
+    item: NotificationRecord,
+    livePermissions: List<ScriptPermissionPrompt>,
+    liveOffers: List<PendingOffer>,
+    liveDialogs: List<app.linkpoint.core.model.ScriptDialog>,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
+    val cardBg = when {
+        isCautionCard && item.isActive -> cs.errorContainer.copy(alpha = 0.45f)
+        else -> cs.surfaceContainerHigh
+    }
+    val cardBorder = when {
+        isCautionCard && item.isActive -> cs.error
+        item.status == NotificationStatus.UNREAD -> cs.primary.copy(alpha = 0.4f)
+        else -> cs.outlineVariant
+    }
+
+    val livePermission = remember(item.referenceId, livePermissions) {
+        if (item.kind == NotificationKind.SCRIPT_PERMISSION && item.referenceId != null) {
+            livePermissions.firstOrNull { host.session.scriptPermissionRefId(it) == item.referenceId }
+        } else null
+    }
+    val liveOffer = remember(item.referenceId, liveOffers) {
+        if (item.kind == NotificationKind.OFFER && item.referenceId != null) {
+            liveOffers.firstOrNull { it.id.toString() == item.referenceId }
+        } else null
+    }
+    val liveDialog = remember(item.referenceId, liveDialogs) {
+        if (item.kind == NotificationKind.SCRIPT_DIALOG && item.referenceId != null) {
+            liveDialogs.firstOrNull { host.session.scriptDialogRefId(it) == item.referenceId }
+        } else null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (item.isActive) 1f else 0.65f)
+            .testTag("notification_card_${item.kind.name.lowercase()}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            val icon = when (item.kind) {
+                NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) Icons.Filled.GppMaybe else Icons.Filled.Security
+                NotificationKind.WEB_LINK -> Icons.Filled.Link
+                NotificationKind.OFFER -> when (liveOffer) {
+                    is PendingOffer.Friend -> Icons.Filled.PersonAdd
+                    is PendingOffer.InventoryOffer -> Icons.Filled.Inventory2
+                    is PendingOffer.GroupInvitation -> Icons.Filled.Groups
+                    else -> Icons.Filled.FlightTakeoff
+                }
+                NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
+                NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
+            }
+            val iconTint = when {
+                isCautionCard -> cs.error
+                item.kind == NotificationKind.SIMULATOR_ALERT -> cs.tertiary
+                else -> cs.primary
+            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp).padding(top = 2.dp),
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    item.resolutionSummary?.let { summary ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = cs.surfaceContainerLowest,
+                            contentColor = cs.onSurfaceVariant,
+                        ) {
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (item.subtitle.isNotBlank()) {
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isCautionCard && item.isActive) cs.error else cs.onSurfaceVariant,
+                    )
+                }
+
+                if (item.body.isNotBlank()) {
+                    Text(
+                        text = item.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
+                    )
+                }
+
+                val itemUrl = item.url
+                if (item.kind == NotificationKind.WEB_LINK && !itemUrl.isNullOrBlank()) {
+                    val itemHost = item.host
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = cs.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            if (!itemHost.isNullOrBlank()) {
+                                Text(
+                                    text = itemHost,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.primary,
+                                )
+                            }
+                            Text(
+                                text = itemUrl,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                // Interactive card actions when active
+                if (item.isActive) {
+                    when (item.kind) {
+                        NotificationKind.SCRIPT_PERMISSION -> if (livePermission != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (isCautionCard) {
+                                    OutlinedButton(
+                                        onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Grant")
+                                    }
+                                    Button(
+                                        onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = cs.error,
+                                            contentColor = cs.onError,
+                                        ),
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Deny", fontWeight = FontWeight.Bold)
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Deny")
+                                    }
+                                    Button(
+                                        onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Grant")
+                                    }
+                                }
+                            }
+                        } else {
+                            DismissActionRow { host.session.dismissNotification(item.id) }
+                        }
+
+                        NotificationKind.WEB_LINK -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { host.openWebLinkCaution(item) },
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Open Link")
+                                }
+                                OutlinedButton(
+                                    onClick = { host.session.dismissNotification(item.id) },
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Dismiss")
+                                }
+                            }
+                        }
+
+                        NotificationKind.OFFER -> if (liveOffer != null) {
+                            val blockableId = if (liveOffer is PendingOffer.GroupInvitation) {
+                                null
+                            } else {
+                                liveOffer.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Button(
+                                    onClick = { host.session.acceptOffer(liveOffer) },
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Accept", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { host.session.declineOffer(liveOffer) },
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Decline", maxLines = 1)
+                                }
+                                if (blockableId != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            host.session.muteEntity(
+                                                blockableId,
+                                                liveOffer.fromName.ifBlank { "Resident" },
+                                                isObject = liveOffer is PendingOffer.InventoryOffer && liveOffer.isTaskOffer,
+                                            )
+                                            host.session.declineOffer(liveOffer)
+                                        },
+                                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Block", maxLines = 1)
+                                    }
+                                }
+                            }
+                        } else {
+                            DismissActionRow { host.session.dismissNotification(item.id) }
+                        }
+
+                        NotificationKind.SCRIPT_DIALOG -> if (liveDialog != null) {
+                            if (liveDialog.isTextBox) {
+                                var typed by remember(liveDialog) { mutableStateOf("") }
+                                OutlinedTextField(
+                                    value = typed,
+                                    onValueChange = { typed = it },
+                                    label = { Text("Response") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Button(
+                                        enabled = typed.isNotEmpty(),
+                                        onClick = { if (host.session.answerDialogText(liveDialog, typed)) typed = "" },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Submit")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { host.session.dismissDialog(liveDialog) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Dismiss")
+                                    }
+                                }
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    liveDialog.visibleButtons.forEachIndexed { idx, label ->
+                                        FilledTonalButton(
+                                            onClick = { host.session.answerDialog(liveDialog, idx) },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        ) {
+                                            Text(label)
+                                        }
+                                    }
+                                }
+                                DismissActionRow { host.session.dismissDialog(liveDialog) }
+                            }
+                        } else {
+                            DismissActionRow { host.session.dismissNotification(item.id) }
+                        }
+
+                        NotificationKind.SIMULATOR_ALERT -> {
+                            DismissActionRow { host.session.dismissNotification(item.id) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DismissActionRow(onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        OutlinedButton(
+            onClick = onDismiss,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
+            Text("Dismiss")
+        }
+    }
+}
