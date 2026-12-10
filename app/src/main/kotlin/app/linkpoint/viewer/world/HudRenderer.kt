@@ -101,14 +101,16 @@ class HudRenderer(
         hudCamera.setProjection(Camera.Projection.ORTHO, -aspect.toDouble(), aspect.toDouble(), -1.0, 1.0, 0.1, 10.0)
     }
 
-    /** Record all live [MaterialInstance] bindings held by displayed HUD prims. */
-    fun collectActiveMaterialInstances(out: MutableSet<MaterialInstance>, rm: RenderableManager) {
+    /** Record all live [MaterialInstance] native handles held by displayed HUD prims. */
+    fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
         if (destroyed) return
         for (d in members.values) {
             val ri = rm.getInstance(d.entity)
             if (ri == 0) continue
-            for (i in d.faces.indices) {
-                out.add(rm.getMaterialInstanceAt(ri, i))
+            val primCount = rm.getPrimitiveCount(ri)
+            for (i in 0 until primCount) {
+                val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                if (handle != 0L) out.add(handle)
             }
         }
     }

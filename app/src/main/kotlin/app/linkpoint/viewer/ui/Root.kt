@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -218,24 +219,21 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across tab swaps (IM/Chat/Map/More), split-cockpit toggles, layout packs, and rotations!
-    // Keying by renderEngineBackend ensures changing Filament <-> OpenGL ES cleanly tears down
-    // the previous engine and SurfaceView and mounts the newly selected backend.
+    // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
+    // pose, flight state, HUD layout, and open tools survive backend switches.
     val worldViewport = remember(host) {
         movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
-            val renderEngineBackend by host.renderEngineBackend.collectAsState()
-            key(renderEngineBackend) {
-                WorldScreen(
-                    host = host,
-                    isActive = isWorldVisible,
-                    zenMode = isZen,
-                    onToggleZen = toggleZen,
-                    onFocusChat = focusChat,
-                    onOpenGraphicsSettings = {
-                        host.openSettingsRequested.value = true
-                        tab = Tab.MORE
-                    },
-                )
-            }
+            WorldScreen(
+                host = host,
+                isActive = isWorldVisible,
+                zenMode = isZen,
+                onToggleZen = toggleZen,
+                onFocusChat = focusChat,
+                onOpenGraphicsSettings = {
+                    host.openSettingsRequested.value = true
+                    tab = Tab.MORE
+                },
+            )
         }
     }
 
@@ -308,6 +306,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 TeleportModalSheet(session)
             }
         }
+    }
+
+    BackHandler(enabled = zenMode && tab == Tab.WORLD) {
+        zenMode = false
     }
 
     if (zenMode && tab == Tab.WORLD) {

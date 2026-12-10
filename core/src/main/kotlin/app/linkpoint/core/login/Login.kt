@@ -248,8 +248,17 @@ object LoginClient {
         return "uri:" + (listOf(region) + (if (coords.size == 3) coords else listOf("128", "128", "30"))).joinToString("&")
     }
 
-    /** Strip spaces and dashes from a typed/pasted authenticator code and cap length. */
-    fun sanitizeMfaToken(raw: String): String = raw.replace(Regex("[\\s-]+"), "").take(32)
+    /** Strip spaces (including Unicode NBSP/thin spaces) and dashes from a typed/pasted authenticator code and cap length. */
+    fun sanitizeMfaToken(raw: String): String =
+        raw.filter { ch ->
+            !ch.isWhitespace() &&
+                ch != '\u00A0' &&
+                ch != '\u2007' &&
+                ch != '\u202F' &&
+                ch != '-' &&
+                ch !in '\u2010'..'\u2015' &&
+                ch != '\u2212'
+        }.take(32)
 
     fun buildParams(req: LoginRequest): Map<String, Any?> {
         val (first, last) = parseName(req.username)
@@ -285,7 +294,7 @@ object LoginClient {
     fun describeFailure(response: Map<String, Any?>): LoginFailure {
         val reason = response["reason"]?.toString()?.trim()?.lowercase().orEmpty()
         val errorCode = response["error_code"]?.toString()?.trim()?.lowercase().orEmpty()
-        val known = REASONS[reason]
+        val known = REASONS[reason] ?: REASONS[errorCode]
         val gridMessage = response["message"]?.toString()?.trim()
         val mfaRequired = reason == "mfa_challenge" ||
             reason == "mfa_failure" ||
@@ -377,7 +386,7 @@ object LoginClient {
             regionX = int("region_x"), regionY = int("region_y"),
             message = str("message"), buddies = buddies, inventoryRootId = root, inventorySkeleton = skeleton,
             activeGestures = gestures,
-            mfaHash = m["mfa_hash"]?.toString()?.takeIf { it.isNotEmpty() }, raw = m,
+            mfaHash = m["mfa_hash"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }, raw = m,
         )
     }
 

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1068,6 +1070,7 @@ private fun InventoryActionBottomSheet(
     onEmptyTrashRequest: () -> Unit,
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
+    val wornWearables by host.session.wornWearables.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -1170,27 +1173,64 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_edit_notecard"),
                         )
                     }
-                    InventoryActionLogic.ASSET_OBJECT,
-                    InventoryActionLogic.ASSET_CLOTHING,
-                    InventoryActionLogic.ASSET_BODY_PART -> {
+                    InventoryActionLogic.ASSET_OBJECT -> {
                         ListItem(
-                            headlineContent = {
-                                Text(if (item.assetType == InventoryActionLogic.ASSET_OBJECT) "Wear / Attach" else "Wear")
-                            },
+                            headlineContent = { Text("Wear / Attach") },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
                                 host.session.attachInventoryItem(item)
                             },
                         )
-                        if (item.assetType == InventoryActionLogic.ASSET_OBJECT) {
+                        ListItem(
+                            headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
+                            supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
+                            leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onUnpackBox(item) }
+                                .testTag("inventory_sheet_unpack_box"),
+                        )
+                    }
+                    InventoryActionLogic.ASSET_CLOTHING,
+                    InventoryActionLogic.ASSET_BODY_PART -> {
+                        val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
+                        ListItem(
+                            headlineContent = { Text("Wear") },
+                            supportingContent = item.wearableType?.let { wt -> { Text(wt.label) } },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.wearItem(item)
+                                }
+                                .testTag("inventory_sheet_wear_item"),
+                        )
+                        if (wornEntry != null) {
+                            val isMandatory = wornEntry.isMandatoryBodyPart
                             ListItem(
-                                headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
-                                supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
-                                leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
+                                headlineContent = { Text("Take Off") },
+                                supportingContent = if (isMandatory) {
+                                    { Text("Required body part cannot be removed without a replacement") }
+                                } else {
+                                    { Text("Remove from ${wornEntry.wearableType.label}") }
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.RemoveCircleOutline,
+                                        contentDescription = null,
+                                        tint = if (isMandatory) {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                },
                                 modifier = Modifier
-                                    .clickable(role = Role.Button) { onUnpackBox(item) }
-                                    .testTag("inventory_sheet_unpack_box"),
+                                    .clickable(enabled = !isMandatory, role = Role.Button) {
+                                        onDismiss()
+                                        host.session.takeOffWearableItem(item.id)
+                                    }
+                                    .testTag("inventory_sheet_takeoff_item"),
                             )
                         }
                     }
@@ -1929,7 +1969,7 @@ fun ObjectsScreen(host: ViewerHost) {
                     )
                 }
 
-                ListItem(
+                SafeListItem(
                     modifier = Modifier
                         .clickable(role = Role.Button) { detailsHit = hitForRow() }
                         .testTag("objects_row_${o.localId}"),
@@ -1944,9 +1984,13 @@ fun ObjectsScreen(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    trailingContent = {
+                    bottomContent = {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             OutlinedButton(
@@ -1960,7 +2004,11 @@ fun ObjectsScreen(host: ViewerHost) {
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("objects_touch_${o.localId}"),
                             ) {
-                                Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
+                                Text(
+                                    text = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             if (isSeated) {
                                 OutlinedButton(
@@ -1988,7 +2036,11 @@ fun ObjectsScreen(host: ViewerHost) {
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("objects_sit_${o.localId}"),
                                 ) {
-                                    Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit")
+                                    Text(
+                                        text = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }

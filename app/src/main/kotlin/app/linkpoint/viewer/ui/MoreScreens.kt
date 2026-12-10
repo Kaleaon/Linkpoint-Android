@@ -73,6 +73,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -682,9 +683,20 @@ private fun ContactsScreen(host: ViewerHost) {
     LazyColumn(Modifier.fillMaxSize()) {
         items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
             val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
-            ListItem(
-                headlineContent = { Text(c.name) },
-                supportingContent = { Text(listOf(c.note.takeIf { it.isNotBlank() }, c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · ").ifBlank { "No note or links" }, maxLines = 2) },
+            SafeListItem(
+                headlineContent = {
+                    Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                supportingContent = {
+                    Text(
+                        text = listOf(
+                            c.note.takeIf { it.isNotBlank() },
+                            c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                        ).filterNotNull().joinToString(" · ").ifBlank { "No note or links" },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (contactUuid != null) {
@@ -1273,9 +1285,13 @@ internal fun BlockedListScreen(host: ViewerHost) {
                             append(entry.id)
                         }
                     }
-                    ListItem(
-                        headlineContent = { Text(displayName) },
-                        supportingContent = { Text(detail, maxLines = 1) },
+                    SafeListItem(
+                        headlineContent = {
+                            Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        supportingContent = {
+                            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
                         trailingContent = {
                             OutlinedButton(
                                 onClick = { host.session.unmuteEntry(entry) },

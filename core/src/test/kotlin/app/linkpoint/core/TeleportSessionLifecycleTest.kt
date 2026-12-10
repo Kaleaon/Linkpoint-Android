@@ -186,8 +186,10 @@ class TeleportSessionLifecycleTest {
 
             val avatarId = UUID.randomUUID()
             val initialVer = session.scene.version
+            val initialStructuralVer = session.scene.structuralVersion
             session.scene.setAvatarHoverHeight(avatarId, 1.25f)
             assertTrue(session.scene.version > initialVer)
+            assertTrue(session.scene.structuralVersion > initialStructuralVer)
             val clampedHigh = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
             assertNotNull(clampedHigh)
             assertEquals(0.5f, clampedHigh!!, 1e-4f)

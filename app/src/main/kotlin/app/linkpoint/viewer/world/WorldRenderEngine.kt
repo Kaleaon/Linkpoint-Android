@@ -84,6 +84,7 @@ interface WorldRenderEngine {
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
+    var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
@@ -92,6 +93,10 @@ interface WorldRenderEngine {
     val stats: WorldStats
     val wornHuds: List<HudOption>
     val displayedHudId: Long?
+    var hudEditLayoutMode: Boolean
+    val hudScaleFactor: Float
+    val hudOffsetX: Float
+    val hudOffsetY: Float
 
     fun setVramBudgetMb(mb: Int)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
@@ -104,6 +109,7 @@ interface WorldRenderEngine {
     fun adjustHudScale(delta: Float)
     fun nudgeHudOffset(deltaX: Float, deltaY: Float)
     fun resetHudLayout()
+    fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float)
 
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?

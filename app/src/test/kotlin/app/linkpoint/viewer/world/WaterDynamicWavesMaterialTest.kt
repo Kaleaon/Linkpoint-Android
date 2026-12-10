@@ -67,14 +67,22 @@ class WaterDynamicWavesMaterialTest {
 
     @Test fun regionWaterSetsDynamicWavesOne() {
         // The region water has no description, so it is always animated:
-        // its instance sets uDynamicWaves 1 at creation. Resolved from
-        // the materials dir's parent (the repo root) in both the sandbox
-        // and Gradle layouts.
-        val renderer = File(materialsDir().parentFile,
+        // WaterMaterialDriver sets uDynamicWaves 1 at creation and defaults
+        // dynamicWaves = true in WaterSurfaceParams. Resolved from the
+        // materials dir's parent (the repo root) in both the sandbox and
+        // Gradle layouts.
+        val driver = File(materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt")
+        assertTrue("WaterMaterialDriver.kt found under ${materialsDir().parentFile}", driver.isFile)
+        val driverSrc = driver.readText()
+        assertTrue("WaterMaterialDriver initializes uDynamicWaves 1f",
+            driverSrc.contains("waterMi.setParameter(\"uDynamicWaves\", 1f)"))
+        assertTrue("WaterMaterialDriver writes uDynamicWaves from params",
+            driverSrc.contains("waterMi.setParameter(\"uDynamicWaves\", if (params.dynamicWaves) 1f else 0f)"))
+        val env = File(materialsDir().parentFile,
             "app/src/main/kotlin/app/linkpoint/viewer/world/EnvironmentRenderer.kt")
-        assertTrue("EnvironmentRenderer.kt found under ${materialsDir().parentFile}", renderer.isFile)
-        assertTrue("region water sets uDynamicWaves 1f",
-            renderer.readText().contains("waterMi.setParameter(\"uDynamicWaves\", 1f)"))
+        assertTrue("EnvironmentRenderer uses WaterMaterialDriver",
+            env.readText().contains("WaterMaterialDriver(engine, materials, gpuTextures)"))
     }
 
     @Test fun normalPathGatesWaveTime() {

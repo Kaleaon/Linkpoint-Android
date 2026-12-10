@@ -13,8 +13,8 @@ package app.linkpoint.core.voice
  *
  * The contract an engine must honour (the core relies on every point):
  *
- *  1. Peer connections are created with Unified Plan SDP, `max-bundle`
- *     and `require` RTCP mux, and the ICE servers from
+ *  1. Peer connections are created with Unified Plan SDP, `max-bundle`,
+ *     `require` RTCP mux, continual ICE gathering, and the ICE servers from
  *     [VoiceEngine.createPeerConnection].
  *  2. [VoicePeerConnection.createDataChannel] is called by the core
  *     BEFORE [VoicePeerConnection.createOffer]; the returned channel is
@@ -25,8 +25,10 @@ package app.linkpoint.core.voice
  *  4. SDP crosses the boundary as plain strings: the core munges the
  *     offer (see [SdpMunger]) and calls
  *     [VoicePeerConnection.setLocalDescription] with the munged text,
- *     then later [VoicePeerConnection.setRemoteDescription] with the
- *     server's answer, verbatim.
+ *     then optionally updates ICE servers via
+ *     [VoicePeerConnection.updateIceServers] and calls
+ *     [VoicePeerConnection.setRemoteDescription] with the server's
+ *     answer, verbatim.
  *  5. Listener callbacks may arrive on ANY engine thread. The core
  *     funnels them onto its signaling scope; implementations must never
  *     block in a callback.
@@ -67,6 +69,12 @@ interface VoicePeerConnection {
 
     /** Apply the (core-munged) local offer SDP. */
     suspend fun setLocalDescription(sdp: String)
+
+    /**
+     * Update ICE servers (e.g. provisioned TURN relays) via `PeerConnection.setConfiguration`
+     * before applying the remote answer so continual gathering can allocate relay candidates.
+     */
+    fun updateIceServers(iceServers: List<IceServerConfig>) {}
 
     /** Apply the server's answer SDP, verbatim. */
     suspend fun setRemoteDescription(sdp: String)

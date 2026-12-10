@@ -757,7 +757,11 @@ class ViewerHost(
                     criticalRead = criticalMessageSeenGridKey == grid.key,
                 )
                 val result = LoginClient.login(http, req)
-                result.mfaHash?.let { if (remember) prefs.saveMfaHash(grid.key, name, it) }
+                if (remember) {
+                    result.mfaHash?.let { prefs.saveMfaHash(grid.key, name, it) }
+                } else {
+                    prefs.clearMfaHash(grid.key, name)
+                }
                 prefs.gridKey = grid.key
                 prefs.remember = remember
                 prefs.savePasswordEnabled = savePassword
@@ -797,7 +801,7 @@ class ViewerHost(
                     prefs.clearMfaHash(grid.key, name)
                     loginUi.value = LoginUi.NeedsMfa(
                         message = e.message,
-                        rejectedCode = e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
+                        rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                     )
                 } else {
                     loginUi.value = LoginUi.Failed(e.message)
@@ -838,6 +842,12 @@ class ViewerHost(
             if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
                 session.rebindActiveTransport()
             }
+        }
+    }
+
+    fun clearLoginPrompt() {
+        if (loginUi.value is LoginUi.NeedsMfa || loginUi.value is LoginUi.Failed) {
+            loginUi.value = LoginUi.Idle
         }
     }
 

@@ -15,6 +15,7 @@ import com.google.android.filament.Texture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.Executor
 
 /** The uploaded texture plus its decoded width (the spot-projector pass needs the width for `PROJECTOR_LOD` = log2(width) — design §6, E-3 material pass, session 246; the fetcher releases decoded pixels after upload, so the width is remembered here). */
 class GpuTexture(
@@ -55,6 +56,11 @@ class GpuTextures(
     private val usedThisFrame = HashSet<UUID>()
     private var frame = 0L
     private var bytesUsed = 0L
+    private val uploadStagingPool = sharedPool?.textureStagingPool ?: NativeBufferPool(
+        minSlabBytes = 4 * 1024,
+        maxRetainedSlabBytes = 4 * 1024 * 1024,
+        maxTotalRetainedBytes = 12L * 1024L * 1024L,
+    )
     private val uploadBudget = TextureUploadBudget(
         maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
@@ -259,7 +265,7 @@ class GpuTextures(
         if (!uploadBudget.canPreload(b)) return false
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val entry = pooled ?: sharedPool?.putTexture(id, mip)
+        val entry = pooled ?: if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, mip) else null
         textures[id] = upload(id, mip, entry)
         lastUsed[id] = frame
         bytes[id] = b
@@ -300,7 +306,7 @@ class GpuTextures(
             }
             val fullData = fetcher.peek(id)
             if (fullData != null) {
-                val entry = sharedPool?.putTexture(id, fullData)
+                val entry = if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, fullData) else null
                 val upgraded = promoteFromPreview(id, existing, fullData, entry)
                 if (upgraded !== existing) fetcher.release(id)
                 return upgraded
@@ -326,7 +332,7 @@ class GpuTextures(
                     }
                     uploadBudget.recordUpload(fullBytes)
                     evictFor(fullBytes)
-                    val entry = sharedPool.putTexture(id, fullData)
+                    val entry = if (sharedPool.isBackendSwapPinned) sharedPool.putTexture(id, fullData) else null
                     return upload(id, fullData, entry).also {
                         textures[id] = it
                         lastUsed[id] = frame
@@ -367,7 +373,7 @@ class GpuTextures(
         }
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val entry = sharedPool?.putTexture(id, data)
+        val entry = if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, data) else null
         return upload(id, data, entry).also {
             textures[id] = it
             lastUsed[id] = frame
@@ -436,9 +442,9 @@ class GpuTextures(
         }
         val tex = mediaTextures[id] ?: return false
         val buf = ByteBuffer.allocateDirect(frame.rgba.size).order(ByteOrder.nativeOrder()).put(frame.rgba).also { it.flip() }
-        tex.texture.setImage(
+        tex.texture.uploadImage(
             engine, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight,
-            Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE),
+            buf, Texture.Format.RGBA, Texture.Type.UBYTE,
         )
         mediaLastUsed[id] = System.currentTimeMillis()
         return true
@@ -458,7 +464,7 @@ class GpuTextures(
             i += 4
         }
         val buf = ByteBuffer.allocateDirect(pixels.size).order(ByteOrder.nativeOrder()).put(pixels).also { it.flip() }
-        t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
+        t.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
         return GpuTexture(t, true, width)
     }
 
@@ -489,7 +495,7 @@ class GpuTextures(
         }
     }
 
-    private fun upload(id: UUID, d: TextureData, entry: SharedTextureEntry?): GpuTexture {
+    private fun upload(id: UUID, d: TextureData, @Suppress("UNUSED_PARAMETER") entry: SharedTextureEntry?): GpuTexture {
         val levels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
         val usage = if (levels > 1) {
             Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE
@@ -502,16 +508,20 @@ class GpuTextures(
             .build(engine)
         // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
         // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
+        // Borrow a direct staging slab from textureStagingPool and return it strictly inside
+        // Filament's PixelBufferDescriptor completion callback once the render thread finishes reading.
         // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance).
-        val base = d.levels[0]
-        val buf = entry?.duplicateFilamentTopDownLevel0()?.order(ByteOrder.nativeOrder())?.also {
-            it.clear()
-            it.limit(base.size.coerceAtMost(it.capacity()))
-        } ?: SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d).also { fresh ->
-            sharedPool?.attachFilamentTopDownLevel0(id, d, fresh.duplicate().order(ByteOrder.nativeOrder()))
+        val descriptor = createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+        try {
+            t.setImage(engine, 0, descriptor)
+        } catch (err: Throwable) {
+            uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+            throw err
         }
-        t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
         if (levels > 1) t.generateMipmaps(engine)
+        if (!d.isPreviewMip) {
+            sharedPool?.consumeAfterGpuUpload(id)
+        }
         return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent, isPreviewMip = d.isPreviewMip)
     }
 
@@ -521,11 +531,32 @@ class GpuTextures(
         textures.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
         for (t in mediaTextures.values) engine.destroyTexture(t.texture)
         mediaTextures.clear(); mediaSizes.clear(); mediaBytes.clear(); mediaLastUsed.clear(); mediaBytesUsed = 0L
+        if (sharedPool == null) uploadStagingPool.clear()
     }
 
-    private companion object {
-        const val MAX_UPLOADS_PER_FRAME = 8
-        const val MAX_PRELOAD_UPLOADS_PER_FRAME = 4
-        const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
+    companion object {
+        private const val MAX_UPLOADS_PER_FRAME = 8
+        private const val MAX_PRELOAD_UPLOADS_PER_FRAME = 4
+        private const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
+
+        private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+        /**
+         * Build a Filament pixel-buffer descriptor backed by a direct top-down RGBA8 slab
+         * borrowed from [stagingPool]. The slab is recycled strictly inside the descriptor's
+         * completion callback once Filament's render thread finishes uploading level 0.
+         */
+        internal fun createTopDownPixelBufferDescriptor(
+            d: TextureData,
+            stagingPool: NativeBufferPool,
+        ) = SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d, stagingPool).let { buf ->
+            pixelBufferDescriptor(
+                buffer = buf,
+                format = Texture.Format.RGBA,
+                type = Texture.Type.UBYTE,
+                handler = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
+        }
     }
 }
