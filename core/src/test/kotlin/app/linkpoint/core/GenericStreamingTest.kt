@@ -71,8 +71,10 @@ class GenericStreamingTest {
     @Test fun overrideStoreBumpsVersion() {
         val store = SceneStore()
         val before = store.version
+        val beforeStructural = store.structuralVersion
         store.applyOverride(parseOverridePayload(notationPayload()))
         assertTrue(store.version > before)
+        assertTrue(store.structuralVersion > beforeStructural)
     }
 
     @Test fun parseThenApplyRoundTrip() {

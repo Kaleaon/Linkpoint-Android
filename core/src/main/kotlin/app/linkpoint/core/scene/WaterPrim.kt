@@ -272,6 +272,12 @@ class WaterPrimTracker {
         marked.retainAll(knownIds)
     }
 
+    /** Drop specific departed object ids without scanning the full scene. */
+    fun removeAll(objectIds: Collection<UUID>) {
+        if (objectIds.isEmpty()) return
+        marked.removeAll(objectIds)
+    }
+
     fun clear() {
         marked.clear()
     }
