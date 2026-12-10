@@ -347,17 +347,24 @@ fun dispatchChatOrSlashCommand(
             is SlashCommandAction.TeleportDestination -> {
                 if (scope != null) {
                     scope.launch {
-                        session.teleport(
-                            regionName = action.regionName,
-                            x = action.x,
-                            y = action.y,
-                            z = action.z,
-                        )
+                        runCatching {
+                            session.teleport(
+                                regionName = action.regionName,
+                                x = action.x,
+                                y = action.y,
+                                z = action.z,
+                            )
+                        }.onFailure { err ->
+                            val reason = err.message?.takeIf { it.isNotBlank() } ?: "Region lookup failed"
+                            session.appendSystemMessage("Teleport to \"${action.regionName}\" failed: $reason")
+                        }
                     }
                 } else {
                     val curRegion = session.region.value?.name
                     if (curRegion != null && curRegion.equals(action.regionName, ignoreCase = true)) {
                         session.teleportLocal(action.x, action.y, action.z)
+                    } else {
+                        session.appendSystemMessage("Teleport to \"${action.regionName}\" could not be started")
                     }
                 }
             }

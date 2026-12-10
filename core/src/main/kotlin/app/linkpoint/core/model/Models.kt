@@ -1124,6 +1124,80 @@ data class GroupProfile(
     val roleCount: Int,
 )
 
+/** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */
+data class ParcelDirectoryInfo(
+    val parcelId: UUID,
+    val ownerId: UUID,
+    val name: String,
+    val description: String,
+    val actualArea: Int,
+    val billableArea: Int,
+    val flags: Int,
+    val globalX: Float,
+    val globalY: Float,
+    val globalZ: Float,
+    val simName: String,
+    val snapshotId: UUID,
+    val dwell: Float,
+    val salePrice: Int,
+    val auctionId: Int,
+) {
+    val gridX: Int get() = (globalX / 256f).toInt().coerceAtLeast(0)
+    val gridY: Int get() = (globalY / 256f).toInt().coerceAtLeast(0)
+    val localX: Float get() = (((globalX % 256f) + 256f) % 256f).coerceIn(1f, 254f)
+    val localY: Float get() = (((globalY % 256f) + 256f) % 256f).coerceIn(1f, 254f)
+    val localZ: Float get() = globalZ.coerceIn(0f, 4096f)
+    val regionHandle: Long
+        get() = if (globalX > 0f || globalY > 0f) {
+            ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+        } else {
+            0L
+        }
+    val maturityLabel: String
+        get() = when {
+            (flags and 0x02) != 0 -> "Adult"
+            (flags and 0x01) != 0 -> "Moderate"
+            else -> "General"
+        }
+}
+
+/** Detailed event metadata returned by `EventInfoReply` (Low 180) for directory search results. */
+data class EventDirectoryInfo(
+    val eventId: Long,
+    val creator: String,
+    val name: String,
+    val category: String,
+    val description: String,
+    val date: String,
+    val dateUtc: Long,
+    val durationMinutes: Long,
+    val cover: Long,
+    val amount: Long,
+    val simName: String,
+    val globalX: Double,
+    val globalY: Double,
+    val globalZ: Double,
+    val eventFlags: Long,
+) {
+    val gridX: Int get() = (globalX / 256.0).toInt().coerceAtLeast(0)
+    val gridY: Int get() = (globalY / 256.0).toInt().coerceAtLeast(0)
+    val localX: Float get() = ((((globalX % 256.0) + 256.0) % 256.0).toFloat()).coerceIn(1f, 254f)
+    val localY: Float get() = ((((globalY % 256.0) + 256.0) % 256.0).toFloat()).coerceIn(1f, 254f)
+    val localZ: Float get() = globalZ.toFloat().coerceIn(0f, 4096f)
+    val regionHandle: Long
+        get() = if (globalX > 0.0 || globalY > 0.0) {
+            ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+        } else {
+            0L
+        }
+    val maturityLabel: String
+        get() = when {
+            (eventFlags and 0x02L) != 0L -> "Adult"
+            (eventFlags and 0x01L) != 0L -> "Moderate"
+            else -> "General"
+        }
+}
+
 /** One summary row returned by `GroupNoticesListReply` (Low 59). */
 data class GroupNoticeSummary(
     val groupId: UUID,

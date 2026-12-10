@@ -10,11 +10,13 @@ import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.EstateCovenantInfo
+import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
+import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -236,7 +238,10 @@ sealed class Incoming {
     data class ObjectProperties(val items: List<ObjectInspectInfo>) : Incoming()
     data class GroupProfileReply(val profile: GroupProfile) : Incoming()
     data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
+    data class JoinGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class LeaveGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
+    data class ParcelInfoReply(val info: ParcelDirectoryInfo) : Incoming()
+    data class EventInfoReply(val info: EventDirectoryInfo) : Incoming()
     data class ReplyTaskInventory(val taskId: UUID, val serial: Int, val filename: String) : Incoming()
     data class ScriptRunningReply(val objectId: UUID, val itemId: UUID, val running: Boolean, val mono: Boolean) : Incoming()
     data class AvatarNotesReply(val targetId: UUID, val notes: String) : Incoming()
@@ -1024,6 +1029,42 @@ object Messages {
     fun mapNameRequest(agentId: UUID, sessionId: UUID, name: String) =
         Outgoing(Msg.MapNameRequest, agentData(agentId, sessionId).u32(0).u32(0).bool(false).str1(name).toByteArray(), true)
 
+    fun mapBlockRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        minX: Int,
+        maxX: Int,
+        minY: Int,
+        maxY: Int,
+        flags: Long = 0L,
+        estateId: Long = 0L,
+        godlike: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.MapBlockRequest,
+        agentData(agentId, sessionId)
+            .u32(flags)
+            .u32(estateId)
+            .bool(godlike)
+            .u16(minX.coerceIn(0, 65535))
+            .u16(maxX.coerceIn(0, 65535))
+            .u16(minY.coerceIn(0, 65535))
+            .u16(maxY.coerceIn(0, 65535))
+            .toByteArray(),
+        true,
+    )
+
+    fun parcelInfoRequest(agentId: UUID, sessionId: UUID, parcelId: UUID): Outgoing = Outgoing(
+        Msg.ParcelInfoRequest,
+        agentData(agentId, sessionId).uuid(parcelId).toByteArray(),
+        true,
+    )
+
+    fun eventInfoRequest(agentId: UUID, sessionId: UUID, eventId: Long): Outgoing = Outgoing(
+        Msg.EventInfoRequest,
+        agentData(agentId, sessionId).u32(eventId).toByteArray(),
+        true,
+    )
+
     fun teleportLocationRequest(agentId: UUID, sessionId: UUID, regionHandle: Long, x: Float, y: Float, z: Float) =
         Outgoing(
             Msg.TeleportLocationRequest,
@@ -1809,6 +1850,12 @@ object Messages {
         true,
     )
 
+    fun joinGroupRequest(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
+        Msg.JoinGroupRequest,
+        agentData(agentId, sessionId).uuid(groupId).toByteArray(),
+        true,
+    )
+
     fun leaveGroupRequest(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
         Msg.LeaveGroupRequest,
         agentData(agentId, sessionId).uuid(groupId).toByteArray(),
@@ -2267,9 +2314,85 @@ object Messages {
                 }
                 Incoming.GroupNoticesListReply(gid, notices)
             }
+            Msg.JoinGroupReply -> {
+                r.uuid() // AgentID
+                Incoming.JoinGroupReply(groupId = r.uuid(), success = r.bool())
+            }
             Msg.LeaveGroupReply -> {
                 r.uuid() // AgentID
                 Incoming.LeaveGroupReply(groupId = r.uuid(), success = r.bool())
+            }
+            Msg.ParcelInfoReply -> {
+                r.uuid() // AgentID
+                val parcelId = r.uuid()
+                val ownerId = r.uuid()
+                val name = r.str1()
+                val desc = r.str1()
+                val actualArea = r.s32()
+                val billableArea = r.s32()
+                val flags = r.u8()
+                val globalX = r.f32()
+                val globalY = r.f32()
+                val globalZ = r.f32()
+                val simName = r.str1()
+                val snapshotId = r.uuid()
+                val dwell = r.f32()
+                val salePrice = r.s32()
+                val auctionId = r.s32()
+                Incoming.ParcelInfoReply(
+                    ParcelDirectoryInfo(
+                        parcelId = parcelId,
+                        ownerId = ownerId,
+                        name = name,
+                        description = desc,
+                        actualArea = actualArea,
+                        billableArea = billableArea,
+                        flags = flags,
+                        globalX = globalX,
+                        globalY = globalY,
+                        globalZ = globalZ,
+                        simName = simName,
+                        snapshotId = snapshotId,
+                        dwell = dwell,
+                        salePrice = salePrice,
+                        auctionId = auctionId,
+                    ),
+                )
+            }
+            Msg.EventInfoReply -> {
+                r.uuid() // AgentID
+                val eventId = r.u32()
+                val creator = r.str1()
+                val name = r.str1()
+                val category = r.str1()
+                val desc = r.str2()
+                val date = r.str1()
+                val dateUtc = r.u32()
+                val duration = r.u32()
+                val cover = r.u32()
+                val amount = r.u32()
+                val simName = r.str1()
+                val globalPos = r.vec3d()
+                val eventFlags = r.u32()
+                Incoming.EventInfoReply(
+                    EventDirectoryInfo(
+                        eventId = eventId,
+                        creator = creator,
+                        name = name,
+                        category = category,
+                        description = desc,
+                        date = date,
+                        dateUtc = dateUtc,
+                        durationMinutes = duration,
+                        cover = cover,
+                        amount = amount,
+                        simName = simName,
+                        globalX = globalPos[0],
+                        globalY = globalPos[1],
+                        globalZ = globalPos[2],
+                        eventFlags = eventFlags,
+                    ),
+                )
             }
             Msg.ReplyTaskInventory -> Incoming.ReplyTaskInventory(
                 taskId = r.uuid(),
