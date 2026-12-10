@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.NativeBufferPool
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Backend-agnostic lookup key for tessellated/decoded geometry shared across Filament and OpenGL ES.
@@ -78,18 +79,14 @@ class PackedFilamentMeshFace(
     }
 }
 
-/** Pooled decoded texture entry shared between Filament and OpenGL ES across backend swaps. */
+/** Pooled decoded texture entry held transiently until GPU upload (or across an explicit backend swap pin). */
 class SharedTextureEntry internal constructor(
     val id: UUID,
     val data: TextureData,
     val dataBytes: Long,
-    internal var filamentTopDownLevel0: ByteBuffer? = null,
 ) {
     internal val totalBytes: Long
-        get() = dataBytes + (filamentTopDownLevel0?.capacity()?.toLong() ?: 0L)
-
-    /** Returns an independent duplicate cursor of the cached Filament top-down level-0 slab, if present. */
-    fun duplicateFilamentTopDownLevel0(): ByteBuffer? = filamentTopDownLevel0?.duplicate()
+        get() = dataBytes
 }
 
 /** Pooled geometry + optional backend-specific pre-packed direct buffer slabs. */
@@ -127,6 +124,7 @@ data class SharedRenderPoolStats(
     val streamingQueued: Int = 0,
     val streamingActive: Int = 0,
     val readyForGpuCount: Int = 0,
+    val readyForGpuBytes: Long = 0L,
     val asyncStreamsCompleted: Long = 0L,
     val asyncPrefetchesCompleted: Long = 0L,
     val failedStreams: Long = 0L,
@@ -145,14 +143,32 @@ data class SharedRenderPoolStats(
 class SharedRenderResourcePool(
     maxTexturePoolBytes: Long = DEFAULT_MAX_TEXTURE_POOL_BYTES,
     maxGeometryPoolBytes: Long = DEFAULT_MAX_GEOMETRY_POOL_BYTES,
+    maxRiggedGeometryPoolBytes: Long = DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES,
 ) {
     private val textureLock = Any()
     private val geometryLock = Any()
+    private val backendSwapPinDepth = AtomicInteger(0)
 
     @Volatile var maxTexturePoolBytes: Long = maxTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
     @Volatile var maxGeometryPoolBytes: Long = maxGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
+    @Volatile var maxRiggedGeometryPoolBytes: Long = maxRiggedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
+        private set
+
+    /** True while an explicit backend swap pin is active and uploaded CPU/packed entries must stay resident. */
+    val isBackendSwapPinned: Boolean
+        get() = backendSwapPinDepth.get() > 0
+
+    /** Pin decoded textures and packed geometry in RAM across an explicit backend swap. */
+    fun beginBackendSwapPin() {
+        backendSwapPinDepth.incrementAndGet()
+    }
+
+    /** Release a backend swap pin previously acquired via [beginBackendSwapPin]. */
+    fun endBackendSwapPin() {
+        backendSwapPinDepth.updateAndGet { depth -> (depth - 1).coerceAtLeast(0) }
+    }
 
     private val textureLru = LinkedHashMap<UUID, SharedTextureEntry>(128, 0.75f, true)
     private var _texturePoolBytes: Long = 0L
@@ -225,27 +241,17 @@ class SharedRenderResourcePool(
      * Full-resolution entries are never downgraded back to preview mipmaps; conversely, uploading a
      * full-resolution texture replaces any prior preview-mip entry in place.
      */
-    fun putTexture(id: UUID, data: TextureData, filamentTopDownLevel0: ByteBuffer? = null): SharedTextureEntry {
+    fun putTexture(id: UUID, data: TextureData): SharedTextureEntry {
         val dataBytes = estimateTextureBytes(data)
         synchronized(textureLock) {
             val existing = textureLru[id]
             if (existing != null && !existing.data.isPreviewMip && data.isPreviewMip) {
-                if (filamentTopDownLevel0 != null && existing.filamentTopDownLevel0 == null) {
-                    val addBytes = filamentTopDownLevel0.capacity().toLong()
-                    if (existing.totalBytes + addBytes <= maxTexturePoolBytes) {
-                        existing.filamentTopDownLevel0 = filamentTopDownLevel0
-                        _texturePoolBytes += addBytes
-                        evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id)
-                    }
-                }
                 return existing
             }
-            val topDownCap = filamentTopDownLevel0?.capacity()?.toLong() ?: 0L
             val candidate = SharedTextureEntry(
                 id = id,
                 data = data,
                 dataBytes = dataBytes,
-                filamentTopDownLevel0 = if (dataBytes + topDownCap <= maxTexturePoolBytes) filamentTopDownLevel0 else null,
             )
             val entryBytes = candidate.totalBytes
             if (entryBytes > maxTexturePoolBytes) {
@@ -263,20 +269,29 @@ class SharedRenderResourcePool(
     }
 
     /**
-     * Attach a top-down direct RGBA level-0 slab produced during a Filament upload so future
-     * Filament swaps reuse it via `.duplicate()` without re-allocating or row-flipping.
+     * Evict a decoded texture entry from CPU RAM once uploaded to the active GPU backend,
+     * unless [beginBackendSwapPin] is currently active.
      */
-    fun attachFilamentTopDownLevel0(id: UUID, expectedData: TextureData, buffer: ByteBuffer) {
-        if (!buffer.isDirect) return
-        val bufBytes = buffer.capacity().toLong()
-        synchronized(textureLock) {
-            val existing = textureLru[id] ?: return
-            if (existing.data !== expectedData) return
-            if (existing.filamentTopDownLevel0 != null) return
-            if (existing.totalBytes + bufBytes > maxTexturePoolBytes) return
-            existing.filamentTopDownLevel0 = buffer
-            _texturePoolBytes += bufBytes
-            evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id)
+    fun consumeAfterGpuUpload(id: UUID): Boolean {
+        if (isBackendSwapPinned) return false
+        val removed = synchronized(textureLock) {
+            val entry = textureLru.remove(id)
+            if (entry != null) {
+                _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
+            }
+            entry != null
+        }
+        textureStreamer.onTextureConsumed(id)
+        return removed
+    }
+
+    /** Evict an unread texture entry when [SharedTextureStreamer] trims its ready-for-GPU queue. */
+    internal fun evictUnpinnedTexture(id: UUID): Boolean {
+        if (isBackendSwapPinned) return false
+        return synchronized(textureLock) {
+            val entry = textureLru.remove(id) ?: return@synchronized false
+            _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
+            true
         }
     }
 
@@ -420,6 +435,45 @@ class SharedRenderResourcePool(
         putGeometry(key, faces, filamentPacked = packed)
     }
 
+    /**
+     * Evict duplicate packed GPU slabs (and static CPU [MeshFace] arrays) after GPU upload,
+     * unless [beginBackendSwapPin] is active.
+     *
+     * When [keepCpuFacesForSkinning] is true (e.g., rigged meshes with `skin != null` requiring
+     * CPU fallback skinning), packed direct slabs are still released while retained CPU [MeshFace]
+     * entries stay strictly bounded to [maxRiggedGeometryPoolBytes] (`<= 24 MiB` by default).
+     */
+    fun consumeGeometryAfterGpuUpload(
+        key: SharedGeometryKey,
+        keepCpuFacesForSkinning: Boolean = false,
+    ): Boolean {
+        if (isBackendSwapPinned) return false
+        synchronized(geometryLock) {
+            val existing = geometryLru[key] ?: return false
+            if (keepCpuFacesForSkinning) {
+                val packedBytes = existing.glesPackedBytes + existing.filamentPackedBytes
+                if (packedBytes > 0L) {
+                    existing.glesPacked = null
+                    existing.glesPackedBytes = 0L
+                    existing.filamentPacked = null
+                    existing.filamentPackedBytes = 0L
+                    _geometryPoolBytes = (_geometryPoolBytes - packedBytes).coerceAtLeast(0L)
+                }
+                val riggedCap = minOf(maxGeometryPoolBytes, maxRiggedGeometryPoolBytes)
+                if (existing.totalBytes > riggedCap) {
+                    geometryLru.remove(key)
+                    _geometryPoolBytes = (_geometryPoolBytes - existing.totalBytes).coerceAtLeast(0L)
+                } else {
+                    evictGeometryToBudgetLocked(riggedCap, protectKey = key)
+                }
+                return true
+            }
+            geometryLru.remove(key)
+            _geometryPoolBytes = (_geometryPoolBytes - existing.totalBytes).coerceAtLeast(0L)
+            return true
+        }
+    }
+
     /** Release staging/scratch native slabs and trim pooled entries under OS memory pressure. */
     fun trimMemory(aggressive: Boolean) {
         textureStagingPool.clear()
@@ -436,14 +490,6 @@ class SharedRenderResourcePool(
             }
         } else {
             synchronized(textureLock) {
-                // Drop extra top-down duplicates first before evicting decoded RGBA pixels.
-                for (entry in textureLru.values) {
-                    val buf = entry.filamentTopDownLevel0
-                    if (buf != null) {
-                        _texturePoolBytes = (_texturePoolBytes - buf.capacity().toLong()).coerceAtLeast(0L)
-                        entry.filamentTopDownLevel0 = null
-                    }
-                }
                 evictTexturesToBudgetLocked(maxTexturePoolBytes / 2L)
             }
             synchronized(geometryLock) {
@@ -512,6 +558,7 @@ class SharedRenderResourcePool(
             streamingQueued = streamStats.queuedCount,
             streamingActive = streamStats.activeCount,
             readyForGpuCount = streamStats.readyForGpuCount,
+            readyForGpuBytes = streamStats.readyForGpuBytes,
             asyncStreamsCompleted = streamStats.asyncStreamsCompleted,
             asyncPrefetchesCompleted = streamStats.asyncPrefetchesCompleted,
             failedStreams = streamStats.failedStreams,
@@ -544,6 +591,7 @@ class SharedRenderResourcePool(
         const val MIN_POOL_BYTES = 1024L
         const val DEFAULT_MAX_TEXTURE_POOL_BYTES = 128L * 1024L * 1024L
         const val DEFAULT_MAX_GEOMETRY_POOL_BYTES = 96L * 1024L * 1024L
+        const val DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES = 24L * 1024L * 1024L
         private const val TEXTURE_OBJECT_OVERHEAD_BYTES = 128L
 
         fun estimateTextureBytes(data: TextureData): Long {

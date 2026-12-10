@@ -78,13 +78,12 @@ fun VoiceCockpitPill(
     val scope = rememberCoroutineScope()
     val voiceState by host.session.voice.state.collectAsState()
     val participants by host.session.voice.participants.collectAsState()
+    val micMuted by host.session.voice.microphoneMuted.collectAsState()
     val cs = MaterialTheme.colorScheme
-    var micMuted by remember { mutableStateOf(host.session.voice.microphoneMuted) }
 
     fun joinVoice(listenOnly: Boolean) {
         if (listenOnly) {
             host.session.voice.setMicrophoneMuted(true)
-            micMuted = true
         }
         scope.launch {
             runCatching { host.session.voice.joinLocal() }
@@ -128,9 +127,7 @@ fun VoiceCockpitPill(
             onClick = {
                 when (voiceState) {
                     VoiceSessionState.CONNECTED -> {
-                        val nextMuted = !micMuted
-                        host.session.voice.setMicrophoneMuted(nextMuted)
-                        micMuted = nextMuted
+                        host.session.voice.setMicrophoneMuted(!micMuted)
                     }
                     VoiceSessionState.CONNECTING -> Unit
                     else -> {
@@ -177,7 +174,7 @@ fun VoiceControlsSheet(
     val failure by voice.failure.collectAsState()
     val participants by voice.participants.collectAsState()
     val processing by host.session.voiceProcessingSettings.collectAsState()
-    var micMuted by remember { mutableStateOf(voice.microphoneMuted) }
+    val micMuted by voice.microphoneMuted.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     val micPermLauncher = rememberLauncherForActivityResult(
@@ -185,7 +182,6 @@ fun VoiceControlsSheet(
     ) { granted ->
         if (!granted) {
             voice.setMicrophoneMuted(true)
-            micMuted = true
         }
         scope.launch { runCatching { voice.joinLocal() } }
     }
@@ -218,9 +214,7 @@ fun VoiceControlsSheet(
                     icon = if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
                     active = !micMuted,
                     onClick = {
-                        val next = !micMuted
-                        voice.setMicrophoneMuted(next)
-                        micMuted = next
+                        voice.setMicrophoneMuted(!micMuted)
                     },
                     modifier = Modifier.weight(1f).testTag("voice_toggle_mic_button"),
                 )

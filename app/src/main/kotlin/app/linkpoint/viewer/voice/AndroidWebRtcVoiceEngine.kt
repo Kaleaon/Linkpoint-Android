@@ -15,6 +15,7 @@ import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import java.nio.ByteBuffer
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -28,6 +29,7 @@ import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
+import org.webrtc.RtpSender
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
@@ -52,6 +54,7 @@ class AndroidWebRtcVoiceEngine(
     @Volatile private var processing = VoiceProcessingSettings.DEFAULT
     private var factory: PeerConnectionFactory? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
 
     private fun ensureFactory(): PeerConnectionFactory {
         factory?.let { return it }
@@ -80,24 +83,24 @@ class AndroidWebRtcVoiceEngine(
 
     override fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
         processing = settings
-        audioDeviceModule?.setMicrophoneMute(false)
+        for (peer in activePeers) {
+            peer.updateVoiceProcessing(settings)
+        }
     }
 
     override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection {
         val f = ensureFactory()
-        val rtcServers = iceServers.map { cfg ->
-            val b = PeerConnection.IceServer.builder(cfg.urls)
-            if (!cfg.username.isNullOrEmpty()) b.setUsername(cfg.username)
-            if (!cfg.credential.isNullOrEmpty()) b.setPassword(cfg.credential)
-            b.createIceServer()
-        }
-        val rtcConfig = PeerConnection.RTCConfiguration(rtcServers).apply {
-            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
-            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
-            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
-        }
-        return AndroidPeerConnection(appContext, f, rtcConfig, { processing })
+        val rtcConfig = buildRtcConfig(iceServers)
+        lateinit var peer: AndroidPeerConnection
+        peer = AndroidPeerConnection(
+            appContext = appContext,
+            factory = f,
+            rtcConfig = rtcConfig,
+            processingProvider = { processing },
+            onClosed = { activePeers.remove(peer) },
+        )
+        activePeers.add(peer)
+        return peer
     }
 
     fun release() {
@@ -110,17 +113,48 @@ class AndroidWebRtcVoiceEngine(
     }
 }
 
+private fun buildRtcConfig(iceServers: List<IceServerConfig>): PeerConnection.RTCConfiguration {
+    val rtcServers = iceServers.map { cfg ->
+        val b = PeerConnection.IceServer.builder(cfg.urls)
+        if (!cfg.username.isNullOrEmpty()) b.setUsername(cfg.username)
+        if (!cfg.credential.isNullOrEmpty()) b.setPassword(cfg.credential)
+        b.createIceServer()
+    }
+    return PeerConnection.RTCConfiguration(rtcServers).apply {
+        sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+        bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+        rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+        continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+    }
+}
+
+private fun buildAudioConstraints(proc: VoiceProcessingSettings): MediaConstraints = MediaConstraints().apply {
+    mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", proc.echoCancellation.toString()))
+    mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", proc.automaticGainControl.toString()))
+    mandatory.add(
+        MediaConstraints.KeyValuePair(
+            "googNoiseSuppression",
+            (proc.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE).toString(),
+        ),
+    )
+    mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))
+}
+
 private class AndroidPeerConnection(
     private val appContext: Context,
     private val factory: PeerConnectionFactory,
     rtcConfig: PeerConnection.RTCConfiguration,
     private val processingProvider: () -> VoiceProcessingSettings,
+    private val onClosed: () -> Unit,
 ) : VoicePeerConnection {
 
     @Volatile override var listener: VoicePeerListener? = null
     private val closed = AtomicBoolean(false)
+    private val trackLock = Any()
+    @Volatile private var microphoneEnabled: Boolean = true
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
+    private var audioSender: RtpSender? = null
     private var dataChannel: AndroidDataChannel? = null
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var previousAudioMode: Int = AudioManager.MODE_NORMAL
@@ -185,24 +219,48 @@ private class AndroidPeerConnection(
             // Listen-only: still negotiate audio receive without capturing mic.
             return
         }
-        val proc = processingProvider()
-        val constraints = MediaConstraints().apply {
-            mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", proc.echoCancellation.toString()))
-            mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", proc.automaticGainControl.toString()))
-            mandatory.add(
-                MediaConstraints.KeyValuePair(
-                    "googNoiseSuppression",
-                    (proc.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE).toString(),
-                ),
-            )
-            mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))
+        synchronized(trackLock) {
+            if (closed.get()) return
+            val src = factory.createAudioSource(buildAudioConstraints(processingProvider()))
+            val track = factory.createAudioTrack("ARDAMSa0", src)
+            track.setEnabled(microphoneEnabled)
+            val sender = pc.addTrack(track, listOf("ARDAMS"))
+            audioSource = src
+            audioTrack = track
+            audioSender = sender
         }
-        val src = factory.createAudioSource(constraints)
-        val track = factory.createAudioTrack("ARDAMSa0", src)
-        track.setEnabled(true)
-        pc.addTrack(track, listOf("ARDAMS"))
-        audioSource = src
-        audioTrack = track
+    }
+
+    fun updateVoiceProcessing(settings: VoiceProcessingSettings) {
+        if (closed.get()) return
+        synchronized(trackLock) {
+            if (closed.get()) return
+            val sender = audioSender ?: return // Listen-only or track not yet attached
+            val oldTrack = audioTrack
+            val oldSource = audioSource
+            val newSource = factory.createAudioSource(buildAudioConstraints(settings))
+            val newTrack = factory.createAudioTrack("ARDAMSa0", newSource)
+            newTrack.setEnabled(microphoneEnabled)
+            val swapped = try {
+                sender.setTrack(newTrack, /* takeOwnership = */ false)
+            } catch (_: Exception) {
+                false
+            }
+            if (swapped) {
+                audioSource = newSource
+                audioTrack = newTrack
+                try { oldTrack?.setEnabled(false); oldTrack?.dispose() } catch (_: Exception) {}
+                try { oldSource?.dispose() } catch (_: Exception) {}
+            } else {
+                try { newTrack.setEnabled(false); newTrack.dispose() } catch (_: Exception) {}
+                try { newSource.dispose() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    override fun updateIceServers(iceServers: List<IceServerConfig>) {
+        if (closed.get() || iceServers.isEmpty()) return
+        pc.setConfiguration(buildRtcConfig(iceServers))
     }
 
     override suspend fun createOffer(): String = suspendCancellableCoroutine { cont ->
@@ -256,18 +314,25 @@ private class AndroidPeerConnection(
     }
 
     override fun setMicrophoneEnabled(enabled: Boolean) {
-        audioTrack?.setEnabled(enabled)
+        microphoneEnabled = enabled
+        synchronized(trackLock) {
+            audioTrack?.setEnabled(enabled)
+        }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        onClosed()
         listener = null
         try { dataChannel?.close() } catch (_: Exception) {}
         dataChannel = null
-        try { audioTrack?.setEnabled(false); audioTrack?.dispose() } catch (_: Exception) {}
-        audioTrack = null
-        try { audioSource?.dispose() } catch (_: Exception) {}
-        audioSource = null
+        synchronized(trackLock) {
+            audioSender = null
+            try { audioTrack?.setEnabled(false); audioTrack?.dispose() } catch (_: Exception) {}
+            audioTrack = null
+            try { audioSource?.dispose() } catch (_: Exception) {}
+            audioSource = null
+        }
         try { pc.close(); pc.dispose() } catch (_: Exception) {}
         try { audioManager?.mode = previousAudioMode } catch (_: Exception) {}
     }

@@ -69,10 +69,13 @@ data class InventoryFolder(
 
 data class InventoryItem(
     val id: UUID, val parentId: UUID, val name: String,
-    /** Asset type: 0 texture, 1 sound, 3 landmark, 5 clothing, 6 object, 7 notecard, 10 script, 13 body part, 20 animation, 21 gesture, 49 mesh. */
+    /** Asset type: 0 texture, 1 sound, 3 landmark, 5 clothing, 6 object, 7 notecard, 10 script, 13 body part, 20 animation, 21 gesture, 24 link, 25 link_folder, 49 mesh. */
     val assetType: Int, val invType: Int, val description: String, val assetId: UUID?,
     val flags: Int = 0,
 ) {
+    /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
+    val isLink: Boolean get() = assetType == 24 || assetType == 25
+
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
@@ -136,6 +139,81 @@ data class InventoryState(
 ) {
     fun children(folder: UUID): List<InventoryFolder> =
         folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
+
+    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
+    fun findItem(itemId: UUID): InventoryItem? {
+        for (list in items.values) {
+            for (it in list) {
+                if (it.id == itemId) return it
+            }
+        }
+        return null
+    }
+
+    /**
+     * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
+     * [items]. Returns the original [item] if it is not a link or its target is not loaded yet.
+     */
+    fun resolveItem(item: InventoryItem): InventoryItem {
+        var cur = item
+        val visited = HashSet<UUID>()
+        while (cur.assetType == 24 && visited.add(cur.id)) {
+            val targetId = cur.assetId ?: break
+            cur = findItem(targetId) ?: break
+        }
+        return cur
+    }
+
+    /** Return the target item UUID for an `AT_LINK` item, or `item.id` when direct/unresolved. */
+    fun linkTargetId(item: InventoryItem): UUID {
+        var cur = item
+        val visited = HashSet<UUID>()
+        while (cur.assetType == 24 && visited.add(cur.id)) {
+            val targetId = cur.assetId ?: break
+            val next = findItem(targetId) ?: return targetId
+            cur = next
+        }
+        return cur.id
+    }
+
+    /**
+     * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
+     * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
+     */
+    fun effectiveAssetType(item: InventoryItem): Int {
+        val resolved = resolveItem(item)
+        if (resolved.assetType != 24) return resolved.assetType
+        return when (resolved.invType) {
+            0, 15 -> 0
+            1 -> 1
+            2 -> 2
+            3 -> 3
+            6, 17 -> 6
+            7 -> 7
+            10 -> 10
+            18 -> {
+                val wt = WearableType.fromCode(resolved.flags and 0xFF)
+                if (wt?.isBodyPart == true && (resolved.flags and 0xFF) != 0) 13 else 5
+            }
+            19 -> 20
+            20 -> 21
+            22 -> 49
+            25 -> 56
+            26 -> 57
+            else -> resolved.assetType
+        }
+    }
+
+    /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
+    fun resolveWearableType(item: InventoryItem): WearableType? {
+        val resolved = resolveItem(item)
+        resolved.wearableType?.let { return it }
+        if (resolved.assetType == 24 && resolved.invType == 18) {
+            val code = resolved.flags and 0xFF
+            if (code in 1..16) return WearableType.fromCode(code)
+        }
+        return null
+    }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
@@ -606,7 +684,7 @@ data class TeleportSessionState(
     val presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
 )
 
-/** One departure/arrival snapshot in the session's Teleport Back / Forward navigation stack. */
+/** One departure/arrival snapshot in the session's Teleport Back / Forward navigation stack and recent history. */
 data class TeleportHistoryEntry(
     val regionName: String,
     val regionHandle: Long,
@@ -614,12 +692,79 @@ data class TeleportHistoryEntry(
     val y: Float,
     val z: Float,
     val timestampMs: Long,
-)
+) {
+    val coordinatesLabel: String
+        get() = "(${x.toInt()}, ${y.toInt()}, ${z.toInt()})"
 
-/** Session-scoped Teleport Back / Forward navigation state (Lumiya / Official Viewer parity). */
+    val displayLabel: String
+        get() = "$regionName $coordinatesLabel"
+
+    fun matchesQuery(query: String): Boolean {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty()) return true
+        val xi = x.toInt()
+        val yi = y.toInt()
+        val zi = z.toInt()
+        val regionLower = regionName.lowercase()
+        val coordsSlash = "$xi/$yi/$zi"
+        val coordsComma = "$xi, $yi, $zi"
+        val slurlLike = "$regionLower/$coordsSlash"
+        return needle in regionLower ||
+            needle in coordsComma ||
+            needle in coordsSlash ||
+            needle in slurlLike
+    }
+}
+
+/** Deduplication and search filtering helpers for [TeleportHistoryEntry] lists. */
+object TeleportHistoryFilter {
+    const val DEFAULT_MAX_RECENT = 32
+    private const val SAME_SPOT_DISTANCE_SQ = 4f // 2m radius
+
+    fun isSameSpot(a: TeleportHistoryEntry, b: TeleportHistoryEntry): Boolean {
+        val sameRegion = if (a.regionHandle != 0L && b.regionHandle != 0L) {
+            a.regionHandle == b.regionHandle
+        } else {
+            a.regionName.equals(b.regionName, ignoreCase = true)
+        }
+        if (!sameRegion) return false
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return (dx * dx + dy * dy + dz * dz) <= SAME_SPOT_DISTANCE_SQ
+    }
+
+    /** Prepend [incoming] to [existing] (newest first), deduplicating nearby spots in the same region. */
+    fun mergeRecent(
+        incoming: List<TeleportHistoryEntry>,
+        existing: List<TeleportHistoryEntry>,
+        maxEntries: Int = DEFAULT_MAX_RECENT,
+    ): List<TeleportHistoryEntry> {
+        val ordered = (incoming + existing)
+            .filter { it.regionName.isNotBlank() }
+            .sortedByDescending { it.timestampMs }
+        val result = ArrayList<TeleportHistoryEntry>(minOf(ordered.size, maxEntries))
+        for (candidate in ordered) {
+            if (result.any { isSameSpot(it, candidate) }) continue
+            result += candidate
+            if (result.size >= maxEntries) break
+        }
+        return result
+    }
+
+    fun filter(entries: List<TeleportHistoryEntry>, query: String): List<TeleportHistoryEntry> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return entries
+        val tokens = trimmed.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        return entries.filter { entry -> tokens.all { token -> entry.matchesQuery(token) } }
+    }
+}
+
+/** Session-scoped Teleport Back / Forward navigation state and recent teleport locations. */
 data class TeleportHistoryState(
     val backStack: List<TeleportHistoryEntry> = emptyList(),
     val forwardStack: List<TeleportHistoryEntry> = emptyList(),
+    val recentLocations: List<TeleportHistoryEntry> = emptyList(),
 ) {
     val canGoBack: Boolean get() = backStack.isNotEmpty()
     val canGoForward: Boolean get() = forwardStack.isNotEmpty()

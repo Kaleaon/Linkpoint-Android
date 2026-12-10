@@ -404,20 +404,33 @@ class ViewerSession(
      * full of media prims cannot spike the cap; the next batch picks up the
      * rest. A failed fetch cools down for [MEDIA_FETCH_COOLDOWN_MS].
      */
-    private fun checkObjectMedia() {
+    private fun checkObjectMedia(killed: Set<UUID> = emptySet()) {
+        if (killed.isNotEmpty()) {
+            pruneKilledMediaImpls(killed)
+        }
         val cap = _capabilities.value["ObjectMedia"] ?: return
+        val dirty = scene.drainDirtyMediaObjects()
+        if (dirty.isEmpty()) return
         var launched = 0
-        scene.forEachObject { obj ->
-            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) return@forEachObject
-            val fullId = obj.fullId ?: return@forEachObject
-            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: return@forEachObject
-            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) return@forEachObject
-            if (mediaFetchJobs[fullId]?.isActive == true) return@forEachObject
-            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) return@forEachObject
+        for (obj in dirty) {
+            if (launched >= MAX_MEDIA_FETCHES_PER_SYNC) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
+            val fullId = obj.fullId ?: continue
+            val version = ObjectMedia.parseMediaVersion(obj.mediaVersion) ?: continue
+            if (!ObjectMedia.isNewerVersion(version, lastFetchedMediaVersion[fullId])) continue
+            if (mediaFetchJobs[fullId]?.isActive == true) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
+            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) {
+                scene.requeueDirtyMedia(obj.localId)
+                continue
+            }
             launched++
             mediaFetchJobs[fullId] = scope.launch { fetchObjectMedia(cap, obj) }
         }
-        pruneMediaImpls()
     }
 
     /** One ObjectMedia cap fetch: POST `{object_id, media_version}`, apply the per-face entries. */
@@ -455,20 +468,28 @@ class ViewerSession(
      * clearing the marker drops the settings. Bounded per batch like the media
      * fetches; the next batch picks up the rest. Attachments are ignored.
      */
-    private fun checkWaterPrimMarkers() {
+    private fun checkWaterPrimMarkers(killed: Set<UUID> = emptySet()) {
+        if (killed.isNotEmpty()) {
+            if (_waterPrims.value.isNotEmpty() && _waterPrims.value.keys.any { it in killed }) {
+                _waterPrims.update { it - killed }
+            }
+            waterPrimTracker.removeAll(killed)
+        }
+        val dirty = scene.drainDirtyWaterObjects()
+        if (dirty.isEmpty()) return
         val c = circuit
         var launched = 0
-        val needPrune = waterPrimTracker.markedCount > 0 || _waterPrims.value.isNotEmpty()
-        val live = if (needPrune) HashSet<UUID>() else null
-        scene.forEachObject { obj ->
-            val id = obj.fullId ?: return@forEachObject
-            live?.add(id)
+        for (obj in dirty) {
+            val id = obj.fullId ?: continue
             val isMarker = WaterPrim.isWaterMarker(obj.text)
-            if (!isMarker && !waterPrimTracker.isMarked(id)) return@forEachObject
+            if (!isMarker && !waterPrimTracker.isMarked(id)) continue
             val attached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
-            when (val e = waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
+            when (waterPrimTracker.note(id, isMarker, !attached && !obj.isAvatar)) {
                 is WaterPrimTracker.Event.Fetch -> {
-                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) return@forEachObject
+                    if (c == null || launched >= MAX_WATER_PRIM_FETCHES_PER_SYNC) {
+                        scene.requeueDirtyWater(obj.localId)
+                        continue
+                    }
                     launched++
                     waterPrimTracker.markFetched(id)
                     c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, id))
@@ -476,12 +497,6 @@ class ViewerSession(
                 is WaterPrimTracker.Event.Clear -> _waterPrims.update { it - id }
                 WaterPrimTracker.Event.None -> Unit
             }
-        }
-        if (live != null) {
-            if (_waterPrims.value.keys.any { it !in live }) {
-                _waterPrims.update { it.filterKeys { k -> k in live } }
-            }
-            waterPrimTracker.prune(live)
         }
     }
 
@@ -687,6 +702,12 @@ class ViewerSession(
     private fun pruneMediaImpls() {
         if (mediaImpls.isEmpty()) return
         mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }
+    }
+
+    /** Drop impls for specific killed objects in O(k) without scanning the scene. */
+    private fun pruneKilledMediaImpls(killed: Set<UUID>) {
+        if (mediaImpls.isEmpty() || killed.isEmpty()) return
+        mediaImpls.keys.removeAll { (id, _) -> id in killed }
     }
 
     /** Outbound PBR material writes (design §6, step 7): queued here, flushed to the region's ModifyMaterialParams cap by [flushMaterialUpdates]. */
@@ -1123,6 +1144,10 @@ class ViewerSession(
             try {
                 val caps = Caps.fetch(http, seed)
                 _capabilities.value = caps
+                if (caps.containsKey("ObjectMedia")) {
+                    scene.markAllMediaDirty()
+                    checkObjectMedia()
+                }
                 launch { fetchPendingGestureAssets() }
                 // Voice gate (U-10): SimulatorFeatures are fetched per region
                 // entry; entering a region leaves the old region's voice.
@@ -1241,7 +1266,18 @@ class ViewerSession(
                     // A new parcel (or a new environment version on this one)
                     // means a new environment — the viewer's parcel-change
                     // re-request (design §6, W-4).
-                    if (info.localId >= 0) requestEnvironment(info.localId, envVersion)
+                    if (info.localId >= 0) {
+                        requestEnvironment(info.localId, envVersion)
+                        scope.launch {
+                            try {
+                                voice.refreshParcelVoice()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // Best-effort: parcel voice refresh must not crash the event queue.
+                            }
+                        }
+                    }
                 }
             }
             "EnableSimulator" -> {
@@ -1311,8 +1347,9 @@ class ViewerSession(
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
             // Objects announced by id only (we keep no cache) must be requested in full.
             for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
-            checkObjectMedia()
-            checkWaterPrimMarkers()
+            val killed = scene.drainKilledFullIds()
+            checkObjectMedia(killed)
+            checkWaterPrimMarkers(killed)
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
@@ -3452,11 +3489,22 @@ class ViewerSession(
     fun myOutfitsFolderId(): UUID? =
         _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
 
-    /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item when loaded. */
-    private fun resolveLinkedItem(item: InventoryItem): InventoryItem {
+    /** Resolve an `AT_LINK` (`assetType == 24`) inventory entry to its underlying target item (or synthesize an unwrapped target when not yet loaded). */
+    private fun resolveLinkedItem(item: InventoryItem, inv: InventoryState = _inventory.value): InventoryItem {
         if (item.assetType != AT_LINK) return item
         val targetId = item.assetId ?: return item
-        return _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == targetId } ?: item
+        inv.findItem(targetId)?.let { return it }
+        val inferredAssetType = when (item.invType) {
+            18 -> if (WearableType.fromCode(item.flags and 0xFF)?.isBodyPart == true) 13 else 5
+            6 -> 6
+            else -> item.assetType
+        }
+        val knownAssetId = _wornWearables.value.values.firstOrNull { it.itemId == targetId }?.assetId
+        return item.copy(
+            id = targetId,
+            assetType = inferredAssetType,
+            assetId = knownAssetId,
+        )
     }
 
     /**
@@ -3699,6 +3747,49 @@ class ViewerSession(
         return true
     }
 
+    /** True when [item] (or its unwrapped link target in [inv]) is a clothing or body-part wearable. */
+    fun isWearableItem(item: InventoryItem, inv: InventoryState = _inventory.value): Boolean {
+        val resolved = resolveLinkedItem(item, inv)
+        return resolved.assetType == 5 || resolved.assetType == 13 || resolveWearableSlot(item, inv) != null
+    }
+
+    /** Resolve the [WearableType] slot for [item] using [inv] to unwrap links. */
+    fun resolveWearableSlot(item: InventoryItem, inv: InventoryState = _inventory.value): WearableType? {
+        val resolved = resolveLinkedItem(item, inv)
+        return when (resolved.assetType) {
+            13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
+            5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
+            else -> null
+        }
+    }
+
+    /** True when [item] (or its unwrapped link target in [inv]) is a mandatory base body part (`assetType == 13` or `SHAPE`/`SKIN`/`HAIR`/`EYES`). */
+    fun isBodyPartItem(item: InventoryItem, inv: InventoryState = _inventory.value): Boolean {
+        val resolved = resolveLinkedItem(item, inv)
+        if (resolved.assetType == 13) return true
+        return resolveWearableType(resolved)?.isBodyPart == true
+    }
+
+    /**
+     * Take off a worn clothing wearable or detach an attached object/mesh item.
+     * Unwraps `AT_LINK` items, blocks removal of mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`),
+     * and routes wearables through [takeOffWearableItem] and attachments through [detachInventoryItem].
+     */
+    fun takeOffOrDetachItem(item: InventoryItem): Boolean {
+        requireConnected()
+        val resolved = resolveLinkedItem(item)
+        val slot = resolveWearableType(resolved)
+        if (slot != null || resolved.assetType == 5 || resolved.assetType == 13) {
+            if (slot?.isBodyPart == true || resolved.assetType == 13) {
+                val label = slot?.label ?: resolved.name.ifBlank { "Body Part" }
+                _notices.tryEmit(ViewerNotice.Error("Cannot remove required body part ($label) without a replacement"))
+                return false
+            }
+            return takeOffWearableItem(resolved.id)
+        }
+        return detachInventoryItem(resolved.id)
+    }
+
     /** Remove a currently worn wearable identified by its inventory [itemId]. */
     fun takeOffWearableItem(itemId: UUID): Boolean {
         requireConnected()
@@ -3773,6 +3864,7 @@ class ViewerSession(
                 }
             }
             if (cofId != null) {
+                val incomingTargetIds = (wearableItems.map { it.second.id } + attachmentItems.map { it.id }).toSet()
                 val existingCof = _inventory.value.items[cofId].orEmpty()
                 val staleLinkIds = mutableListOf<UUID>()
                 for (cofEntry in existingCof) {
@@ -3780,10 +3872,16 @@ class ViewerSession(
                     val cofSlot = resolveWearableType(resolvedCof)
                     when {
                         cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
-                        cofSlot != null && !cofSlot.isBodyPart -> staleLinkIds += cofEntry.id
+                        cofSlot != null && !cofSlot.isBodyPart -> {
+                            if (resolvedCof.id !in incomingTargetIds) {
+                                staleLinkIds += cofEntry.id
+                            }
+                        }
                         resolvedCof.assetType == 6 || resolvedCof.assetType == 49 -> {
-                            detachInventoryItem(resolvedCof.id)
-                            staleLinkIds += cofEntry.id
+                            if (resolvedCof.id !in incomingTargetIds) {
+                                detachInventoryItem(resolvedCof.id)
+                                staleLinkIds += cofEntry.id
+                            }
                         }
                     }
                 }
@@ -3818,7 +3916,7 @@ class ViewerSession(
         }
 
         for (att in attachmentItems) {
-            attachInventoryItem(att, 0)
+            attachInventoryItem(att, 0x80)
         }
 
         val folder = _inventory.value.folders[folderId]
@@ -4949,18 +5047,38 @@ class ViewerSession(
         val newFolderId = createInventoryFolderAsync(parentId, cleanName)
         val wornItems = if (cofId != null) _inventory.value.items[cofId].orEmpty() else emptyList()
         val c = circuit!!
+        val linkedTargetIds = HashSet<UUID>()
         for (item in wornItems) {
-            val linkInvType = if (item.assetType == 5 || item.assetType == 13) 18 else item.invType
+            if (item.assetType == AT_LINK_FOLDER) continue
+            val targetId = if (item.assetType == AT_LINK && item.assetId != null) item.assetId else item.id
+            if (!linkedTargetIds.add(targetId)) continue
+            val resolved = resolveLinkedItem(item)
+            val linkInvType = if (resolved.assetType == 5 || resolved.assetType == 13) 18 else resolved.invType
             c.send(
                 Messages.linkInventoryItem(
                     agentId = agentId,
                     sessionId = sessionId,
                     folderId = newFolderId,
-                    oldItemId = item.id,
+                    oldItemId = targetId,
                     assetType = 24, // AT_LINK
                     invType = linkInvType,
                     name = item.name,
                     description = item.description,
+                ),
+            )
+        }
+        for (worn in _wornWearables.value.values) {
+            if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
+            c.send(
+                Messages.linkInventoryItem(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    folderId = newFolderId,
+                    oldItemId = worn.itemId,
+                    assetType = 24, // AT_LINK
+                    invType = 18,
+                    name = worn.name.ifBlank { worn.wearableType.label },
+                    description = "",
                 ),
             )
         }
@@ -5896,6 +6014,7 @@ class ViewerSession(
     private fun recordDepartureForHistory() {
         val snap = currentLocationSnapshot() ?: return
         _teleportHistory.update { st ->
+            val updatedRecent = TeleportHistoryFilter.mergeRecent(listOf(snap), st.recentLocations)
             val last = st.backStack.lastOrNull()
             if (last != null &&
                 last.regionHandle == snap.regionHandle &&
@@ -5903,11 +6022,15 @@ class ViewerSession(
                 kotlin.math.abs(last.y - snap.y) < 1f &&
                 kotlin.math.abs(last.z - snap.z) < 1f
             ) {
-                st.copy(forwardStack = emptyList())
+                st.copy(
+                    forwardStack = emptyList(),
+                    recentLocations = updatedRecent,
+                )
             } else {
                 st.copy(
                     backStack = (st.backStack + snap).takeLast(32),
                     forwardStack = emptyList(),
+                    recentLocations = updatedRecent,
                 )
             }
         }
@@ -6075,6 +6198,24 @@ class ViewerSession(
             z = target.z,
             destinationLabel = "${target.regionName} (${target.x.toInt()}, ${target.y.toInt()}, ${target.z.toInt()})",
             recordHistory = false,
+        )
+    }
+
+    /** Teleport directly to a saved [TeleportHistoryEntry] using its region handle and coordinates. */
+    fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
+        requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        if (entry.regionHandle == 0L) return false
+        return teleportByRegionHandle(
+            regionHandle = entry.regionHandle,
+            x = entry.x,
+            y = entry.y,
+            z = entry.z,
+            destinationLabel = "${entry.regionName} (${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()})",
+            recordHistory = true,
         )
     }
 

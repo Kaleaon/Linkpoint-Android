@@ -5,9 +5,74 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The objects of the current region as the simulator described them. Pure state: it neither
- * draws nor talks to the network. [version] changes whenever the set or any object changes.
+ * draws nor talks to the network. [version] changes whenever the set or any object changes;
+ * [structuralVersion] changes only on topology, appearance, media, override, or texture-bearing
+ * updates (not texture-free motion updates).
  */
 class SceneStore {
+    enum class MotionConsumer {
+        FILAMENT,
+        GLES,
+    }
+
+    data class MotionDirtyBatch(
+        val localIds: LongArray,
+        val overflowed: Boolean,
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is MotionDirtyBatch) return false
+            return overflowed == other.overflowed && localIds.contentEquals(other.localIds)
+        }
+
+        override fun hashCode(): Int = 31 * localIds.contentHashCode() + overflowed.hashCode()
+
+        companion object {
+            val EMPTY = MotionDirtyBatch(LongArray(0), overflowed = false)
+            val OVERFLOW = MotionDirtyBatch(LongArray(0), overflowed = true)
+        }
+    }
+
+    private class BoundedMotionQueue(private val maxIds: Int) {
+        private val lock = Any()
+        private val ids = HashSet<Long>()
+        private var overflowed = false
+
+        fun addAll(movedIds: List<Long>) {
+            if (movedIds.isEmpty()) return
+            synchronized(lock) {
+                if (overflowed) return
+                for (i in 0 until movedIds.size) {
+                    ids.add(movedIds[i])
+                    if (ids.size > maxIds) {
+                        ids.clear()
+                        overflowed = true
+                        return
+                    }
+                }
+            }
+        }
+
+        fun drain(): MotionDirtyBatch = synchronized(lock) {
+            if (overflowed) {
+                overflowed = false
+                ids.clear()
+                return MotionDirtyBatch.OVERFLOW
+            }
+            if (ids.isEmpty()) return MotionDirtyBatch.EMPTY
+            val out = LongArray(ids.size)
+            var idx = 0
+            for (id in ids) out[idx++] = id
+            ids.clear()
+            MotionDirtyBatch(out, overflowed = false)
+        }
+
+        fun clear() = synchronized(lock) {
+            ids.clear()
+            overflowed = false
+        }
+    }
+
     private val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
@@ -16,7 +81,12 @@ class SceneStore {
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
     private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val worldSpatialIndex = SpatialOctree()
+    private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
+    private val dirtyWaterLocalIds = ConcurrentHashMap.newKeySet<Long>()
+    private val killedFullIds = ConcurrentHashMap.newKeySet<java.util.UUID>()
+    private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
     @Volatile var version: Long = 0; private set
+    @Volatile var structuralVersion: Long = 0; private set
 
     val size: Int get() = objects.size
     fun get(localId: Long): SimObject? = objects[localId]
@@ -93,11 +163,68 @@ class SceneStore {
 
     fun spatialIndexSize(): Int = worldSpatialIndex.size
 
+    /** Drain objects whose `mediaVersion` changed since the last drain. */
+    fun drainDirtyMediaObjects(): List<SimObject> = drainDirtyObjects(dirtyMediaLocalIds)
+
+    /** Re-queue an object for media evaluation (e.g. when a per-sync fetch cap is reached). */
+    fun requeueDirtyMedia(localId: Long) {
+        if (objects.containsKey(localId)) dirtyMediaLocalIds.add(localId)
+    }
+
+    /** Mark all currently loaded objects with a `mediaVersion` as dirty (e.g. when `ObjectMedia` cap arrives). */
+    fun markAllMediaDirty() {
+        for (obj in objects.values) {
+            if (obj.mediaVersion != null) dirtyMediaLocalIds.add(obj.localId)
+        }
+    }
+
+    /** Drain objects whose water-prim marker state (`text`, `parentId`, `attachmentPoint`) changed. */
+    fun drainDirtyWaterObjects(): List<SimObject> = drainDirtyObjects(dirtyWaterLocalIds)
+
+    /** Re-queue an object for water-prim marker evaluation (e.g. when a per-sync fetch cap is reached). */
+    fun requeueDirtyWater(localId: Long) {
+        if (objects.containsKey(localId)) dirtyWaterLocalIds.add(localId)
+    }
+
+    /** Drain full UUIDs removed via `KillObject` (or replaced by a different fullId) since the last drain. */
+    fun drainKilledFullIds(): Set<java.util.UUID> {
+        if (killedFullIds.isEmpty()) return emptySet()
+        val out = HashSet<java.util.UUID>()
+        val it = killedFullIds.iterator()
+        while (it.hasNext()) {
+            out.add(it.next())
+            it.remove()
+        }
+        return out
+    }
+
+    /** Drain bounded moved `localId`s for [consumer] since the last drain. */
+    fun drainMotionDirty(consumer: MotionConsumer): MotionDirtyBatch =
+        motionQueues[consumer.ordinal].drain()
+
+    /** Discard any queued moved `localId`s for [consumer] (e.g. after a full structural sync). */
+    fun clearMotionDirty(consumer: MotionConsumer) {
+        motionQueues[consumer.ordinal].clear()
+    }
+
+    private fun drainDirtyObjects(ids: MutableSet<Long>): List<SimObject> {
+        if (ids.isEmpty()) return emptyList()
+        val out = ArrayList<SimObject>()
+        val it = ids.iterator()
+        while (it.hasNext()) {
+            val id = it.next()
+            it.remove()
+            objects[id]?.let { out += it }
+        }
+        return out
+    }
+
     /** Update an object's [SimObject.ownerId] once learned via `ObjectPropertiesFamily`. */
     fun applyObjectOwner(fullId: java.util.UUID, ownerId: java.util.UUID) {
         val existing = findByFullId(fullId) ?: return
         if (existing.ownerId == ownerId) return
         objects.computeIfPresent(existing.localId) { _, obj -> obj.copy(ownerId = ownerId) }
+        structuralVersion++
         version++
     }
 
@@ -107,6 +234,8 @@ class SceneStore {
         val next = objects.computeIfPresent(localId) { _, obj -> transform(obj) }
         if (next != null) {
             onObjectReplaced(prev, next)
+            recordMediaAndWaterDirty(prev, next)
+            structuralVersion++
             version++
         }
     }
@@ -120,9 +249,14 @@ class SceneStore {
         animeshIds.clear()
         childrenByParent.clear()
         worldSpatialIndex.clear()
+        dirtyMediaLocalIds.clear()
+        dirtyWaterLocalIds.clear()
+        killedFullIds.clear()
+        for (q in motionQueues) q.clear()
         overrides.clear()
         pendingMedia.clear()
         avatarStates.clear()
+        structuralVersion++
         version++
     }
 
@@ -130,6 +264,8 @@ class SceneStore {
     fun putForTest(obj: SimObject) {
         val prev = objects.put(obj.localId, obj)
         onObjectReplaced(prev, obj)
+        recordMediaAndWaterDirty(prev, obj)
+        structuralVersion++
         version++
     }
 
@@ -170,6 +306,7 @@ class SceneStore {
                 revision = nextRev,
             )
         }
+        structuralVersion++
         version++
     }
 
@@ -191,6 +328,7 @@ class SceneStore {
                 )
             }
         }
+        structuralVersion++
         version++
     }
 
@@ -208,7 +346,10 @@ class SceneStore {
                 )
             }
         }
-        if (changed) version++
+        if (changed) {
+            structuralVersion++
+            version++
+        }
     }
 
     /**
@@ -245,6 +386,7 @@ class SceneStore {
                 mediaVersion = versionString,
             )
         }
+        structuralVersion++
         version++
     }
 
@@ -267,6 +409,7 @@ class SceneStore {
      */
     fun applyOverride(payload: OverridePayload) {
         overrides[payload.localId.toLong()] = payload.faces.toMap()
+        structuralVersion++
         version++
     }
 
@@ -274,11 +417,14 @@ class SceneStore {
     fun process(rx: Received): List<Long> {
         if (rx.id !in ObjectDecoder.MESSAGE_IDS) return emptyList()
         val need = ArrayList<Long>()
+        var structuralChanged = false
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
                 is ObjectChange.Full -> {
+                    structuralChanged = true
                     val prev = objects.put(c.obj.localId, c.obj)
                     onObjectReplaced(prev, c.obj)
+                    recordMediaAndWaterDirty(prev, c.obj)
                     if (c.obj.isAvatar && c.obj.fullId != null && c.obj.textures != null) {
                         val id = c.obj.fullId
                         val te = c.obj.textures
@@ -298,6 +444,7 @@ class SceneStore {
                     }
                 }
                 is ObjectChange.Motion -> {
+                    if (c.textures != null) structuralChanged = true
                     val updatedObj = objects.computeIfPresent(c.localId) { _, o ->
                         val mergedObjTe = if (o.isAvatar && c.textures != null) {
                             AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
@@ -319,7 +466,9 @@ class SceneStore {
                         updated
                     }
                     if (updatedObj != null) {
-                        updateSpatialSubtree(updatedObj)
+                        val movedIds = ArrayList<Long>(4)
+                        updateSpatialSubtree(updatedObj, movedIds)
+                        for (q in motionQueues) q.addAll(movedIds)
                     } else {
                         need.add(c.localId) // motion for an object we never heard of: ask for it
                     }
@@ -327,7 +476,11 @@ class SceneStore {
                 is ObjectChange.Killed -> {
                     val removed = objects.remove(c.localId)
                     if (removed != null) {
+                        structuralChanged = true
                         onObjectRemoved(removed)
+                        dirtyMediaLocalIds.remove(removed.localId)
+                        dirtyWaterLocalIds.remove(removed.localId)
+                        removed.fullId?.let { killedFullIds.add(it) }
                         if (removed.isAvatar && removed.fullId != null) {
                             avatarStates.remove(removed.fullId)
                         }
@@ -336,6 +489,7 @@ class SceneStore {
                 is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
             }
         }
+        if (structuralChanged) structuralVersion++
         version++
         return need
     }
@@ -421,6 +575,8 @@ class SceneStore {
     }
 
     private fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
+        val visited = HashSet<Long>()
+        if (!visited.add(root.localId)) return
         out += root
         var frontier = listOf(root.localId)
         var depth = 0
@@ -429,6 +585,7 @@ class SceneStore {
             for (pid in frontier) {
                 val children = childrenByParent[pid] ?: continue
                 for (cid in children) {
+                    if (!visited.add(cid)) continue
                     val child = objects[cid] ?: continue
                     out += child
                     next += child.localId
@@ -467,10 +624,20 @@ class SceneStore {
             childrenByParent[removed.parentId]?.remove(removed.localId)
         }
         worldSpatialIndex.remove(removed.localId)
-        val orphaned = childrenByParent[removed.localId] ?: return
-        for (cid in orphaned) {
-            worldSpatialIndex.remove(cid)
-            animeshIds.remove(cid)
+        val initialChildren = childrenByParent[removed.localId]?.toList().orEmpty()
+        if (initialChildren.isEmpty()) return
+        val visited = HashSet<Long>()
+        var frontier = initialChildren
+        var depth = 0
+        while (frontier.isNotEmpty() && depth++ <= 8) {
+            val next = ArrayList<Long>()
+            for (cid in frontier) {
+                if (!visited.add(cid)) continue
+                worldSpatialIndex.remove(cid)
+                animeshIds.remove(cid)
+                childrenByParent[cid]?.let { next.addAll(it) }
+            }
+            frontier = next
         }
     }
 
@@ -489,7 +656,49 @@ class SceneStore {
         }
     }
 
-    private fun updateSpatialSubtree(rootObj: SimObject) {
+    private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
+        if (prev?.fullId != null && prev.fullId != next.fullId) {
+            killedFullIds.add(prev.fullId)
+        }
+        val mediaChanged = if (prev == null) {
+            next.mediaVersion != null
+        } else {
+            prev.mediaVersion != next.mediaVersion || (prev.fullId != next.fullId && next.mediaVersion != null)
+        }
+        if (mediaChanged) {
+            dirtyMediaLocalIds.add(next.localId)
+        }
+
+        val attachmentLinkChanged = prev != null && (
+            prev.parentId != next.parentId ||
+                prev.attachmentPoint != next.attachmentPoint ||
+                prev.isAvatar != next.isAvatar
+            )
+        val waterChanged = if (prev == null) {
+            next.text != null
+        } else {
+            prev.text != next.text || attachmentLinkChanged || prev.fullId != next.fullId
+        }
+        if (waterChanged) {
+            dirtyWaterLocalIds.add(next.localId)
+        }
+        if (attachmentLinkChanged) {
+            var frontier = childrenByParent[next.localId]?.toList().orEmpty()
+            var depth = 0
+            while (frontier.isNotEmpty() && depth++ < 8) {
+                val nextFrontier = ArrayList<Long>()
+                for (cid in frontier) {
+                    val child = objects[cid] ?: continue
+                    if (child.text != null) dirtyWaterLocalIds.add(cid)
+                    childrenByParent[cid]?.let { nextFrontier.addAll(it) }
+                }
+                frontier = nextFrontier
+            }
+        }
+    }
+
+    private fun updateSpatialSubtree(rootObj: SimObject, movedIdsOut: MutableList<Long>) {
+        movedIdsOut += rootObj.localId
         if (!rootObj.isAvatar && attachmentRoot(rootObj) == null) {
             val wt = worldTransform(rootObj)
             if (wt != null) {
@@ -504,6 +713,7 @@ class SceneStore {
             val next = ArrayList<Long>()
             for (cid in frontier) {
                 val child = objects[cid] ?: continue
+                movedIdsOut += cid
                 if (!child.isAvatar && attachmentRoot(child) == null) {
                     val wt = worldTransform(child)
                     if (wt != null) {
@@ -541,5 +751,9 @@ class SceneStore {
         } else {
             worldSpatialIndex.remove(obj.localId)
         }
+    }
+
+    companion object {
+        const val MAX_DIRTY_MOTION_IDS = 2_048
     }
 }

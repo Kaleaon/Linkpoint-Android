@@ -178,7 +178,7 @@ class BackgroundAssetCacheEngine(
             while (isActive) {
                 val scene = sceneProvider()
                 if (scene != null) {
-                    val v = scene.version
+                    val v = scene.structuralVersion
                     if (v != lastVersion) {
                         lastVersion = v
                         prefetchAvatarAssets(scene, selfIdProvider(), hooks)

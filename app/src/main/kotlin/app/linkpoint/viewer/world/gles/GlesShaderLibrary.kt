@@ -417,11 +417,13 @@ object GlesShaderCatalog {
                     int j1 = int(clamp(aJoints.y + 0.5, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
                     int j2 = int(clamp(aJoints.z + 0.5, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
                     int j3 = int(clamp(aJoints.w + 0.5, 0.0, ${MAX_GPU_BONES_ES3 - 1}.0));
-                    mat4 skinMat =
-                        uBones[j0] * aWeights.x +
-                        uBones[j1] * aWeights.y +
-                        uBones[j2] * aWeights.z +
-                        uBones[j3] * aWeights.w;
+                    float wSum = aWeights.x + aWeights.y + aWeights.z + aWeights.w;
+                    mat4 skinMat = wSum > 1e-5
+                        ? (uBones[j0] * aWeights.x +
+                           uBones[j1] * aWeights.y +
+                           uBones[j2] * aWeights.z +
+                           uBones[j3] * aWeights.w) / wSum
+                        : mat4(1.0);
                     vec3 skinnedPos = (skinMat * vec4(aPosition, 1.0)).xyz;
                     vec3 skinnedNrm = transformNormal(skinMat, aNormal);
                     vec4 wp = uModel * vec4(skinnedPos, 1.0);
@@ -850,11 +852,13 @@ object GlesShaderCatalog {
                     int j1 = int(clamp(aJoints.y + 0.5, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
                     int j2 = int(clamp(aJoints.z + 0.5, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
                     int j3 = int(clamp(aJoints.w + 0.5, 0.0, ${MAX_GPU_BONES_ES2 - 1}.0));
-                    mat4 skinMat =
-                        uBones[j0] * aWeights.x +
-                        uBones[j1] * aWeights.y +
-                        uBones[j2] * aWeights.z +
-                        uBones[j3] * aWeights.w;
+                    float wSum = aWeights.x + aWeights.y + aWeights.z + aWeights.w;
+                    mat4 skinMat = wSum > 1e-5
+                        ? (uBones[j0] * aWeights.x +
+                           uBones[j1] * aWeights.y +
+                           uBones[j2] * aWeights.z +
+                           uBones[j3] * aWeights.w) / wSum
+                        : mat4(1.0);
                     vec3 skinnedPos = (skinMat * vec4(aPosition, 1.0)).xyz;
                     vec3 skinnedNrm = transformNormal(skinMat, aNormal);
                     vec4 wp = uModel * vec4(skinnedPos, 1.0);
