@@ -69,6 +69,8 @@ class McpLocalServer(
     private val authFailures = ConcurrentHashMap<String, AuthFailureBucket>()
 
     @Volatile private var running = false
+    @Volatile var lastActivityAtMs: Long = clock()
+        private set
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
@@ -93,6 +95,7 @@ class McpLocalServer(
         val addr = InetAddress.getByName(bindAddress)
         val ss = ServerSocket(port, 32, addr)
         serverSocket = ss
+        lastActivityAtMs = clock()
         running = true
         val pool = Executors.newFixedThreadPool(MAX_WORKERS) { r ->
             Thread(r, "linkpoint-mcp-worker").apply { isDaemon = true }
@@ -244,6 +247,7 @@ class McpLocalServer(
 
     /** Process one JSON-RPC 2.0 request string and return the JSON response string (or null for notifications). */
     fun processJsonRpc(rawBody: String, clientName: String): String? {
+        lastActivityAtMs = clock()
         val root = try {
             json.parseToJsonElement(rawBody).jsonObject
         } catch (_: Exception) {

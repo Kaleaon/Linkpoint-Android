@@ -491,6 +491,7 @@ class ViewerHost(
     init {
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
+        McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
         session.setRlvaEnabled(prefs.rlvaEnabled)
         backgroundCache.start()
@@ -1440,7 +1441,14 @@ class ViewerHost(
             .putExtra(McpBridgeService.EXTRA_RELAY_URL, mcpRelayUrl.value)
             .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
         if (enabled) {
-            ContextCompat.startForegroundService(app, intent)
+            try {
+                ContextCompat.startForegroundService(app, intent)
+            } catch (e: Exception) {
+                prefs.mcpEnabled = false
+                McpRuntime.updateStatus(
+                    McpRuntimeStatus.Failed(e.message ?: "Could not start MCP foreground service"),
+                )
+            }
         } else {
             app.stopService(Intent(app, McpBridgeService::class.java))
             McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
