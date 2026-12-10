@@ -160,12 +160,10 @@ class ReflectionsManager(initialSkybox: Skybox?) {
             for (level in 0 until cubemap.levels) {
                 val size = cubemap.levelSize(level)
                 for (face in 0 until DynamicCubemap.FACE_COUNT) {
-                    texture.setImage(
+                    texture.uploadImage(
                         engine, level, 0, 0, face, size, size, 1,
-                        Texture.PixelBufferDescriptor(
-                            cubemap.faceBuffer(level, face),
-                            Texture.Format.RGB, Texture.Type.UINT_10F_11F_11F_REV,
-                        ),
+                        cubemap.faceBuffer(level, face),
+                        Texture.Format.RGB, Texture.Type.UINT_10F_11F_11F_REV,
                     )
                 }
             }
