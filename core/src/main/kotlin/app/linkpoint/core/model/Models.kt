@@ -81,6 +81,7 @@ data class InventoryItem(
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
 }
 
+
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
 enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolean = false) {
     SHAPE(0, "Shape", isBodyPart = true),

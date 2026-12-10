@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.Buffer
+import java.util.concurrent.Executor
 
 /**
  * Centralized Filament texture upload helpers isolating `Texture.PixelBufferDescriptor`.
@@ -18,10 +19,10 @@ internal fun pixelBufferDescriptor(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
-    handler: Any? = null,
+    callbackExecutor: Executor? = null,
     callback: Runnable? = null,
-): Texture.PixelBufferDescriptor = if (callback != null) {
-    Texture.PixelBufferDescriptor(buffer, format, type, handler, callback)
+) = if (callbackExecutor != null && callback != null) {
+    Texture.PixelBufferDescriptor(buffer, format, type, callbackExecutor, callback)
 } else {
     Texture.PixelBufferDescriptor(buffer, format, type)
 }
