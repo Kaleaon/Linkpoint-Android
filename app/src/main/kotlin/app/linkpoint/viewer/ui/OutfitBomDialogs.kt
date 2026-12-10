@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.viewer.ViewerHost
 
@@ -124,10 +125,12 @@ fun BomWearablesStatusCard(
     wornItems: List<InventoryItem>,
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
+    wornWearables: Map<WearableType, WornWearable> = emptyMap(),
 ) {
     val cs = MaterialTheme.colorScheme
     val inv by host.session.inventory.collectAsState()
-    val liveWearables by host.session.wornWearables.collectAsState()
+    val sessionWearables by host.session.wornWearables.collectAsState()
+    val liveWearables = wornWearables.ifEmpty { sessionWearables }
     val selfId = host.session.selfId
     val selfAttachments = remember(selfId, host.session.scene.version) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
