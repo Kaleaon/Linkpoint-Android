@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.linkpoint.core.mcp.McpAccessScope
@@ -23,6 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /** Live runtime status of Linkpoint's embedded MCP Server. */
 sealed interface McpRuntimeStatus {
@@ -52,6 +57,7 @@ object McpRuntime {
 
     @Volatile var policyController: McpPolicyController? = null
     @Volatile var sessionBridge: McpSessionBridge? = null
+    @Volatile var isSessionConnected: () -> Boolean = { false }
 
     internal fun updateStatus(next: McpRuntimeStatus) {
         _status.value = next
@@ -66,30 +72,41 @@ object McpRuntime {
  * Play-compliant `dataSync` foreground service hosting Linkpoint's MCP Server
  * (`POST /mcp`, Streamable HTTP 2025-03-26 JSON-RPC 2.0 + optional outbound WSS Internet Relay)
  * with a persistent notification containing a one-tap **Kill Switch** action.
+ *
+ * Android 15+ (API 35+) enforces a strict runtime quota on `dataSync` foreground services and
+ * invokes [onTimeout] shortly before killing the process with
+ * `ForegroundServiceDidNotStopInTimeException`. This service uses `START_NOT_STICKY`, stops with
+ * the app task, shuts down automatically after an idle period, and tears down immediately in
+ * [onTimeout] so it never crashes on foreground service timeout.
  */
-class McpBridgeService : Service() {
-    @Volatile private var server: McpLocalServer? = null
-    @Volatile private var relayClient: McpOkHttpRelayClient? = null
+open class McpBridgeService : Service() {
+    @Volatile internal var server: McpLocalServer? = null
+    @Volatile internal var relayClient: McpOkHttpRelayClient? = null
+    @Volatile private var idleWatchdogExecutor: ScheduledExecutorService? = null
+    @Volatile private var idleWatchdogFuture: ScheduledFuture<*>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_KILL_SWITCH) {
+        // Never silently resurrect a `dataSync` foreground service on a null-intent OS restart.
+        if (intent == null) {
+            shutdownAndStop(clearEnabledPref = false, updateStatusToStopped = true, startId = startId)
+            return START_NOT_STICKY
+        }
+
+        if (intent.action == ACTION_KILL_SWITCH) {
             val bridge = McpRuntime.sessionBridge
             McpRuntime.policyController?.triggerKillSwitch("Notification") {
                 bridge?.onKillSwitchTriggered()
             }
             updateNotification("Kill Switch engaged — agent actions halted")
-            return START_STICKY
+            return START_NOT_STICKY
         }
 
         val prefs = Prefs(this)
-        val enabled = intent?.getBooleanExtra(EXTRA_ENABLED, prefs.mcpEnabled) ?: prefs.mcpEnabled
+        val enabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.mcpEnabled)
         if (!enabled) {
-            prefs.mcpEnabled = false
-            stopServerAndRelay()
-            McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
-            stopSelf(startId)
+            shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
 
@@ -97,14 +114,15 @@ class McpBridgeService : Service() {
         val bridge = McpRuntime.sessionBridge
         if (policy == null || bridge == null) {
             McpRuntime.updateStatus(McpRuntimeStatus.Failed("Viewer session is not initialized yet."))
-            stopSelf(startId)
+            stopForegroundNotification()
+            requestStopSelf(startId)
             return START_NOT_STICKY
         }
 
-        val scopeArg = intent?.getStringExtra(EXTRA_SCOPE)?.let { raw ->
+        val scopeArg = intent.getStringExtra(EXTRA_SCOPE)?.let { raw ->
             runCatching { McpAccessScope.valueOf(raw) }.getOrNull()
         }
-        val accessScope = scopeArg ?: if (intent?.hasExtra(EXTRA_LAN_ENABLED) == true) {
+        val accessScope = scopeArg ?: if (intent.hasExtra(EXTRA_LAN_ENABLED)) {
             if (intent.getBooleanExtra(EXTRA_LAN_ENABLED, prefs.mcpLanEnabled)) {
                 McpAccessScope.LAN
             } else {
@@ -113,21 +131,23 @@ class McpBridgeService : Service() {
         } else {
             prefs.mcpAccessScope
         }
-        val port = intent?.getIntExtra(EXTRA_PORT, prefs.mcpPort) ?: prefs.mcpPort
-        val rawPublicUrl = intent?.getStringExtra(EXTRA_PUBLIC_URL) ?: prefs.mcpPublicEndpointUrl
-        val rawRelayUrl = intent?.getStringExtra(EXTRA_RELAY_URL) ?: prefs.mcpRelayUrl
+        val port = intent.getIntExtra(EXTRA_PORT, prefs.mcpPort)
+        val rawPublicUrl = intent.getStringExtra(EXTRA_PUBLIC_URL) ?: prefs.mcpPublicEndpointUrl
+        val rawRelayUrl = intent.getStringExtra(EXTRA_RELAY_URL) ?: prefs.mcpRelayUrl
 
         prefs.mcpAccessScope = accessScope
         prefs.mcpPort = port
-        if (intent?.hasExtra(EXTRA_PUBLIC_URL) == true) prefs.mcpPublicEndpointUrl = rawPublicUrl
-        if (intent?.hasExtra(EXTRA_RELAY_URL) == true) prefs.mcpRelayUrl = rawRelayUrl
+        if (intent.hasExtra(EXTRA_PUBLIC_URL)) prefs.mcpPublicEndpointUrl = rawPublicUrl
+        if (intent.hasExtra(EXTRA_RELAY_URL)) prefs.mcpRelayUrl = rawRelayUrl
         prefs.mcpEnabled = true
 
+        cancelIdleWatchdog()
         stopServerAndRelay()
         McpRuntime.updateStatus(McpRuntimeStatus.Starting)
-        startForegroundNow("Starting MCP server (${accessScope.label})...")
 
         try {
+            startForegroundNow("Starting MCP server (${accessScope.label})...")
+
             val token = prefs.mcpBearerToken
             var validatedPublicUrl: String? = null
             var publicHosts = emptySet<String>()
@@ -205,22 +225,137 @@ class McpBridgeService : Service() {
                 McpAccessScope.INTERNET_RELAY -> "Internet WSS Relay · ${activeRelayUrl ?: "Connecting"}"
             }
             updateNotification(modeLabel)
+            startIdleWatchdog()
         } catch (e: Exception) {
-            stopServerAndRelay()
-            prefs.mcpEnabled = false
             McpRuntime.updateStatus(McpRuntimeStatus.Failed(e.message ?: "Could not start MCP server"))
-            stopSelf(startId)
+            shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Android 15+ (API 35+) callback invoked when a timed foreground service type (such as
+     * `dataSync`) exhausts its runtime limit. The service must stop within a few seconds or
+     * Android kills the process with `ForegroundServiceDidNotStopInTimeException`.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        handleForegroundTimeout(startId, fgsType)
+    }
+
+    /** Android 14 (API 34) timeout callback fallback. */
+    override fun onTimeout(startId: Int) {
+        handleForegroundTimeout(startId, fgsType = 0)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        runCatching {
+            Log.i(TAG, "App task removed; shutting down MCP bridge foreground service.")
+        }
+        shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
     }
 
     override fun onDestroy() {
+        cancelIdleWatchdog()
         stopServerAndRelay()
+        stopForegroundNotification()
         if (McpRuntime.status.value !is McpRuntimeStatus.Failed) {
             McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
         }
         super.onDestroy()
     }
+
+    private fun handleForegroundTimeout(startId: Int, fgsType: Int) {
+        runCatching {
+            Log.w(
+                TAG,
+                "Foreground service timeout reached (startId=$startId, fgsType=$fgsType); stopping MCP bridge immediately.",
+            )
+        }
+        shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
+    }
+
+    private fun shutdownAndStop(
+        clearEnabledPref: Boolean,
+        updateStatusToStopped: Boolean,
+        startId: Int? = null,
+    ) {
+        cancelIdleWatchdog()
+        stopServerAndRelay()
+        if (clearEnabledPref) {
+            setMcpEnabledPref(false)
+        }
+        if (updateStatusToStopped) {
+            McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
+        }
+        stopForegroundNotification()
+        if (startId != null) {
+            requestStopSelf(startId)
+        } else {
+            requestStopSelf()
+        }
+    }
+
+    private fun startIdleWatchdog() {
+        cancelIdleWatchdog()
+        val executor = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "linkpoint-mcp-idle-watchdog").apply { isDaemon = true }
+        }
+        idleWatchdogExecutor = executor
+        idleWatchdogFuture = executor.scheduleWithFixedDelay(
+            { runCatching { evaluateIdleWatchdogNow() } },
+            IDLE_WATCHDOG_CHECK_INTERVAL_MS,
+            IDLE_WATCHDOG_CHECK_INTERVAL_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    private fun cancelIdleWatchdog() {
+        runCatching { idleWatchdogFuture?.cancel(false) }
+        idleWatchdogFuture = null
+        runCatching { idleWatchdogExecutor?.shutdown() }
+        idleWatchdogExecutor = null
+    }
+
+    /**
+     * Checks whether the MCP bridge has been idle beyond its allowed foreground window and stops
+     * the service proactively to preserve Android 15+'s `dataSync` foreground service quota.
+     *
+     * @return `true` if the service was stopped due to inactivity.
+     */
+    internal fun evaluateIdleWatchdogNow(): Boolean {
+        val activeServer = server ?: return false
+        val idleMs = (nowMs() - activeServer.lastActivityAtMs).coerceAtLeast(0L)
+        val connected = runCatching { McpRuntime.isSessionConnected() }.getOrDefault(false)
+        val thresholdMs = if (connected) IDLE_CONNECTED_TIMEOUT_MS else IDLE_DISCONNECTED_TIMEOUT_MS
+        if (idleMs < thresholdMs) return false
+
+        runCatching {
+            Log.i(
+                TAG,
+                "MCP bridge idle for ${idleMs / 1_000L}s (connected=$connected); stopping foreground service to conserve dataSync quota.",
+            )
+        }
+        shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
+        return true
+    }
+
+    internal open fun stopForegroundNotification() {
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+    }
+
+    internal open fun requestStopSelf() {
+        stopSelf()
+    }
+
+    internal open fun requestStopSelf(startId: Int) {
+        stopSelf(startId)
+    }
+
+    internal open fun setMcpEnabledPref(enabled: Boolean) {
+        runCatching { Prefs(this).mcpEnabled = enabled }
+    }
+
+    internal open fun nowMs(): Long = System.currentTimeMillis()
 
     private fun stopServerAndRelay() {
         runCatching { relayClient?.close() }
@@ -269,8 +404,10 @@ class McpBridgeService : Service() {
         }
     }
 
-    private fun updateNotification(text: String) {
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+    internal open fun updateNotification(text: String) {
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(text))
+        }
     }
 
     private fun notification(text: String): Notification {
@@ -297,6 +434,7 @@ class McpBridgeService : Service() {
     }
 
     companion object {
+        private const val TAG = "McpBridgeService"
         const val EXTRA_ENABLED = "mcp_enabled"
         const val EXTRA_LAN_ENABLED = "mcp_lan_enabled"
         const val EXTRA_SCOPE = "mcp_scope"
@@ -304,6 +442,9 @@ class McpBridgeService : Service() {
         const val EXTRA_RELAY_URL = "mcp_relay_url"
         const val EXTRA_PORT = "mcp_port"
         const val ACTION_KILL_SWITCH = "app.linkpoint.viewer.action.MCP_KILL_SWITCH"
+        internal const val IDLE_DISCONNECTED_TIMEOUT_MS = 15L * 60L * 1_000L
+        internal const val IDLE_CONNECTED_TIMEOUT_MS = 60L * 60L * 1_000L
+        private const val IDLE_WATCHDOG_CHECK_INTERVAL_MS = 60L * 1_000L
         private const val CHANNEL_ID = "mcp_bridge"
         private const val NOTIFICATION_ID = 3
     }
