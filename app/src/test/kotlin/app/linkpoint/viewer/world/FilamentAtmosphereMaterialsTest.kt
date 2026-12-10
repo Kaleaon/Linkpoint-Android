@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MatFileParser
+import com.google.android.filament.LightManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,15 +11,19 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Verifies the mobile-compiled Filament atmospheric shaders under
- * `app/src/main/assets/materials/` so regressions that previously produced a
- * full-screen hazy white oval cannot return:
+ * Verifies the mobile-compiled Filament environment, sky, cloud, water, and overlay shaders under
+ * `app/src/main/assets/materials/` so regressions that caused black skies, camera-locked streaky
+ * cloud overlays, unpremultiplied water washout, or depth-test bypass cannot return:
  *
- * - Hardware depth culling (`depthCulling : true`) enabled with `depthWrite : false`.
- * - No `clip.xyww` far-plane bug (which pins to the near plane under Filament reversed-Z).
- * - Projection-derived 1050m sky dome / far-clip depth (valid on both OpenGL ES and Vulkan).
- * - Premultiplied alpha and zero-alpha `discard` in `clouds.mat` so clear sky pixels
- *   cannot additively wash out opaque world geometry under Filament's `transparent` blend.
+ * - All sky/overlay domes (`sky`, `clouds`, `stars`, `aurora_sky`, `god_rays`) use `vertexDomain : world`
+ *   with hardware `depthCulling : true` and `depthWrite : false` (never `vertexDomain : device` or
+ *   `clip.xyww` which breaks under Filament reversed-Z and OpenGL ES clip-space conventions).
+ * - Strictly nested dome radii (`1060m` sky > `1050m` stars/aurora > `1040m` clouds > `1030m` god rays)
+ *   all inside `CAMERA_FAR = 1100m`.
+ * - True Z-up horizontal cloud UV projection (`dir.xy / (dir.z + 0.35)`), below-horizon discard
+ *   (`dir.z <= 0.02`), and premultiplied alpha output in `clouds.mat`.
+ * - Premultiplied alpha output in `water.mat` and `underwater.mat` plus clamped screen-space
+ *   refraction UVs in `water.mat`.
  */
 class FilamentAtmosphereMaterialsTest {
 
@@ -36,31 +42,65 @@ class FilamentAtmosphereMaterialsTest {
         return file.readText()
     }
 
+    private fun readAppSource(relPath: String): String {
+        val candidates = listOf(File(relPath), File("app/$relPath"))
+        val file = candidates.firstOrNull { it.isFile }
+            ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
+        return file.readText()
+    }
+
     @Test
-    fun `all atmospheric overlay shaders parse cleanly with depthCulling true and depthWrite false`() {
-        val names = listOf("clouds.mat", "stars.mat", "aurora_sky.mat", "god_rays.mat")
+    fun `all sky and atmospheric dome shaders use world vertex domain with depthCulling true and depthWrite false`() {
+        val names = listOf("sky.mat", "clouds.mat", "stars.mat", "aurora_sky.mat", "god_rays.mat")
         for (name in names) {
             val source = readAssetMat(name)
             val parsed = MatFileParser.parse(source)
             assertTrue("$name must enable hardware depthCulling", parsed.depthCulling)
             assertEquals("$name must disable depthWrite", false, parsed.depthWrite)
-            assertEquals("$name must use device vertex domain", "device", parsed.vertexDomain)
+            assertEquals("$name must use world vertex domain", "world", parsed.vertexDomain)
             val vertexCode = parsed.vertexCode
             assertNotNull("$name must define a vertex block", vertexCode)
             assertFalse("$name must never use clip.xyww", vertexCode!!.contains("clip.xyww"))
+            assertFalse("$name must never manually multiply getClipFromWorldMatrix in vertex stage", vertexCode.contains("getClipFromWorldMatrix"))
+            assertTrue("$name must center dome on getWorldCameraPosition()", vertexCode.contains("getWorldCameraPosition()"))
         }
     }
 
     @Test
-    fun `mobile clouds shader premultiplies alpha, discards clear sky, and projects onto 1050m dome`() {
-        val source = readAssetMat("clouds.mat")
-        val parsed = MatFileParser.parse(source)
+    fun `mobile sky shader inlines atmosphere scattering and projects onto 1060m world dome`() {
+        val parsed = MatFileParser.parse(readAssetMat("sky.mat"))
+        assertEquals("sky", parsed.name)
+        assertEquals("unlit", parsed.shadingModel)
+        assertEquals("opaque", parsed.blending)
+        assertEquals("world", parsed.vertexDomain)
+        assertTrue(parsed.vertexCode!!.contains("1060.0"))
+        assertTrue(parsed.fragmentCode.contains("vec3 atmosphereColor(vec3 dir)"))
+        assertTrue(parsed.fragmentCode.contains("vec3 toneMapSky(vec3 c)"))
+        assertFalse("Mobile sky.mat must inline atmosphere.glsl instead of //!include", parsed.fragmentCode.contains("//!include"))
+    }
+
+    @Test
+    fun `mobile clouds shader uses Z-up overhead projection, below-horizon discard, premultiplied alpha, and 1040m world dome`() {
+        val parsed = MatFileParser.parse(readAssetMat("clouds.mat"))
 
         assertEquals("unlit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
+        assertEquals("world", parsed.vertexDomain)
         assertTrue(
-            "clouds.mat vertex shader must project onto 1050m dome via getClipFromWorldMatrix()",
-            parsed.vertexCode!!.contains("getWorldCameraPosition() + getPosition().xyz * 1050.0"),
+            "clouds.mat vertex shader must project onto 1040m world dome",
+            parsed.vertexCode!!.contains("getWorldCameraPosition() + p * 1040.0"),
+        )
+        assertTrue(
+            "clouds.mat must discard below-horizon fragments in Z-up space",
+            parsed.fragmentCode.contains("if (dir.z <= 0.02)"),
+        )
+        assertTrue(
+            "clouds.mat must use Z-up horizontal dome projection dir.xy / (dir.z + 0.35)",
+            parsed.fragmentCode.contains("vec2 domePlane = dir.xy / (dir.z + 0.35);"),
+        )
+        assertFalse(
+            "clouds.mat must not use broken Y-up (-dir.z + 1.0) horizontal UV mapping",
+            parsed.fragmentCode.contains("(-dir.z + 1.0)"),
         )
         assertTrue(
             "clouds.mat must discard near-zero alpha sky pixels",
@@ -77,20 +117,80 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
-    fun `mobile stars, aurora, and god rays shaders use projection-derived far depth and discard zero alpha`() {
+    fun `mobile stars, aurora, and god rays shaders use nested world domes and discard near-zero alpha`() {
         val stars = MatFileParser.parse(readAssetMat("stars.mat"))
         assertTrue(stars.vertexCode!!.contains("getWorldCameraPosition() + p * 1050.0"))
         assertTrue(stars.fragmentCode.contains("discard;"))
         assertTrue(stars.fragmentCode.contains("material.baseColor = vec4(col.rgb * col.a, col.a);"))
 
         val aurora = MatFileParser.parse(readAssetMat("aurora_sky.mat"))
-        assertTrue(aurora.vertexCode!!.contains("getWorldCameraPosition() + getPosition().xyz * 1050.0"))
+        assertTrue(aurora.vertexCode!!.contains("getWorldCameraPosition() + p * 1050.0"))
         assertTrue(aurora.fragmentCode.contains("discard;"))
         assertTrue(aurora.fragmentCode.contains("material.baseColor = vec4(auroraCol * alpha, alpha);"))
 
         val godRays = MatFileParser.parse(readAssetMat("god_rays.mat"))
-        assertTrue(godRays.vertexCode!!.contains("getClipFromViewMatrix() * vec4(0.0, 0.0, -1050.0, 1.0)"))
+        assertTrue(godRays.vertexCode!!.contains("getWorldCameraPosition() + p * 1030.0"))
+        assertTrue(godRays.fragmentCode.contains("getNormalizedViewportCoord().xy"))
         assertTrue(godRays.fragmentCode.contains("if (materialParams.uRayStrength <= 0.005)"))
         assertTrue(godRays.fragmentCode.contains("0.0, 0.45"))
+    }
+
+    @Test
+    fun `mobile water and underwater shaders premultiply alpha and clamp screen-space refraction UVs`() {
+        val water = MatFileParser.parse(readAssetMat("water.mat"))
+        assertEquals("water", water.name)
+        assertEquals("unlit", water.shadingModel)
+        assertEquals("transparent", water.blending)
+        assertTrue(water.depthCulling)
+        assertEquals(false, water.depthWrite)
+        assertFalse("Mobile water.mat must inline atmosphere.glsl instead of //!include", water.fragmentCode.contains("//!include"))
+        assertTrue("water.mat must clamp refraction UVs safely inside viewport", water.fragmentCode.contains("vec2(0.002), vec2(0.998)"))
+        assertTrue(
+            "water.mat must premultiply RGB by alpha for Filament transparent blending",
+            water.fragmentCode.contains("material.baseColor = vec4(color * alpha, alpha);"),
+        )
+
+        val underwater = MatFileParser.parse(readAssetMat("underwater.mat"))
+        assertEquals("underwater", underwater.name)
+        assertEquals("unlit", underwater.shadingModel)
+        assertEquals("transparent", underwater.blending)
+        assertTrue(underwater.depthCulling)
+        assertEquals(false, underwater.depthWrite)
+        assertTrue(
+            "underwater.mat must premultiply RGB by opacity for Filament transparent blending",
+            underwater.fragmentCode.contains("material.baseColor = vec4(color * opacity, opacity);"),
+        )
+    }
+
+    @Test
+    fun `Materials loader prefers mobile-compiled overrides for sky, water, underwater, clouds, and stars`() {
+        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        for (name in listOf("sky", "water", "underwater", "clouds", "stars")) {
+            assertTrue(
+                "Materials.kt must load '$name' with preferSourceOverAsset = true",
+                materialsSrc.contains("\"$name\", preferSourceOverAsset = true"),
+            )
+        }
+        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue("WorldRenderer CAMERA_FAR must remain 1100f", worldRendererSrc.contains("const val CAMERA_FAR = 1100f"))
+        assertTrue(FilamentRenderPolicy.SKY_DOME_RADIUS_METERS < 1100f)
+        assertTrue(FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS < FilamentRenderPolicy.SKY_DOME_RADIUS_METERS)
+        assertTrue(FilamentRenderPolicy.CLOUDS_DOME_RADIUS_METERS < FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS)
+        assertTrue(FilamentRenderPolicy.GOD_RAYS_DOME_RADIUS_METERS < FilamentRenderPolicy.CLOUDS_DOME_RADIUS_METERS)
+    }
+
+    @Test
+    fun `LightManager ShadowOptions accepts selectCascadeSplitPositions for every cascade count`() {
+        val fullSplits = floatArrayOf(0.06f, 0.22f, 0.54f)
+        for (cascades in 1..4) {
+            val shadowOptions = LightManager.ShadowOptions()
+            shadowOptions.shadowCascades = cascades
+            val splits = FilamentRenderPolicy.selectCascadeSplitPositions(fullSplits, cascades)
+            shadowOptions.setCascadeSplitPositions(splits)
+            assertEquals(3, shadowOptions.cascadeSplitPositions.size)
+            assertEquals(splits[0], shadowOptions.cascadeSplitPositions[0], 1e-5f)
+            assertEquals(splits[1], shadowOptions.cascadeSplitPositions[1], 1e-5f)
+            assertEquals(splits[2], shadowOptions.cascadeSplitPositions[2], 1e-5f)
+        }
     }
 }

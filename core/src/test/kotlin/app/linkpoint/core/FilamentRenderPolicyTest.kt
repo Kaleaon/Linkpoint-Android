@@ -244,4 +244,279 @@ class FilamentRenderPolicyTest {
         assertTrue(md.contains("highlightClamp=`4.00`"))
         assertTrue(md.contains("**Filament View Fog:** enabled=`false`, iblColor=`false`"))
     }
+
+    @Test
+    fun `render priorities and dome radii follow strict back-to-front depth order`() {
+        assertTrue(FilamentRenderPolicy.PRIORITY_SKY < FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA)
+        assertTrue(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA < FilamentRenderPolicy.PRIORITY_CLOUDS)
+        assertTrue(FilamentRenderPolicy.PRIORITY_CLOUDS < FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD)
+        assertTrue(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD < FilamentRenderPolicy.PRIORITY_WATER)
+        assertTrue(FilamentRenderPolicy.PRIORITY_WATER < FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
+        assertTrue(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES < FilamentRenderPolicy.PRIORITY_GOD_RAYS)
+        assertTrue(FilamentRenderPolicy.PRIORITY_GOD_RAYS <= 7)
+
+        assertTrue(FilamentRenderPolicy.GOD_RAYS_DOME_RADIUS_METERS < FilamentRenderPolicy.CLOUDS_DOME_RADIUS_METERS)
+        assertTrue(FilamentRenderPolicy.CLOUDS_DOME_RADIUS_METERS < FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS)
+        assertTrue(FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS < FilamentRenderPolicy.SKY_DOME_RADIUS_METERS)
+        assertTrue(FilamentRenderPolicy.SKY_DOME_RADIUS_METERS < 1100f)
+    }
+
+    @Test
+    fun `refraction pass gating skips off-screen, low-preset, underwater, battery-saver, and overloaded frames`() {
+        // Normal waterfront view on Mid preset -> run refraction.
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = false,
+                cameraZ = 25f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.1f,
+                shadowDetail = 1,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        // GPU overloaded -> skip refraction pass to recover FPS.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 25f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = true,
+            ),
+        )
+        // Battery saver -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = false,
+                cameraZ = 25f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 2,
+                batterySaver = true,
+                gpuOverloaded = false,
+            ),
+        )
+        // Underwater -> underwater.mat does not sample uRefractionMap.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        // Low preset without custom water prims -> analytic water only; with water prims -> allowed.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = false,
+                cameraZ = 25f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 0,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 500f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 0,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        // High skybox (> 180m above water) with no water prims -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = false,
+                cameraZ = 300f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.5f,
+                shadowDetail = 3,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        // 80m above water looking upward -> skip; looking down -> keep.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = false,
+                cameraZ = 100f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.3f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = false,
+                cameraZ = 100f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.3f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `tiered CSM cascades and split selection scale with preset and shed load under GPU pressure`() {
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 0))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1))
+        assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2))
+        assertEquals(4, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3))
+
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
+
+        assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
+        assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
+        assertEquals(2048, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3))
+        assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3, gpuOverloaded = true))
+
+        val fullSplits = floatArrayOf(0.06f, 0.22f, 0.54f)
+        for (c in 1..4) {
+            val splits = FilamentRenderPolicy.selectCascadeSplitPositions(fullSplits, c)
+            assertEquals(
+                "Filament ShadowOptions.setCascadeSplitPositions requires length 3 for cascades=$c",
+                FilamentRenderPolicy.FILAMENT_CASCADE_SPLIT_ARRAY_LENGTH,
+                splits.size,
+            )
+            assertTrue("Splits must be strictly increasing in (0, 1) for cascades=$c", splits[0] in 0.01f..0.98f && splits[0] < splits[1] && splits[1] < splits[2] && splits[2] < 1f)
+        }
+        val two = FilamentRenderPolicy.selectCascadeSplitPositions(fullSplits, 2)
+        assertEquals(0.22f, two[0], 0.0001f)
+        val three = FilamentRenderPolicy.selectCascadeSplitPositions(fullSplits, 3)
+        assertEquals(0.06f, three[0], 0.0001f)
+        assertEquals(0.54f, three[1], 0.0001f)
+        val four = FilamentRenderPolicy.selectCascadeSplitPositions(fullSplits, 4)
+        assertEquals(0.06f, four[0], 0.0001f)
+        assertEquals(0.22f, four[1], 0.0001f)
+        assertEquals(0.54f, four[2], 0.0001f)
+
+        val degenerate = FilamentRenderPolicy.selectCascadeSplitPositions(floatArrayOf(Float.NaN, 5f, -1f), 3)
+        assertEquals(3, degenerate.size)
+        assertTrue(degenerate[0] < degenerate[1] && degenerate[1] < degenerate[2] && degenerate[2] < 1f)
+    }
+
+    @Test
+    fun `scene sync throttles dense version churn while honoring forceSync and load backoff`() {
+        assertTrue(
+            FilamentRenderPolicy.shouldRunSceneSync(
+                nowMs = 100L,
+                lastSyncMs = 95L,
+                sceneVersionChanged = false,
+                forceSync = true,
+                gpuOverloaded = true,
+                batterySaver = true,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldRunSceneSync(
+                nowMs = 1_040L,
+                lastSyncMs = 1_000L,
+                sceneVersionChanged = true,
+                forceSync = false,
+                gpuOverloaded = false,
+                batterySaver = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunSceneSync(
+                nowMs = 1_090L,
+                lastSyncMs = 1_000L,
+                sceneVersionChanged = true,
+                forceSync = false,
+                gpuOverloaded = false,
+                batterySaver = false,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldRunSceneSync(
+                nowMs = 1_120L,
+                lastSyncMs = 1_000L,
+                sceneVersionChanged = true,
+                forceSync = false,
+                gpuOverloaded = true,
+                batterySaver = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunSceneSync(
+                nowMs = 1_200L,
+                lastSyncMs = 1_000L,
+                sceneVersionChanged = true,
+                forceSync = false,
+                gpuOverloaded = true,
+                batterySaver = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `particle policies suppress downloading placeholder squares, clamp scale, and softly fade near camera`() {
+        assertFalse(
+            "Downloading particle texture must not draw solid white squares",
+            FilamentRenderPolicy.shouldRenderParticleBatch(hasRequestedTexture = true, textureResident = false),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRenderParticleBatch(hasRequestedTexture = true, textureResident = true),
+        )
+        assertTrue(
+            "Intentionally untextured particle emitter may draw",
+            FilamentRenderPolicy.shouldRenderParticleBatch(hasRequestedTexture = false, textureResident = false),
+        )
+
+        assertEquals(FilamentRenderPolicy.MIN_PARTICLE_SIZE_METERS, FilamentRenderPolicy.sanitizeParticleScale(-5f), 1e-5f)
+        assertEquals(FilamentRenderPolicy.MIN_PARTICLE_SIZE_METERS, FilamentRenderPolicy.sanitizeParticleScale(Float.NaN), 1e-5f)
+        assertEquals(FilamentRenderPolicy.MAX_PARTICLE_SIZE_METERS, FilamentRenderPolicy.sanitizeParticleScale(25f), 1e-5f)
+        assertEquals(1.25f, FilamentRenderPolicy.sanitizeParticleScale(1.25f), 1e-5f)
+
+        assertEquals(0f, FilamentRenderPolicy.particleNearCameraAlphaFactor(0.1f), 1e-5f)
+        assertEquals(0f, FilamentRenderPolicy.particleNearCameraAlphaFactor(0.35f), 1e-5f)
+        val mid = FilamentRenderPolicy.particleNearCameraAlphaFactor(0.75f)
+        assertTrue("Mid near-camera fade should be strictly between 0 and 1, got $mid", mid in 0.2f..0.8f)
+        assertEquals(1f, FilamentRenderPolicy.particleNearCameraAlphaFactor(1.15f), 1e-5f)
+        assertEquals(1f, FilamentRenderPolicy.particleNearCameraAlphaFactor(10f), 1e-5f)
+    }
 }

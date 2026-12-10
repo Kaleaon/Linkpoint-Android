@@ -1,22 +1,29 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.ParticleSprite
+import com.google.android.filament.Box
 import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
 import com.google.android.filament.VertexBuffer
-import com.google.android.filament.Box
-import com.google.android.filament.EntityManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sqrt
 
 /**
  * Draws up to [capacity] camera-facing particle quads in one renderable. Vertices are rebuilt on
  * the CPU each frame in world space, so the entity keeps an identity transform.
  */
-class ParticleBatch(private val engine: Engine, private val scene: Scene, material: MaterialInstance, private val capacity: Int = 2048) {
+class ParticleBatch(
+    private val engine: Engine,
+    private val scene: Scene,
+    material: MaterialInstance,
+    private val capacity: Int = 512,
+) {
     private val stride = 12 + 4 + 8 // position, RGBA8, uv
     private val vb: VertexBuffer = VertexBuffer.Builder().bufferCount(1).vertexCount(capacity * 4)
         .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
@@ -41,21 +48,51 @@ class ParticleBatch(private val engine: Engine, private val scene: Scene, materi
             .boundingBox(Box(0f, 0f, 0f, 1.0e5f, 1.0e5f, 1.0e5f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 0)
             .material(0, material)
+            .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
             .culling(false)
+            .castShadows(false)
+            .receiveShadows(false)
             .build(engine, entity)
         scene.addEntity(entity)
     }
 
-    /** Fill the batch. [rx]/[ry]/[rz] and [ux]/[uy]/[uz] are the camera's right and up vectors. */
-    fun update(sprites: List<ParticleSprite>, rx: Float, ry: Float, rz: Float, ux: Float, uy: Float, uz: Float) {
-        val n = minOf(sprites.size, capacity)
+    /**
+     * Fill the batch with camera-facing sprites, clamping runaway sizes and softly fading
+     * particles that clip right into the camera lens.
+     *
+     * @return Number of visible particle quads written into the GPU vertex buffer.
+     */
+    fun update(
+        sprites: List<ParticleSprite>,
+        rx: Float,
+        ry: Float,
+        rz: Float,
+        ux: Float,
+        uy: Float,
+        uz: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+    ): Int {
         data.clear()
-        for (i in 0 until n) {
+        var written = 0
+        for (i in sprites.indices) {
+            if (written >= capacity) break
             val s = sprites[i]
-            val hx = s.sizeX * 0.5f
-            val hy = s.sizeY * 0.5f
-            val c = ((s.r.coerceIn(0f, 1f) * 255).toInt()) or (((s.g.coerceIn(0f, 1f) * 255).toInt()) shl 8) or
-                (((s.b.coerceIn(0f, 1f) * 255).toInt()) shl 16) or (((s.a.coerceIn(0f, 1f) * 255).toInt()) shl 24)
+            val dx = s.x - camX
+            val dy = s.y - camY
+            val dz = s.z - camZ
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            val nearFade = FilamentRenderPolicy.particleNearCameraAlphaFactor(dist)
+            val effectiveAlpha = (s.a.coerceIn(0f, 1f) * nearFade)
+            if (effectiveAlpha <= 0.004f) continue
+
+            val hx = FilamentRenderPolicy.sanitizeParticleScale(s.sizeX) * 0.5f
+            val hy = FilamentRenderPolicy.sanitizeParticleScale(s.sizeY) * 0.5f
+            val c = ((s.r.coerceIn(0f, 1f) * 255).toInt()) or
+                (((s.g.coerceIn(0f, 1f) * 255).toInt()) shl 8) or
+                (((s.b.coerceIn(0f, 1f) * 255).toInt()) shl 16) or
+                (((effectiveAlpha * 255).toInt()) shl 24)
             val rxH = rx * hx; val ryH = ry * hx; val rzH = rz * hx
             val uxH = ux * hy; val uyH = uy * hy; val uzH = uz * hy
             // Bottom-left (-1, -1, 0, 0)
@@ -66,10 +103,12 @@ class ParticleBatch(private val engine: Engine, private val scene: Scene, materi
             data.putFloat(s.x + rxH + uxH).putFloat(s.y + ryH + uyH).putFloat(s.z + rzH + uzH).putInt(c).putFloat(1f).putFloat(1f)
             // Top-left (-1, +1, 0, 1)
             data.putFloat(s.x - rxH + uxH).putFloat(s.y - ryH + uyH).putFloat(s.z - rzH + uzH).putInt(c).putFloat(0f).putFloat(1f)
+            written++
         }
         data.flip()
-        if (n > 0) vb.setBufferAt(engine, 0, data)
-        rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, n * 6)
+        if (written > 0) vb.setBufferAt(engine, 0, data)
+        rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, written * 6)
+        return written
     }
 
     fun destroy() {

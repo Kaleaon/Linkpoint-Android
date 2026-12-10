@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -179,6 +180,14 @@ fun LoginScreen(host: ViewerHost) {
             passwordEditedManually = false
         } else if (!passwordEditedManually) {
             password = ""
+        }
+        mfa = ""
+    }
+
+    LaunchedEffect(ui) {
+        val mfaUi = ui as? LoginUi.NeedsMfa
+        if (mfaUi != null && mfaUi.rejectedCode) {
+            mfa = ""
         }
     }
 
@@ -719,19 +728,52 @@ fun LoginScreen(host: ViewerHost) {
                 },
                 modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
             )
-            if (ui is LoginUi.NeedsMfa) {
+            val needsMfa = ui as? LoginUi.NeedsMfa
+            val showMfaField = needsMfa != null || grid.key == Grid.AGNI.key || grid.key == Grid.ADITI.key || mfa.isNotEmpty()
+            if (needsMfa != null) {
                 Text(
-                    text = (ui as LoginUi.NeedsMfa).message,
-                    color = cs.tertiary,
-                    modifier = Modifier.linkpointPoliteStatus(),
+                    text = needsMfa.message,
+                    color = if (needsMfa.rejectedCode) cs.error else cs.tertiary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("login_mfa_status"),
                 )
+            }
+            if (showMfaField) {
                 OutlinedTextField(
                     value = mfa,
-                    onValueChange = { mfa = it },
-                    label = { Text("Authenticator code") },
+                    onValueChange = { raw ->
+                        // Accept digits and optional backup-code characters; strip spaces/dashes cleanly.
+                        mfa = raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
+                    },
+                    label = {
+                        Text(
+                            if (needsMfa != null) {
+                                "Authenticator code (required)"
+                            } else {
+                                "Authenticator code (optional)"
+                            },
+                        )
+                    },
+                    placeholder = { Text("6-digit code from authenticator app") },
+                    supportingText = {
+                        Text(
+                            if (needsMfa?.rejectedCode == true) {
+                                "Wait for the next 6-digit code in your authenticator app and try again."
+                            } else {
+                                "Leave blank if 2FA is not enabled on this account."
+                            },
+                        )
+                    },
                     singleLine = true,
                     enabled = !working,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    isError = needsMfa?.rejectedCode == true && mfa.isBlank(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done,
+                    ),
                     modifier = Modifier.fillMaxWidth().testTag("login_mfa_input"),
                 )
             }

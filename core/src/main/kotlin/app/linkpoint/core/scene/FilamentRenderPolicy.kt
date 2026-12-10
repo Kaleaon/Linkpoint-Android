@@ -199,4 +199,202 @@ object FilamentRenderPolicy {
         if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
         return rawStrength.coerceIn(0f, 1f)
     }
+
+    // --- Render Priority & Dome Depth Shell Hierarchy (Filament priority 0..7) ---
+
+    /** Opaque sky dome draws first in opaque pass (depthWrite off, depthCulling on). */
+    const val PRIORITY_SKY: Int = 0
+    /** Additive stars & sky aurora curtains draw first in transparent pass, behind clouds. */
+    const val PRIORITY_STARS_AND_AURORA: Int = 1
+    /** Overhead Z-up cloud layer draws over stars/aurora and behind water/prims. */
+    const val PRIORITY_CLOUDS: Int = 2
+    /** Default opaque terrain, prims, and avatars. */
+    const val PRIORITY_OPAQUE_WORLD: Int = 4
+    /** Region water surface, underwater surface, and custom water prims/walls. */
+    const val PRIORITY_WATER: Int = 5
+    /** Alpha-blended prims and camera-facing particles draw cleanly over water. */
+    const val PRIORITY_TRANSPARENT_AND_PARTICLES: Int = 6
+    /** Crepuscular god-ray shafts draw last in transparent pass while depth-occluded by world geometry. */
+    const val PRIORITY_GOD_RAYS: Int = 7
+
+    /** World-domain sky dome radii (all strictly inside CAMERA_FAR = 1100m and beyond MAX_DRAW_DISTANCE = 512m). */
+    const val SKY_DOME_RADIUS_METERS: Float = 1060f
+    const val STARS_AURORA_DOME_RADIUS_METERS: Float = 1050f
+    const val CLOUDS_DOME_RADIUS_METERS: Float = 1040f
+    const val GOD_RAYS_DOME_RADIUS_METERS: Float = 1030f
+
+    // --- Offscreen Refraction Pass Gating ---
+
+    /** Maximum altitude above region water before refraction pass skips when looking level/up with no water prims. */
+    const val REFRACTION_LOOK_UP_ALTITUDE_METERS: Float = 64f
+    /** Absolute altitude above region water where ocean refraction detail is negligible (skyboxes/platforms). */
+    const val REFRACTION_MAX_ALTITUDE_METERS: Float = 180f
+
+    /**
+     * Decide whether Filament should execute the expensive offscreen behind-water [RefractionPass]
+     * on the current frame. Skipping this pass saves nearly 50% of scene draw cost while water
+     * seamlessly falls back to analytic refraction/fog tinting.
+     */
+    fun shouldRunRefractionPass(
+        showWater: Boolean,
+        isolatedObject: Boolean,
+        isUnderwater: Boolean,
+        hasWaterPrims: Boolean,
+        cameraZ: Float,
+        regionWaterHeight: Float,
+        cameraForwardZ: Float,
+        shadowDetail: Int,
+        batterySaver: Boolean,
+        gpuOverloaded: Boolean,
+    ): Boolean {
+        if (!showWater || isolatedObject || isUnderwater) return false
+        if (batterySaver || gpuOverloaded) return false
+        // Low preset (shadowDetail == 0) uses fast analytic water unless custom water prims are present.
+        if (shadowDetail <= 0 && !hasWaterPrims) return false
+        if (!hasWaterPrims) {
+            val altitudeAboveWater = cameraZ - regionWaterHeight
+            if (altitudeAboveWater > REFRACTION_MAX_ALTITUDE_METERS) return false
+            if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
+        }
+        return true
+    }
+
+    // --- Tiered CSM Shadow Cascades & Adaptive Load Shedding ---
+
+    /**
+     * Resolve Filament directional sun shadow cascade count from graphics preset detail and live load.
+     * Fewer cascades directly reduce per-frame shadow depth passes in dense Second Life regions.
+     */
+    fun resolveSunCascadeCount(
+        shadowDetail: Int,
+        gpuOverloaded: Boolean = false,
+        batterySaver: Boolean = false,
+    ): Int {
+        if (shadowDetail <= 0) return 0
+        val baseCascades = when (shadowDetail) {
+            1 -> 2
+            2 -> 3
+            else -> 4
+        }
+        return when {
+            gpuOverloaded -> (baseCascades - 1).coerceAtLeast(1)
+            batterySaver -> baseCascades.coerceAtMost(2)
+            else -> baseCascades
+        }
+    }
+
+    /**
+     * Maximum square shadow-map resolution under current quality and load conditions.
+     */
+    fun resolveShadowMapMaxSize(
+        shadowDetail: Int,
+        gpuOverloaded: Boolean = false,
+        batterySaver: Boolean = false,
+    ): Int = when {
+        gpuOverloaded || batterySaver -> 1024
+        shadowDetail <= 1 -> 1024
+        shadowDetail == 2 -> 1536
+        else -> 2048
+    }
+
+    /** Filament's `LightManager.ShadowOptions.setCascadeSplitPositions` always reads 3 floats (`float[3]`). */
+    const val FILAMENT_CASCADE_SPLIT_ARRAY_LENGTH: Int = 3
+
+    /**
+     * Build the fixed 3-element `cascadeSplitPositions` array required by Filament 1.81's
+     * `LightManager.ShadowOptions.setCascadeSplitPositions(float[3])`.
+     *
+     * Filament only consumes the first `cascades - 1` entries during rendering, while its Java
+     * setter unconditionally indexes slots `0..2`. Unused trailing slots are filled with strictly
+     * increasing valid fractions in `(0, 1)`.
+     */
+    fun selectCascadeSplitPositions(fullFourCascadeSplits: FloatArray, cascades: Int): FloatArray {
+        val c = cascades.coerceIn(1, 4)
+        val raw0 = fullFourCascadeSplits.getOrNull(0)?.takeIf { it.isFinite() } ?: 0.08f
+        val raw1 = fullFourCascadeSplits.getOrNull(1)?.takeIf { it.isFinite() } ?: 0.25f
+        val raw2 = fullFourCascadeSplits.getOrNull(2)?.takeIf { it.isFinite() } ?: 0.55f
+        val s0 = raw0.coerceIn(0.01f, 0.90f)
+        val s1 = raw1.coerceIn(s0 + 0.01f, 0.94f)
+        val s2 = raw2.coerceIn(s1 + 0.01f, 0.97f)
+        return when (c) {
+            2 -> {
+                val pad1 = s2.coerceIn(s1 + 0.01f, 0.98f)
+                val pad2 = ((pad1 + 1f) * 0.5f).coerceIn(pad1 + 0.005f, 0.995f)
+                floatArrayOf(s1, pad1, pad2)
+            }
+            3 -> {
+                val pad2 = ((s2 + 1f) * 0.5f).coerceIn(s2 + 0.005f, 0.995f)
+                floatArrayOf(s0, s2, pad2)
+            }
+            else -> floatArrayOf(s0, s1, s2)
+        }
+    }
+
+    // --- Scene Sync Burst Throttling ---
+
+    const val MIN_SCENE_SYNC_INTERVAL_MS: Long = 80L
+    const val OVERLOADED_SCENE_SYNC_INTERVAL_MS: Long = 180L
+    const val PERIODIC_SCENE_SYNC_INTERVAL_MS: Long = 250L
+
+    /**
+     * Gate heavy full-scene synchronization (`syncObjects`) during continuous server object bursts
+     * so camera orbit, avatar movement, and animations stay responsive instead of stalling every frame.
+     */
+    fun shouldRunSceneSync(
+        nowMs: Long,
+        lastSyncMs: Long,
+        sceneVersionChanged: Boolean,
+        forceSync: Boolean,
+        gpuOverloaded: Boolean,
+        batterySaver: Boolean,
+    ): Boolean {
+        if (forceSync || lastSyncMs <= 0L) return true
+        val elapsedMs = (nowMs - lastSyncMs).coerceAtLeast(0L)
+        if (sceneVersionChanged) {
+            val minInterval = if (gpuOverloaded || batterySaver) {
+                OVERLOADED_SCENE_SYNC_INTERVAL_MS
+            } else {
+                MIN_SCENE_SYNC_INTERVAL_MS
+            }
+            return elapsedMs >= minInterval
+        }
+        val periodicInterval = if (gpuOverloaded || batterySaver) {
+            PERIODIC_SCENE_SYNC_INTERVAL_MS * 2L
+        } else {
+            PERIODIC_SCENE_SYNC_INTERVAL_MS
+        }
+        return elapsedMs >= periodicInterval
+    }
+
+    // --- Particle Texture Readiness, Scale Clamping & Near-Camera Soft Fade ---
+
+    const val MIN_PARTICLE_SIZE_METERS: Float = 0.01f
+    const val MAX_PARTICLE_SIZE_METERS: Float = 4.0f
+    const val PARTICLE_NEAR_FADE_START_METERS: Float = 0.35f
+    const val PARTICLE_NEAR_FADE_END_METERS: Float = 1.15f
+
+    /**
+     * Suppress rendering of textured particle batches while their texture is still downloading so
+     * pending particle systems never show up as solid opaque white squares.
+     */
+    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean =
+        !hasRequestedTexture || textureResident
+
+    /** Clamp particle sprite dimensions to Second Life's valid `[0.01m, 4.0m]` range. */
+    fun sanitizeParticleScale(rawSize: Float): Float {
+        if (!rawSize.isFinite() || rawSize <= 0f) return MIN_PARTICLE_SIZE_METERS
+        return rawSize.coerceIn(MIN_PARTICLE_SIZE_METERS, MAX_PARTICLE_SIZE_METERS)
+    }
+
+    /**
+     * Smoothly attenuate particles that clip right into the camera lens (`0.35m`..`1.15m`) so
+     * avatar attachment emitters cannot blind or white-out the viewport.
+     */
+    fun particleNearCameraAlphaFactor(distanceMeters: Float): Float {
+        if (!distanceMeters.isFinite() || distanceMeters <= PARTICLE_NEAR_FADE_START_METERS) return 0f
+        if (distanceMeters >= PARTICLE_NEAR_FADE_END_METERS) return 1f
+        val t = (distanceMeters - PARTICLE_NEAR_FADE_START_METERS) /
+            (PARTICLE_NEAR_FADE_END_METERS - PARTICLE_NEAR_FADE_START_METERS)
+        return t * t * (3f - 2f * t)
+    }
 }

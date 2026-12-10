@@ -478,15 +478,15 @@ class LocalGridServer(
         val yaw = Messages.wrapAngle(2f * atan2(qz, qw))
         peer.yaw = yaw
 
-        val forward = (if (controls and AgentControl.AT_POS != 0L) 1f else 0f) -
-            (if (controls and AgentControl.AT_NEG != 0L) 1f else 0f)
-        val strafe = (if (controls and AgentControl.LEFT_POS != 0L) 1f else 0f) -
-            (if (controls and AgentControl.LEFT_NEG != 0L) 1f else 0f)
-        val up = (if (controls and AgentControl.UP_POS != 0L) 1f else 0f) -
-            (if (controls and AgentControl.UP_NEG != 0L) 1f else 0f)
+        val forward = (if (controls and (AgentControl.AT_POS or AgentControl.NUDGE_AT_POS) != 0L) 1f else 0f) -
+            (if (controls and (AgentControl.AT_NEG or AgentControl.NUDGE_AT_NEG) != 0L) 1f else 0f)
+        val strafe = (if (controls and (AgentControl.LEFT_POS or AgentControl.NUDGE_LEFT_POS) != 0L) 1f else 0f) -
+            (if (controls and (AgentControl.LEFT_NEG or AgentControl.NUDGE_LEFT_NEG) != 0L) 1f else 0f)
+        val up = (if (controls and (AgentControl.UP_POS or AgentControl.NUDGE_UP_POS) != 0L) 1f else 0f) -
+            (if (controls and (AgentControl.UP_NEG or AgentControl.NUDGE_UP_NEG) != 0L) 1f else 0f)
         val flying = controls and AgentControl.FLY != 0L
 
-        val step = if (controls and (AgentControl.FAST_AT or AgentControl.ALWAYS_RUN) != 0L) 1f else 0.35f
+        val step = if (controls and (AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP) != 0L) 1f else 0.35f
         val cosY = cos(yaw)
         val sinY = sin(yaw)
         peer.x = (peer.x + (forward * cosY - strafe * sinY) * step).coerceIn(1f, 255f)

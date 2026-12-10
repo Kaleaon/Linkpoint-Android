@@ -6,7 +6,7 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    vertexDomain : device,
+    vertexDomain : world,
     variables : [
         direction
     ],
@@ -21,11 +21,11 @@ material {
 
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
-        material.direction = vec4(getPosition().xyz, 0.0);
-        // Follow camera on a 1050m sky dome (< CAMERA_FAR = 1100m) via Filament's projection matrix
-        // so foreground geometry cleanly occludes sky aurora on both GLES and Vulkan.
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz * 1050.0, 1.0);
-        material.worldPosition = clip;
+        vec3 p = getPosition().xyz;
+        material.direction = vec4(p, 0.0);
+        // Camera-centered world-space dome at 1050m (< CAMERA_FAR = 1100m, inside sky dome 1060m)
+        // so Filament's native projection and reversed-Z depth buffer occlude aurora cleanly.
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1050.0, 1.0);
     }
 }
 

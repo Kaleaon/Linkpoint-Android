@@ -31,6 +31,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -42,7 +43,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -208,8 +208,8 @@ fun QuickPrefsDrawer(
                     label = "Reset",
                     icon = Icons.Filled.RestartAlt,
                     onClick = {
-                        cameraRig.resetToDefault()
-                        activeCamPreset = "Rear"
+                        cameraRig.resetToDefault(host.session.bodyYawRadians)
+                        activeCamPreset = "Behind"
                         onCameraChanged()
                     },
                     modifier = Modifier.testTag("quick_prefs_cam_reset"),
@@ -222,12 +222,12 @@ fun QuickPrefsDrawer(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (preset in listOf("Rear", "Front", "Side", "Overhead", "Mouselook")) {
+                for (preset in listOf("Behind", "Front", "Left", "Right", "Overhead", "Mouselook")) {
                     FilterChip(
                         selected = activeCamPreset == preset,
                         onClick = {
                             activeCamPreset = preset
-                            applyQuickCameraPreset(cameraRig, preset)
+                            applyQuickCameraPreset(cameraRig, preset, host.session.bodyYawRadians)
                             onCameraChanged()
                         },
                         label = { Text(preset) },
@@ -298,32 +298,16 @@ fun QuickPrefsDrawer(
     }
 }
 
-private fun applyQuickCameraPreset(rig: CameraRig, preset: String) {
+private fun applyQuickCameraPreset(rig: CameraRig, preset: String, avatarYaw: Float) {
     when (preset) {
-        "Rear" -> {
-            rig.mode = CameraMode.ORBIT
-            rig.pitch = 0.28f
-            rig.distance = 6.5f
-        }
-        "Front" -> {
-            rig.mode = CameraMode.ORBIT
-            rig.yaw += PI.toFloat()
-            rig.pitch = 0.14f
-            rig.distance = 3.8f
-        }
-        "Side" -> {
-            rig.mode = CameraMode.ORBIT
-            rig.yaw += (PI / 2.0).toFloat()
-            rig.pitch = 0.18f
-            rig.distance = 4.6f
-        }
-        "Overhead" -> {
-            rig.mode = CameraMode.ORBIT
-            rig.pitch = 1.15f
-            rig.distance = 12.0f
-        }
+        "Behind", "Rear" -> rig.snapToPreset(CameraSnapPreset.BEHIND, avatarYaw)
+        "Front" -> rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw)
+        "Left", "Side" -> rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw)
+        "Right" -> rig.snapToPreset(CameraSnapPreset.RIGHT, avatarYaw)
+        "Overhead" -> rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw)
         "Mouselook" -> {
             if (rig.mode != CameraMode.MOUSELOOK) {
+                rig.yaw = CameraRig.wrapAngle(avatarYaw)
                 rig.toggleMouselook()
             }
         }

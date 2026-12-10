@@ -142,6 +142,15 @@ class Prefs(private val sp: SharedPreferences) {
     private val secrets = SecretStore(sp)
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
     fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
+    fun clearMfaHash(grid: String, name: String) {
+        if (grid.isBlank() || name.isBlank()) return
+        secrets.remove(AccountKey.mfaStorageKey(grid, name))
+    }
+
+    /** Serialized custom camera snap angle (`yawOffset|pitch|distance|decouples`), or empty if unset. */
+    var customCameraSnapRaw: String
+        get() = sp.getString("custom_camera_snap", "").orEmpty()
+        set(v) = sp.edit().putString("custom_camera_snap", v).apply()
 
     var savePasswordEnabled: Boolean
         get() = sp.getBoolean("save_password", false)

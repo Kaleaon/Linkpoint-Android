@@ -395,7 +395,7 @@ fun PhototoolsDrawer(
                         label = "Reset Cam",
                         icon = Icons.Filled.RestartAlt,
                         onClick = {
-                            cameraRig.resetToDefault()
+                            cameraRig.resetToDefault(host.session.bodyYawRadians)
                             cameraRig.fovDegrees = 60f
                             fovDeg = 60f
                             camMode = cameraRig.mode

@@ -80,10 +80,27 @@ class LoginTest {
         assertEquals(ViewerIdentity.VERSION, LoginClient.buildParams(req.copy(viewerVersion = "  "))["version"])
     }
 
-    @Test fun mfaFieldsOnlyWhenGiven() {
-        assertFalse(LoginClient.buildParams(req).containsKey("token"))
-        val p = LoginClient.buildParams(req.copy(mfaToken = "123 456", mfaHash = "h"))
-        assertEquals("123456", p["token"]); assertEquals("h", p["mfa_hash"])
+    @Test fun mfaFieldsFollowSecondLifeProtocol() {
+        // Second Life's login_to_simulator expects both token and mfa_hash keys as empty strings
+        // when unused so the login server recognizes an MFA-capable viewer.
+        val baseline = LoginClient.buildParams(req)
+        assertEquals("", baseline["token"])
+        assertEquals("", baseline["mfa_hash"])
+
+        // When a fresh TOTP code is entered, spaces/dashes are stripped and any stale mfa_hash is
+        // suppressed so it cannot override or poison the newly entered authenticator code.
+        val withFreshToken = LoginClient.buildParams(req.copy(mfaToken = "123-456 ", mfaHash = "stale-hash"))
+        assertEquals("123456", withFreshToken["token"])
+        assertEquals("", withFreshToken["mfa_hash"])
+
+        // When no fresh code is supplied, the stored trusted-device mfa_hash is sent with empty token.
+        val withStoredHash = LoginClient.buildParams(req.copy(mfaToken = "   ", mfaHash = "trusted-hash-xyz"))
+        assertEquals("", withStoredHash["token"])
+        assertEquals("trusted-hash-xyz", withStoredHash["mfa_hash"])
+
+        // Sanitizer strips whitespace/hyphens and caps length to protect XML-RPC payload integrity.
+        assertEquals("654321", LoginClient.sanitizeMfaToken(" 654 - 321\n"))
+        assertEquals(32, LoginClient.sanitizeMfaToken("a".repeat(50)).length)
     }
 
     @Test fun successfulLoginParses() = runBlocking {
@@ -123,6 +140,14 @@ class LoginTest {
     @Test fun mfaChallengeIsReported() = runBlocking {
         val e = runCatching { LoginClient.login(FakeHttp { _, _ -> failure("mfa_challenge", "code please") }, req) }.exceptionOrNull() as LoginFailure
         assertTrue(e.mfaRequired); assertEquals("mfa_required", e.code); assertEquals("code please", e.gridMessage)
+    }
+
+    @Test fun mfaFailureReportsRejectedCodeAndPreservesGridMessage() = runBlocking {
+        val e = runCatching { LoginClient.login(FakeHttp { _, _ -> failure("MFA_FAILURE", "Invalid token") }, req) }.exceptionOrNull() as LoginFailure
+        assertTrue(e.mfaRequired)
+        assertEquals("mfa_failed", e.code)
+        assertEquals("Invalid token", e.gridMessage)
+        assertTrue(e.message.contains("Invalid token"))
     }
 
     @Test fun badPasswordIsReported() = runBlocking {

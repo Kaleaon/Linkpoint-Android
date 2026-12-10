@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TouchApp
@@ -117,6 +119,8 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -279,7 +283,9 @@ fun WorldScreen(
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
+    var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
@@ -600,7 +606,21 @@ fun WorldScreen(
 
     fun pulseTurnStep(dir: Int, durationMs: Long = STEP_NUDGE_MS, orbitStepRad: Float = STEP_TURN_RAD) {
         if (orbitStepRad != 0f) {
-            renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
+            if (renderer.cameraRig.mode.couplesAvatarHeading) {
+                renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
+            } else {
+                val nextYaw = CameraRig.wrapAngle(host.session.bodyYawRadians + dir * orbitStepRad)
+                host.session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    yaw = nextYaw,
+                    fly = fly,
+                    fast = host.session.alwaysRun.value,
+                    turn = dir,
+                    mouselook = false,
+                )
+            }
         }
         turnStepJob?.cancel()
         stepTurn = dir
@@ -654,10 +674,12 @@ fun WorldScreen(
                 }
                 WorldAction.TOGGLE_MOUSELOOK -> {
                     renderer.cameraRig.toggleMouselook()
+                    camMode = renderer.cameraRig.mode
                     camModeLabel = renderer.cameraRig.mode.label
                 }
                 WorldAction.RESET_CAMERA -> {
-                    renderer.cameraRig.resetToDefault()
+                    renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                    camMode = renderer.cameraRig.mode
                     camModeLabel = renderer.cameraRig.mode.label
                 }
                 WorldAction.INTERACT_RETICLE -> {
@@ -718,8 +740,10 @@ fun WorldScreen(
         var lastUp = 0
         var lastTurn = 0
         var lastFly = fly
+        var lastFast = false
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
-        var lastYaw = renderer.yaw
+        var lastAvatarYaw = host.session.bodyYawRadians
+        var cameraTurnPulseActive = false
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
@@ -751,8 +775,15 @@ fun WorldScreen(
                 uiTurn != 0 -> uiTurn.toFloat()
                 else -> 0f
             }
+            val activeCamMode = renderer.cameraRig.mode
+            var decoupledAvatarYaw = host.session.bodyYawRadians
             if (abs(activeTurnRate) > 0.01f) {
-                renderer.cameraRig.orbit(deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
+                val deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt
+                if (activeCamMode.couplesAvatarHeading) {
+                    renderer.cameraRig.orbit(deltaYaw = deltaYaw, deltaPitch = 0f)
+                } else {
+                    decoupledAvatarYaw = CameraRig.wrapAngle(decoupledAvatarYaw + deltaYaw)
+                }
             }
             val activeZoomRate = if (abs(curAxes.zoomDelta) > 0.01f) curAxes.zoomDelta else uiZoom
             if (abs(activeZoomRate) > 0.01f) {
@@ -790,41 +821,53 @@ fun WorldScreen(
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
             val vertical = if (hwUp != 0) hwUp else touchUp
-            val turn = if (hwTurn != 0) hwTurn else touchTurn
-            val fastMove = if (stick.active) stick.runDetent else true
-            val isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
-            val curYaw = renderer.yaw
-            val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || turn != 0
+            val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
+            val fastMove = (stick.active && stick.runDetent) || host.session.alwaysRun.value
+            val currentMode = renderer.cameraRig.mode
+            val isMouselook = currentMode == CameraMode.MOUSELOOK
+            val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0
             val stateChanged = fwd != lastFwd ||
                 strafe != lastStrafe ||
                 vertical != lastUp ||
-                turn != lastTurn ||
+                explicitTurn != lastTurn ||
                 fly != lastFly ||
+                fastMove != lastFast ||
                 isMouselook != lastMouselook
-            val yawChanged = abs(curYaw - lastYaw) > if (hasInput) 0.02f else 0.04f
 
             moveRefreshAccumMs += stepMs
-            val shouldDispatchMovement = stateChanged ||
-                (hasInput && (moveRefreshAccumMs >= 96L || yawChanged)) ||
-                (!hasInput && yawChanged && host.session.autoPilot.value is AutoPilotState.Idle)
+            val step = CameraRig.resolveMovementStep(
+                mode = currentMode,
+                cameraYaw = renderer.cameraRig.yaw,
+                lockedYawOffset = renderer.cameraRig.lockedYawOffset,
+                currentAvatarYaw = decoupledAvatarYaw,
+                lastDispatchedAvatarYaw = lastAvatarYaw,
+                hasMovementInput = hasInput,
+                explicitTurn = explicitTurn,
+                stateChanged = stateChanged,
+                moveRefreshDue = moveRefreshAccumMs >= 96L,
+                autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle,
+                cameraTurnPulseActive = cameraTurnPulseActive,
+            )
 
-            if (shouldDispatchMovement) {
+            if (step.shouldDispatch) {
                 moveRefreshAccumMs = 0L
                 lastFwd = fwd
                 lastStrafe = strafe
                 lastUp = vertical
-                lastTurn = turn
+                lastTurn = explicitTurn
                 lastFly = fly
+                lastFast = fastMove
                 lastMouselook = isMouselook
-                lastYaw = curYaw
+                lastAvatarYaw = step.avatarYaw
+                cameraTurnPulseActive = explicitTurn == 0 && step.effectiveTurn != 0
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
                     up = vertical,
-                    yaw = curYaw,
+                    yaw = step.avatarYaw,
                     fly = fly,
                     fast = fastMove,
-                    turn = turn,
+                    turn = step.effectiveTurn,
                     mouselook = isMouselook,
                 )
             }
@@ -835,6 +878,7 @@ fun WorldScreen(
                 stats = renderer.stats
                 wornHuds = renderer.wornHuds
                 displayedHud = renderer.displayedHudId
+                camMode = renderer.cameraRig.mode
                 camModeLabel = renderer.cameraRig.mode.label
             }
             delay(stepMs)
@@ -1434,6 +1478,186 @@ fun WorldScreen(
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            // Camera mode selector (Follow behind head vs Camera-Only Free Orbit / Pan) + Angle Snap & Reset
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = cs.surface.copy(alpha = 0.92f),
+                                contentColor = cs.onSurface,
+                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.78f)),
+                                modifier = Modifier
+                                    .widthIn(min = 248.dp, max = 336.dp)
+                                    .testTag("world_camera_controls_panel"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "${stringResource(R.string.camera_controls_panel_title)} · $camModeLabel",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = cs.primary,
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_reset_default"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.RestartAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.size(4.dp))
+                                            Text(stringResource(R.string.camera_snap_reset_default))
+                                        }
+                                    }
+                                    // Mode switcher: Follow (locked behind avatar head) vs Camera-Only Orbit / Pan vs Mouselook
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = camMode == CameraMode.ORBIT,
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.cameraRig.enterMovementFollow(host.session.bodyYawRadians)
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            label = { Text(stringResource(R.string.camera_mode_follow)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_mode_follow"),
+                                        )
+                                        FilterChip(
+                                            selected = camMode == CameraMode.FOCUS,
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.cameraRig.enterCameraOnlyOrbit()
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            label = { Text(stringResource(R.string.camera_mode_free_orbit)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_mode_free_orbit"),
+                                        )
+                                        FilterChip(
+                                            selected = camMode == CameraMode.FREE_PAN,
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.cameraRig.enterCameraOnlyPan()
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            label = { Text(stringResource(R.string.camera_mode_pan_only)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_mode_pan_only"),
+                                        )
+                                        FilterChip(
+                                            selected = camMode == CameraMode.MOUSELOOK,
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                if (renderer.cameraRig.mode != CameraMode.MOUSELOOK) {
+                                                    renderer.cameraRig.yaw = CameraRig.wrapAngle(host.session.bodyYawRadians)
+                                                    renderer.cameraRig.toggleMouselook()
+                                                }
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            label = { Text(stringResource(R.string.camera_mode_mouselook)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_mode_mouselook"),
+                                        )
+                                    }
+                                    // Snap-to-angle presets relative to avatar facing
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        for (preset in CameraSnapPreset.entries) {
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    performHaptic(HapticEffect.CHIP_TAP)
+                                                    renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
+                                                    camMode = renderer.cameraRig.mode
+                                                    camModeLabel = renderer.cameraRig.mode.label
+                                                },
+                                                label = { Text(preset.label) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("world_cam_snap_${preset.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                    // User-set custom snap angle controls
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                val captured = renderer.cameraRig.captureCustomAngle(host.session.bodyYawRadians)
+                                                host.saveCustomCameraSnap(captured)
+                                                savedCustomSnap = captured
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_set_angle"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.BookmarkAdd,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.size(4.dp))
+                                            Text(stringResource(R.string.camera_snap_set_angle))
+                                        }
+                                        val customSnap = savedCustomSnap
+                                        FilledTonalButton(
+                                            enabled = customSnap != null,
+                                            onClick = {
+                                                val angle = customSnap ?: return@FilledTonalButton
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
+                                                camMode = renderer.cameraRig.mode
+                                                camModeLabel = renderer.cameraRig.mode.label
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("world_cam_my_angle"),
+                                        ) {
+                                            Text(stringResource(R.string.camera_snap_my_angle))
+                                        }
+                                    }
+                                }
+                            }
+
                             // Single-pointer camera zoom (+/-) + Hover Height chip revealed cleanly on demand
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1459,6 +1683,7 @@ fun WorldScreen(
                                 FilledTonalIconButton(
                                     onClick = {
                                         renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
+                                        camMode = renderer.cameraRig.mode
                                         camModeLabel = renderer.cameraRig.mode.label
                                     },
                                     interactionSource = zoomOutInteraction,
@@ -1475,6 +1700,7 @@ fun WorldScreen(
                                 FilledTonalIconButton(
                                     onClick = {
                                         renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
+                                        camMode = renderer.cameraRig.mode
                                         camModeLabel = renderer.cameraRig.mode.label
                                     },
                                     interactionSource = zoomInInteraction,
@@ -2013,9 +2239,10 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = "Camera: $camModeLabel",
                                 icon = Icons.Filled.Videocam,
-                                active = renderer.cameraRig.mode != CameraMode.ORBIT,
+                                active = camMode != CameraMode.ORBIT,
                                 onClick = {
-                                    renderer.cameraRig.cycleMode()
+                                    renderer.cameraRig.cycleMode(host.session.bodyYawRadians)
+                                    camMode = renderer.cameraRig.mode
                                     camModeLabel = renderer.cameraRig.mode.label
                                 },
                                 modifier = Modifier

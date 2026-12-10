@@ -1,0 +1,233 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.Vec3
+import kotlin.math.PI
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CameraRigCouplingTest {
+
+    @Test
+    fun movementModeIsLockedBehindAvatarHeadAndTurnsAvatarOnCameraDrag() {
+        val rig = CameraRig()
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val initialAvatarYaw = 0f
+
+        rig.enterMovementFollow(initialAvatarYaw)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertTrue(rig.mode.couplesAvatarHeading)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+
+        // Directly behind the avatar's head along -X when yaw == 0 (facing +X).
+        val poseBehind = rig.resolveMono(avatarPos)
+        assertTrue(poseBehind.eye.x < avatarPos.x)
+        assertEquals(avatarPos.y, poseBehind.eye.y, 1e-4f)
+        assertEquals(avatarPos.x, poseBehind.center.x, 1e-4f)
+        assertEquals(avatarPos.y, poseBehind.center.y, 1e-4f)
+
+        // Dragging camera horizontally turns camera yaw and produces a coupled avatar turn step.
+        rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
+        assertTrue(rig.yaw > 0.2f)
+
+        val turnStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = initialAvatarYaw,
+            lastDispatchedAvatarYaw = initialAvatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertTrue(turnStep.shouldDispatch)
+        assertEquals(rig.yaw, turnStep.avatarYaw, 1e-4f)
+        assertEquals(1, turnStep.effectiveTurn)
+
+        // Once the drag ends, one clean turn=0 settle tick is dispatched so the simulator locks onto the new yaw.
+        val settleStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = turnStep.avatarYaw,
+            lastDispatchedAvatarYaw = turnStep.avatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = true,
+        )
+        assertTrue(settleStep.shouldDispatch)
+        assertEquals(0, settleStep.effectiveTurn)
+        assertEquals(rig.yaw, settleStep.avatarYaw, 1e-4f)
+
+        // After settling, idle ticks do not spam updates.
+        val idleStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = turnStep.avatarYaw,
+            lastDispatchedAvatarYaw = turnStep.avatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertFalse(idleStep.shouldDispatch)
+        assertEquals(0, idleStep.effectiveTurn)
+    }
+
+    @Test
+    fun cameraOnlyPanAndOrbitNeverMoveOrTurnAvatar() {
+        val rig = CameraRig()
+        val avatarYaw = 0.75f
+        rig.enterMovementFollow(avatarYaw)
+
+        // Switch to Camera Pan mode and drag aggressively.
+        rig.enterCameraOnlyPan()
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertFalse(rig.mode.couplesAvatarHeading)
+        val yawBeforePan = rig.yaw
+        rig.handleTouchDrag(deltaXPx = 120f, deltaYPx = -80f)
+        assertEquals(yawBeforePan, rig.yaw, 1e-5f)
+        assertTrue(abs(rig.freeOffset.x) > 1e-3f || abs(rig.freeOffset.y) > 1e-3f)
+        assertTrue(abs(rig.freeOffset.z) > 1e-3f)
+
+        val panStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = avatarYaw,
+            lastDispatchedAvatarYaw = avatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertFalse(panStep.shouldDispatch)
+        assertEquals(0, panStep.effectiveTurn)
+        assertEquals(avatarYaw, panStep.avatarYaw, 1e-5f)
+
+        // Switch to Free Orbit mode and orbit camera 90° around the avatar.
+        rig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertFalse(rig.mode.couplesAvatarHeading)
+        rig.handleTouchDrag(deltaXPx = -200f, deltaYPx = 40f)
+        assertTrue(abs(CameraRig.wrapAngle(rig.yaw - avatarYaw)) > 0.5f)
+
+        val orbitStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = avatarYaw,
+            lastDispatchedAvatarYaw = avatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertFalse(orbitStep.shouldDispatch)
+        assertEquals(0, orbitStep.effectiveTurn)
+        assertEquals(avatarYaw, orbitStep.avatarYaw, 1e-5f)
+        assertEquals(avatarYaw, rig.avatarHeadingForMovement(avatarYaw), 1e-5f)
+    }
+
+    @Test
+    fun snapPresetsAreDeterministicRelativeToAvatarYawAndRespectDecoupling() {
+        val rig = CameraRig()
+        val avatarYaw = 1.0f
+
+        // FRONT snaps to face the avatar without turning the avatar, and repeating FRONT does NOT drift.
+        rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw)
+        val frontYaw1 = rig.yaw
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(CameraRig.wrapAngle(avatarYaw + PI.toFloat()), frontYaw1, 1e-4f)
+        rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw)
+        assertEquals(frontYaw1, rig.yaw, 1e-5f)
+        assertEquals(avatarYaw, rig.avatarHeadingForMovement(avatarYaw), 1e-5f)
+
+        // LEFT & RIGHT snap to 90° side views in decoupled camera-only mode.
+        rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(CameraRig.wrapAngle(avatarYaw + (PI / 2.0).toFloat()), rig.yaw, 1e-4f)
+
+        rig.snapToPreset(CameraSnapPreset.RIGHT, avatarYaw)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(CameraRig.wrapAngle(avatarYaw - (PI / 2.0).toFloat()), rig.yaw, 1e-4f)
+
+        // SHOULDER stays coupled to avatar heading while preserving its subtle yaw offset.
+        rig.snapToPreset(CameraSnapPreset.SHOULDER, avatarYaw)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(avatarYaw, rig.avatarHeadingForMovement(avatarYaw), 1e-4f)
+
+        // BEHIND & Reset restore default locked-behind-head movement camera.
+        rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(12.0f, rig.distance, 1e-4f)
+
+        rig.resetToDefault(avatarYaw)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(avatarYaw, rig.yaw, 1e-4f)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+        assertEquals(CameraRig.DEFAULT_PITCH, rig.pitch, 1e-4f)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, rig.distance, 1e-4f)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+    }
+
+    @Test
+    fun customCameraSnapAngleRoundTripsAndRejectsMalformedData() {
+        val rig = CameraRig()
+        val avatarYaw = -0.6f
+        rig.enterCameraOnlyOrbit()
+        rig.yaw = CameraRig.wrapAngle(avatarYaw + 1.25f)
+        rig.pitch = 0.55f
+        rig.distance = 9.25f
+
+        val captured = rig.captureCustomAngle(avatarYaw)
+        val encoded = captured.serialize()
+        val parsed = CameraSnapAngle.parse(encoded)
+        assertNotNull(parsed)
+        assertEquals(captured.yawOffsetRad, parsed!!.yawOffsetRad, 1e-4f)
+        assertEquals(captured.pitchRad, parsed.pitchRad, 1e-4f)
+        assertEquals(captured.distanceMeters, parsed.distanceMeters, 1e-4f)
+        assertEquals(captured.decouplesAvatar, parsed.decouplesAvatar)
+
+        // Applying the saved custom angle at a new avatar yaw preserves the exact relative offset.
+        val newAvatarYaw = 2.0f
+        rig.resetToDefault(newAvatarYaw)
+        rig.snapToCustomAngle(parsed, newAvatarYaw)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(CameraRig.wrapAngle(newAvatarYaw + 1.25f), rig.yaw, 1e-4f)
+        assertEquals(0.55f, rig.pitch, 1e-4f)
+        assertEquals(9.25f, rig.distance, 1e-4f)
+
+        // Malformed or out-of-range serialized values are safely rejected or clamped.
+        assertNull(CameraSnapAngle.parse(""))
+        assertNull(CameraSnapAngle.parse("bad|data"))
+        assertNull(CameraSnapAngle.parse("NaN|0.2|5.0|1"))
+        assertNull(CameraSnapAngle.parse("0.2|0.2|5.0|maybe"))
+        val clamped = CameraSnapAngle.parse("0.0|9.0|500.0|0")
+        assertNotNull(clamped)
+        assertEquals(1.42f, clamped!!.pitchRad, 1e-4f)
+        assertEquals(CameraRig.MAX_DISTANCE, clamped.distanceMeters, 1e-4f)
+        assertFalse(clamped.decouplesAvatar)
+    }
+}

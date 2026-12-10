@@ -207,12 +207,35 @@ class SessionRobustnessTest {
             s.connect(login(sim.socket.localPort, sim.agent))
             fun flags(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
             s.setMovement(forward = 1, strafe = 0)
-            eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_POS != 0L } }
-            s.setMovement(forward = 0, strafe = -1, up = 1, fly = true)
+            val fwdWalk = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_POS != 0L } }
+            assertTrue("Normal forward walk should not force FAST_AT", flags(fwdWalk) and AgentControl.FAST_AT == 0L)
+            assertTrue("Forward walk should not set NUDGE_AT_POS", flags(fwdWalk) and AgentControl.NUDGE_AT_POS == 0L)
+
+            // Regression: pressing backward must send AT_NEG and NEVER NUDGE_AT_POS (0x80000) or AT_POS, even when running.
+            s.setMovement(forward = -1, strafe = 0, fast = false)
+            val backWalk = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_NEG != 0L } }
+            assertTrue(flags(backWalk) and AgentControl.AT_POS == 0L)
+            assertTrue(flags(backWalk) and AgentControl.NUDGE_AT_POS == 0L)
+            assertTrue(flags(backWalk) and AgentControl.FAST_AT == 0L)
+
+            s.setMovement(forward = -1, strafe = 0, fast = true)
+            val backRun = eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf {
+                    (flags(it) and AgentControl.AT_NEG != 0L) && (flags(it) and AgentControl.FAST_AT != 0L)
+                }
+            }
+            assertTrue("Backward run must not set AT_POS", flags(backRun) and AgentControl.AT_POS == 0L)
+            assertTrue("Backward run must not set NUDGE_AT_POS (0x80000)", flags(backRun) and AgentControl.NUDGE_AT_POS == 0L)
+
+            s.setMovement(forward = 0, strafe = -1, up = 1, fly = true, fast = true)
             val last = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.FLY != 0L } }
             assertTrue(flags(last) and AgentControl.AT_POS == 0L)
+            assertTrue(flags(last) and AgentControl.NUDGE_AT_POS == 0L)
+            assertTrue("Strafing without forward must not set FAST_AT", flags(last) and AgentControl.FAST_AT == 0L)
             assertTrue(flags(last) and AgentControl.LEFT_NEG != 0L)
+            assertTrue(flags(last) and AgentControl.FAST_LEFT != 0L)
             assertTrue(flags(last) and AgentControl.UP_POS != 0L)
+            assertTrue(flags(last) and AgentControl.FAST_UP != 0L)
             s.setMovement(0, 0)
             eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) == 0L } }
             s.logout(); sc.cancel()

@@ -1,8 +1,8 @@
 // Procedural cloud layer on the sky dome (mobile-compiled Filament override).
-// Uses Filament reversed-Z far-plane depth (z = 0.0), hardware depth culling so foreground
-// terrain/prims/avatars occlude clouds cleanly, and premultiplied alpha for Filament's
-// `blending : transparent` (ONE / ONE_MINUS_SRC_ALPHA) so clear sky (alpha = 0) never adds
-// a translucent white haze veil over the viewport.
+// Uses world-domain geometry centered on the camera at 1040m (< CAMERA_FAR = 1100m),
+// true Z-up horizontal dome UV projection (dir.xy / (dir.z + 0.35)), smooth horizon fade
+// with below-horizon discard, hardware depth culling so foreground geometry occludes clouds,
+// and premultiplied alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
 material {
     name : clouds,
     shadingModel : unlit,
@@ -10,7 +10,7 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    vertexDomain : device,
+    vertexDomain : world,
     variables : [
         direction
     ],
@@ -41,11 +41,12 @@ material {
 
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
-        material.direction = vec4(getPosition().xyz, 0.0);
-        // Follow camera on a 1050m sky dome (< CAMERA_FAR = 1100m, > max drawDistance = 512m)
-        // using Filament's active projection matrix so depth testing is exact on both GLES and Vulkan.
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz * 1050.0, 1.0);
-        material.worldPosition = clip;
+        vec3 p = getPosition().xyz;
+        material.direction = vec4(p, 0.0);
+        // Camera-centered world-space dome at 1040m (< CAMERA_FAR = 1100m, inside sky/stars/aurora)
+        // so Filament's native projection and reversed-Z depth buffer occlude clouds cleanly behind
+        // all terrain, buildings, prims, and avatars on both OpenGL ES and Vulkan.
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1040.0, 1.0);
     }
 }
 
@@ -66,23 +67,24 @@ fragment {
             discard;
         }
         vec3 dir = normalize(variable_direction.xyz);
+        // Never draw clouds below or on the horizon (Linkpoint world space is Z-up).
+        if (dir.z <= 0.02) {
+            discard;
+        }
+        float horizonFade = smoothstep(0.02, 0.18, dir.z);
 
-        vec2 uv = vec2((-dir.z + 1.0) * 0.5, (-dir.x + 1.0) * 0.5);
+        // True Z-up overhead cloud dome projection using horizontal (dir.x, dir.y) coordinates.
+        vec2 domePlane = dir.xy / (dir.z + 0.35);
+        vec2 uv = domePlane * 0.5 + 0.5;
         vec2 uv1 = vec2(-uv.x, uv.y);
-        uv1 = (uv1 - 0.5) / materialParams.uCloudScale + 0.5;
-        vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.z) * 0.0125;
+        uv1 = (uv1 - 0.5) / max(materialParams.uCloudScale, 0.05) + 0.5;
+        vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;
         vec2 uv3 = uv1 * 16.0;
         vec2 uv4 = uv2 * 16.0;
 
         vec3 relPos = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
-        float altitudeBlend = clamp((relPos.z + 512.0) / 14400.0, 0.0, 1.0);
-        if (relPos.z > 0.0) {
-            relPos *= 14400.0 / relPos.z;
-        }
-        if (relPos.z < 0.0) {
-            altitudeBlend = 0.0;
-            relPos *= -32000.0 / relPos.z;
-        }
+        float altitudeBlend = clamp(relPos.z / 14400.0, 0.0, 1.0);
+        relPos *= 14400.0 / max(relPos.z, 1.0);
         vec3 relNorm = normalize(relPos);
         float relLen = length(relPos);
 
@@ -138,7 +140,7 @@ fragment {
         alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * materialParams.uCloudPosDensity1.z, 1.0);
         alpha1 = 1.0 - alpha1 * alpha1;
         alpha1 = 1.0 - alpha1 * alpha1;
-        alpha1 *= altitudeBlend;
+        alpha1 *= altitudeBlend * horizonFade;
         alpha1 = clamp(alpha1, 0.0, 1.0);
         if (alpha1 <= 0.001) {
             discard;

@@ -28,5 +28,13 @@
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
     <string name="hover_height_reset">Reset</string>
     <string name="hover_height_close_cd">Close hover height slider</string>
+    <string name="camera_controls_panel_title">Camera Position</string>
+    <string name="camera_mode_follow">Follow</string>
+    <string name="camera_mode_free_orbit">Free Orbit</string>
+    <string name="camera_mode_pan_only">Pan Only</string>
+    <string name="camera_mode_mouselook">Mouselook</string>
+    <string name="camera_snap_set_angle">Set Angle</string>
+    <string name="camera_snap_my_angle">My Angle</string>
+    <string name="camera_snap_reset_default">Reset Default</string>
 </resources>
 

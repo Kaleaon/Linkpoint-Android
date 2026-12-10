@@ -306,6 +306,12 @@ class WorldRenderer(
      */
     private var appliedSunShadowOptions: SunShadowOptions? = null
     private var appliedSunShadowCaster: Boolean? = null
+    private var appliedSunCascades: Int = 0
+    private var appliedSunMaxMapSize: Int = 0
+    private var appliedSunContactShadows: Boolean? = null
+    private var refractionPassActiveNow: Boolean = false
+    private var stereoRefractionWidth: Int = 0
+    private var stereoRefractionHeight: Int = 0
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
@@ -899,16 +905,11 @@ class WorldRenderer(
         // then immediately rebind the new mono target instead of waiting up
         // to ~1 s for the next throttled syncEnvironment().
         bindWaterRefractionMap(null)
+        refractionPassActiveNow = false
         refractionPass.resize(width, height)
-        // Per-eye passes at the eye-viewport size: RefractionPass halves
-        // internally, so each eye target is half its eye viewport — the
-        // same half-res rule as the mono pass, at the stereo aspect
-        // (halfW / height) the camera is projected with in doFrame.
-        // No-op once sized; the passes are ready whenever the mono pass
-        // is, so the stereo branch never binds a null eye texture.
-        refractionPassLeft.resize(width / 2, height)
-        refractionPassRight.resize(width - width / 2, height)
-        bindWaterRefractionMap(refractionPass.texture)
+        // Defer stereo left/right refraction targets until stereo VR preview is actually active.
+        stereoRefractionWidth = 0
+        stereoRefractionHeight = 0
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
         vsyncDirty = true
     }
@@ -993,25 +994,38 @@ class WorldRenderer(
                 val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                 val (leftEye, rightEye) = cameraRig.resolveStereoEyes(Vec3(targetX, targetY, targetZ))
                 camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
-                // Per-eye refraction (Killer Frost water prims, Phase 5
-                // track): each eye renders its own behind-water scene
-                // first — the pass shares the main camera, so it renders
-                // whatever pose the camera holds — and the matching
-                // texture is bound before that eye's main render, so the
-                // water in each half samples the scene from its own eye.
-                // The binds land after update() and before each main
-                // render, so they win over the mono bind syncEnvironment
-                // applies (~1/s) for this frame; a null eye texture (pass
-                // not yet resized) leaves the current bind alone instead
-                // of switching refraction off for that eye.
+                if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
+                    bindWaterRefractionMap(null)
+                    refractionPassLeft.resize(halfW, viewportHeight)
+                    refractionPassRight.resize(viewportWidth - halfW, viewportHeight)
+                    stereoRefractionWidth = viewportWidth
+                    stereoRefractionHeight = viewportHeight
+                }
+                val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+                val runStereoRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
+                    showWater = renderDebugFilter.showWater,
+                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                    isUnderwater = environmentRenderer.isEyeUnderwater,
+                    hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
+                    cameraZ = camPos[2],
+                    regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
+                    cameraForwardZ = stereoForward.z,
+                    shadowDetail = shadowDetail,
+                    batterySaver = batterySaverEnabled,
+                    gpuOverloaded = vsyncController.isSteppedDownForLoad,
+                )
                 view.viewport = Viewport(0, 0, halfW, viewportHeight)
                 camera.lookAt(
                     leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
                     leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
                     leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                 )
-                refractionPassLeft.render(renderer)
-                refractionPassLeft.texture?.let { bindWaterRefractionMap(it) }
+                if (runStereoRefraction) {
+                    refractionPassLeft.render(renderer)
+                    bindWaterRefractionMap(refractionPassLeft.texture)
+                } else {
+                    bindWaterRefractionMap(null)
+                }
                 renderer.render(view)
                 view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
                 camera.lookAt(
@@ -1019,9 +1033,14 @@ class WorldRenderer(
                     rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
                     rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                 )
-                refractionPassRight.render(renderer)
-                refractionPassRight.texture?.let { bindWaterRefractionMap(it) }
+                if (runStereoRefraction) {
+                    refractionPassRight.render(renderer)
+                    bindWaterRefractionMap(refractionPassRight.texture)
+                } else {
+                    bindWaterRefractionMap(null)
+                }
                 renderer.render(view)
+                refractionPassActiveNow = runStereoRefraction && refractionPassLeft.texture != null
                 lastStereoApplied = true
             } else {
                 if (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05) {
@@ -1029,20 +1048,30 @@ class WorldRenderer(
                     camera.setProjection(fovDegrees.toDouble(), aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     lastAppliedFov = fovDegrees.toDouble()
                     if (lastStereoApplied) {
-                        // Leaving the stereo preview: the water materials
-                        // still hold the right-eye texture — restore the
-                        // mono texture now instead of waiting up to a
-                        // second for the next syncEnvironment.
-                        bindWaterRefractionMap(refractionPass.texture)
                         lastStereoApplied = false
                     }
                 }
-                // Refraction pass: the behind-water scene, rendered into the
-                // offscreen target before the main view. Mono path only —
-                // the stereoscopic preview renders its own per-eye passes
-                // in the branch above, and the cubemap capture has none
-                // (it samples the mono texture).
-                refractionPass.render(renderer)
+                val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+                val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
+                    showWater = renderDebugFilter.showWater,
+                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                    isUnderwater = environmentRenderer.isEyeUnderwater,
+                    hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
+                    cameraZ = camPos[2],
+                    regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
+                    cameraForwardZ = camForward.z,
+                    shadowDetail = shadowDetail,
+                    batterySaver = batterySaverEnabled,
+                    gpuOverloaded = vsyncController.isSteppedDownForLoad,
+                )
+                if (runRefraction && refractionPass.texture != null) {
+                    refractionPass.render(renderer)
+                    bindWaterRefractionMap(refractionPass.texture)
+                    refractionPassActiveNow = true
+                } else {
+                    bindWaterRefractionMap(null)
+                    refractionPassActiveNow = false
+                }
                 renderer.render(view)
                 hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
             }
@@ -1185,7 +1214,15 @@ class WorldRenderer(
         }
         val v = session.scene.version
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(hasPendingStreams)
-        if (v != lastVersion || forceSync || now - lastSync > syncIntervalNs) {
+        val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
+            nowMs = now / 1_000_000L,
+            lastSyncMs = lastSync / 1_000_000L,
+            sceneVersionChanged = v != lastVersion,
+            forceSync = forceSync || (hasPendingStreams && now - lastSync > syncIntervalNs),
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+            batterySaver = batterySaverEnabled,
+        )
+        if (shouldSyncNow) {
             lastVersion = v; lastSync = now; forceSync = false
             syncObjects(now)
         }
@@ -2090,8 +2127,13 @@ class WorldRenderer(
                         val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
                         val mi = rm.getMaterialInstanceAt(inst, i)
                         runCatching {
-                            mi.setParameter("uTexScale", animated.repeatU, animated.repeatV)
-                            mi.setParameter("uTexOffset", animated.offsetU, animated.offsetV)
+                            if (d.isGpuSkinned) {
+                                mi.setParameter("uvTransform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
+                                mi.setParameter("uvRotation", animated.rotation)
+                            } else {
+                                mi.setParameter("uUvXform", animated.repeatU, animated.repeatV, animated.offsetU, animated.offsetV)
+                                mi.setParameter("uRotation", animated.rotation)
+                            }
                         }
                     }
                 }
@@ -2133,6 +2175,7 @@ class WorldRenderer(
                 .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
                 .material(0, mi)
                 .boundingBox(Box(0f, 0f, 0f, 1f, 1f, 40f))
+                .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                 .culling(false)
                 .castShadows(false)
                 .receiveShadows(false)
@@ -2246,8 +2289,9 @@ class WorldRenderer(
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
+        val effectiveSpotShadowDetail = if (vsyncController.isSteppedDownForLoad || batterySaverEnabled) 0 else shadowDetail
         val shadowWinners = selectSpotShadowLights(
-            specs.filter { it.localId != projector?.localId }, cam, camAt, shadowDetail)
+            specs.filter { it.localId != projector?.localId }, cam, camAt, effectiveSpotShadowDetail)
         val visibilityById = faded.associate { it.localId to it.visibility }
         val keep = HashSet<Long>()
         for (spec in specs) {
@@ -2695,7 +2739,13 @@ class WorldRenderer(
         b.boundingBox(Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2))
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
-        b.culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
+        val hasBlendFace = !hud && initialShaderPaths.any { it == "prim_blend" }
+        val renderPriority = if (hasBlendFace) {
+            FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
+        } else {
+            FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD
+        }
+        b.priority(renderPriority).culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
         b.build(engine, entity)
         target.addEntity(entity)
         return Drawn(
@@ -2937,6 +2987,9 @@ class WorldRenderer(
             }
             val (mi, shaderLabel) = instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom = isBom)
             rm.setMaterialInstanceAt(inst, i, mi)
+            if (!hud && shaderLabel == "prim_blend") {
+                rm.setPriority(inst, FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
+            }
             d.applied[i] = effectiveId
             d.appliedHidden[i] = false
             d.appliedIsBom[i] = isBom
@@ -3146,8 +3199,9 @@ class WorldRenderer(
         // doFrame (the left/right pass textures, before each eye's main
         // render), and the mono branch restores this bind when leaving
         // stereo — so this sync only ever (re)asserts the mono texture.
-        environmentRenderer.bindRefractionMap(refractionPass.texture)
-        waterPrimRenderer.bindRefractionMap(refractionPass.texture)
+        val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
+        environmentRenderer.bindRefractionMap(activeMonoRefraction)
+        waterPrimRenderer.bindRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
@@ -3202,7 +3256,13 @@ class WorldRenderer(
      * entity-vs-instance bug Joe's crash fix removed (design §6).
      */
     private fun syncSunShadows() {
-        val enabled = sunShadowsEnabled(shadowDetail)
+        val gpuOverloaded = vsyncController.isSteppedDownForLoad
+        val cascades = FilamentRenderPolicy.resolveSunCascadeCount(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = gpuOverloaded,
+            batterySaver = batterySaverEnabled,
+        )
+        val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
         val l = FloatArray(3); val u = FloatArray(3)
         camera.getLeftVector(l); camera.getUpVector(u)
@@ -3215,23 +3275,42 @@ class WorldRenderer(
         )
         val sunInst = lm.getInstance(sunEntity)
         if (sunInst == 0) return
+        val maxMapSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = gpuOverloaded,
+            batterySaver = batterySaverEnabled,
+        )
+        val contactShadows = shadowDetail >= 2 && !gpuOverloaded && !batterySaverEnabled
         val applied = appliedSunShadowOptions
-        val needsOptions = applied == null || applied.mapSize != options.mapSize ||
-            applied.splitFractions.indices.any {
-                abs(applied.splitFractions[it] - options.splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
-            }
+        val needsOptions = enabled && (
+            applied == null ||
+                applied.mapSize != options.mapSize ||
+                appliedSunCascades != cascades ||
+                appliedSunMaxMapSize != maxMapSize ||
+                appliedSunContactShadows != contactShadows ||
+                applied.splitFractions.indices.any {
+                    abs(applied.splitFractions[it] - options.splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
+                }
+            )
         if (needsOptions) {
             val shadowOptions = LightManager.ShadowOptions()
-            shadowOptions.mapSize = options.mapSize.coerceIn(512, 2048)
-            shadowOptions.shadowCascades = SUN_CASCADES
-            shadowOptions.setCascadeSplitPositions(options.splitFractions)
+            shadowOptions.mapSize = options.mapSize.coerceIn(512, maxMapSize)
+            shadowOptions.shadowCascades = cascades
+            if (cascades > 1) {
+                shadowOptions.setCascadeSplitPositions(
+                    FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, cascades)
+                )
+            }
             shadowOptions.stable = true
             shadowOptions.shadowFar = LIGHT_FAR_CLIP
             shadowOptions.constantBias = 0.001f
             shadowOptions.normalBias = 1.0f
-            shadowOptions.screenSpaceContactShadows = (shadowDetail >= 2)
+            shadowOptions.screenSpaceContactShadows = contactShadows
             lm.setShadowOptions(sunInst, shadowOptions)
             appliedSunShadowOptions = options
+            appliedSunCascades = cascades
+            appliedSunMaxMapSize = maxMapSize
+            appliedSunContactShadows = contactShadows
         }
         if (appliedSunShadowCaster != enabled) {
             lm.setShadowCaster(sunInst, enabled)
@@ -3432,24 +3511,31 @@ class WorldRenderer(
         }
         for ((key, pair) in particleBatches) {
             val sprites = groups[key].orEmpty()
-            // Use the particle's texture once it is available.
-            if (key !in particleTextureApplied &&
-                key.first != FaceAppearance.NULL_ID &&
-                key.first != FaceAppearance.BLANK_ID &&
-                !AvatarTextureSlots.isInvisibleTexture(key.first)
-            ) {
+            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(key.first)
+            if (isInvisibleTex) {
+                pair.first.update(emptyList(), -l[0], -l[1], -l[2], u[0], u[1], u[2], camPos[0], camPos[1], camPos[2])
+                continue
+            }
+            val needsTexture = key.first != FaceAppearance.NULL_ID && key.first != FaceAppearance.BLANK_ID
+            // Use the particle's texture once it is available; suppress rendering while downloading
+            // so pending particle emitters never draw as opaque white placeholder squares.
+            if (needsTexture && key !in particleTextureApplied) {
                 val tex = gpuTextures.get(key.first, targetMaxDimension = 256)
                 if (tex != null) {
                     pair.second.setParameter("uUseTexture", 1f)
                     pair.second.setParameter("uTexture", tex.texture, materials.sampler)
                     particleTextureApplied += key
                     particleBatchTextures[key] = tex.texture
-                } else {
+                } else if (sprites.isNotEmpty()) {
                     gpuTextures.enqueuePriority(key.first, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 0f, targetMaxDimension = 256, highPriority = false)
                 }
             }
-            pair.first.update(sprites, -l[0], -l[1], -l[2], u[0], u[1], u[2])
-            total += sprites.size
+            val readyToDraw = FilamentRenderPolicy.shouldRenderParticleBatch(
+                hasRequestedTexture = needsTexture,
+                textureResident = key in particleTextureApplied,
+            )
+            val drawnSprites = if (readyToDraw) sprites else emptyList()
+            total += pair.first.update(drawnSprites, -l[0], -l[1], -l[2], u[0], u[1], u[2], camPos[0], camPos[1], camPos[2])
         }
         stats = stats.copy(particles = total)
     }
@@ -3555,8 +3641,7 @@ class WorldRenderer(
                             hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
                             hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
                         } else {
-                            yaw -= move.panDx * 0.006f
-                            pitch = (pitch + move.panDy * 0.004f).coerceIn(-0.2f, 1.45f)
+                            cameraRig.handleTouchDrag(move.panDx, move.panDy)
                         }
                     }
                 }
@@ -3795,7 +3880,7 @@ class WorldRenderer(
             auroraSkyActive = environmentRenderer.isAuroraSkyActive,
             godRaysActive = environmentRenderer.isGodRaysActive,
             godRaysStrength = environmentRenderer.activeGodRaysStrength,
-            refractionPassActive = refractionPass.texture != null,
+            refractionPassActive = refractionPassActiveNow,
         )
         return SharedSceneDiagnostics.buildSnapshot(
             session = session,

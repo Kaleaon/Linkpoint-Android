@@ -27,6 +27,7 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -114,7 +115,7 @@ import kotlinx.coroutines.withContext
 sealed class LoginUi {
     data object Idle : LoginUi()
     data object Working : LoginUi()
-    data class NeedsMfa(val message: String) : LoginUi()
+    data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
     data class Failed(val message: String) : LoginUi()
 }
 
@@ -633,10 +634,17 @@ class ViewerHost(
         }
         loginUi.value = LoginUi.Working
         scope.launch {
+            val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
             try {
                 val req = LoginRequest(
-                    grid = grid, username = name, password = password, start = start, mfaToken = mfaToken,
-                    mfaHash = prefs.mfaHash(grid.key, name), deviceId = prefs.deviceId,
+                    grid = grid,
+                    username = name,
+                    password = password,
+                    start = start,
+                    mfaToken = cleanToken,
+                    // Never send a stored trusted-device hash alongside a fresh TOTP code.
+                    mfaHash = if (cleanToken.isNotEmpty()) "" else prefs.mfaHash(grid.key, name),
+                    deviceId = prefs.deviceId,
                     platformVersion = "Android ${Build.VERSION.RELEASE}",
                     // The real CI-stamped build version, so the grid sees the actual build.
                     viewerVersion = BuildConfig.VERSION_NAME,
@@ -676,13 +684,33 @@ class ViewerHost(
                 // the user (LoginUi.Failed shows it), so the next attempt for this grid may
                 // honestly assert read_critical.
                 if (e.code == "critical_message") criticalMessageSeenGridKey = grid.key
-                loginUi.value = if (e.mfaRequired) LoginUi.NeedsMfa(e.message) else LoginUi.Failed(e.message)
+                if (e.mfaRequired) {
+                    // Purge any stale or expired trusted-device hash so retries submit cleanly.
+                    prefs.clearMfaHash(grid.key, name)
+                    loginUi.value = LoginUi.NeedsMfa(
+                        message = e.message,
+                        rejectedCode = e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
+                    )
+                } else {
+                    loginUi.value = LoginUi.Failed(e.message)
+                }
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
             } catch (e: Exception) {
                 loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
             }
         }
+    }
+
+    fun savedCustomCameraSnap(): CameraSnapAngle? =
+        CameraSnapAngle.parse(prefs.customCameraSnapRaw)
+
+    fun saveCustomCameraSnap(angle: CameraSnapAngle) {
+        prefs.customCameraSnapRaw = angle.serialize()
+    }
+
+    fun clearCustomCameraSnap() {
+        prefs.customCameraSnapRaw = ""
     }
 
     fun clearSavedPasswordFor(gridKey: String, name: String) {

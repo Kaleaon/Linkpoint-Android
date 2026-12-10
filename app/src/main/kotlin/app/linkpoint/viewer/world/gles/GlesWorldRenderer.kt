@@ -1928,8 +1928,7 @@ class GlesWorldRenderer(
                             hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
                             hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
                         } else {
-                            yaw -= move.panDx * 0.006f
-                            pitch = (pitch + move.panDy * 0.004f).coerceIn(-0.2f, 1.45f)
+                            cameraRig.handleTouchDrag(move.panDx, move.panDy)
                         }
                     }
                 }

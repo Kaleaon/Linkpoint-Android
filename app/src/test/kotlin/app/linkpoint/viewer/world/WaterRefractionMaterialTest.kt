@@ -203,9 +203,11 @@ class WaterRefractionMaterialTest {
     @Test fun worldRendererBindsRefractionTextureToBothWaters() {
         val r = renderer("WorldRenderer.kt")
         assertTrue("region water bound in syncEnvironment",
-            r.contains("environmentRenderer.bindRefractionMap(refractionPass.texture)"))
+            r.contains("environmentRenderer.bindRefractionMap(activeMonoRefraction)"))
         assertTrue("prim water bound in syncEnvironment",
-            r.contains("waterPrimRenderer.bindRefractionMap(refractionPass.texture)"))
+            r.contains("waterPrimRenderer.bindRefractionMap(activeMonoRefraction)"))
+        assertTrue("mono refraction target bound after rendering refraction pass",
+            r.contains("bindWaterRefractionMap(refractionPass.texture)"))
     }
 
     @Test fun refractionSamplerClampsToEdgeWithoutMipmaps() {
@@ -246,9 +248,10 @@ class WaterRefractionMaterialTest {
         val body = r.substring(start, end)
         val unbindAt = body.indexOf("bindWaterRefractionMap(null)")
         val resizeAt = body.indexOf("refractionPass.resize(width, height)")
-        val resizeRightAt = body.indexOf("refractionPassRight.resize(width - width / 2, height)")
-        val rebindAt = body.indexOf("bindWaterRefractionMap(refractionPass.texture)")
+        val stereoResetAt = body.indexOf("stereoRefractionWidth = 0")
         assertTrue("unbinds before resize", unbindAt in 0 until resizeAt)
-        assertTrue("rebinds mono refraction target after resizing passes", rebindAt > resizeRightAt)
+        assertTrue("defers stereo target resize until stereo mode is active", stereoResetAt > resizeAt)
+        assertTrue("rebinds mono refraction target in doFrame after live pass render",
+            r.contains("refractionPass.render(renderer)") && r.contains("bindWaterRefractionMap(refractionPass.texture)"))
     }
 }

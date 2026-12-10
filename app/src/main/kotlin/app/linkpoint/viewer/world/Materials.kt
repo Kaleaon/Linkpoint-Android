@@ -145,14 +145,15 @@ class Materials(private val engine: Engine, private val context: Context) {
     val flat = load("flat")
     /** Compiled from materials/terrain.mat (shared with the web renderer, same matc version and flags). */
     val terrain = load("terrain")
-    /** Atmospheric sky dome and animated water, compiled from materials/sky.mat and water.mat (shared with the web renderer). */
-    val sky = load("sky")
-    val water = load("water")
-    /** The water surface seen from below, compiled from materials/underwater.mat (design §6, water bullet; session 249, E-4). */
-    val underwater = load("underwater")
-    /** Procedural cloud layer on the sky dome (mobile-compiled override fixes reversed-Z depth & premultiplied alpha). */
+    /** Atmospheric sky dome (mobile-compiled override fixes world-domain reversed-Z projection). */
+    val sky = MobileMaterialCompiler.loadOrCompile(engine, context, "sky", preferSourceOverAsset = true) ?: load("sky")
+    /** Animated water surface (mobile-compiled override fixes premultiplied alpha and clamped refraction UVs). */
+    val water = MobileMaterialCompiler.loadOrCompile(engine, context, "water", preferSourceOverAsset = true) ?: load("water")
+    /** Water surface seen from below (mobile-compiled override fixes premultiplied alpha output). */
+    val underwater = MobileMaterialCompiler.loadOrCompile(engine, context, "underwater", preferSourceOverAsset = true) ?: load("underwater")
+    /** Procedural cloud layer on the sky dome (mobile-compiled override fixes world-domain Z-up projection & premultiplied alpha). */
     val clouds = MobileMaterialCompiler.loadOrCompile(engine, context, "clouds", preferSourceOverAsset = true) ?: load("clouds")
-    /** Star field on the sky dome (mobile-compiled override fixes reversed-Z far-plane depth culling). */
+    /** Star field on the sky dome (mobile-compiled override fixes world-domain depth culling). */
     val stars = MobileMaterialCompiler.loadOrCompile(engine, context, "stars", preferSourceOverAsset = true) ?: load("stars")
     /** Additive pulsing 3D beacon shader compiled natively on mobile via filamat-android (cached as .filamat). */
     val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")

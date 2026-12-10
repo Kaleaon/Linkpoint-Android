@@ -58,11 +58,44 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
     }
 
+    private var terrainLightApplied = false
+    private var lastLightPosX = 0f
+    private var lastLightPosY = 0f
+    private var lastLightPosZ = 0f
+    private var lastLightColR = 0f
+    private var lastLightColG = 0f
+    private var lastLightColB = 0f
+    private var lastAmbR = 0f
+    private var lastAmbG = 0f
+    private var lastAmbB = 0f
+
     fun setLight(l: Lighting, centerX: Float, centerY: Float, centerZ: Float) {
         // The material lights from a point; put it far away along the sun direction.
-        instance.setParameter("uLightPos", centerX + l.lightDir[0] * 5000f, centerY + l.lightDir[1] * 5000f, centerZ + l.lightDir[2] * 5000f)
-        instance.setParameter("uLightColor", l.lightColor[0], l.lightColor[1], l.lightColor[2])
-        instance.setParameter("uAmbientColor", l.ambient[0], l.ambient[1], l.ambient[2])
+        val lx = centerX + l.lightDir[0] * 5000f
+        val ly = centerY + l.lightDir[1] * 5000f
+        val lz = centerZ + l.lightDir[2] * 5000f
+        val cr = l.lightColor[0]; val cg = l.lightColor[1]; val cb = l.lightColor[2]
+        val ar = l.ambient[0]; val ag = l.ambient[1]; val ab = l.ambient[2]
+        if (terrainLightApplied &&
+            kotlin.math.abs(lx - lastLightPosX) < 1f &&
+            kotlin.math.abs(ly - lastLightPosY) < 1f &&
+            kotlin.math.abs(lz - lastLightPosZ) < 1f &&
+            kotlin.math.abs(cr - lastLightColR) < 1e-4f &&
+            kotlin.math.abs(cg - lastLightColG) < 1e-4f &&
+            kotlin.math.abs(cb - lastLightColB) < 1e-4f &&
+            kotlin.math.abs(ar - lastAmbR) < 1e-4f &&
+            kotlin.math.abs(ag - lastAmbG) < 1e-4f &&
+            kotlin.math.abs(ab - lastAmbB) < 1e-4f
+        ) {
+            return
+        }
+        terrainLightApplied = true
+        lastLightPosX = lx; lastLightPosY = ly; lastLightPosZ = lz
+        lastLightColR = cr; lastLightColG = cg; lastLightColB = cb
+        lastAmbR = ar; lastAmbG = ag; lastAmbB = ab
+        instance.setParameter("uLightPos", lx, ly, lz)
+        instance.setParameter("uLightColor", cr, cg, cb)
+        instance.setParameter("uAmbientColor", ar, ag, ab)
     }
 
     /** Bind the four detail textures as they finish downloading; until then each layer shows its fallback colour. */

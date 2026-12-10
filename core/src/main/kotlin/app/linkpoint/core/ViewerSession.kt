@@ -5917,7 +5917,7 @@ class ViewerSession(
         up: Int = 0,
         yaw: Float = bodyYaw,
         fly: Boolean = false,
-        fast: Boolean = true,
+        fast: Boolean = false,
         turn: Int = 0,
         mouselook: Boolean = false,
         fromAutoPilot: Boolean = false,
@@ -5933,8 +5933,13 @@ class ViewerSession(
         else if (turn < 0) f = f or AgentControl.TURN_RIGHT or AgentControl.YAW_NEG
         if (fly) f = f or AgentControl.FLY
         if (mouselook) f = f or AgentControl.MOUSELOOK
-        val runActive = (fast || _alwaysRun.value) && (forward != 0 || strafe != 0)
-        if (runActive) f = f or AgentControl.FAST_AT or AgentControl.ALWAYS_RUN
+        val fastRequested = fast || _alwaysRun.value
+        val runActive = fastRequested && (forward != 0 || strafe != 0)
+        if (fastRequested) {
+            if (forward != 0) f = f or AgentControl.FAST_AT
+            if (strafe != 0) f = f or AgentControl.FAST_LEFT
+            if (fly && up != 0) f = f or AgentControl.FAST_UP
+        }
         controlFlags = f
         bodyYaw = yaw
         _locomotion.value = AoLocomotionState(

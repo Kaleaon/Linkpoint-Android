@@ -437,10 +437,17 @@ object AgentControl {
     const val FAST_UP = 0x1000L
     const val FLY = 0x2000L
     const val STOP = 0x4000L
+    const val FINISH_ANIM = 0x8000L
     const val STAND_UP = 0x10000L
     const val SIT_ON_GROUND = 0x20000L
     const val MOUSELOOK = 0x40000L
-    const val ALWAYS_RUN = 0x80000L
+    /** Brief forward nudge (1 << 19). Note: Always-Run is toggled via Msg.SetAlwaysRun (Low 88), not a ControlFlags bit. */
+    const val NUDGE_AT_POS = 0x80000L
+    const val NUDGE_AT_NEG = 0x100000L
+    const val NUDGE_LEFT_POS = 0x200000L
+    const val NUDGE_LEFT_NEG = 0x400000L
+    const val NUDGE_UP_POS = 0x800000L
+    const val NUDGE_UP_NEG = 0x1000000L
     const val TURN_LEFT = 0x2000000L
     const val TURN_RIGHT = 0x4000000L
     const val AWAY = 0x8000000L

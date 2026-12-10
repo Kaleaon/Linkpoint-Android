@@ -1,20 +1,119 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Active camera control mode in the 3D world viewport. */
 enum class CameraMode(val label: String) {
-    /** Third-person orbit around the avatar (classic Second Life default). */
-    ORBIT("Orbit"),
-    /** First-person view from the avatar's head with reticle targeting. */
+    /** Third-person movement mode locked behind the avatar's head; turning the camera turns the avatar. */
+    ORBIT("Follow"),
+    /** First-person view from the avatar's head with reticle targeting; turning the camera turns the avatar. */
     MOUSELOOK("Mouselook"),
-    /** Orbiting around a chosen world point or selected object/avatar. */
-    FOCUS("Focus"),
-    /** Free-flying camera offset decoupled from the avatar until reset. */
-    FREE_PAN("Free Pan"),
+    /** Camera-only orbit around the avatar or a focused world point without moving or turning the avatar. */
+    FOCUS("Free Orbit"),
+    /** Camera-only free pan decoupled from the avatar; dragging pans the camera without moving the avatar. */
+    FREE_PAN("Camera Pan"),
+    ;
+
+    /** True when turning the camera should turn the avatar's facing heading in lockstep. */
+    val couplesAvatarHeading: Boolean
+        get() = this == ORBIT || this == MOUSELOOK
 }
+
+/** Deterministic camera angle presets relative to the avatar's current facing yaw. */
+enum class CameraSnapPreset(
+    val label: String,
+    val yawOffsetRad: Float,
+    val pitchRad: Float,
+    val distanceMeters: Float,
+    val decouplesAvatar: Boolean,
+) {
+    BEHIND(
+        label = "Behind",
+        yawOffsetRad = 0f,
+        pitchRad = CameraRig.DEFAULT_PITCH,
+        distanceMeters = CameraRig.DEFAULT_DISTANCE,
+        decouplesAvatar = false,
+    ),
+    SHOULDER(
+        label = "Shoulder",
+        yawOffsetRad = 0.24f,
+        pitchRad = 0.18f,
+        distanceMeters = 3.2f,
+        decouplesAvatar = false,
+    ),
+    FRONT(
+        label = "Front",
+        yawOffsetRad = PI.toFloat(),
+        pitchRad = 0.14f,
+        distanceMeters = 3.8f,
+        decouplesAvatar = true,
+    ),
+    LEFT(
+        label = "Left",
+        yawOffsetRad = (PI / 2.0).toFloat(),
+        pitchRad = 0.18f,
+        distanceMeters = 4.6f,
+        decouplesAvatar = true,
+    ),
+    RIGHT(
+        label = "Right",
+        yawOffsetRad = -(PI / 2.0).toFloat(),
+        pitchRad = 0.18f,
+        distanceMeters = 4.6f,
+        decouplesAvatar = true,
+    ),
+    OVERHEAD(
+        label = "Overhead",
+        yawOffsetRad = 0f,
+        pitchRad = 1.15f,
+        distanceMeters = 12.0f,
+        decouplesAvatar = false,
+    ),
+}
+
+/** User-saved camera snap angle relative to the avatar's facing heading. */
+data class CameraSnapAngle(
+    val yawOffsetRad: Float,
+    val pitchRad: Float,
+    val distanceMeters: Float,
+    val decouplesAvatar: Boolean,
+) {
+    fun serialize(): String =
+        "$yawOffsetRad|$pitchRad|$distanceMeters|${if (decouplesAvatar) 1 else 0}"
+
+    companion object {
+        fun parse(raw: String?): CameraSnapAngle? {
+            if (raw.isNullOrBlank()) return null
+            val parts = raw.trim().split('|')
+            if (parts.size != 4) return null
+            val yawOffset = parts[0].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val pitch = parts[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val dist = parts[2].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val decouples = when (parts[3]) {
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> return null
+            }
+            return CameraSnapAngle(
+                yawOffsetRad = CameraRig.wrapAngle(yawOffset),
+                pitchRad = pitch.coerceIn(-0.45f, 1.42f),
+                distanceMeters = dist.coerceIn(CameraRig.MIN_DISTANCE, CameraRig.MAX_DISTANCE),
+                decouplesAvatar = decouples,
+            )
+        }
+    }
+}
+
+/** Pure decision output describing whether and how a frame should dispatch avatar movement/turning. */
+data class CameraMovementStep(
+    val shouldDispatch: Boolean,
+    val avatarYaw: Float,
+    val effectiveTurn: Int,
+)
 
 /** Saved camera preset bookmark for Phototools. */
 data class CameraBookmark(
@@ -52,38 +151,59 @@ data class CameraPose(
  * Unified multi-mode, stereo-ready, and 360°-cubemap-ready camera rig.
  *
  * Keeps all camera math pure Kotlin and unit-testable, powering:
- * - Orbit / Mouselook / Focus-on-Object / Free-Pan controls (touch, keyboard, gamepad)
+ * - Follow (locked behind avatar head, coupled turning), Mouselook, Free Orbit, and Camera Pan
+ * - Deterministic relative snap-angle presets + user-saved custom angle + reset to default
  * - 6-face cubemap poses for 360° equirectangular snapshots
  * - Dual-eye stereo left/right poses for OpenXR preparation
  */
 class CameraRig {
     var mode: CameraMode = CameraMode.ORBIT
     var yaw: Float = 0f
-    var pitch: Float = 0.32f
-    var distance: Float = 7.5f
+    var pitch: Float = DEFAULT_PITCH
+    var distance: Float = DEFAULT_DISTANCE
     var fovDegrees: Float = 60f
     var focusTarget: Vec3? = null
     var freeOffset: Vec3 = Vec3.ZERO
+    /** Relative yaw offset maintained while in coupled follow mode (0f = directly behind avatar head). */
+    var lockedYawOffset: Float = 0f
     var stereo: StereoConfig = StereoConfig()
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
-        yaw += deltaYaw
+        yaw = wrapAngle(yaw + deltaYaw)
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
         pitch = (pitch + deltaPitch).coerceIn(minPitch, maxPitch)
+    }
+
+    /**
+     * Handle a single-finger viewport drag gesture according to the active [mode]:
+     * - [CameraMode.FREE_PAN]: pans the camera smoothly without changing yaw or turning the avatar.
+     * - [CameraMode.FOCUS]: orbits the camera around the avatar/target without turning the avatar.
+     * - [CameraMode.ORBIT] / [CameraMode.MOUSELOOK]: turns camera yaw & pitch (which turns the avatar).
+     */
+    fun handleTouchDrag(deltaXPx: Float, deltaYPx: Float) {
+        if (deltaXPx == 0f && deltaYPx == 0f) return
+        if (mode == CameraMode.FREE_PAN) {
+            val panScale = (distance * 0.0022f).coerceIn(0.006f, 0.09f)
+            pan(deltaRight = -deltaXPx * panScale, deltaUp = deltaYPx * panScale)
+        } else {
+            orbit(deltaYaw = -deltaXPx * 0.006f, deltaPitch = deltaYPx * 0.004f)
+        }
     }
 
     fun zoom(deltaMeters: Float) {
         if (mode == CameraMode.MOUSELOOK) {
             if (deltaMeters > 0.2f) {
                 mode = CameraMode.ORBIT
+                lockedYawOffset = 0f
                 distance = 2.5f
             }
             return
         }
         distance = (distance + deltaMeters).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
-        if (distance <= MIN_DISTANCE + 0.05f && deltaMeters < 0f) {
+        if (distance <= MIN_DISTANCE + 0.05f && deltaMeters < 0f && mode == CameraMode.ORBIT) {
             mode = CameraMode.MOUSELOOK
+            lockedYawOffset = 0f
         }
     }
 
@@ -107,42 +227,144 @@ class CameraRig {
         distance = focusDistance.coerceIn(1.2f, 48f)
     }
 
-    fun toggleMouselook() {
-        if (mode == CameraMode.MOUSELOOK) {
-            mode = CameraMode.ORBIT
-            distance = distance.coerceAtLeast(4.5f)
-            pitch = pitch.coerceIn(-0.45f, 1.42f)
-        } else {
-            mode = CameraMode.MOUSELOOK
-            pitch = pitch.coerceIn(-1.2f, 1.2f)
-        }
+    /** Switch to movement follow mode locked directly behind the avatar's head. */
+    fun enterMovementFollow(avatarYaw: Float) {
+        mode = CameraMode.ORBIT
+        focusTarget = null
+        freeOffset = Vec3.ZERO
+        lockedYawOffset = 0f
+        yaw = wrapAngle(avatarYaw)
     }
 
-    fun cycleMode() {
-        mode = when (mode) {
-            CameraMode.ORBIT -> CameraMode.MOUSELOOK
-            CameraMode.MOUSELOOK -> CameraMode.FREE_PAN
-            CameraMode.FREE_PAN -> CameraMode.ORBIT
-            CameraMode.FOCUS -> CameraMode.ORBIT
-        }
-        if (mode == CameraMode.ORBIT) {
+    /** Switch to camera-only free orbit around the avatar without moving or turning the avatar. */
+    fun enterCameraOnlyOrbit() {
+        mode = CameraMode.FOCUS
+        focusTarget = null
+        freeOffset = Vec3.ZERO
+    }
+
+    /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
+    fun enterCameraOnlyPan() {
+        if (mode != CameraMode.FREE_PAN) {
+            mode = CameraMode.FREE_PAN
             focusTarget = null
             freeOffset = Vec3.ZERO
         }
     }
 
+    fun toggleMouselook() {
+        if (mode == CameraMode.MOUSELOOK) {
+            mode = CameraMode.ORBIT
+            lockedYawOffset = 0f
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            distance = distance.coerceAtLeast(4.5f)
+            pitch = pitch.coerceIn(-0.45f, 1.42f)
+        } else {
+            mode = CameraMode.MOUSELOOK
+            lockedYawOffset = 0f
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            pitch = pitch.coerceIn(-1.2f, 1.2f)
+        }
+    }
+
+    fun cycleMode(avatarYaw: Float? = null) {
+        mode = when (mode) {
+            CameraMode.ORBIT -> CameraMode.FOCUS
+            CameraMode.FOCUS -> CameraMode.FREE_PAN
+            CameraMode.FREE_PAN -> CameraMode.MOUSELOOK
+            CameraMode.MOUSELOOK -> CameraMode.ORBIT
+        }
+        when (mode) {
+            CameraMode.ORBIT -> {
+                focusTarget = null
+                freeOffset = Vec3.ZERO
+                lockedYawOffset = 0f
+                if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+            }
+            CameraMode.MOUSELOOK -> {
+                focusTarget = null
+                freeOffset = Vec3.ZERO
+                lockedYawOffset = 0f
+                if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+                pitch = pitch.coerceIn(-1.2f, 1.2f)
+            }
+            CameraMode.FOCUS -> {
+                focusTarget = null
+                freeOffset = Vec3.ZERO
+            }
+            CameraMode.FREE_PAN -> {
+                focusTarget = null
+                freeOffset = Vec3.ZERO
+            }
+        }
+    }
+
+    /** Snap camera cleanly to a preset angle relative to [avatarYaw] without cumulative drift. */
+    fun snapToPreset(preset: CameraSnapPreset, avatarYaw: Float) {
+        focusTarget = null
+        freeOffset = Vec3.ZERO
+        if (preset.decouplesAvatar) {
+            mode = CameraMode.FOCUS
+            lockedYawOffset = 0f
+        } else {
+            mode = CameraMode.ORBIT
+            lockedYawOffset = preset.yawOffsetRad
+        }
+        yaw = wrapAngle(avatarYaw + preset.yawOffsetRad)
+        pitch = preset.pitchRad.coerceIn(-0.45f, 1.42f)
+        distance = preset.distanceMeters.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+    }
+
+    /** Snap camera to a user-saved custom angle relative to [avatarYaw]. */
+    fun snapToCustomAngle(angle: CameraSnapAngle, avatarYaw: Float) {
+        focusTarget = null
+        freeOffset = Vec3.ZERO
+        if (angle.decouplesAvatar) {
+            mode = CameraMode.FOCUS
+            lockedYawOffset = 0f
+        } else {
+            mode = CameraMode.ORBIT
+            lockedYawOffset = wrapAngle(angle.yawOffsetRad)
+        }
+        yaw = wrapAngle(avatarYaw + angle.yawOffsetRad)
+        pitch = angle.pitchRad.coerceIn(-0.45f, 1.42f)
+        distance = angle.distanceMeters.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+    }
+
+    /** Capture the current camera angle relative to [avatarYaw] so the user can snap back to it later. */
+    fun captureCustomAngle(avatarYaw: Float): CameraSnapAngle = CameraSnapAngle(
+        yawOffsetRad = wrapAngle(yaw - avatarYaw),
+        pitchRad = pitch.coerceIn(-0.45f, 1.42f),
+        distanceMeters = distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE),
+        decouplesAvatar = !mode.couplesAvatarHeading,
+    )
+
+    /**
+     * Resolve the avatar's target facing heading for movement updates:
+     * - Coupled modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]): follows camera yaw minus [lockedYawOffset].
+     * - Camera-only modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]): leaves [currentAvatarYaw] untouched.
+     */
+    fun avatarHeadingForMovement(currentAvatarYaw: Float): Float =
+        if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
+
     fun resetToDefault(avatarYaw: Float? = null) {
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
-        distance = 7.5f
-        pitch = 0.32f
-        if (avatarYaw != null) yaw = avatarYaw
+        lockedYawOffset = 0f
+        distance = DEFAULT_DISTANCE
+        pitch = DEFAULT_PITCH
+        if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
     }
 
     fun applyBookmark(b: CameraBookmark) {
         mode = b.mode
-        yaw = b.yaw
+        focusTarget = null
+        freeOffset = Vec3.ZERO
+        lockedYawOffset = 0f
+        yaw = wrapAngle(b.yaw)
         pitch = b.pitch
         distance = b.distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
         fovDegrees = b.fovDegrees.coerceIn(25f, 110f)
@@ -215,8 +437,74 @@ class CameraRig {
     companion object {
         const val MIN_DISTANCE = 1.2f
         const val MAX_DISTANCE = 64f
+        const val DEFAULT_DISTANCE = 7.5f
+        const val DEFAULT_PITCH = 0.32f
 
-        private operator fun Vec3.times(s: Float) = Vec3(x * s, y * s, z * s)
+        /** Wrap an angle in radians into `(-PI, PI]`. */
+        fun wrapAngle(radians: Float): Float {
+            if (!radians.isFinite()) return 0f
+            val twoPi = (2.0 * PI).toFloat()
+            var a = (radians + PI.toFloat()) % twoPi
+            if (a < 0f) a += twoPi
+            return a - PI.toFloat()
+        }
+
+        /**
+         * Pure movement-dispatch decision for one control tick.
+         *
+         * Guarantees:
+         * 1. In coupled movement modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]), turning the
+         *    camera rotates the avatar's [avatarYaw] and emits a turn flag (`+1` / `-1`) while
+         *    the heading is changing so Second Life / OpenSim simulators immediately rotate the
+         *    avatar body even when standing still.
+         * 2. In camera-only modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]), camera panning or
+         *    orbiting NEVER alters [avatarYaw] and NEVER dispatches movement/turn updates unless
+         *    explicit locomotion controls ([hasMovementInput]) are pressed.
+         */
+        fun resolveMovementStep(
+            mode: CameraMode,
+            cameraYaw: Float,
+            lockedYawOffset: Float,
+            currentAvatarYaw: Float,
+            lastDispatchedAvatarYaw: Float,
+            hasMovementInput: Boolean,
+            explicitTurn: Int,
+            stateChanged: Boolean,
+            moveRefreshDue: Boolean,
+            autoPilotIdle: Boolean,
+            cameraTurnPulseActive: Boolean,
+        ): CameraMovementStep {
+            val coupled = mode.couplesAvatarHeading
+            val targetAvatarYaw = if (coupled) {
+                wrapAngle(cameraYaw - lockedYawOffset)
+            } else {
+                wrapAngle(currentAvatarYaw)
+            }
+            val yawDelta = wrapAngle(targetAvatarYaw - lastDispatchedAvatarYaw)
+            val yawThreshold = if (hasMovementInput) 0.02f else 0.03f
+            val avatarYawChanged = coupled && abs(yawDelta) > yawThreshold
+
+            val effectiveTurn = when {
+                explicitTurn != 0 -> explicitTurn
+                avatarYawChanged && autoPilotIdle -> if (yawDelta > 0f) 1 else -1
+                else -> 0
+            }
+
+            // When a camera-driven turn pulse finishes, dispatch one clean turn=0 frame so the
+            // simulator stops spinning the avatar and locks onto the final bodyYaw.
+            val turnSettled = !avatarYawChanged && !hasMovementInput && cameraTurnPulseActive
+            val shouldDispatch = stateChanged ||
+                (hasMovementInput && (moveRefreshDue || avatarYawChanged)) ||
+                (avatarYawChanged && autoPilotIdle) ||
+                turnSettled
+
+            return CameraMovementStep(
+                shouldDispatch = shouldDispatch,
+                avatarYaw = targetAvatarYaw,
+                effectiveTurn = effectiveTurn,
+            )
+        }
+
         private fun cross(a: Vec3, b: Vec3) = Vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
         private fun normalize(v: Vec3): Vec3 {
             val l = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)

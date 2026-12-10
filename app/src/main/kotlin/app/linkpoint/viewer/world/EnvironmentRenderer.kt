@@ -15,6 +15,7 @@ import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.WaterPrimRefraction
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
@@ -67,6 +68,13 @@ class EnvironmentRenderer(
     private val underwaterMi: MaterialInstance = materials.underwater.createInstance()
     /** Whether the water entity currently shows the underwater variant. */
     private var waterUnderwater = false
+    private var lastRegionWaterHeight = 20f
+
+    /** True when the camera eye is currently below the region water surface. */
+    val isEyeUnderwater: Boolean get() = waterUnderwater
+
+    /** Most recently synced region water elevation in meters. */
+    val currentRegionWaterHeight: Float get() = lastRegionWaterHeight
     private val cloudMi: MaterialInstance = materials.clouds.createInstance()
     private val starsMi: MaterialInstance = materials.stars.createInstance()
     private val auroraSkyMi: MaterialInstance? = materials.auroraSky?.createInstance()
@@ -303,6 +311,16 @@ class EnvironmentRenderer(
         // See bindRefractionMap() for the bind policy.
         waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
         waterMi.setParameter("uUseRefraction", 0f)
+        waterMi.setParameter("uRefractionOffset", 0f)
+        waterMi.setParameter("uRefractionEta", 0f)
+        waterMi.setParameter("uRefractionDispersion", 0f)
+        waterMi.setParameter("uRefractionDepth", 1f)
+        waterMi.setParameter("uDynamicWaves", 1f)
+        waterMi.setParameter("uTurbulence", 0f)
+        waterMi.setParameter("uCaustics", 0f)
+        waterMi.setParameter("uDisplacerCount", 0f)
+        underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
+        underwaterMi.setParameter("uVolumetric", 0f)
         // Cloud noise samplers (design §6, clouds): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
         // them. See bindCloudNoise() for the bind policy.
@@ -346,7 +364,7 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, skyMi)
-            .culling(false).priority(0).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_SKY).castShadows(false).receiveShadows(false).build(engine, e)
         if (skyLayerVisible) {
             scene.addEntity(e)
             skyInScene = true
@@ -374,7 +392,7 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, cloudMi)
-            .culling(false).priority(2).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_CLOUDS).castShadows(false).receiveShadows(false).build(engine, e)
         cloudEntity = e; cloudVb = vb; cloudIb = ib
     }
 
@@ -406,7 +424,7 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, quads.indices.size).material(0, starsMi)
-            .culling(false).priority(1).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false).build(engine, e)
         starEntity = e; starVb = vb; starIb = ib
     }
 
@@ -424,7 +442,7 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(128f, 128f, 0f, 1536f, 1536f, 1f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, waterMi)
-            .culling(false).castShadows(false).receiveShadows(false)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // region water never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
@@ -449,44 +467,34 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
-            .culling(false).priority(1).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false).build(engine, e)
         auroraSkyEntity = e; auroraSkyVb = vb; auroraSkyIb = ib
     }
 
     private fun buildGodRays() {
         val mi = godRaysMi ?: return
-        val positions = floatArrayOf(
-            -1f, -1f, 0f,
-            1f, -1f, 0f,
-            1f, 1f, 0f,
-            -1f, 1f, 0f,
-        )
-        val uvs = floatArrayOf(
-            0f, 0f,
-            1f, 0f,
-            1f, 1f,
-            0f, 1f,
-        )
-        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(4)
+        val (verts, idx) = icosphere(2)
+        val vertexCount = verts.size / 3
+        val uvs = FloatArray(vertexCount * 2) { 0.5f }
+        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(vertexCount)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
             .attribute(VertexBuffer.VertexAttribute.UV0, 1, VertexBuffer.AttributeType.FLOAT2, 0, 8)
             .build(engine)
-        val pBuf = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
-            .also { b -> positions.forEach { b.putFloat(it) }; b.flip() }
+        val pBuf = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder())
+            .also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
         val uBuf = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
             .also { b -> uvs.forEach { b.putFloat(it) }; b.flip() }
         vb.setBufferAt(engine, 0, pBuf)
         vb.setBufferAt(engine, 1, uBuf)
-        val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        val iBuf = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
-        for (idx in shortArrayOf(0, 1, 2, 0, 2, 3)) iBuf.putShort(idx)
-        iBuf.flip()
+        val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+        val iBuf = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder())
+            .also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
         ib.setBuffer(engine, iBuf)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, mi)
-            .culling(false).priority(7).castShadows(false).receiveShadows(false)
-            // Keep screen-space god rays out of the refraction pass.
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_GOD_RAYS).castShadows(false).receiveShadows(false)
+            // Keep sky god rays out of the refraction pass.
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, e)
         godRaysEntity = e; godRaysVb = vb; godRaysIb = ib
@@ -589,6 +597,7 @@ class EnvironmentRenderer(
         val am = f3(if (st.sunUp) st.sunAmbient else st.moonAmbient); waterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
         waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
         waterMi.setParameter("uTime", timeSeconds); waterMi.setParameter("uPixelAngle", pixelAngle)
+        lastRegionWaterHeight = waterHeight
         waterMi.setParameter("uWaterHeight", waterHeight)
         // Displacer cuts (Killer Frost water prims, spec §3 d/x/k): the
         // region-water cuts at this level, largest first, capped at the

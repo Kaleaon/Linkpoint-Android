@@ -7,6 +7,7 @@ import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.WaterPrimRefraction
@@ -146,6 +147,9 @@ class WaterPrimRenderer(
     )
 
     private val prims = HashMap<UUID, PrimWater>()
+
+    /** True while at least one custom water prim surface is live in the scene. */
+    val hasActiveWaterPrims: Boolean get() = prims.isNotEmpty()
 
     /**
      * Reflections cubemap currently bound to prim water's
@@ -320,7 +324,7 @@ class WaterPrimRenderer(
         val entity = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(gpuFace.bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, entry.walls.indexCount).material(0, mi)
-            .culling(false).castShadows(false).receiveShadows(false)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // walls never appear in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
@@ -387,6 +391,16 @@ class WaterPrimRenderer(
         mi.setParameter("uUseEnvironmentMap", 0f)
         val initialEnvBind = resolveEnvironmentMapBind(appliedEnvironmentMap, null)
         if (initialEnvBind.changed) applyEnvironmentMapBind(mi, initialEnvBind)
+        mi.setParameter("uDynamicWaves", 1f)
+        mi.setParameter("uTurbulence", 0f)
+        mi.setParameter("uCaustics", 0f)
+        mi.setParameter("uDisplacerCount", 0f)
+        mi.setParameter("uRefractionOffset", 0f)
+        mi.setParameter("uRefractionEta", 0f)
+        mi.setParameter("uRefractionDispersion", 0f)
+        mi.setParameter("uRefractionDepth", 1f)
+        underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
+        underwaterMi.setParameter("uVolumetric", 0f)
         // Refraction texture: a prim created after the pass produced its
         // first texture starts in the bound state; before that the white
         // placeholder + flag 0 keep the analytic path. See
@@ -397,7 +411,7 @@ class WaterPrimRenderer(
         val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
         RenderableManager.Builder(1).boundingBox(bounds)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, mi)
-            .culling(false).castShadows(false).receiveShadows(false)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // surface never appears in the behind-water target (see WaterRenderLayers).
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)

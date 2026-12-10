@@ -248,6 +248,9 @@ object LoginClient {
         return "uri:" + (listOf(region) + (if (coords.size == 3) coords else listOf("128", "128", "30"))).joinToString("&")
     }
 
+    /** Strip spaces and dashes from a typed/pasted authenticator code and cap length. */
+    fun sanitizeMfaToken(raw: String): String = raw.replace(Regex("[\\s-]+"), "").take(32)
+
     fun buildParams(req: LoginRequest): Map<String, Any?> {
         val (first, last) = parseName(req.username)
         require(req.password.isNotEmpty()) { "Enter your password" }
@@ -268,26 +271,40 @@ object LoginClient {
         params["agree_to_tos"] = req.tosAccepted
         params["read_critical"] = req.criticalRead
         params["options"] = OPTIONS
-        if (req.mfaToken.isNotBlank()) params["token"] = req.mfaToken.replace(Regex("\\s+"), "").take(32)
-        if (req.mfaHash.isNotBlank()) params["mfa_hash"] = req.mfaHash.take(256)
+        // Second Life's login service requires both `token` and `mfa_hash` string members
+        // (empty string when unused) to recognize an MFA-capable viewer and evaluate TOTP
+        // submissions. When a fresh authenticator code is provided, send an empty `mfa_hash`
+        // so a stale or expired trusted-device hash cannot override or reject the new code.
+        val cleanToken = sanitizeMfaToken(req.mfaToken)
+        val cleanHash = if (cleanToken.isNotEmpty()) "" else req.mfaHash.trim().take(256)
+        params["token"] = cleanToken
+        params["mfa_hash"] = cleanHash
         return params
     }
 
     fun describeFailure(response: Map<String, Any?>): LoginFailure {
-        val reason = response["reason"]?.toString() ?: ""
+        val reason = response["reason"]?.toString()?.trim()?.lowercase().orEmpty()
+        val errorCode = response["error_code"]?.toString()?.trim()?.lowercase().orEmpty()
         val known = REASONS[reason]
-        val gridMessage = response["message"]?.toString()
+        val gridMessage = response["message"]?.toString()?.trim()
+        val mfaRequired = reason == "mfa_challenge" ||
+            reason == "mfa_failure" ||
+            errorCode == "mfa_challenge" ||
+            errorCode == "mfa_failure"
+        val message = when {
+            reason == "critical" && known != null && !gridMessage.isNullOrBlank() ->
+                "${known.second} $gridMessage"
+            mfaRequired && known != null && !gridMessage.isNullOrBlank() && !gridMessage.equals(known.second, ignoreCase = true) ->
+                "${known.second} ($gridMessage)"
+            known != null -> known.second
+            !gridMessage.isNullOrBlank() -> gridMessage
+            else -> "Login failed"
+        }
         return LoginFailure(
             reason = reason,
-            code = known?.first ?: "login_failed",
-            mfaRequired = reason == "mfa_challenge" || reason == "mfa_failure",
-            // For a critical-message refusal the grid's own text IS the message the user must
-            // read before a retry may assert read_critical, so surface it verbatim after the label.
-            message = if (reason == "critical" && known != null && !gridMessage.isNullOrBlank()) {
-                "${known.second} $gridMessage"
-            } else {
-                known?.second ?: (gridMessage?.takeIf { it.isNotBlank() } ?: "Login failed")
-            },
+            code = known?.first ?: if (mfaRequired) "mfa_required" else "login_failed",
+            mfaRequired = mfaRequired,
+            message = message,
             gridMessage = gridMessage,
         )
     }
