@@ -2,8 +2,6 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.EnvSample
-import app.linkpoint.core.env.DynamicCubemap
-import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.WaterFog
@@ -11,10 +9,8 @@ import app.linkpoint.core.env.resolveCloudBind
 import app.linkpoint.core.env.resolveHaloRainbowBind
 import app.linkpoint.core.env.resolveStarBind
 import app.linkpoint.core.env.resolveSunMoonBind
-import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.scene.DisplacerCut
-import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -63,15 +59,11 @@ class EnvironmentRenderer(
     private val gpuTextures: GpuTextures,
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
-    private val waterMi: MaterialInstance = materials.water.createInstance()
-    /** The water surface seen from below (design §6, water bullet; session 249, E-4): the trunk port of the viewer's `gUnderWaterProgram`, swapped onto the water entity when the eye is below the plane. */
-    private val underwaterMi: MaterialInstance = materials.underwater.createInstance()
-    /** Whether the water entity currently shows the underwater variant. */
-    private var waterUnderwater = false
+    private val waterDriver = WaterMaterialDriver(engine, materials, gpuTextures)
     private var lastRegionWaterHeight = 20f
 
     /** True when the camera eye is currently below the region water surface. */
-    val isEyeUnderwater: Boolean get() = waterUnderwater
+    val isEyeUnderwater: Boolean get() = waterDriver.isUnderwater
 
     /** Most recently synced region water elevation in meters. */
     val currentRegionWaterHeight: Float get() = lastRegionWaterHeight
@@ -222,32 +214,6 @@ class EnvironmentRenderer(
      */
     private var cloudScrollDelta = doubleArrayOf(0.0, 0.0)
     private var lastCloudTimeSeconds: Float? = null
-    /** Normal-map ids currently bound to uNormalMap / uNormalMap2, so the bind
-     * only re-issues when the bound id moves (same applied-id pattern as
-     * WorldRenderer.refreshTextures). Null while the map path is off. */
-    private var appliedNormalMap: UUID? = null
-    private var appliedNormalMapTex: Texture? = null
-    private var appliedNormalMap2: UUID? = null
-    private var appliedNormalMap2Tex: Texture? = null
-    private var normalMapEnabled = false
-    /** Reflections cubemap currently bound to water.mat's uEnvironmentMap
-     * (design §6, W-3, session 209), by texture identity — the cubemap is
-     * rebuilt as a fresh Texture object when the SH fingerprint moves, so an
-     * identity check is the rebind trigger. Null while the analytic path is
-     * in use; the flag flips only on a real bind/unbind, never per sync. */
-    private var appliedEnvironmentMap: Texture? = null
-    private var environmentMapEnabled = false
-    /**
-     * Refraction texture currently bound to the region water's
-     * `uRefractionMap` (Killer Frost water prims, spec §3 R/D/P; Phase 5
-     * track, step (c)+(d)): the RefractionPass colour texture (the scene
-     * behind the water, water entities excluded). Same identity-gated
-     * pattern as [bindEnvironmentMap]; null until the first resize, so
-     * the region water keeps the analytic refracted colour until then.
-     * The flag flips only on a real bind/unbind, never per sync.
-     */
-    private var appliedRefractionMap: Texture? = null
-    private var refractionMapEnabled = false
     /**
      * Displacer cuts for the region water (Killer Frost water prims, spec §3
      * `d`/`x`/`k`; Phase 5 track, step (c)+(d)): the latest world-space cut
@@ -276,51 +242,6 @@ class EnvironmentRenderer(
         buildStars()
         if (auroraSkyMi != null) buildAuroraSky()
         if (godRaysMi != null) buildGodRays()
-        // Wave tables from the web renderer (WATER_WAVES in sky.ts).
-        waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
-        waterMi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
-        waterMi.setParameter("uAmplitude", 0.5f, 0.5f, 0.3f, 0.4f)
-        waterMi.setParameter("uDirection01", 1f, 0.3f, 0.4f, 0.75f)
-        waterMi.setParameter("uDirection23", -0.5f, 0.7f, 0.63f, -0.3f)
-        waterMi.setParameter("uNormalScale", 0.06f)
-        waterMi.setParameter("uSunUp", 1f)
-        // Dynamic waves (Killer Frost water prims, spec §3 `Y`, 0/1): the
-        // region water has no description, so it is always animated —
-        // uDynamicWaves 1, the same value the .mat declares as its
-        // default. (The .mat default cannot be confirmed from matc's
-        // reflection output, so the region instance sets it explicitly
-        // rather than relying on it; prim water sets it per sync in
-        // WaterPrimRenderer.updateUniforms.)
-        waterMi.setParameter("uDynamicWaves", 1f)
-        // Normal-map path (design §6, water normal maps): bound white until the
-        // first fetch lands; uUseNormalMap flips to 1 in update() once the
-        // current map has uploaded, and the analytic waves remain the fallback
-        // until then. See bindWaterNormalMaps() for the bind policy.
-        waterMi.setParameter("uNormalMap", materials.white, materials.sampler)
-        waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
-        waterMi.setParameter("uUseNormalMap", 0f)
-        waterMi.setParameter("uWaterBlend", 0f)
-        // Reflection env (design §6, W-3, session 209): the white cubemap
-        // placeholder until the first reflections texture binds; uUseEnvironmentMap
-        // stays 0 and the analytic atmosphereColor remains the reflection
-        // source until then. See bindEnvironmentMap() for the bind policy.
-        waterMi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
-        waterMi.setParameter("uUseEnvironmentMap", 0f)
-        // Refraction texture (Killer Frost water prims, spec §3 R/D/P):
-        // white placeholder + analytic path until the first bind lands.
-        // See bindRefractionMap() for the bind policy.
-        waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
-        waterMi.setParameter("uUseRefraction", 0f)
-        waterMi.setParameter("uRefractionOffset", 0f)
-        waterMi.setParameter("uRefractionEta", 0f)
-        waterMi.setParameter("uRefractionDispersion", 0f)
-        waterMi.setParameter("uRefractionDepth", 1f)
-        waterMi.setParameter("uDynamicWaves", 1f)
-        waterMi.setParameter("uTurbulence", 0f)
-        waterMi.setParameter("uCaustics", 0f)
-        waterMi.setParameter("uDisplacerCount", 0f)
-        underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
-        underwaterMi.setParameter("uVolumetric", 0f)
         // Cloud noise samplers (design §6, clouds): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
         // them. See bindCloudNoise() for the bind policy.
@@ -441,7 +362,7 @@ class EnvironmentRenderer(
         id.flip(); ib.setBuffer(engine, id)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(128f, 128f, 0f, 1536f, 1536f, 1f))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, waterMi)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, waterDriver.waterMi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // region water never appears in the behind-water target (see WaterRenderLayers).
@@ -580,66 +501,45 @@ class EnvironmentRenderer(
         bindCloudNoise(s)
         bindStarBloom(s, timeSeconds)
 
-        setAtmosphereUniforms(waterMi, s)
         val w = s.water
         val fog = f3(w.fogColor)
-        waterMi.setParameter("uFogColor", fog[0], fog[1], fog[2])
-        waterMi.setParameter("uFogDensity", w.fogDensity.toFloat())
-        waterMi.setParameter("uFresnelScale", w.fresnelScale.toFloat()); waterMi.setParameter("uFresnelOffset", w.fresnelOffset.toFloat())
-        val ld = f3(st.lightDirection); waterMi.setParameter("uLightDir", ld[0], ld[1], ld[2])
-        // One scene light (design §6, all-effects audit E-1): sun diffuse, moon diffuse,
-        // or black when neither body is up — lightDiffuse carries the branch.
-        val lc = f3(st.lightDiffuse); waterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
-        // Water ambient (design §6, E-6, session 259): the RAISED sunAmbient — the
-        // trunk's flat analogue of the viewer's raised amblit for water (waterF.glsl
-        // takes its ambient from calcAtmosphericVarsLinear, which re-applies the
-        // cloud-shadow raise in-shader; the exact pow/0.57 shaping is not reproduced).
-        val am = f3(if (st.sunUp) st.sunAmbient else st.moonAmbient); waterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
-        waterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
-        waterMi.setParameter("uTime", timeSeconds); waterMi.setParameter("uPixelAngle", pixelAngle)
+        val lc = f3(st.lightDiffuse)
         lastRegionWaterHeight = waterHeight
-        waterMi.setParameter("uWaterHeight", waterHeight)
-        // Displacer cuts (Killer Frost water prims, spec §3 d/x/k): the
-        // region-water cuts at this level, largest first, capped at the
-        // water.mat slots — set unconditionally every sync like the other
-        // water uniforms, so a displacer that moves or leaves takes effect
-        // on the next sync.
-        materials.applyDisplacers(waterMi, WaterPrimRender.cutsForLevel(regionDisplacers, waterHeight, DisplacerCut.REGION))
-        // Normal-map path uniforms (design §6, water normal maps): the wave
-        // directions and normal scale come from the EEP water settings, the
-        // blend factor from the day-cycle bracket (EnvSample.waterBlend).
-        waterMi.setParameter("uWaveDir1", w.wave1Direction[0].toFloat(), w.wave1Direction[1].toFloat())
-        waterMi.setParameter("uWaveDir2", w.wave2Direction[0].toFloat(), w.wave2Direction[1].toFloat())
-        val ns = f3(w.normalScale); waterMi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
-        waterMi.setParameter("uWaterBlend", s.waterBlend.toFloat())
-        bindWaterNormalMaps(s)
-
-        // PBR glint (design §6, water bullet; session 249, E-4): the
-        // effective roughness (2x the blurMultiplier setting), the probe
-        // mip level (roughness * (levels - 1)) and the WATER_SPECULAR
-        // colour (the scaled light colour) — see WaterGlint.kt.
-        val rough = WaterGlint.glintRoughness(w.blurMultiplier)
-        waterMi.setParameter("uRoughness", rough.toFloat())
-        waterMi.setParameter("uReflectionLod", WaterGlint.probeLod(rough, DynamicCubemap.levelsFor()).toFloat())
-        val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
-        waterMi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
-        // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P):
-        // the region water has no description, so the plan is the EEP
-        // water's a/b scales with the SIMPLE defaults (mode null, depth
-        // null → 1.0 m, dispersion null → 0); the eye side (camera below
-        // the region level) picks the active scale. Set unconditionally
-        // every sync like the other water uniforms; the shader only reads
-        // them while uUseRefraction is 1 (see bindRefractionMap). The
-        // underwater variant (underwater.mat) has no surface to refract
-        // through and does not consume R/D/P.
-        val refraction = WaterPrimRefraction.resolve(
-            w.scaleAbove.toFloat(), w.scaleBelow.toFloat(), null, null, null,
-            camera[2] < waterHeight,
+        val eyeBelow = WaterFog.cameraUnderWater(camera[2].toDouble(), waterHeight.toDouble())
+        val ns = f3(w.normalScale)
+        waterDriver.update(
+            entity = waterEntity,
+            sample = s,
+            camera = camera,
+            params = WaterSurfaceParams(
+                fogColorR = fog[0],
+                fogColorG = fog[1],
+                fogColorB = fog[2],
+                fogDensity = w.fogDensity.toFloat(),
+                fogModifier = w.fogMod,
+                fresnelScale = w.fresnelScale.toFloat(),
+                fresnelOffset = w.fresnelOffset.toFloat(),
+                timeSeconds = timeSeconds,
+                pixelAngle = pixelAngle,
+                waterHeight = waterHeight,
+                waveDir1X = w.wave1Direction[0].toFloat(),
+                waveDir1Y = w.wave1Direction[1].toFloat(),
+                waveDir2X = w.wave2Direction[0].toFloat(),
+                waveDir2Y = w.wave2Direction[1].toFloat(),
+                normalScaleMapX = ns[0],
+                normalScaleMapY = ns[1],
+                normalScaleMapZ = ns[2],
+                normalMapCurrent = w.normalMap,
+                normalMapNext = s.waterNext.normalMap,
+                waterBlend = s.waterBlend.toFloat(),
+                blurMultiplier = w.blurMultiplier,
+                refractionAbove = w.scaleAbove.toFloat(),
+                refractionBelow = w.scaleBelow.toFloat(),
+                displacers = regionDisplacers,
+                displacerTarget = DisplacerCut.REGION,
+            ),
+            wantUnderwater = eyeBelow,
         )
-        waterMi.setParameter("uRefractionOffset", refraction.offsetScale)
-        waterMi.setParameter("uRefractionEta", refraction.eta ?: 0f)
-        waterMi.setParameter("uRefractionDispersion", refraction.dispersion)
-        waterMi.setParameter("uRefractionDepth", refraction.depthMeters)
 
         // Surfaces are lit by the one scene light (design §6, all-effects audit E-1):
         // lightDirection is sun / moon / straight down, lightDiffuse sun / moon / black.
@@ -660,30 +560,9 @@ class EnvironmentRenderer(
         // `LLSettingsVOWater::applySpecial` (`llsettingsvo.cpp:1130-1131`) —
         // and the eye position itself is pushed per frame by `refog`, so the
         // fog tracks the live camera rather than the ~1/s sync cadence.
-        val eyeBelow = WaterFog.cameraUnderWater(camera[2].toDouble(), waterHeight.toDouble())
         lighting.fogColor = f3(w.fogColor)
         val modifiedFogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow)
         lighting.fogDensity = modifiedFogDensity.toFloat()
-        // gUnderWaterProgram variant (design §6, water bullet; session 249,
-        // E-4): the water entity swaps material instances when the eye
-        // crosses the plane — the viewer's pool selects
-        // &gUnderWaterProgram vs &gWaterProgram per frame; the trunk swaps
-        // at the ~1/s sync cadence. The underwater uniforms ride every
-        // sync so the swap never shows stale values.
-        underwaterMi.setParameter("uFogColor", fog[0], fog[1], fog[2])
-        underwaterMi.setParameter("uFogDensity", modifiedFogDensity.toFloat())
-        underwaterMi.setParameter("uFogKS", WaterFog.waterFogKS(st.lightDirection[2]).toFloat())
-        underwaterMi.setParameter("uWaterHeight", waterHeight)
-        underwaterMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
-        underwaterMi.setParameter("uSurfaceAmbient", am[0], am[1], am[2])
-        underwaterMi.setParameter("uLightColor", lc[0], lc[1], lc[2])
-        if (eyeBelow != waterUnderwater) {
-            val waterInst = engine.renderableManager.getInstance(waterEntity)
-            if (waterInst != 0) {
-                engine.renderableManager.setMaterialInstanceAt(waterInst, 0, if (eyeBelow) underwaterMi else waterMi)
-            }
-            waterUnderwater = eyeBelow
-        }
         lighting.fogKS = WaterFog.waterFogKS(st.lightDirection[2]).toFloat()
         lighting.waterHeight = waterHeight
         // The clear colour behind everything, for pixels the dome does not cover: the horizon colour.
@@ -692,105 +571,17 @@ class EnvironmentRenderer(
     }
 
     /**
-     * Fetch + bind the water normal maps (design §6, water normal maps — fetch
-     * + bind, session 202). Runs at most once per second (syncEnvironment's
-     * throttle); [GpuTextures.get] returns null while a map is still
-     * downloading or has failed, and retries on the next sync, like the
-     * refreshTextures pattern — a failed map retries every sync, no back-off
-     * built. The bind itself follows [resolveWaterNormalBind]: the current map
-     * must be uploaded before the map path turns on, and while the next map is
-     * still downloading the current map is bound to both slots. Applied ids are
-     * tracked so a bind re-issues only when the bound id moves; a move to a
-     * not-yet-downloaded current map turns the path back off until it lands.
-     */
-    private fun bindWaterNormalMaps(s: EnvSample) {
-        val cur = gpuTextures.get(s.water.normalMap)
-        val nxt = if (s.waterNext.normalMap != s.water.normalMap) gpuTextures.get(s.waterNext.normalMap) else cur
-        val bind = resolveWaterNormalBind(s.water.normalMap, s.waterNext.normalMap, cur != null, nxt != null)
-        if (bind.useNormalMap) {
-            val curTex = cur!!.texture
-            val nxtTex = (nxt ?: cur).texture
-            if (appliedNormalMap != bind.currentId || appliedNormalMapTex !== curTex) {
-                waterMi.setParameter("uNormalMap", curTex, materials.sampler)
-                appliedNormalMap = bind.currentId
-                appliedNormalMapTex = curTex
-            }
-            if (appliedNormalMap2 != bind.nextId || appliedNormalMap2Tex !== nxtTex) {
-                waterMi.setParameter("uNormalMap2", nxtTex, materials.sampler)
-                appliedNormalMap2 = bind.nextId
-                appliedNormalMap2Tex = nxtTex
-            }
-            if (!normalMapEnabled) { waterMi.setParameter("uUseNormalMap", 1f); normalMapEnabled = true }
-        } else if (normalMapEnabled) {
-            waterMi.setParameter("uNormalMap", materials.white, materials.sampler)
-            waterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
-            waterMi.setParameter("uUseNormalMap", 0f)
-            normalMapEnabled = false
-            appliedNormalMap = null; appliedNormalMapTex = null
-            appliedNormalMap2 = null; appliedNormalMap2Tex = null
-        }
-    }
-
-    /**
-     * Fetch + bind the cloud noise textures (design §6, clouds — fetch + bind,
-     * session 207). Runs at most once per second (syncEnvironment's throttle);
-     * [GpuTextures.get] returns null while a map is still downloading or has
-     * failed, and retries on the next sync, like the refreshTextures pattern —
-     * a failed map retries every sync, no back-off built. The bind itself
-     * follows [resolveCloudBind]: the current map must be uploaded before the
-     * layer turns on, and while the next map is still downloading the current
-     * map is bound to both slots. Applied ids are tracked so a bind re-issues
-     * only when the bound id moves; a move to a not-yet-downloaded current map
-     * takes the renderable back out of the scene until it lands.
-     */
-    /**
-     * Bind the reflections cubemap into water.mat (design §6, W-3, session 209
-     * — the class2 single-`environmentMap` form). The caller is
-     * WorldRenderer.syncEnvironment, after the reflections rebuild in the same
-     * sync: [texture] is `ReflectionsManager.reflections`, or null when the
-     * cubemap was torn down (dynamic-sky IBL flag off) or never built (format
-     * unsupported). A null bind restores the white placeholder and flips the
-     * flag back to 0, so the analytic path resumes. Rebinds only when the
-     * texture identity moves — the cubemap rebuilds as a fresh Texture object
-     * when the SH fingerprint moves, and the same object is passed every sync
-     * in between. The water therefore uses the previous sync's cubemap for
-     * one sync after a rebuild (update() already ran) and the analytic path
-     * on the first sync — the same sky either way, no pop.
+     * Bind the reflections cubemap into the region water via [WaterMaterialDriver].
      */
     fun bindEnvironmentMap(texture: Texture?) {
-        if (texture === appliedEnvironmentMap) return
-        if (texture != null) {
-            waterMi.setParameter("uEnvironmentMap", texture, materials.sampler)
-            if (!environmentMapEnabled) { waterMi.setParameter("uUseEnvironmentMap", 1f); environmentMapEnabled = true }
-        } else if (environmentMapEnabled) {
-            waterMi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
-            waterMi.setParameter("uUseEnvironmentMap", 0f)
-            environmentMapEnabled = false
-        }
-        appliedEnvironmentMap = texture
+        waterDriver.bindEnvironmentMap(texture)
     }
 
     /**
-     * Bind the refraction texture into the region water instance
-     * (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step
-     * (c)+(d)). The caller is [WorldRenderer.syncEnvironment], beside
-     * the cubemap bind, so both water kinds always see the same texture:
-     * [texture] is `RefractionPass.texture`, or null before the first
-     * resize. A null bind leaves the analytic path in place (the flag
-     * stays 0, so the texture is never read). Rebinds only when the
-     * texture identity moves.
+     * Bind the refraction texture into the region water via [WaterMaterialDriver].
      */
     fun bindRefractionMap(texture: Texture?) {
-        if (texture === appliedRefractionMap) return
-        if (texture != null) {
-            waterMi.setParameter("uRefractionMap", texture, materials.clampLinearSampler)
-            if (!refractionMapEnabled) { waterMi.setParameter("uUseRefraction", 1f); refractionMapEnabled = true }
-        } else if (refractionMapEnabled) {
-            waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
-            waterMi.setParameter("uUseRefraction", 0f)
-            refractionMapEnabled = false
-        }
-        appliedRefractionMap = texture
+        waterDriver.bindRefractionMap(texture)
     }
 
     private fun bindCloudNoise(s: EnvSample) {
@@ -1017,22 +808,7 @@ class EnvironmentRenderer(
     /** Rebind or safely unbind any environment sampler referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         val target = replacement ?: materials.white
-        if (appliedNormalMapTex === oldTexture || appliedNormalMap2Tex === oldTexture) {
-            if (appliedNormalMapTex === oldTexture) {
-                waterMi.setParameter("uNormalMap", target, materials.sampler)
-                appliedNormalMapTex = replacement
-                if (replacement == null) appliedNormalMap = null
-            }
-            if (appliedNormalMap2Tex === oldTexture) {
-                waterMi.setParameter("uNormalMap2", target, materials.sampler)
-                appliedNormalMap2Tex = replacement
-                if (replacement == null) appliedNormalMap2 = null
-            }
-            if (replacement == null && normalMapEnabled) {
-                waterMi.setParameter("uUseNormalMap", 0f)
-                normalMapEnabled = false
-            }
-        }
+        waterDriver.onBeforeDestroyTexture(oldTexture, replacement)
         if (appliedCloudNoiseTex === oldTexture || appliedCloudNoiseNextTex === oldTexture) {
             if (appliedCloudNoiseTex === oldTexture) {
                 cloudMi.setParameter("uCloudNoise", target, materials.sampler)
@@ -1142,7 +918,7 @@ class EnvironmentRenderer(
         starVb?.let { engine.destroyVertexBuffer(it) }; starIb?.let { engine.destroyIndexBuffer(it) }
         auroraSkyVb?.let { engine.destroyVertexBuffer(it) }; auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
         godRaysVb?.let { engine.destroyVertexBuffer(it) }; godRaysIb?.let { engine.destroyIndexBuffer(it) }
-        engine.destroyMaterialInstance(skyMi); engine.destroyMaterialInstance(waterMi); engine.destroyMaterialInstance(underwaterMi); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
+        engine.destroyMaterialInstance(skyMi); waterDriver.destroy(); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
         auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
         godRaysMi?.let { engine.destroyMaterialInstance(it) }
     }

@@ -3229,6 +3229,17 @@ class WorldRenderer(
     private val envStart = System.nanoTime()
 
     /**
+     * Bind one reflections cubemap to both the region water and every
+     * prim-water instance. Both renderers identity-gate through
+     * [WaterMaterialDriver.bindEnvironmentMap], so passing the same texture
+     * is a no-op and null restores the white cubemap placeholder.
+     */
+    private fun bindWaterEnvironmentMap(texture: Texture?) {
+        environmentRenderer.bindEnvironmentMap(texture)
+        waterPrimRenderer.bindEnvironmentMap(texture)
+    }
+
+    /**
      * Bind one refraction texture to the region water and every
      * prim-water instance (the same two binds [syncEnvironment] applies
      * for the mono pass). The per-eye binds in [doFrame] use this so a
@@ -3261,8 +3272,7 @@ class WorldRenderer(
         if (!dynamicSkyIbl) {
             // Water reflection env (design §6, W-3): unbind the cubemap from both water
             // renderers BEFORE ReflectionsManager.uninstall destroys the old cubemap texture.
-            environmentRenderer.bindEnvironmentMap(null)
-            waterPrimRenderer.bindEnvironmentMap(null)
+            bindWaterEnvironmentMap(null)
             if (ibl.installed || reflections.installed) {
                 ibl.destroy(engine, scene)
                 skybox = reflections.uninstall(engine, scene, lighting.sky)
@@ -3283,8 +3293,7 @@ class WorldRenderer(
             // environmentRenderer.update() in this sync, so the water uses
             // the previous sync's cubemap for one sync; the same sky either
             // way, no pop (see bindEnvironmentMap).
-            environmentRenderer.bindEnvironmentMap(reflections.reflections)
-            waterPrimRenderer.bindEnvironmentMap(reflections.reflections)
+            bindWaterEnvironmentMap(reflections.reflections)
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
             // from the sample's SH only when the fingerprint moved; the intensity comes from the
             // Lighting.ambient the EnvironmentRenderer just updated from the same sample, times
@@ -3305,8 +3314,7 @@ class WorldRenderer(
         // render), and the mono branch restores this bind when leaving
         // stereo — so this sync only ever (re)asserts the mono texture.
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
-        environmentRenderer.bindRefractionMap(activeMonoRefraction)
-        waterPrimRenderer.bindRefractionMap(activeMonoRefraction)
+        bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
