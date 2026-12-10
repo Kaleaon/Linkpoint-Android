@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.PendingOffer
@@ -203,5 +205,28 @@ class TeleportSessionLifecycleTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun recentTeleportFilterMatchesRegionCoordsAndDeduplicatesNearbySpots() {
+        val ahernPlaza = TeleportHistoryEntry("Ahern", 100L, 128f, 128f, 30f, 1_000L)
+        val ahernNearbyDup = TeleportHistoryEntry("Ahern", 100L, 128.5f, 128.4f, 30f, 2_000L)
+        val ahernSkyPlatform = TeleportHistoryEntry("Ahern", 100L, 128f, 128f, 450f, 3_000L)
+        val daBoom = TeleportHistoryEntry("Da Boom", 200L, 64f, 96f, 25f, 4_000L)
+
+        val merged = TeleportHistoryFilter.mergeRecent(
+            incoming = listOf(daBoom, ahernNearbyDup),
+            existing = listOf(ahernSkyPlatform, ahernPlaza),
+        )
+        assertEquals(3, merged.size)
+        assertEquals(daBoom, merged[0])
+        assertEquals(ahernSkyPlatform, merged[1])
+        assertEquals(ahernNearbyDup, merged[2])
+
+        assertEquals(merged, TeleportHistoryFilter.filter(merged, "  "))
+        assertEquals(listOf(ahernSkyPlatform, ahernNearbyDup), TeleportHistoryFilter.filter(merged, "ahern"))
+        assertEquals(listOf(ahernSkyPlatform), TeleportHistoryFilter.filter(merged, "ahern 450"))
+        assertEquals(listOf(daBoom), TeleportHistoryFilter.filter(merged, "64/96/25"))
+        assertTrue(TeleportHistoryFilter.filter(merged, "nonexistent").isEmpty())
     }
 }

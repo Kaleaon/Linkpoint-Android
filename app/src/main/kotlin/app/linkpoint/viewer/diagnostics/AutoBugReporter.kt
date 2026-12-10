@@ -235,6 +235,10 @@ class AutoBugReporter(
         }
     }
 
+    fun recentBreadcrumbs(limit: Int = 30): List<BugBreadcrumb> = synchronized(breadcrumbLock) {
+        breadcrumbs.toList().takeLast(limit.coerceIn(1, MAX_BREADCRUMBS))
+    }
+
     fun captureException(
         throwable: Throwable,
         severity: BugReportSeverity = BugReportSeverity.NON_FATAL_ERROR,

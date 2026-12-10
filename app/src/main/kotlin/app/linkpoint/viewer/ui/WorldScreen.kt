@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -79,6 +80,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -144,6 +146,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -336,6 +339,7 @@ fun WorldScreen(
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val axes by host.worldInput.axes.collectAsState()
@@ -345,6 +349,17 @@ fun WorldScreen(
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    LaunchedEffect(activeTool) {
+        host.reportWorldTool(activeTool.name)
+    }
+    val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
+    LaunchedEffect(mcpWorldToolReq) {
+        val req = mcpWorldToolReq ?: return@LaunchedEffect
+        ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+            activeTool = target
+        }
+        host.consumeWorldToolNavigation(req.first)
+    }
     var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
@@ -956,6 +971,7 @@ fun WorldScreen(
             if (statsAccumMs >= 96L) {
                 statsAccumMs = 0L
                 stats = renderer.stats
+                host.updateLatestWorldStats(stats)
                 wornHuds = renderer.wornHuds
                 displayedHud = renderer.displayedHudId
                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
@@ -2456,7 +2472,7 @@ fun WorldScreen(
                     )
                     ActiveWorldTool.TOOLS_MENU -> ThemedToolPanel(
                         title = "World Tools",
-                        subtitle = "Photo, Stats, Gestures, Search, Camera & Tap Mode",
+                        subtitle = "Photo, Stats, Teleports, Gestures, Search & Camera",
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -2465,6 +2481,13 @@ fun WorldScreen(
                             .fillMaxWidth()
                             .testTag("world_tools_drawer"),
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2627,6 +2650,20 @@ fun WorldScreen(
                                         .testTag("world_inspect_3d_button"),
                                 )
                             }
+                        }
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                        SearchableTeleportHistoryDropdown(
+                            entries = recentTeleportLocations,
+                            onSelectEntry = { entry ->
+                                activeTool = ActiveWorldTool.NONE
+                                host.teleportToHistoryLocation(entry)
+                            },
+                            onClearHistory = { host.clearRecentTeleportLocations() },
+                            triggerTag = "world_tools_teleport_history_trigger",
+                            panelTag = "world_tools_teleport_history_dropdown",
+                            searchTag = "world_tools_teleport_history_search",
+                            itemTagPrefix = "world_tools_teleport_history_item",
+                        )
                         }
                     }
                     ActiveWorldTool.NONE -> Unit

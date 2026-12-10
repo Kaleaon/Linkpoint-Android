@@ -19,6 +19,7 @@ data class DialogReplySeen(val objectId: UUID, val channel: Int, val buttonIndex
 class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val gridY: Int = 1001) : AutoCloseable {
     val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
     val received = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    val packets = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, ByteArray>>()
     /** Number of UseCircuitCode / CompleteAgentMovement messages seen, to tell a fresh circuit from a promoted one. */
     val circuitCodeCount get() = received.count { it == Msg.UseCircuitCode }
     val chatSeen = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -61,6 +62,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
             client = from
             val p = PacketCodec.decode(buf, dp.length)
             received += p.messageId
+            packets += p.messageId to p.body
             if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
             when (p.messageId) {
                 Msg.CompleteAgentMovement -> {

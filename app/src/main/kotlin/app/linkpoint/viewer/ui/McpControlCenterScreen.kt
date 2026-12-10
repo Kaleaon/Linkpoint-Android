@@ -20,16 +20,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dangerous
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,9 +43,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,11 +59,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
+import app.linkpoint.core.mcp.McpPermissionProfile
+import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -67,12 +78,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full **MCP Agent Control Center**:
- * - Start/Stop Local Streamable HTTP (`2025-03-26`) MCP Server (`127.0.0.1` loopback default; opt-in private Wi-Fi/LAN)
- * - Copy endpoint URL, Bearer token (masked by default), or ready-to-paste MCP client JSON config
- * - One-tap token rotation & global Emergency Kill Switch / Re-Arm controls
- * - Per-tool `Off` / `Ask` / `Allow` governance matrix grouped by risk tier
- * - Live audited Action Trail
+ * Full **MCP Agent Control Center** (accessible pre-login & in-world):
+ * - Start/Stop Linkpoint's Streamable HTTP (`2025-03-26`) & Internet WSS Relay MCP bridge
+ * - Select access scope: Device Only (`127.0.0.1`), Private Wi-Fi/LAN, Public Tunnel (`https://`),
+ *   or Encrypted Internet WSS Relay (`wss://`) for NAT/carrier bypass
+ * - One-tap Permission Governance Presets (`Safe Default`, `Guided`, `Full App & Test Mode`)
+ * - Emergency Kill Switch, per-tool `Off` / `Ask` / `Allow` governance matrix, and Live Audit Trail
  */
 @Composable
 fun McpControlCenterScreen(
@@ -82,7 +93,10 @@ fun McpControlCenterScreen(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val status by host.mcpStatus.collectAsState()
-    val lanEnabled by host.mcpLanEnabled.collectAsState()
+    val accessScope by host.mcpAccessScope.collectAsState()
+    val relayState by host.mcpRelayState.collectAsState()
+    val publicUrlStored by host.mcpPublicEndpointUrl.collectAsState()
+    val relayUrlStored by host.mcpRelayUrl.collectAsState()
     val port by host.mcpPort.collectAsState()
     val token by host.mcpBearerToken.collectAsState()
     val permissions by host.mcpPermissions.collectAsState()
@@ -93,9 +107,25 @@ fun McpControlCenterScreen(
     var showToken by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<McpToolCategory?>(null) }
+    var publicUrlInput by remember(publicUrlStored) { mutableStateOf(publicUrlStored) }
+    var relayUrlInput by remember(relayUrlStored) { mutableStateOf(relayUrlStored) }
+
+    LaunchedEffect(publicUrlStored) {
+        if (publicUrlInput != publicUrlStored) publicUrlInput = publicUrlStored
+    }
+    LaunchedEffect(relayUrlStored) {
+        if (relayUrlInput != relayUrlStored) relayUrlInput = relayUrlStored
+    }
 
     val isRunning = status is McpRuntimeStatus.Running || status is McpRuntimeStatus.Starting
-    val endpointUrl = (status as? McpRuntimeStatus.Running)?.endpointUrl ?: "http://127.0.0.1:$port/mcp"
+    val running = status as? McpRuntimeStatus.Running
+    val primaryDisplayUrl = when (accessScope) {
+        McpAccessScope.INTERNET_RELAY -> relayUrlStored.ifBlank { "wss://your-relay.example.com/mcp-relay" }
+        McpAccessScope.REMOTE_PUBLIC -> running?.publicEndpointUrl?.takeIf { it.isNotBlank() }
+            ?: publicUrlStored.ifBlank { "https://your-tunnel.example.com/mcp" }
+        McpAccessScope.LAN -> running?.endpointUrl ?: "http://0.0.0.0:$port/mcp"
+        McpAccessScope.LOOPBACK -> running?.endpointUrl ?: "http://127.0.0.1:$port/mcp"
+    }
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
     fun copyText(label: String, text: String) {
@@ -198,7 +228,7 @@ fun McpControlCenterScreen(
             }
         }
 
-        // ---- Server Endpoint & Security Card ----
+        // ---- Server Endpoint, Internet Access & Security Card ----
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
@@ -216,17 +246,24 @@ fun McpControlCenterScreen(
                         Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Local MCP Server (Streamable HTTP)",
+                                text = "MCP Server & Internet Bridge",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
+                            val statusSummary = when (val st = status) {
+                                is McpRuntimeStatus.Running -> {
+                                    if (st.scope == McpAccessScope.INTERNET_RELAY) {
+                                        "Running · ${st.scope.label} (${relayState.statusText})"
+                                    } else {
+                                        "Running · ${st.scope.label}"
+                                    }
+                                }
+                                McpRuntimeStatus.Starting -> "Starting MCP server..."
+                                is McpRuntimeStatus.Failed -> "Failed: ${st.message}"
+                                McpRuntimeStatus.Stopped -> "Stopped · Toggle on to control & test Linkpoint via MCP"
+                            }
                             Text(
-                                text = when (val st = status) {
-                                    is McpRuntimeStatus.Running -> "Running · ${if (st.lanEnabled) "Private Wi-Fi / LAN" else "Device Only (127.0.0.1)"}"
-                                    McpRuntimeStatus.Starting -> "Starting local endpoint..."
-                                    is McpRuntimeStatus.Failed -> "Failed: ${st.message}"
-                                    McpRuntimeStatus.Stopped -> "Stopped · Toggle on to accept external MCP clients"
-                                },
+                                text = statusSummary,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (status is McpRuntimeStatus.Failed) cs.error else cs.onSurfaceVariant,
                             )
@@ -234,34 +271,170 @@ fun McpControlCenterScreen(
                     }
 
                     ThemedSwitchRow(
-                        title = "Enable Local MCP Server",
-                        summary = "Runs in a foreground service with a Kill Switch notification.",
+                        title = "Enable MCP Server",
+                        summary = "Runs in a foreground service so agents can control & test the entire app (including before login).",
                         checked = isRunning,
                         onCheckedChange = { host.setMcpServerEnabled(it) },
                         modifier = Modifier.testTag("mcp_enable_switch"),
                     )
 
-                    ThemedSwitchRow(
-                        title = "Allow Private Wi-Fi / LAN Clients",
-                        summary = "Off = strictly this device (127.0.0.1). On = reachable on local Wi-Fi with Bearer token.",
-                        checked = lanEnabled,
-                        onCheckedChange = { host.setMcpLanEnabled(it) },
-                        modifier = Modifier.testTag("mcp_lan_switch"),
+                    Text(
+                        text = "Network Access Scope",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (scopeMode in McpAccessScope.entries) {
+                            val icon = when (scopeMode) {
+                                McpAccessScope.LOOPBACK -> Icons.Filled.Shield
+                                McpAccessScope.LAN -> Icons.Filled.Wifi
+                                McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
+                                McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
+                            }
+                            FilterChip(
+                                selected = accessScope == scopeMode,
+                                onClick = { host.setMcpAccessScope(scopeMode) },
+                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text(scopeMode.label) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_scope_${scopeMode.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = accessScope.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+
+                    if (accessScope == McpAccessScope.REMOTE_PUBLIC || accessScope == McpAccessScope.INTERNET_RELAY) {
+                        Surface(
+                            color = cs.tertiaryContainer.copy(alpha = 0.45f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Internet security active: TLS (https:// or wss://), Keystore Bearer token, Host allowlist, and per-IP brute-force rate limiting (HTTP 429) are enforced.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onTertiaryContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
+                    if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
+                        val validation = McpRelayProtocol.validatePublicEndpointUrl(publicUrlInput)
+                        val isError = publicUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
+                        OutlinedTextField(
+                            value = publicUrlInput,
+                            onValueChange = { publicUrlInput = it },
+                            label = { Text("Public HTTPS URL (Tunnel / Reverse Proxy)") },
+                            placeholder = { Text("https://linkpoint-mcp.example.com/mcp") },
+                            singleLine = true,
+                            isError = isError,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            supportingText = {
+                                Text(
+                                    when {
+                                        publicUrlInput.isBlank() -> "Point your reverse proxy/tunnel at 127.0.0.1:$port"
+                                        validation is McpUrlValidation.Invalid -> validation.reason
+                                        validation is McpUrlValidation.Valid -> "Allowlisted host active: ${validation.normalizedUrl}"
+                                        else -> ""
+                                    },
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("mcp_public_url_input"),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    host.setMcpPublicEndpointUrl(publicUrlInput)
+                                    copiedNotice = "Public HTTPS endpoint updated"
+                                },
+                                enabled = validation is McpUrlValidation.Valid,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_apply_public_url_button"),
+                            ) {
+                                Text("Apply Public URL")
+                            }
+                        }
+                    }
+
+                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        val validation = McpRelayProtocol.validateRelayUrl(relayUrlInput)
+                        val isError = relayUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
+                        OutlinedTextField(
+                            value = relayUrlInput,
+                            onValueChange = { relayUrlInput = it },
+                            label = { Text("Encrypted Relay WebSocket URL (wss://)") },
+                            placeholder = { Text("wss://relay.example.com/mcp-relay") },
+                            singleLine = true,
+                            isError = isError,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            supportingText = {
+                                Text(
+                                    when {
+                                        relayUrlInput.isBlank() -> "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT."
+                                        validation is McpUrlValidation.Invalid -> validation.reason
+                                        else -> "Relay status: ${relayState.statusText}"
+                                    },
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("mcp_relay_url_input"),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    host.setMcpRelayUrl(relayUrlInput)
+                                    copiedNotice = "WSS Relay URL updated"
+                                },
+                                enabled = validation is McpUrlValidation.Valid,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_apply_relay_url_button"),
+                            ) {
+                                Text("Apply Relay URL")
+                            }
+                        }
+                    }
 
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
-                    Text("Endpoint URL", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text(
+                        text = if (accessScope == McpAccessScope.INTERNET_RELAY) "Relay Endpoint URL" else "MCP Endpoint URL",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
                     Surface(
                         color = cs.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = endpointUrl,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.padding(10.dp),
-                        )
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = primaryDisplayUrl,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            )
+                            if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
+                                Text(
+                                    text = "Local loopback: ${running.localLoopbackUrl}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
 
                     Text("Bearer Token (Android Keystore)", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
@@ -284,7 +457,7 @@ fun McpControlCenterScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
-                            onClick = { copyText("MCP URL", endpointUrl) },
+                            onClick = { copyText("MCP URL", primaryDisplayUrl) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("mcp_copy_url_button"),
@@ -305,19 +478,35 @@ fun McpControlCenterScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                val snippet = """
+                                val snippet = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                                    """
                                     {
                                       "mcpServers": {
                                         "linkpoint": {
-                                          "type": "streamable-http",
-                                          "url": "$endpointUrl",
+                                          "type": "websocket-relay",
+                                          "relayUrl": "$primaryDisplayUrl",
                                           "headers": {
                                             "Authorization": "Bearer $token"
                                           }
                                         }
                                       }
                                     }
-                                """.trimIndent()
+                                    """.trimIndent()
+                                } else {
+                                    """
+                                    {
+                                      "mcpServers": {
+                                        "linkpoint": {
+                                          "type": "streamable-http",
+                                          "url": "$primaryDisplayUrl",
+                                          "headers": {
+                                            "Authorization": "Bearer $token"
+                                          }
+                                        }
+                                      }
+                                    }
+                                    """.trimIndent()
+                                }
                                 copyText("MCP Client JSON", snippet)
                             },
                             modifier = Modifier
@@ -360,6 +549,51 @@ fun McpControlCenterScreen(
 
                     copiedNotice?.let { msg ->
                         Text(msg, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    }
+                }
+            }
+        }
+
+        // ---- Quick Permission Governance Presets ----
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Quick Permission Profiles",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Switch quickly between locked-down read-only governance and unattended Full App Control & E2E Testing (World Building always stays Ask).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (profile in McpPermissionProfile.entries) {
+                            OutlinedButton(
+                                onClick = {
+                                    host.applyMcpPermissionProfile(profile)
+                                    copiedNotice = "Applied preset: ${profile.label}"
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_profile_${profile.name.lowercase()}"),
+                            ) {
+                                Text(profile.label)
+                            }
+                        }
                     }
                 }
             }
@@ -483,7 +717,7 @@ fun McpControlCenterScreen(
         if (auditLog.isEmpty()) {
             item {
                 Text(
-                    text = "No agent tool calls recorded yet. Once an external MCP client connects, every read, prompt, and tool call appears here.",
+                    text = "No agent tool calls recorded yet. Once an external MCP client connects locally or via the internet, every read, prompt, and tool call appears here.",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),

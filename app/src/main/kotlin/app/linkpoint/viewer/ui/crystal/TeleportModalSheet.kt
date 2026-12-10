@@ -1,5 +1,18 @@
 package app.linkpoint.viewer.ui.crystal
 
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -7,31 +20,42 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
+import app.linkpoint.viewer.ui.logo.linkpointLogoColours
 
 data class TeleportMilestone(
     val key: String,
@@ -47,36 +71,99 @@ val TELEPORT_MILESTONES = listOf(
     TeleportMilestone("arriving", "Arrive", 90, Icons.Filled.Explore)
 )
 
+object TeleportBannerTransitionDefaults {
+    const val ENTER_FADE_DURATION_MS = 200
+    const val EXIT_FADE_DURATION_MS = 260
+
+    fun shouldShowBanner(state: TeleportSessionState?): Boolean =
+        state != null && (
+            state.presentationMode != TeleportPresentationMode.SILENT_LOCAL ||
+                state.phase == TeleportPhase.FAILED
+            )
+
+    fun enterTransition(reducedMotion: Boolean): EnterTransition =
+        if (reducedMotion) {
+            EnterTransition.None
+        } else {
+            slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialOffsetY = { fullHeight -> -fullHeight },
+            ) + fadeIn(
+                animationSpec = tween(
+                    durationMillis = ENTER_FADE_DURATION_MS,
+                    easing = FastOutSlowInEasing,
+                ),
+            )
+        }
+
+    fun exitTransition(reducedMotion: Boolean): ExitTransition =
+        if (reducedMotion) {
+            ExitTransition.None
+        } else {
+            fadeOut(
+                animationSpec = tween(
+                    durationMillis = EXIT_FADE_DURATION_MS,
+                    easing = FastOutSlowInEasing,
+                ),
+            )
+        }
+}
+
 /**
  * Lightweight, non-blocking top status banner for cross-region teleport transitions
  * (Aurora-Viewer fast-teleport model).
  *
  * - Same-region jumps (`TeleportPresentationMode.SILENT_LOCAL`) render nothing at all so the
  *   3D viewport stays uninterrupted with zero loading screen.
- * - Cross-region transfers (`TeleportPresentationMode.BANNER_REMOTE`) float cleanly at the top
- *   of the screen without dimming or blocking interaction, expanding inline with recovery actions
- *   (Retry, Home, Dismiss) only if a teleport fails.
+ * - Cross-region transfers (`TeleportPresentationMode.BANNER_REMOTE`) slide in cleanly from the
+ *   top with the animated Linkpoint pyramid logo without dimming or blocking interaction, and
+ *   dissolve with a smooth fade-out once arrival completes or the banner is dismissed.
  */
 @Composable
 fun TeleportModalSheet(
     session: ViewerSession,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    recentLocations: List<TeleportHistoryEntry> = emptyList(),
+    onSelectRecentLocation: (TeleportHistoryEntry) -> Unit = { entry -> session.teleportToHistoryEntry(entry) },
+    onClearRecentHistory: (() -> Unit)? = null,
 ) {
     val teleportState by session.teleportSession.collectAsState()
-    val teleport = teleportState ?: return
-    if (teleport.presentationMode == TeleportPresentationMode.SILENT_LOCAL &&
-        teleport.phase != TeleportPhase.FAILED
-    ) {
-        return
+    val shouldShow = TeleportBannerTransitionDefaults.shouldShowBanner(teleportState)
+    var lastTeleport by remember { mutableStateOf<TeleportSessionState?>(null) }
+    if (shouldShow && teleportState != null) {
+        lastTeleport = teleportState
     }
 
-    TeleportModalSheetContent(
-        teleport = teleport,
-        onRetry = { session.retryTeleport() },
-        onRetryHome = { session.teleportHome() },
-        onCancel = { session.cancelTeleportSession() },
-        modifier = modifier
-    )
+    val context = LocalContext.current
+    val animatorScale = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+    }
+    val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+
+    AnimatedVisibility(
+        visible = shouldShow,
+        enter = TeleportBannerTransitionDefaults.enterTransition(reducedMotion),
+        exit = TeleportBannerTransitionDefaults.exitTransition(reducedMotion),
+        label = "teleport_banner_visibility",
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        val activeTeleport = lastTeleport ?: return@AnimatedVisibility
+        TeleportModalSheetContent(
+            teleport = activeTeleport,
+            onRetry = { session.retryTeleport() },
+            onRetryHome = { session.teleportHome() },
+            onCancel = { session.cancelTeleportSession() },
+            recentLocations = recentLocations,
+            onSelectRecentLocation = onSelectRecentLocation,
+            onClearRecentHistory = onClearRecentHistory,
+            reducedMotion = reducedMotion,
+        )
+    }
 }
 
 @Composable
@@ -85,12 +172,38 @@ fun TeleportModalSheetContent(
     onRetry: () -> Unit,
     onRetryHome: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    recentLocations: List<TeleportHistoryEntry> = emptyList(),
+    onSelectRecentLocation: (TeleportHistoryEntry) -> Unit = {},
+    onClearRecentHistory: (() -> Unit)? = null,
+    reducedMotion: Boolean = false,
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
     val percent = teleport.stepPercent.coerceIn(0, 100)
+    var historyExpanded by rememberSaveable(teleport.attemptId) { mutableStateOf(false) }
+    val animatedProgress by animateFloatAsState(
+        targetValue = (percent / 100f).coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = 220, easing = FastOutSlowInEasing)
+        },
+        label = "teleportBannerProgress",
+    )
     val cs = MaterialTheme.colorScheme
     val errColor = cs.error
+    val baseLogoColours = linkpointLogoColours()
+    val logoColours = if (isFailed) {
+        baseLogoColours.copy(
+            pri = errColor,
+            priC = cs.errorContainer,
+            sec = errColor.copy(alpha = 0.78f),
+            sec2 = cs.onErrorContainer,
+            outv = errColor.copy(alpha = 0.6f),
+        )
+    } else {
+        baseLogoColours
+    }
 
     Box(
         modifier = modifier
@@ -122,14 +235,38 @@ fun TeleportModalSheetContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isFailed) Icons.Filled.Warning else Icons.Filled.Explore,
-                        contentDescription = null,
-                        tint = if (isFailed) errColor else cs.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = if (isFailed) {
+                            errColor.copy(alpha = 0.14f)
+                        } else {
+                            cs.surfaceContainerHighest.copy(alpha = 0.72f)
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f),
+                        ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LinkpointLogo(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("teleport_banner_pyramid_logo"),
+                                variant = LinkpointLogoVariant.Mark,
+                                animated = !isFailed,
+                                plate = false,
+                                colours = logoColours,
+                                contentDescription = null,
+                            )
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isFailed) {
@@ -139,6 +276,7 @@ fun TeleportModalSheetContent(
                             },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = teleport.statusText.ifBlank {
@@ -167,10 +305,36 @@ fun TeleportModalSheetContent(
                             ),
                         )
                     }
+                    IconButton(
+                        onClick = { historyExpanded = !historyExpanded },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = if (historyExpanded) {
+                                cs.primary
+                            } else if (isFailed) {
+                                cs.onErrorContainer
+                            } else {
+                                cs.onSurfaceVariant
+                            },
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("teleport_banner_history_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = if (historyExpanded) {
+                                "Hide recent teleport locations"
+                            } else {
+                                "Search recent teleport locations"
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                     TextButton(
                         onClick = onCancel,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = if (isFailed) "Dismiss" else "Cancel",
@@ -195,7 +359,7 @@ fun TeleportModalSheetContent(
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(fraction = (percent / 100f).coerceIn(0f, 1f))
+                            .fillMaxWidth(fraction = animatedProgress)
                             .background(if (isFailed) errColor else cs.primary),
                     )
                 }
@@ -299,6 +463,24 @@ fun TeleportModalSheetContent(
                         }
                     }
                 }
+
+                if (historyExpanded) {
+                    Spacer(Modifier.height(8.dp))
+                }
+                SearchableTeleportHistoryDropdown(
+                    entries = recentLocations,
+                    onSelectEntry = { entry ->
+                        historyExpanded = false
+                        onSelectRecentLocation(entry)
+                    },
+                    expanded = historyExpanded,
+                    onExpandedChange = { historyExpanded = it },
+                    showTrigger = false,
+                    onClearHistory = onClearRecentHistory,
+                    panelTag = "teleport_banner_history_dropdown",
+                    searchTag = "teleport_banner_history_search",
+                    itemTagPrefix = "teleport_banner_history_item",
+                )
             }
         }
     }
