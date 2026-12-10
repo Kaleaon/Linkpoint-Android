@@ -15,36 +15,17 @@ import java.util.concurrent.Executor
  * file so future Filament upgrades only need to update this file.
  */
 @Suppress("DEPRECATION")
-private object FilamentPixelBufferFactory {
-    fun create(
-        buffer: Buffer,
-        format: Texture.Format,
-        type: Texture.Type,
-    ): Texture.PixelBufferDescriptor = Texture.PixelBufferDescriptor(buffer, format, type)
-
-    fun create(
-        buffer: Buffer,
-        format: Texture.Format,
-        type: Texture.Type,
-        handler: Executor,
-        callback: Runnable,
-    ): Texture.PixelBufferDescriptor = Texture.PixelBufferDescriptor(buffer, format, type, handler, callback)
+internal fun pixelBufferDescriptor(
+    buffer: Buffer,
+    format: Texture.Format,
+    type: Texture.Type,
+    callbackExecutor: Executor? = null,
+    callback: Runnable? = null,
+) = if (callbackExecutor != null && callback != null) {
+    Texture.PixelBufferDescriptor(buffer, format, type, callbackExecutor, callback)
+} else {
+    Texture.PixelBufferDescriptor(buffer, format, type)
 }
-
-private fun pixelBufferDescriptor(
-    buffer: Buffer,
-    format: Texture.Format,
-    type: Texture.Type,
-) = FilamentPixelBufferFactory.create(buffer, format, type)
-
-/** Create a pixel buffer descriptor with a completion callback for staged GPU uploads. */
-internal fun createPixelBufferDescriptor(
-    buffer: Buffer,
-    format: Texture.Format,
-    type: Texture.Type,
-    handler: Executor,
-    callback: Runnable,
-) = FilamentPixelBufferFactory.create(buffer, format, type, handler, callback)
 
 /** Upload a full 2D mip [level] from [buffer] into this Filament [Texture]. */
 internal fun Texture.uploadImage(
