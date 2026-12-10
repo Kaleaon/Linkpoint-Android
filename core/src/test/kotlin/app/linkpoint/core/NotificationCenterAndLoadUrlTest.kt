@@ -498,4 +498,74 @@ class NotificationCenterAndLoadUrlTest {
         assertEquals(NotificationCodec.MAX_HISTORY, decoded!!.items.size)
         assertTrue(decoded.doNotDisturb)
     }
+
+    // ---- 8. Cross-account notificationsAgentId lifecycle guard ---------------------------------
+
+    @Test
+    fun failedConnectBetweenAgentIdAndRestoreDoesNotCorruptTargetAccountNotifications() = runBlocking {
+        val store = InMemoryNotificationStore()
+        val accountB = UUID.randomUUID()
+        val accountBRecord = NotificationRecord(
+            id = "b-alert-1",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = "Account B Alert",
+            body = "Must survive failed reconnect",
+            timestampMs = 1000L,
+        )
+        store.save(
+            accountB,
+            app.linkpoint.core.model.PersistedNotifications(
+                items = listOf(accountBRecord),
+                doNotDisturb = true,
+            ),
+        )
+
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, notificationStore = store)
+            val accountA = sim.agent
+
+            session.connect(login(sim))
+            session.setDoNotDisturb(true)
+            sim.inject(Outgoing(Msg.AlertMessage, alertMessageBody("Account A Alert"), true))
+            eventually { session.notifications.value.takeIf { it.size == 1 } }
+
+            // Logout persists Account A and clears in-memory notification state + notificationsAgentId.
+            session.logout()
+            assertTrue(session.notifications.value.isEmpty())
+            assertEquals(0, session.unreadNotificationCount.value)
+            assertFalse(session.doNotDisturb.value)
+            val persistedA = store.load(accountA)
+            assertNotNull(persistedA)
+            assertEquals(1, persistedA!!.items.size)
+            assertTrue(persistedA.doNotDisturb)
+
+            // Simulate a connect() for Account B that fails after setting agentId but before
+            // restoreNotificationsForAgent() (invalid sessionId throws IllegalArgumentException).
+            val failingLoginB = login(sim).copy(
+                agentId = accountB.toString(),
+                sessionId = "not-a-valid-uuid",
+            )
+            val result = runCatching { session.connect(failingLoginB) }
+            assertTrue("Expected connect() with invalid sessionId to fail", result.isFailure)
+
+            // Neither Account B's nor Account A's stored notifications may be overwritten.
+            val persistedB = store.load(accountB)
+            assertNotNull(persistedB)
+            assertEquals(listOf(accountBRecord), persistedB!!.items)
+            assertTrue(persistedB.doNotDisturb)
+
+            val persistedAAfter = store.load(accountA)
+            assertNotNull(persistedAAfter)
+            assertEquals(1, persistedAAfter!!.items.size)
+            assertEquals("Account A Alert", persistedAAfter.items.first().body)
+
+            // Mutating DND while disconnected (notificationsAgentId == null) must not write to store.
+            session.setDoNotDisturb(true)
+            assertEquals(listOf(accountBRecord), store.load(accountB)!!.items)
+
+            sc.cancel()
+        }
+    }
 }

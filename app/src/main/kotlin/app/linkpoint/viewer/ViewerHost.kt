@@ -536,6 +536,8 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    notificationDrawerOpen.value = false
+                    pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -972,6 +974,8 @@ class ViewerHost(
             paymentTarget.value = null
             profileTarget.value = null
             pendingTeleportPrompt.value = null
+            notificationDrawerOpen.value = false
+            pendingWebLinkModal.value = null
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
@@ -2216,6 +2220,8 @@ class ViewerHost(
      */
     fun switchToSavedAccount(profile: SavedAccountProfile) {
         scope.launch {
+            notificationDrawerOpen.value = false
+            pendingWebLinkModal.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null

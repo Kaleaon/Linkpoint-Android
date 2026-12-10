@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -88,6 +89,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
@@ -453,8 +455,9 @@ fun LoadUrlCautionModal(
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 context.startActivity(intent)
+                            }.onSuccess {
+                                host.session.markWebLinkOpened(item.id)
                             }
-                            host.session.markWebLinkOpened(item.id)
                             host.dismissWebLinkCaution()
                         },
                         modifier = Modifier
@@ -577,7 +580,11 @@ fun NotificationCenterDrawer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Switch) { host.session.setDoNotDisturb(!doNotDisturb) }
+                        .toggleable(
+                            value = doNotDisturb,
+                            role = Role.Switch,
+                            onValueChange = host.session::setDoNotDisturb,
+                        )
                         .testTag("notification_dnd_row"),
                 ) {
                     Row(
@@ -605,10 +612,8 @@ fun NotificationCenterDrawer(
                         }
                         Switch(
                             checked = doNotDisturb,
-                            onCheckedChange = { host.session.setDoNotDisturb(it) },
-                            modifier = Modifier
-                                .semantics { contentDescription = "Do Not Disturb" }
-                                .testTag("notification_dnd_switch"),
+                            onCheckedChange = null,
+                            modifier = Modifier.testTag("notification_dnd_switch"),
                         )
                     }
                 }
@@ -954,7 +959,9 @@ private fun NotificationCard(
                                     onValueChange = { typed = it },
                                     label = { Text("Response") },
                                     singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .worldTextInputFocus(host.worldInput),
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

@@ -233,6 +233,8 @@ class ViewerSession(
     private val _scriptPermissions = MutableStateFlow<List<ScriptPermissionPrompt>>(emptyList())
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    @Volatile
+    private var notificationsAgentId: UUID? = null
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
     /** Unified persistent Notification Center feed (alerts, links, offers, dialogs, script permissions), newest first. */
     val notifications: StateFlow<List<NotificationRecord>> = _notifications
@@ -4665,6 +4667,7 @@ class ViewerSession(
     }
 
     private fun restoreNotificationsForAgent(id: UUID) {
+        notificationsAgentId = id
         val stored = notificationStore.load(id)
         if (stored == null) {
             _notifications.value = emptyList()
@@ -4691,6 +4694,7 @@ class ViewerSession(
     }
 
     private fun expireSessionBoundNotifications() {
+        if (notificationsAgentId == null) return
         val updated = _notifications.updateAndGet { list ->
             list.map { item ->
                 if (item.sessionBound && item.isActive) {
@@ -4705,12 +4709,16 @@ class ViewerSession(
         }
         _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
         persistNotifications()
+        notificationsAgentId = null
+        _notifications.value = emptyList()
+        _unreadNotificationCount.value = 0
+        _doNotDisturb.value = false
     }
 
     private fun persistNotifications() {
-        if (!::agentId.isInitialized) return
+        val targetId = notificationsAgentId ?: return
         notificationStore.save(
-            agentId,
+            targetId,
             PersistedNotifications(
                 items = _notifications.value.take(NotificationCodec.MAX_HISTORY),
                 doNotDisturb = _doNotDisturb.value,
