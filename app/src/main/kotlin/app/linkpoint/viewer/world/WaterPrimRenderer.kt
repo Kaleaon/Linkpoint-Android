@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.WaterAabb
 import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterPrimWind
@@ -126,6 +127,10 @@ class WaterPrimRenderer(
         var wall: WallWater?,
         /** Whether the entity currently shows the underwater variant. */
         var underwater: Boolean,
+        /** Cached world-space AABB for frustum visibility culling of the refraction pass. */
+        var worldBounds: WaterAabb,
+        /** Raw ray-parity eye-inside-volume flag (independent of `U0` underwaterEffect). */
+        var eyeInsideVolume: Boolean,
     )
 
     /**
@@ -147,9 +152,17 @@ class WaterPrimRenderer(
     )
 
     private val prims = HashMap<UUID, PrimWater>()
+    private var cachedWaterPrimBounds: List<WaterAabb> = emptyList()
+    private var cachedEyeInsideAnyWaterPrim: Boolean = false
 
     /** True while at least one custom water prim surface is live in the scene. */
     val hasActiveWaterPrims: Boolean get() = prims.isNotEmpty()
+
+    /** Lightweight world-space AABBs for all currently synced water prims (zero per-frame allocation). */
+    val activeWaterPrimBounds: List<WaterAabb> get() = cachedWaterPrimBounds
+
+    /** True when the camera eye was inside any active water prim volume on the latest sync. */
+    val isEyeInsideAnyWaterPrim: Boolean get() = cachedEyeInsideAnyWaterPrim
 
     /**
      * Reflections cubemap currently bound to prim water's
@@ -266,14 +279,31 @@ class WaterPrimRenderer(
             if (pw == null) {
                 pw = create(id, entry)
                 prims[id] = pw
-            } else if (!entry.geometry.positions.contentEquals(pw.positions)) {
-                rebuildGeometry(pw, entry.geometry)
+            } else {
+                if (!entry.geometry.positions.contentEquals(pw.positions)) {
+                    rebuildGeometry(pw, entry.geometry)
+                }
+                pw.worldBounds = computeWorldAabb(entry.geometry.positions, entry.plan.waterLevel, entry.walls.positions)
+                pw.eyeInsideVolume = entry.underwater
             }
             updateUniforms(pw, entry, displacers, sample, camera, timeSeconds, pixelAngle)
             syncWall(pw, entry, camera, light)
         }
         val stale = prims.keys.filter { it !in keep }
         for (id in stale) destroyPrim(prims.remove(id)!!)
+        if (prims.isEmpty()) {
+            cachedWaterPrimBounds = emptyList()
+            cachedEyeInsideAnyWaterPrim = false
+        } else {
+            val boundsList = ArrayList<WaterAabb>(prims.size)
+            var eyeInside = false
+            for (pw in prims.values) {
+                boundsList.add(pw.worldBounds)
+                if (pw.eyeInsideVolume) eyeInside = true
+            }
+            cachedWaterPrimBounds = boundsList
+            cachedEyeInsideAnyWaterPrim = eyeInside
+        }
     }
 
     /**
@@ -417,7 +447,11 @@ class WaterPrimRenderer(
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, entity)
         scene.addEntity(entity)
-        return PrimWater(id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions, null, null, false, null, false)
+        val worldBounds = computeWorldAabb(entry.geometry.positions, entry.plan.waterLevel, entry.walls.positions)
+        return PrimWater(
+            id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions,
+            null, null, false, null, false, worldBounds, entry.underwater,
+        )
     }
 
     private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
@@ -457,6 +491,37 @@ class WaterPrimRenderer(
             if (positions[i + 1] > maxY) maxY = positions[i + 1]
         }
         return Box((minX + maxX) / 2, (minY + maxY) / 2, waterLevel, (maxX - minX) / 2, (maxY - minY) / 2, 1f)
+    }
+
+    private fun computeWorldAabb(positions: FloatArray, waterLevel: Float, wallPositions: FloatArray): WaterAabb {
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        var minZ = waterLevel - FilamentRenderPolicy.REGION_WATER_SLAB_HALF_Z_METERS
+        var maxZ = waterLevel + FilamentRenderPolicy.REGION_WATER_SLAB_HALF_Z_METERS
+        var i = 0
+        while (i + 2 < positions.size) {
+            val x = positions[i]; val y = positions[i + 1]
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            i += 3
+        }
+        var w = 0
+        while (w + 2 < wallPositions.size) {
+            val x = wallPositions[w]; val y = wallPositions[w + 1]; val z = wallPositions[w + 2]
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            if (z < minZ) minZ = z
+            if (z > maxZ) maxZ = z
+            w += 3
+        }
+        if (minX > maxX || minY > maxY) {
+            return WaterAabb(0f, 0f, minZ, 0f, 0f, maxZ)
+        }
+        return WaterAabb(minX, minY, minZ, maxX, maxY, maxZ)
     }
 
     private fun updateUniforms(
@@ -643,5 +708,7 @@ class WaterPrimRenderer(
     fun destroy() {
         for (pw in prims.values) destroyPrim(pw)
         prims.clear()
+        cachedWaterPrimBounds = emptyList()
+        cachedEyeInsideAnyWaterPrim = false
     }
 }
