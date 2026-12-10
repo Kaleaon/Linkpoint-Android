@@ -92,8 +92,8 @@ class OutfitAndMultiHudTest {
             sessionId = sessionId,
             serialNum = 42L,
             wearables = listOf(
-                Triple(shapeItem, shapeAsset, WearableType.SHAPE.code),
-                Triple(jacketItem, jacketAsset, WearableType.JACKET.code),
+                app.linkpoint.core.model.WornWearable(WearableType.SHAPE, shapeItem, shapeAsset),
+                app.linkpoint.core.model.WornWearable(WearableType.JACKET, jacketItem, jacketAsset),
             ),
         )
         assertEquals(Msg.AgentWearablesUpdate, outgoing.id)
@@ -108,10 +108,10 @@ class OutfitAndMultiHudTest {
         assertEquals(2, update.wearables.size)
         assertEquals(shapeItem, update.wearables[0].itemId)
         assertEquals(shapeAsset, update.wearables[0].assetId)
-        assertEquals(WearableType.SHAPE.code, update.wearables[0].wearableType)
+        assertEquals(WearableType.SHAPE, update.wearables[0].wearableType)
         assertEquals(jacketItem, update.wearables[1].itemId)
         assertEquals(jacketAsset, update.wearables[1].assetId)
-        assertEquals(WearableType.JACKET.code, update.wearables[1].wearableType)
+        assertEquals(WearableType.JACKET, update.wearables[1].wearableType)
     }
 
     @Test

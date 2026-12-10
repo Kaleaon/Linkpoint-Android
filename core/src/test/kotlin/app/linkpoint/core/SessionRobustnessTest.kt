@@ -133,7 +133,9 @@ class SessionRobustnessTest {
         sim.close() // the simulator vanishes without a goodbye
         val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
         assertTrue(d.reason, d.reason.contains("stopped responding"))
-        assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+        // The notice is emitted before teardown() flips the state, so wait
+        // for the flip instead of asserting it in the same instant.
+        eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
         sc.cancel()
     }
 

@@ -1010,11 +1010,13 @@ fun ThemedHudChip(
     }
     val performHaptic = rememberHapticPerformer()
     val hapticClick = {
-        performHaptic(
-            if (selected != null || role == Role.Tab) HapticEffect.SELECTION_TICK
-            else HapticEffect.CHIP_TAP,
-        )
-        onClick()
+        if (enabled) {
+            performHaptic(
+                if (selected != null || role == Role.Tab) HapticEffect.SELECTION_TICK
+                else HapticEffect.CHIP_TAP,
+            )
+            onClick()
+        }
     }
     val interactionModifier = if (selected != null || role == Role.Tab) {
         Modifier.selectable(

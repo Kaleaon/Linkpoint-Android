@@ -168,6 +168,19 @@ class CameraRig {
     var lockedYawOffset: Float = 0f
     var stereo: StereoConfig = StereoConfig()
 
+    /** Copy camera pose, mode, offsets, and stereo configuration from another rig (e.g. during backend swap). */
+    fun copyFrom(other: CameraRig) {
+        mode = other.mode
+        yaw = other.yaw
+        pitch = other.pitch
+        distance = other.distance
+        fovDegrees = other.fovDegrees
+        focusTarget = other.focusTarget
+        freeOffset = other.freeOffset
+        lockedYawOffset = other.lockedYawOffset
+        stereo = other.stereo
+    }
+
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
         yaw = wrapAngle(yaw + deltaYaw)
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f

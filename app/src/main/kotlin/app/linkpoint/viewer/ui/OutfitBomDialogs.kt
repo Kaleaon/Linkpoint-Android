@@ -135,19 +135,21 @@ fun BomWearablesStatusCard(
     val hiddenClassicSlots = remember(selfAttachments) {
         AvatarAppearanceResolver.hiddenClassicSlots(selfAttachments)
     }
-    val wearableBadges = remember(wornWearables, wornItems) {
+    val wearableDisplayEntries = remember(wornWearables, wornItems) {
         if (wornWearables.isNotEmpty()) {
-            wornWearables.values.sortedBy { it.type.code }.map { w ->
-                Triple(w.type.label, w.name.ifBlank { w.type.label }, w.type.isBomLayer)
-            }
+            wornWearables.values
+                .sortedBy { it.wearableType.code }
+                .map { Triple(it.wearableType.label, it.name.ifBlank { it.wearableType.label }, it.wearableType.isBomLayer) }
         } else {
-            wornItems.filter { it.assetType == 5 || it.assetType == 13 }.map { w ->
-                val slotLabel = w.wearableType?.label ?: if (w.assetType == 13) "Body Part" else "Clothing"
-                Triple(slotLabel, w.name, w.wearableType?.isBomLayer == true)
-            }
+            wornItems
+                .filter { it.assetType == 5 || it.assetType == 13 }
+                .map { w ->
+                    val slotLabel = w.wearableType?.label ?: if (w.assetType == 13) "Body Part" else "Clothing"
+                    Triple(slotLabel, w.name, w.wearableType?.isBomLayer == true)
+                }
         }
     }
-    val bomCount = remember(wearableBadges) { wearableBadges.count { it.third } }
+    val bomCount = remember(wearableDisplayEntries) { wearableDisplayEntries.count { it.third } }
 
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -169,7 +171,7 @@ fun BomWearablesStatusCard(
                         Text("Wearables & Bakes on Mesh", style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        "${wearableBadges.size} wearables ($bomCount BoM layers) · ${hiddenClassicSlots.size} classic slot(s) BoM-active",
+                        "${wearableDisplayEntries.size} wearables ($bomCount BoM layers) · ${hiddenClassicSlots.size} classic slot(s) BoM-active",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -183,15 +185,15 @@ fun BomWearablesStatusCard(
                     Text("Rebake")
                 }
             }
-            if (wearableBadges.isNotEmpty()) {
+            if (wearableDisplayEntries.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    for ((slotLabel, name, _) in wearableBadges) {
+                    for ((slotLabel, itemName, _) in wearableDisplayEntries) {
                         AssistChip(
                             onClick = {},
-                            label = { Text("$slotLabel: $name", maxLines = 1) },
+                            label = { Text("$slotLabel: $itemName", maxLines = 1) },
                         )
                     }
                 }

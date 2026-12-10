@@ -112,13 +112,19 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     }
 }
 
-/** An actively worn clothing or body-part wearable slot tracked from `AgentWearablesUpdate` and local mutations. */
+/** A wearable slot currently active on the local avatar (from `AgentWearablesUpdate` or local wear actions). */
 data class WornWearable(
-    val type: WearableType,
+    val wearableType: WearableType,
     val itemId: UUID,
-    val assetId: UUID,
+    val assetId: UUID = UUID(0L, 0L),
     val name: String = "",
-)
+) {
+    /** Alias for [wearableType]. */
+    val type: WearableType get() = wearableType
+
+    /** True when this wearable occupies one of the four mandatory base body-part slots (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
+    val isMandatoryBodyPart: Boolean get() = wearableType.isMandatoryBodyPart
+}
 
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(

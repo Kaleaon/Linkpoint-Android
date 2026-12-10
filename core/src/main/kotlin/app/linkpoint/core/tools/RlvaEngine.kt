@@ -194,10 +194,10 @@ class RlvaEngine(
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canDetach(attachPointName: String = ""): Boolean =
         !isRestricted("detach") && (attachPointName.isEmpty() || !isRestricted("detach", attachPointName))
-    fun canAddOutfit(wearableTypeName: String = ""): Boolean =
-        !isRestricted("addoutfit") && (wearableTypeName.isEmpty() || !isRestricted("addoutfit", wearableTypeName))
-    fun canRemoveOutfit(wearableTypeName: String = ""): Boolean =
-        !isRestricted("remoutfit") && (wearableTypeName.isEmpty() || !isRestricted("remoutfit", wearableTypeName))
+    fun canAddOutfit(layerName: String = ""): Boolean =
+        !isRestricted("addoutfit") && (layerName.isEmpty() || !isRestricted("addoutfit", layerName))
+    fun canRemoveOutfit(layerName: String = ""): Boolean =
+        !isRestricted("remoutfit") && (layerName.isEmpty() || !isRestricted("remoutfit", layerName))
     fun canModifyOutfit(): Boolean = canAddOutfit() && canRemoveOutfit()
 
     /** Maximum allowed camera distance in meters (`@camdistmax:<dist>` / `@camzoommax`), or null if unrestricted. */

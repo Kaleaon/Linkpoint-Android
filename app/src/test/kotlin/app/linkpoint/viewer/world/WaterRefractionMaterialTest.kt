@@ -155,36 +155,47 @@ class WaterRefractionMaterialTest {
         assertTrue("uUseRefraction read exactly once (the block gate), found $uses", uses == 1)
     }
 
+    @Test fun sharedDriverBindsAndResolvesRefraction() {
+        val d = renderer("WaterMaterialDriver.kt")
+        assertTrue("shared driver binds the refraction texture",
+            d.contains("fun bindRefractionMap(texture: Texture?)"))
+        assertTrue("shared driver gates refraction bind with resolveEnvironmentMapBind",
+            d.contains("resolveEnvironmentMapBind(texture, appliedRefractionMap)"))
+        assertTrue("shared driver resolves the plan per sync",
+            d.contains("WaterPrimRefraction.resolve("))
+        assertTrue("shared driver sets uRefractionOffset from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"))
+        assertTrue("shared driver sets uRefractionEta from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"))
+        assertTrue("shared driver sets uRefractionDispersion from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
+        assertTrue("shared driver sets uRefractionDepth from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+    }
+
     @Test fun primRendererBindsAndResolvesRefraction() {
         val r = renderer("WaterPrimRenderer.kt")
         assertTrue("prim renderer binds the refraction texture",
             r.contains("fun bindRefractionMap(texture: Texture?)"))
-        assertTrue("prim renderer resolves the plan per sync",
-            r.contains("WaterPrimRefraction.resolve("))
-        assertTrue("prim renderer sets uRefractionOffset from the plan",
-            r.contains("mi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"))
-        assertTrue("prim renderer sets uRefractionEta from the plan",
-            r.contains("mi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"))
-        assertTrue("prim renderer sets uRefractionDispersion from the plan",
-            r.contains("mi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
-        assertTrue("prim renderer sets uRefractionDepth from the plan",
-            r.contains("mi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+        assertTrue("prim renderer delegates refraction binds to WaterMaterialDriver",
+            r.contains("pw.water.bindRefractionMap(texture)"))
+        assertTrue("prim renderer delegates refraction uniforms to WaterMaterialDriver",
+            r.contains("refractionAbove = p.refractionAbove") &&
+                r.contains("refractionBelow = p.refractionBelow") &&
+                r.contains("refractionMode = p.refractionMode") &&
+                r.contains("refractionDepth = p.refractionDepth") &&
+                r.contains("dispersion = p.dispersion"))
     }
 
     @Test fun regionRendererBindsAndResolvesRefraction() {
         val r = renderer("EnvironmentRenderer.kt")
         assertTrue("region renderer binds the refraction texture",
             r.contains("fun bindRefractionMap(texture: Texture?)"))
-        assertTrue("region renderer resolves the plan per sync",
-            r.contains("WaterPrimRefraction.resolve("))
-        assertTrue("region renderer sets uRefractionOffset from the plan",
-            r.contains("waterMi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"))
-        assertTrue("region renderer sets uRefractionEta from the plan",
-            r.contains("waterMi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"))
-        assertTrue("region renderer sets uRefractionDispersion from the plan",
-            r.contains("waterMi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
-        assertTrue("region renderer sets uRefractionDepth from the plan",
-            r.contains("waterMi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+        assertTrue("region renderer delegates refraction binds to WaterMaterialDriver",
+            r.contains("waterDriver.bindRefractionMap(texture)"))
+        assertTrue("region renderer delegates refraction scales to WaterMaterialDriver",
+            r.contains("refractionAbove = w.scaleAbove.toFloat()") &&
+                r.contains("refractionBelow = w.scaleBelow.toFloat()"))
     }
 
     @Test fun refractionPassDisablesPostProcessing() {
@@ -202,10 +213,12 @@ class WaterRefractionMaterialTest {
 
     @Test fun worldRendererBindsRefractionTextureToBothWaters() {
         val r = renderer("WorldRenderer.kt")
-        assertTrue("region water bound in syncEnvironment",
-            r.contains("environmentRenderer.bindRefractionMap(activeMonoRefraction)"))
-        assertTrue("prim water bound in syncEnvironment",
-            r.contains("waterPrimRenderer.bindRefractionMap(activeMonoRefraction)"))
+        assertTrue("syncEnvironment dispatches mono refraction via bindWaterRefractionMap",
+            r.contains("bindWaterRefractionMap(activeMonoRefraction)"))
+        assertTrue("bindWaterRefractionMap forwards to EnvironmentRenderer",
+            r.contains("environmentRenderer.bindRefractionMap(texture)"))
+        assertTrue("bindWaterRefractionMap forwards to WaterPrimRenderer",
+            r.contains("waterPrimRenderer.bindRefractionMap(texture)"))
         assertTrue("mono refraction target bound after rendering refraction pass",
             r.contains("bindWaterRefractionMap(refractionPass.texture)"))
     }
@@ -218,25 +231,26 @@ class WaterRefractionMaterialTest {
                 "val clampLinearSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)",
             ),
         )
+        val driver = renderer("WaterMaterialDriver.kt")
         val env = renderer("EnvironmentRenderer.kt")
         val prim = renderer("WaterPrimRenderer.kt")
         assertTrue(
-            "EnvironmentRenderer binds uRefractionMap with clampLinearSampler",
-            env.contains("waterMi.setParameter(\"uRefractionMap\", texture, materials.clampLinearSampler)"),
+            "WaterMaterialDriver binds uRefractionMap with clampLinearSampler",
+            driver.contains("waterMi.setParameter(\"uRefractionMap\", bind.texture, materials.clampLinearSampler)") &&
+                driver.contains("waterMi.setParameter(\"uRefractionMap\", materials.white, materials.clampLinearSampler)"),
         )
         assertTrue(
-            "EnvironmentRenderer never binds uRefractionMap with repeating mipmap sampler",
-            !env.contains("setParameter(\"uRefractionMap\", texture, materials.sampler)") &&
-                !env.contains("setParameter(\"uRefractionMap\", materials.white, materials.sampler)"),
+            "WaterMaterialDriver never binds uRefractionMap with repeating mipmap sampler",
+            !driver.contains("setParameter(\"uRefractionMap\", bind.texture, materials.sampler)") &&
+                !driver.contains("setParameter(\"uRefractionMap\", materials.white, materials.sampler)"),
         )
         assertTrue(
-            "WaterPrimRenderer binds uRefractionMap with clampLinearSampler",
-            prim.contains("mi.setParameter(\"uRefractionMap\", texture, materials.clampLinearSampler)"),
+            "EnvironmentRenderer delegates uRefractionMap to WaterMaterialDriver",
+            !env.contains("setParameter(\"uRefractionMap\""),
         )
         assertTrue(
-            "WaterPrimRenderer never binds uRefractionMap with repeating mipmap sampler",
-            !prim.contains("setParameter(\"uRefractionMap\", texture, materials.sampler)") &&
-                !prim.contains("setParameter(\"uRefractionMap\", materials.white, materials.sampler)"),
+            "WaterPrimRenderer delegates uRefractionMap to WaterMaterialDriver",
+            !prim.contains("setParameter(\"uRefractionMap\""),
         )
     }
 
