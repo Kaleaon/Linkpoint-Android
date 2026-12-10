@@ -5,6 +5,8 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
 /** Capabilities: HTTP endpoints a simulator hands out through its seed capability. */
@@ -43,21 +45,44 @@ object Caps {
 
 class SimEvent(val message: String, val body: Map<String, Any?>)
 
+enum class EventQueueExit { CANCELLED, GONE_404, MAX_FAILURES }
+
 /**
  * Long-polls the EventQueueGet capability. Teleports, region crossings and many other messages
  * reach a viewer only this way.
  */
-class EventQueue(private val http: Http, private val url: String) {
-    suspend fun run(scope: CoroutineScope, onEvent: suspend (SimEvent) -> Unit, onError: (String) -> Unit = {}) {
+class EventQueue(
+    private val http: Http,
+    private val url: String,
+    private val isOnline: StateFlow<Boolean>? = null,
+    private val maxTransientFailures: Int = 15,
+    private val baseBackoffMs: Long = 1_000L,
+) {
+    suspend fun run(
+        scope: CoroutineScope,
+        onEvent: suspend (SimEvent) -> Unit,
+        onError: (String) -> Unit = {},
+    ): EventQueueExit {
         var ack: Int? = null
         var failures = 0
         while (scope.isActive) {
+            if (isOnline != null && !isOnline.value) {
+                isOnline.first { it }
+                if (!scope.isActive) return EventQueueExit.CANCELLED
+            }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
                 val r = http.post(url, req.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 100_000)
                 when {
-                    r.status == 404 -> { onError("The event queue is gone (HTTP 404)"); return }
-                    r.status == 499 || r.status == 502 || r.status == 504 -> { failures = 0; continue } // poll timed out with no events
+                    r.status == 404 -> {
+                        onError("The event queue is gone (HTTP 404)")
+                        return EventQueueExit.GONE_404
+                    }
+                    r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
+                        // Held-poll timed out or gateway reset with no events; keep ack and continue.
+                        failures = 0
+                        continue
+                    }
                     !r.ok -> throw java.io.IOException("Event queue answered HTTP ${r.status}")
                 }
                 failures = 0
@@ -71,10 +96,19 @@ class EventQueue(private val http: Http, private val url: String) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (isOnline != null && !isOnline.value) {
+                    isOnline.first { it }
+                    continue
+                }
                 failures++
-                if (failures >= 5) { onError("The event queue keeps failing: ${e.message}"); return }
-                delay(1_000L * failures)
+                if (failures >= maxTransientFailures) {
+                    onError("The event queue keeps failing: ${e.message}")
+                    return EventQueueExit.MAX_FAILURES
+                }
+                val backoff = minOf(baseBackoffMs * failures, baseBackoffMs * 15)
+                if (backoff > 0L) delay(backoff)
             }
         }
+        return EventQueueExit.CANCELLED
     }
 }

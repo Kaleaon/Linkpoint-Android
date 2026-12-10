@@ -57,7 +57,9 @@ class ErrorRecoveryManager(
     companion object {
         private val SENSITIVE_KEYS = setOf(
             "password", "pass", "token", "mfatoken", "mfahash", "auth",
-            "authorization", "cookie", "secret", "credential", "credentials", "email", "ssn"
+            "authorization", "cookie", "secret", "credential", "credentials", "email", "ssn",
+            "seedcapability", "seed_capability", "capability", "capurl", "cap_url",
+            "sessionid", "session_id", "circuitcode", "circuit_code",
         )
 
         fun sanitizeMap(data: Map<String, Any?>?): Map<String, String> {
@@ -65,7 +67,16 @@ class ErrorRecoveryManager(
             val sanitized = mutableMapOf<String, String>()
             for ((key, value) in data) {
                 val lowerKey = key.lowercase()
-                if (SENSITIVE_KEYS.contains(lowerKey) || lowerKey.contains("pass") || lowerKey.contains("token") || lowerKey.contains("secret")) {
+                if (SENSITIVE_KEYS.contains(lowerKey) ||
+                    lowerKey.contains("pass") ||
+                    lowerKey.contains("token") ||
+                    lowerKey.contains("secret") ||
+                    lowerKey.contains("session") ||
+                    lowerKey.contains("capability") ||
+                    lowerKey.contains("cap_url") ||
+                    lowerKey.contains("capurl") ||
+                    lowerKey.contains("seedcap")
+                ) {
                     sanitized[key] = "[REDACTED]"
                 } else {
                     sanitized[key] = value?.toString() ?: "null"
@@ -178,6 +189,10 @@ class ErrorRecoveryManager(
                     _activeError.value = null
                 }
                 return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                synchronized(retryQueue) { retryQueue.remove(task) }
+                _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                throw e
             } catch (e: Exception) {
                 logTelemetry(
                     task.category,

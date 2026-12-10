@@ -18,6 +18,11 @@
     <string name="error_recovery_reconnecting">Network disconnected. Reconnecting automatically…</string>
     <string name="error_recovery_retrying">Retrying failed requests…</string>
     <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="login_disconnect_title">Session disconnected</string>
+    <string name="login_disconnect_dismiss_cd">Dismiss alert</string>
+    <string name="login_reconnect_region">Reconnect to %1$s</string>
+    <string name="login_reconnect_generic">Reconnect</string>
     <string name="render_fallback_title">Switched to OpenGL ES</string>
     <string name="render_fallback_settings_action">Graphics Settings</string>
     <string name="render_fallback_dismiss_cd">Dismiss render fallback notice</string>

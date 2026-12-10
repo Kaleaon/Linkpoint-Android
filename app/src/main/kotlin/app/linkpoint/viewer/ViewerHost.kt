@@ -136,6 +136,23 @@ sealed class LoginUi {
     data class Failed(val message: String) : LoginUi()
 }
 
+/** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
+data class DisconnectNotice(
+    val reason: String,
+    val regionName: String? = null,
+    val timestampMs: Long = System.currentTimeMillis(),
+) {
+    fun formattedDetail(): String {
+        val cleanReason = reason.trim().ifBlank { "The simulator stopped responding" }.trimEnd('.')
+        val cleanRegion = regionName?.trim()?.takeIf { it.isNotBlank() }
+        return if (cleanRegion != null && !cleanReason.contains(cleanRegion, ignoreCase = true)) {
+            "$cleanReason in $cleanRegion."
+        } else {
+            "$cleanReason."
+        }
+    }
+}
+
 /** Progress state for the Inventory boxed-object Quick Unpacker flow. */
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
@@ -235,6 +252,8 @@ class ViewerHost(
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         muteCacheStore = prefs.muteCacheStore,
         assetDiskCache = caches.meshesAssets,
+        networkMonitor = networkMonitor,
+        errorRecoveryManager = errorRecoveryManager,
     )
     val textures = TextureFetcher(
         http = http,
@@ -263,6 +282,11 @@ class ViewerHost(
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+    /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
+    val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
+    private var loginJob: kotlinx.coroutines.Job? = null
+    @Volatile private var lastKnownRegionName: String? = null
+    @Volatile private var userInitiatedLogout: Boolean = false
 
     /** Grid key whose critical login message has actually been shown to the user this session. */
     @Volatile private var criticalMessageSeenGridKey: String? = null
@@ -479,7 +503,7 @@ class ViewerHost(
                 },
             )
         }
-        // Automatically capture breadcrumbs, flush on login & connectivity recovery, and capture non-fatal errors.
+        // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
         scope.launch {
             var wasOnline = networkMonitor.isOnline.value
             networkMonitor.isOnline.collect { online ->
@@ -493,9 +517,32 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var lastGeneration = networkMonitor.networkGeneration.value
+            networkMonitor.networkGeneration.collect { gen ->
+                if (gen > lastGeneration && networkMonitor.isOnline.value) {
+                    lastGeneration = gen
+                    val st = session.state.value
+                    if (st == ConnectionState.CONNECTED || st == ConnectionState.RECONNECTING) {
+                        bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); rebinding transport")
+                        errorRecoveryManager.enqueueRetryAsync(
+                            category = "network",
+                            code = "TRANSPORT_REBIND",
+                            description = "Reconnecting to region after network switch",
+                        ) {
+                            session.rebindActiveTransport()
+                        }
+                    }
+                } else {
+                    lastGeneration = gen
+                }
+            }
+        }
+        scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.CONNECTED) {
+                    userInitiatedLogout = false
+                    lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
                     val selfId = session.selfId
                     if (selfId != null) {
@@ -510,6 +557,9 @@ class ViewerHost(
                     evaluateAoNow()
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    errorRecoveryManager.clearActiveError()
+                    runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+                    userInitiatedLogout = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
@@ -627,7 +677,10 @@ class ViewerHost(
         }
         scope.launch {
             session.region.collect { r ->
-                if (r != null) bugReporter.recordBreadcrumb("region", "Entered region ${r.name}")
+                if (r != null) {
+                    r.name?.takeIf { it.isNotBlank() }?.let { lastKnownRegionName = it }
+                    bugReporter.recordBreadcrumb("region", "Entered region ${r.name}")
+                }
             }
         }
         scope.launch {
@@ -653,7 +706,15 @@ class ViewerHost(
                             message = notice.text,
                         )
                     }
-                    is ViewerNotice.Disconnected -> bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
+                    is ViewerNotice.Disconnected -> {
+                        bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
+                        if (!userInitiatedLogout) {
+                            lastDisconnectNotice.value = DisconnectNotice(
+                                reason = notice.reason,
+                                regionName = session.region.value?.name ?: lastKnownRegionName,
+                            )
+                        }
+                    }
                     is ViewerNotice.Teleport -> {
                         uiSounds.play(UiSoundEffect.TELEPORT)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
@@ -678,7 +739,7 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state) { vs, pa -> vs to pa }
                 .collect { (vs, pa) ->
                     bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name}")
-                    if (session.state.value == ConnectionState.CONNECTED) {
+                    if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
                         val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
                         val mediaActive = pa.isAnyStreamActive
                         withContext(Dispatchers.Main) {
@@ -713,7 +774,10 @@ class ViewerHost(
             return
         }
         loginUi.value = LoginUi.Working
-        scope.launch {
+        lastDisconnectNotice.value = null
+        userInitiatedLogout = false
+        loginJob?.cancel()
+        loginJob = scope.launch {
             val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
             try {
                 val req = LoginRequest(
@@ -764,6 +828,9 @@ class ViewerHost(
                 session.connect(result)
                 loginUi.value = LoginUi.Idle
                 withContext(Dispatchers.Main) { ContextCompat.startForegroundService(app, Intent(app, ViewerService::class.java)) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                loginUi.value = LoginUi.Idle
+                throw e
             } catch (e: LoginFailure) {
                 // A critical-message refusal has now actually displayed the grid's message to
                 // the user (LoginUi.Failed shows it), so the next attempt for this grid may
@@ -783,6 +850,45 @@ class ViewerHost(
                 loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
             } catch (e: Exception) {
                 loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
+            } finally {
+                if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
+                    loginJob = null
+                }
+            }
+        }
+    }
+
+    /** Immediately cancels any in-flight login HTTP request, region handshake, or logout wait. */
+    fun cancelLogin() {
+        loginJob?.cancel()
+        loginJob = null
+        loginUi.value = LoginUi.Idle
+        if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
+            userInitiatedLogout = true
+            scope.launch {
+                session.cancelConnection()
+                runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+            }
+        }
+    }
+
+    fun dismissDisconnectNotice() {
+        lastDisconnectNotice.value = null
+    }
+
+    /** Manually retries pending recovery tasks and rebinds active transport if reconnecting. */
+    fun retryActiveRecovery() {
+        scope.launch {
+            errorRecoveryManager.clearActiveError()
+            errorRecoveryManager.processRetryQueue()
+            if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
+                errorRecoveryManager.enqueueRetry(
+                    category = "network",
+                    code = "TRANSPORT_REBIND",
+                    description = "Reconnecting to region simulator",
+                ) {
+                    session.rebindActiveTransport()
+                }
             }
         }
     }
@@ -946,6 +1052,8 @@ class ViewerHost(
     }
 
     fun logout() {
+        userInitiatedLogout = true
+        lastDisconnectNotice.value = null
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
@@ -1022,7 +1130,7 @@ class ViewerHost(
                 pendingLoginDestination.value = dest
                 true
             }
-            ConnectionState.CONNECTING, ConnectionState.CONNECTED -> {
+            ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> {
                 pendingTeleportPrompt.value = dest
                 true
             }

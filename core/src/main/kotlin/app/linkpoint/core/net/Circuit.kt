@@ -31,7 +31,8 @@ class Circuit(
     private val maxResends: Int = 5,
     private val ackIntervalMs: Long = 200,
 ) {
-    private val socket = DatagramSocket().apply { soTimeout = 500 }
+    private val socketLock = Any()
+    @Volatile private var socket = DatagramSocket().apply { soTimeout = 500 }
     private val sequence = AtomicInteger(0)
     private class Pending(var bytes: ByteArray, var sentAt: Long, var tries: Int, val id: Int)
     private val pending = ConcurrentHashMap<Int, Pending>()
@@ -57,6 +58,30 @@ class Circuit(
         jobs += scope.launch(Dispatchers.IO) { maintenanceLoop() }
     }
 
+    /**
+     * Replaces the underlying [DatagramSocket] in place so a mobile network interface handover
+     * (e.g. Wi-Fi to cellular) can resume UDP traffic without resetting [sequence], [pending],
+     * [toAck], or [seen]. Unacknowledged reliable packets are queued for immediate retransmission
+     * over the newly bound socket.
+     */
+    fun rebind(): Boolean {
+        if (closed) return false
+        val old: DatagramSocket
+        synchronized(socketLock) {
+            if (closed) return false
+            val fresh = DatagramSocket().apply { soTimeout = 500 }
+            old = socket
+            socket = fresh
+        }
+        runCatching { old.close() }
+        val now = System.currentTimeMillis()
+        for ((_, p) in pending) {
+            p.sentAt = now
+            transmit(p.bytes)
+        }
+        return true
+    }
+
     fun send(msg: Outgoing) {
         if (closed) return
         val seq = sequence.incrementAndGet()
@@ -74,7 +99,15 @@ class Circuit(
     private suspend fun sendLoop() {
         for (bytes in sendQueue) {
             if (closed) return
-            try { socket.send(DatagramPacket(bytes, bytes.size, remote)) } catch (_: java.io.IOException) { /* socket closed or network down; resend logic covers reliable messages */ }
+            val s = socket
+            try {
+                s.send(DatagramPacket(bytes, bytes.size, remote))
+            } catch (_: java.io.IOException) {
+                if (!closed && socket !== s) {
+                    runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }
+                }
+                /* socket closed or network down; resend logic covers reliable messages */
+            }
         }
     }
 
@@ -82,7 +115,8 @@ class Circuit(
         val buf = ByteArray(2048)
         while (!closed) {
             val dp = DatagramPacket(buf, buf.size)
-            try { socket.receive(dp) } catch (_: java.net.SocketTimeoutException) { continue } catch (_: java.io.IOException) { if (closed) return else continue }
+            val s = socket
+            try { s.receive(dp) } catch (_: java.net.SocketTimeoutException) { continue } catch (_: java.io.IOException) { if (closed) return else continue }
             // Only accept datagrams from the simulator this circuit talks to.
             if (dp.address != remote.address || dp.port != remote.port) continue
             lastReceivedAt = System.currentTimeMillis()
@@ -144,7 +178,9 @@ class Circuit(
         closed = true
         sendQueue.close()
         jobs.forEach { it.cancel() }
-        socket.close()
+        synchronized(socketLock) {
+            runCatching { socket.close() }
+        }
     }
 
     companion object {

@@ -337,8 +337,11 @@ internal fun PipBoyConsoleShell(
                     }
                 },
             ) { pad ->
-                Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                    content()
+                Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                    ErrorRecoveryBanner(host)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        content()
+                    }
                 }
             }
         }
@@ -669,8 +672,11 @@ internal fun StargateCommandShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                content()
+            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                ErrorRecoveryBanner(host)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    content()
+                }
             }
         }
     }
@@ -938,8 +944,11 @@ internal fun LiquidGlassShell(
                 }
             },
         ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                content()
+            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                ErrorRecoveryBanner(host)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    content()
+                }
             }
         }
     }
@@ -1086,7 +1095,12 @@ internal fun M3ExpressiveShell(
                 color = cs.background,
                 modifier = Modifier.keyboardSafeScaffoldBody(pad),
             ) {
-                content()
+                Column(Modifier.fillMaxSize()) {
+                    ErrorRecoveryBanner(host)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        content()
+                    }
+                }
             }
         }
     }
