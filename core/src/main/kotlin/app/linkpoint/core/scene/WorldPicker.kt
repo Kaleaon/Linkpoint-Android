@@ -135,6 +135,8 @@ object WorldPicker {
         ignoreLocalId: Long? = null,
         maxDistance: Float = MAX_PICK_DIST,
         geometryProvider: ((SimObject, Float) -> List<MeshFace>?)? = defaultGeometryProvider,
+        transformProvider: ((SimObject) -> Pair<Vec3, Quat>?)? = null,
+        isRiggedProvider: ((SimObject) -> Boolean)? = null,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
 
@@ -146,22 +148,27 @@ object WorldPicker {
             // Skip our own body attachments if ignoring self avatar.
             if (ignoreLocalId != null && attachRoot != null && attachRoot.parentId == ignoreLocalId) continue
 
-            val wt = scene.worldTransform(obj) ?: continue
+            val wt = transformProvider?.invoke(obj) ?: scene.worldTransform(obj) ?: continue
             val worldPos = wt.first
             val worldRot = wt.second
+            val isRigged = !obj.isAvatar && isRiggedProvider?.invoke(obj) == true
 
-            // Avatars use a realistic human torso/body OBB; prims/meshes use their world scale
-            // (with a modest margin when shear/radiusOffset shifts vertices past [-0.5, 0.5]).
-            val halfExtents = if (obj.isAvatar) {
-                val h = obj.scale.z.coerceIn(0.6f, 4.0f)
-                Vec3(0.32f, 0.38f, h * 0.5f)
-            } else {
-                val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
-                Vec3(
-                    (abs(obj.scale.x) * pad).coerceAtLeast(0.025f),
-                    (abs(obj.scale.y) * pad).coerceAtLeast(0.025f),
-                    (abs(obj.scale.z) * pad).coerceAtLeast(0.025f),
-                )
+            // Avatars use a realistic human torso/body OBB; rigged meshes use the posed avatar/animesh
+            // envelope; rigid prims/meshes use their world scale (with a modest margin for shear/radiusOffset).
+            val halfExtents = when {
+                obj.isAvatar -> {
+                    val h = obj.scale.z.coerceIn(0.6f, 4.0f)
+                    Vec3(0.32f, 0.38f, h * 0.5f)
+                }
+                isRigged -> Vec3(1.5f, 1.5f, 1.8f)
+                else -> {
+                    val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
+                    Vec3(
+                        (abs(obj.scale.x) * pad).coerceAtLeast(0.025f),
+                        (abs(obj.scale.y) * pad).coerceAtLeast(0.025f),
+                        (abs(obj.scale.z) * pad).coerceAtLeast(0.025f),
+                    )
+                }
             }
 
             // Quick bounding-sphere reject before transforming ray into local space.
@@ -206,7 +213,8 @@ object WorldPicker {
             }
 
             if (faces != null) {
-                val triHit = intersectMeshFaces(cand.localOrigin, cand.localDir, obj.scale, faces, bestDist)
+                val triScale = if (isRiggedProvider?.invoke(obj) == true) Vec3(1f, 1f, 1f) else obj.scale
+                val triHit = intersectMeshFaces(cand.localOrigin, cand.localDir, triScale, faces, bestDist)
                 if (triHit != null) {
                     bestDist = triHit.t
                     val worldPt = ray.pointAt(triHit.t)

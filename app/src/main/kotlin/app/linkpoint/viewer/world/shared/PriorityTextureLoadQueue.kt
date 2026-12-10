@@ -70,6 +70,29 @@ class PriorityTextureLoadQueue {
         }
     }
 
+    /** Remove any queued entry for [id]; returns true if an active entry was removed. */
+    fun remove(id: UUID): Boolean = synchronized(lock) {
+        latestById.remove(id) != null
+    }
+
+    /**
+     * Remove and return the lowest-priority queued request (highest `priorityTier`, farthest
+     * `distanceSq`, oldest `generation`), skipping [excludeId] if specified.
+     */
+    fun pollLowestPriority(excludeId: UUID? = null): Request? = synchronized(lock) {
+        var victim: Request? = null
+        for (req in latestById.values) {
+            if (req.id == excludeId) continue
+            if (victim == null || req > victim) {
+                victim = req
+            }
+        }
+        if (victim != null) {
+            latestById.remove(victim.id)
+        }
+        victim
+    }
+
     /**
      * Pop highest-priority requests up to [maxItems] while [shouldContinue] returns `true`.
      * Note: [consumer] executes outside the queue lock so it can safely trigger GPU uploads.

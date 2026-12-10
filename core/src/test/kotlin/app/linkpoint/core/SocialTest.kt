@@ -850,6 +850,7 @@ class RadarTest {
             s.teleportToAvatar(other)
             assertTrue(s.teleportHistory.value.canGoBack)
             assertFalse(s.teleportHistory.value.canGoForward)
+            assertTrue(s.teleportHistory.value.recentLocations.isNotEmpty())
 
             // 2. Teleport Back returns to previous spot and enables Teleport Forward
             assertTrue(s.teleportBack())
@@ -859,6 +860,10 @@ class RadarTest {
             // 3. Teleport Forward re-applies forward destination
             assertTrue(s.teleportForward())
             assertTrue(s.teleportHistory.value.canGoBack)
+
+            // 3b. Direct teleport via recent history entry
+            val recentEntry = s.teleportHistory.value.recentLocations.first()
+            assertTrue(s.teleportToHistoryEntry(recentEntry))
 
             // 4. Follow avatar & Auto-Pilot walk-to state transitions
             s.startFollowAvatar(other, "Neighbor Resident")

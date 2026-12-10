@@ -523,10 +523,16 @@ internal class AvatarRenderer(
             val existingPacked = entry?.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                return existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
+                return uploaded
             }
             val packed = decoded.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
-            sharedPool.attachFilamentPacked(key, decoded.faces, packed)
+            if (sharedPool.isBackendSwapPinned) {
+                sharedPool.attachFilamentPacked(key, decoded.faces, packed)
+            } else {
+                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
+            }
             return packed.map { Geometry.uploadPacked(engine, it) }
         }
         return decoded.faces.map { face -> Geometry.uploadRigged(engine, face, maxIdx) }
