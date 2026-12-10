@@ -918,21 +918,30 @@ internal class GlesHudPass(
                 val packed = entry.currentGlesPacked()
                 if (packed != null && packed.all { it.vertexCount <= 65535 || it.useUintIndices == isEs3 }) {
                     pool.recordPackedHit()
-                    return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+                    val uploaded = packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+                    pool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
+                    return uploaded
                 }
-                val rebuiltPacked = entry.faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
-                pool.attachGlesPacked(sharedKey, entry.faces, rebuiltPacked)
-                return rebuiltPacked.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+                if (pool.isBackendSwapPinned) {
+                    val rebuiltPacked = entry.faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
+                    pool.attachGlesPacked(sharedKey, entry.faces, rebuiltPacked)
+                    return rebuiltPacked.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+                }
+                val uploaded = entry.faces.mapNotNull {
+                    GlesGeometryBuilder.uploadStatic(it, dynamicUsage = false, isEs3 = isEs3, scratchPool = pool.geometryScratchPool)
+                }
+                pool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
+                return uploaded
             }
         }
         val rawFaces = cpuFacesFor(o) ?: return null
         val faces = if (mask != 0) rawFaces.map { Geometry.mirrorFace(it, mask) } else rawFaces
-        if (pool != null && sharedKey != null) {
+        if (pool != null && sharedKey != null && pool.isBackendSwapPinned) {
             val packed = faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
             pool.putGeometry(sharedKey, faces, glesPacked = packed)
             return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
         }
-        return faces.mapNotNull { GlesGeometryBuilder.uploadStatic(it, isEs3 = isEs3) }
+        return faces.mapNotNull { GlesGeometryBuilder.uploadStatic(it, isEs3 = isEs3, scratchPool = pool?.geometryScratchPool) }
     }
 
     private fun cpuFacesFor(o: SimObject): List<MeshFace>? {

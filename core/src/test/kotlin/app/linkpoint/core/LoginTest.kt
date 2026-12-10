@@ -98,9 +98,147 @@ class LoginTest {
         assertEquals("", withStoredHash["token"])
         assertEquals("trusted-hash-xyz", withStoredHash["mfa_hash"])
 
-        // Sanitizer strips whitespace/hyphens and caps length to protect XML-RPC payload integrity.
+        // Sanitizer strips whitespace/hyphens (including Unicode NBSP/thin spaces/dashes) and caps length.
         assertEquals("654321", LoginClient.sanitizeMfaToken(" 654 - 321\n"))
+        assertEquals("654321", LoginClient.sanitizeMfaToken("654\u00A0321"))
+        assertEquals("654321", LoginClient.sanitizeMfaToken("654\u202F\u2013321"))
         assertEquals(32, LoginClient.sanitizeMfaToken("a".repeat(50)).length)
+    }
+
+    @Test fun mfaChallengeThenTotpRetryAndTrustedHashFlow() = runBlocking {
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        val secureSession = UUID.randomUUID()
+        val validTotp = "482910"
+        val issuedHash = "trusted-device-hash-2026"
+        val expiredHash = "expired-device-hash-old"
+
+        fun successXml(mfaHash: String = issuedHash) = ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+            <member><name>login</name><value><string>true</string></value></member>
+            <member><name>agent_id</name><value><string>$agent</string></value></member>
+            <member><name>session_id</name><value><string>$session</string></value></member>
+            <member><name>secure_session_id</name><value><string>$secureSession</string></value></member>
+            <member><name>circuit_code</name><value><i4>4242</i4></value></member>
+            <member><name>sim_ip</name><value><string>216.82.1.2</string></value></member>
+            <member><name>sim_port</name><value><i4>13001</i4></value></member>
+            <member><name>seed_capability</name><value><string>https://sim.agni/seed</string></value></member>
+            <member><name>first_name</name><value><string>Test</string></value></member>
+            <member><name>last_name</name><value><string>Resident</string></value></member>
+            <member><name>region_x</name><value><i4>256000</i4></value></member>
+            <member><name>region_y</name><value><i4>256256</i4></value></member>
+            <member><name>mfa_hash</name><value><string> $mfaHash </string></value></member>
+          </struct></value></param></params></methodResponse>""")
+
+        val seenParams = mutableListOf<Map<String, Any?>>()
+        val http = FakeHttp { _, body ->
+            val call = XmlRpc.parseMethodCall(body)
+            assertEquals("login_to_simulator", call.method)
+            @Suppress("UNCHECKED_CAST")
+            val params = call.parameters.single() as Map<String, Any?>
+            seenParams += params
+            val hasTokenKey = params.containsKey("token")
+            val hasHashKey = params.containsKey("mfa_hash")
+            val token = params["token"]?.toString().orEmpty()
+            val hash = params["mfa_hash"]?.toString().orEmpty()
+            when {
+                !hasTokenKey || !hasHashKey ->
+                    failure("mfa_challenge", "MFA fields missing")
+                token == validTotp && hash.isEmpty() ->
+                    successXml(issuedHash)
+                token.isEmpty() && hash == issuedHash ->
+                    successXml(issuedHash)
+                token.isNotEmpty() ->
+                    failure("mfa_failure", "Invalid authenticator code")
+                else ->
+                    failure("mfa_challenge", "Please enter your 6-digit authenticator code.")
+            }
+        }
+
+        // Step 1: Initial login without token or mfa_hash -> server returns mfa_challenge.
+        val baseReq = req.copy(start = "uri:Ahern&128&128&30", tosAccepted = true)
+        val challenge = runCatching { LoginClient.login(http, baseReq) }.exceptionOrNull() as LoginFailure
+        assertTrue(challenge.mfaRequired)
+        assertEquals("mfa_required", challenge.code)
+        assertEquals("", seenParams[0]["token"])
+        assertEquals("", seenParams[0]["mfa_hash"])
+
+        // Step 2: Retry with formatted 6-digit TOTP (and even a stale mfaHash on the request) -> succeeds on first try.
+        val retryResult = LoginClient.login(http, baseReq.copy(mfaToken = "482\u00A0- 910", mfaHash = expiredHash))
+        assertEquals(agent.toString(), retryResult.agentId)
+        assertEquals(issuedHash, retryResult.mfaHash)
+        assertEquals(validTotp, seenParams[1]["token"])
+        assertEquals("", seenParams[1]["mfa_hash"])
+        assertEquals("Test", seenParams[1]["first"])
+        assertEquals("Resident", seenParams[1]["last"])
+        assertEquals("uri:Ahern&128&128&30", seenParams[1]["start"])
+        assertEquals(LoginClient.hashPassword("secret"), seenParams[1]["passwd"])
+
+        // Step 3: Subsequent login using persisted mfa_hash succeeds without prompting for a new token.
+        val trustedResult = LoginClient.login(http, baseReq.copy(mfaToken = "", mfaHash = retryResult.mfaHash!!))
+        assertEquals(agent.toString(), trustedResult.agentId)
+        assertEquals("", seenParams[2]["token"])
+        assertEquals(issuedHash, seenParams[2]["mfa_hash"])
+
+        // Step 4: Expired mfa_hash triggers mfa_challenge again, then fresh TOTP retry succeeds.
+        val expiredChallenge = runCatching {
+            LoginClient.login(http, baseReq.copy(mfaToken = "", mfaHash = expiredHash))
+        }.exceptionOrNull() as LoginFailure
+        assertTrue(expiredChallenge.mfaRequired)
+        assertEquals("mfa_required", expiredChallenge.code)
+        val recovered = LoginClient.login(http, baseReq.copy(mfaToken = validTotp, mfaHash = ""))
+        assertEquals(agent.toString(), recovered.agentId)
+        assertEquals(validTotp, seenParams[4]["token"])
+        assertEquals("", seenParams[4]["mfa_hash"])
+    }
+
+    @Test fun mfaTokenPreservedAcrossIndeterminateRedirect() = runBlocking {
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        var attempts = 0
+        val http = FakeHttp { url, body ->
+            attempts++
+            val call = XmlRpc.parseMethodCall(body)
+            @Suppress("UNCHECKED_CAST")
+            val params = call.parameters.single() as Map<String, Any?>
+            assertEquals("135790", params["token"])
+            assertEquals("", params["mfa_hash"])
+            if (attempts == 1) {
+                ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>indeterminate</string></value></member>
+                    <member><name>next_url</name><value><string>https://login2.agni.lindenlab.com/cgi-bin/login.cgi</string></value></member>
+                    <member><name>next_options</name><value><array><data><value><string>inventory-root</string></value></data></array></value></member>
+                </struct></value></param></params></methodResponse>""")
+            } else {
+                assertEquals("https://login2.agni.lindenlab.com/cgi-bin/login.cgi", url)
+                ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member><name>login</name><value><string>true</string></value></member>
+                    <member><name>agent_id</name><value><string>$agent</string></value></member>
+                    <member><name>session_id</name><value><string>$session</string></value></member>
+                    <member><name>secure_session_id</name><value><string>${UUID.randomUUID()}</string></value></member>
+                    <member><name>circuit_code</name><value><i4>7</i4></value></member>
+                    <member><name>sim_ip</name><value><string>1.2.3.4</string></value></member>
+                    <member><name>sim_port</name><value><i4>13000</i4></value></member>
+                    <member><name>seed_capability</name><value><string>https://sim/seed</string></value></member>
+                    <member><name>first_name</name><value><string>Test</string></value></member>
+                    <member><name>last_name</name><value><string>Resident</string></value></member>
+                    <member><name>region_x</name><value><i4>256000</i4></value></member>
+                    <member><name>region_y</name><value><i4>256256</i4></value></member>
+                    <member><name>mfa_hash</name><value><string>redirect-hash</string></value></member>
+                </struct></value></param></params></methodResponse>""")
+            }
+        }
+        val result = LoginClient.login(http, req.copy(mfaToken = "135 790", mfaHash = "old"))
+        assertEquals(2, attempts)
+        assertEquals("redirect-hash", result.mfaHash)
+    }
+
+    @Test fun mfaErrorCodeFallbackReportsMfaFailed() {
+        val failure = LoginClient.describeFailure(
+            mapOf("login" to "false", "reason" to "", "error_code" to "MFA_FAILURE", "message" to "Bad code"),
+        )
+        assertTrue(failure.mfaRequired)
+        assertEquals("mfa_failed", failure.code)
+        assertTrue(failure.message.contains("Bad code"))
     }
 
     @Test fun successfulLoginParses() = runBlocking {

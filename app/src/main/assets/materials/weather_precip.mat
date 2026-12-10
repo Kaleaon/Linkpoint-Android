@@ -16,6 +16,7 @@ material {
     depthCulling : true,
     depthWrite : false,
     doubleSided : true,
+    flipUV : false,
     requires : [ uv0, uv1 ],
     parameters : [
         { type : float3, name : uCameraPos },
@@ -35,11 +36,11 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         vec3 seedPos = getPosition().xyz;
-        vec2 corner = getUV0();
-        vec2 seed = getUV1();
+        vec2 corner = material.uv0;
+        vec2 seed = material.uv1;
 
         // Hide excess drops cleanly when intensity is below 1.0 by collapsing them behind volume.
-        float active = step(seed.x, clamp(materialParams.uDensity, 0.0, 1.0));
+        float dropActive = step(seed.x, clamp(materialParams.uDensity, 0.0, 1.0));
 
         vec3 vol = max(materialParams.uVolumeSize, vec3(4.0));
         float speedVar = 0.80 + 0.40 * seed.y;
@@ -75,7 +76,7 @@ vertex {
         );
         vec3 upAxis = normalize(fallVec);
 
-        float sizeScale = (0.75 + 0.55 * seed.y) * active;
+        float sizeScale = (0.75 + 0.55 * seed.y) * dropActive;
         // Softly collapse drops inside 0.75m of the lens so they never blind the camera.
         float nearKeep = smoothstep(0.65, 1.45, dist);
         vec3 offset = rightAxis * (corner.x * materialParams.uDropSize.x * sizeScale)
@@ -90,7 +91,7 @@ fragment {
         prepareMaterial(material);
         vec2 c = getUV0() * 2.0; // [-1, 1] across the quad
         vec2 seed = getUV1();
-        float active = step(seed.x, clamp(materialParams.uDensity, 0.0, 1.0));
+        float dropActive = step(seed.x, clamp(materialParams.uDensity, 0.0, 1.0));
 
         float alpha = 0.0;
         if (materialParams.uKind < 1.5) {
@@ -111,7 +112,7 @@ fragment {
         float dist = length(getWorldPosition() - materialParams.uCameraPos);
         float nearFade = smoothstep(0.85, 2.1, dist);
         float farFade = 1.0 - smoothstep(10.0, 16.5, dist);
-        float finalAlpha = clamp(alpha * active * nearFade * farFade * (0.45 + 0.55 * materialParams.uDensity), 0.0, 0.85);
+        float finalAlpha = clamp(alpha * dropActive * nearFade * farFade * (0.45 + 0.55 * materialParams.uDensity), 0.0, 0.85);
         if (finalAlpha < 0.004) discard;
 
         vec3 litTint = materialParams.uTint * (1.0 + materialParams.uLightningBoost * 0.65);

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.Buffer
+import java.util.concurrent.Executor
 
 /**
  * Centralized Filament texture upload helpers isolating `Texture.PixelBufferDescriptor`.
@@ -14,11 +15,17 @@ import java.nio.Buffer
  * file so future Filament upgrades only need to update this file.
  */
 @Suppress("DEPRECATION")
-private fun pixelBufferDescriptor(
+internal fun pixelBufferDescriptor(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
-): Texture.PixelBufferDescriptor = Texture.PixelBufferDescriptor(buffer, format, type)
+    callbackExecutor: Executor? = null,
+    callback: Runnable? = null,
+) = if (callbackExecutor != null && callback != null) {
+    Texture.PixelBufferDescriptor(buffer, format, type, callbackExecutor, callback)
+} else {
+    Texture.PixelBufferDescriptor(buffer, format, type)
+}
 
 /** Upload a full 2D mip [level] from [buffer] into this Filament [Texture]. */
 internal fun Texture.uploadImage(

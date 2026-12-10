@@ -308,4 +308,159 @@ class McpServerAndPolicyTest {
             }
         }
     }
+
+    @Test
+    fun `remote public mode allows allowlisted tunnel host and rate-limits auth brute force`() {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val token = McpLocalServer.generateBearerToken()
+        var nowMs = 1_000_000L
+
+        McpLocalServer(
+            policy = policy,
+            bridge = bridge,
+            bearerToken = token,
+            advertisedHost = "127.0.0.1",
+            bindAddress = "127.0.0.1",
+            port = 0,
+            accessScope = app.linkpoint.core.mcp.McpAccessScope.REMOTE_PUBLIC,
+            allowedPublicHosts = setOf("mcp.linkpoint.example"),
+            publicEndpointUrl = "https://mcp.linkpoint.example/mcp",
+            clock = { nowMs },
+        ).start().use { server ->
+            val port = server.endpoint.port
+            assertEquals("https://mcp.linkpoint.example/mcp", server.endpoint.mcpUrl)
+
+            // Allowlisted public Host header succeeds
+            val allowedInit = postMcpRaw(
+                port = port,
+                body = """{"jsonrpc":"2.0","id":30,"method":"initialize","params":{"clientInfo":{"name":"RemoteClient"}}}""",
+                token = token,
+                hostHeader = "mcp.linkpoint.example",
+                originHeader = "https://mcp.linkpoint.example",
+            )
+            assertEquals(200, allowedInit.statusCode)
+
+            // Unlisted host still blocked with 403
+            val blockedHost = postMcpRaw(
+                port = port,
+                body = """{"jsonrpc":"2.0","id":31,"method":"initialize"}""",
+                token = token,
+                hostHeader = "attacker.example",
+            )
+            assertEquals(403, blockedHost.statusCode)
+
+            // 5 invalid Bearer attempts trigger 429 rate-limit even for valid token until cooldown expires
+            repeat(5) {
+                val fail = postMcpRaw(port, """{"jsonrpc":"2.0","id":32,"method":"tools/list"}""", "bad-token-0123456789abcdef")
+                assertEquals(401, fail.statusCode)
+            }
+            val lockedOut = postMcpRaw(port, """{"jsonrpc":"2.0","id":33,"method":"tools/list"}""", token)
+            assertEquals(429, lockedOut.statusCode)
+
+            // Advance fake clock past 60s lockout -> valid token works again
+            nowMs += 65_000L
+            val unlocked = postMcpRaw(port, """{"jsonrpc":"2.0","id":34,"method":"tools/list"}""", token)
+            assertEquals(200, unlocked.statusCode)
+        }
+    }
+
+    @Test
+    fun `validates relay and public URLs safely and routes authenticated WSS relay frames`() {
+        val wsPublic = app.linkpoint.core.mcp.McpRelayProtocol.validateRelayUrl("ws://relay.example.com/mcp")
+        assertTrue(wsPublic is app.linkpoint.core.mcp.McpUrlValidation.Invalid)
+
+        val metaUrl = app.linkpoint.core.mcp.McpRelayProtocol.validatePublicEndpointUrl("https://169.254.169.254/latest")
+        assertTrue(metaUrl is app.linkpoint.core.mcp.McpUrlValidation.Invalid)
+
+        val userInfoUrl = app.linkpoint.core.mcp.McpRelayProtocol.validateRelayUrl("wss://user:pass@relay.example.com/ws")
+        assertTrue(userInfoUrl is app.linkpoint.core.mcp.McpUrlValidation.Invalid)
+
+        val normalizedPublic = app.linkpoint.core.mcp.McpRelayProtocol.validatePublicEndpointUrl("https://my-phone.example.org")
+        assertTrue(normalizedPublic is app.linkpoint.core.mcp.McpUrlValidation.Valid)
+        assertEquals("https://my-phone.example.org/mcp", (normalizedPublic as app.linkpoint.core.mcp.McpUrlValidation.Valid).normalizedUrl)
+
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val token = McpLocalServer.generateBearerToken()
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = token, port = 0).start().use { server ->
+            // Ping -> pong
+            val pingOut = app.linkpoint.core.mcp.McpRelayProtocol.handleIncomingRelayFrame("""{"type":"ping"}""", server)
+            assertTrue(pingOut is app.linkpoint.core.mcp.McpRelayFrameOutcome.ReplyText)
+            assertTrue((pingOut as app.linkpoint.core.mcp.McpRelayFrameOutcome.ReplyText).text.contains("pong"))
+
+            // Invalid bearerToken in envelope -> Rejected & bridge untouched
+            val badEnvelope = """{"bearerToken":"wrong-token","correlationId":"c1","payload":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}"""
+            val rejected = app.linkpoint.core.mcp.McpRelayProtocol.handleIncomingRelayFrame(badEnvelope, server)
+            assertTrue(rejected is app.linkpoint.core.mcp.McpRelayFrameOutcome.Rejected)
+            assertEquals(0, bridge.executedTools.size)
+
+            // Valid bearerToken in envelope -> executes tool & wraps mcp_response with correlationId
+            val goodEnvelope = """{"bearerToken":"$token","clientName":"CloudAgent","correlationId":"c2","payload":{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}"""
+            val accepted = app.linkpoint.core.mcp.McpRelayProtocol.handleIncomingRelayFrame(goodEnvelope, server)
+            assertTrue(accepted is app.linkpoint.core.mcp.McpRelayFrameOutcome.ReplyText)
+            val replyJson = Json.parseToJsonElement((accepted as app.linkpoint.core.mcp.McpRelayFrameOutcome.ReplyText).text).jsonObject
+            assertEquals("mcp_response", replyJson["type"]?.jsonPrimitive?.content)
+            assertEquals("c2", replyJson["correlationId"]?.jsonPrimitive?.content)
+            assertEquals(1, bridge.executedTools.size)
+            assertEquals("get_app_state", bridge.executedTools.first().first)
+        }
+    }
+
+    @Test
+    fun `permission profiles apply full app test mode while clamping world build and redacting audit secrets`() {
+        val policy = McpPolicyController()
+        policy.applyPermissionProfile(app.linkpoint.core.mcp.McpPermissionProfile.FULL_APP_TEST)
+
+        assertEquals(McpToolPermission.ALLOW, policy.permissionFor("navigate_app"))
+        assertEquals(McpToolPermission.ALLOW, policy.permissionFor("manage_session"))
+        assertEquals(McpToolPermission.ALLOW, policy.permissionFor("run_app_test_suite"))
+        // World Building confirmation floor must remain clamped to ASK even in full test mode
+        assertEquals(McpToolPermission.ASK, policy.permissionFor("rez_prim"))
+        assertEquals(McpToolPermission.ASK, policy.permissionFor("rename_object"))
+
+        // Verify password arguments are redacted in audit summaries
+        runBlocking {
+            val bridge = FakeBridge()
+            policy.authorizeAndExecuteTool(
+                clientName = "QA",
+                toolName = "manage_session",
+                arguments = kotlinx.serialization.json.buildJsonObject {
+                    put("action", kotlinx.serialization.json.JsonPrimitive("login_credentials"))
+                    put("password", kotlinx.serialization.json.JsonPrimitive("SuperSecretPassword123"))
+                },
+                bridge = bridge,
+            )
+            val entry = policy.auditLog.value.first { it.action == "manage_session" }
+            assertFalse("Password leaked in audit log!", entry.summary.contains("SuperSecretPassword123"))
+            assertTrue(entry.summary.contains("password=***"))
+        }
+
+        // Verify McpExecutionResult image attachment serializes as MCP image content block
+        val imageBridge = object : McpSessionBridge {
+            override suspend fun executeTool(toolName: String, arguments: JsonObject): McpExecutionResult =
+                McpExecutionResult(
+                    text = "{\"captured\":true}",
+                    imageBase64 = "AQIDBA==",
+                    imageMimeType = "image/jpeg",
+                )
+            override suspend fun readResource(uri: String) = McpExecutionResult(text = "{}")
+            override fun onKillSwitchTriggered() = Unit
+        }
+        val token = McpLocalServer.generateBearerToken()
+        McpLocalServer(policy = policy, bridge = imageBridge, bearerToken = token, port = 0).start().use { server ->
+            val resp = postMcpRaw(
+                server.endpoint.port,
+                """{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"capture_viewport_and_scene","arguments":{}}}""",
+                token,
+            )
+            assertEquals(200, resp.statusCode)
+            val content = Json.parseToJsonElement(resp.body).jsonObject["result"]!!.jsonObject["content"]!!.jsonArray
+            assertEquals(2, content.size)
+            assertEquals("text", content[0].jsonObject["type"]?.jsonPrimitive?.content)
+            assertEquals("image", content[1].jsonObject["type"]?.jsonPrimitive?.content)
+            assertEquals("AQIDBA==", content[1].jsonObject["data"]?.jsonPrimitive?.content)
+            assertEquals("image/jpeg", content[1].jsonObject["mimeType"]?.jsonPrimitive?.content)
+        }
+    }
 }

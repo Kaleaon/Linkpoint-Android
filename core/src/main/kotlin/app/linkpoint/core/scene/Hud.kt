@@ -165,33 +165,47 @@ object HudLayout {
             val inv = prim.placement.rotation.inverse()
             val lo = inv.rotate(rel)
             val ld = inv.rotate(dir)
-            val o = Vec3(lo.x / prim.scale.x, lo.y / prim.scale.y, lo.z / prim.scale.z)
-            val d = Vec3(ld.x / prim.scale.x, ld.y / prim.scale.y, ld.z / prim.scale.z)
+            val sx = if (abs(prim.scale.x) < 1e-4f) if (prim.scale.x < 0f) -1e-4f else 1e-4f else prim.scale.x
+            val sy = if (abs(prim.scale.y) < 1e-4f) if (prim.scale.y < 0f) -1e-4f else 1e-4f else prim.scale.y
+            val sz = if (abs(prim.scale.z) < 1e-4f) if (prim.scale.z < 0f) -1e-4f else 1e-4f else prim.scale.z
+            val o = Vec3(lo.x / sx, lo.y / sy, lo.z / sz)
+            val d = Vec3(ld.x / sx, ld.y / sy, ld.z / sz)
             for (face in prim.faces) {
                 val pos = face.positions; val uv = face.uvs; val idx = face.indices
                 var i = 0
                 while (i + 2 < idx.size) {
-                    val a = idx[i] * 3; val b = idx[i + 1] * 3; val c = idx[i + 2] * 3
-                    val v0 = Vec3(pos[a], pos[a + 1], pos[a + 2])
-                    val v1 = Vec3(pos[b], pos[b + 1], pos[b + 2])
-                    val v2 = Vec3(pos[c], pos[c + 1], pos[c + 2])
-                    val hit = rayTriangle(o, d, v0, v1, v2)
-                    if (hit != null) {
-                        val (t, bu, bv) = hit
-                        val w0 = 1f - bu - bv
-                        val u = w0 * uv[idx[i] * 2] + bu * uv[idx[i + 1] * 2] + bv * uv[idx[i + 2] * 2]
-                        val v = w0 * uv[idx[i] * 2 + 1] + bu * uv[idx[i + 1] * 2 + 1] + bv * uv[idx[i + 2] * 2 + 1]
-                        val local = o + d * t
-                        val hudPos = prim.placement.position + prim.placement.rotation.rotate(
-                            Vec3(local.x * prim.scale.x, local.y * prim.scale.y, local.z * prim.scale.z),
-                        )
-                        val depth = hudPos.x - origin.x // the ray runs along +x in HUD space
-                        if (best == null || depth < best!!.depth) {
-                            best = HudPick(
-                                localId = prim.localId, faceIndex = face.faceIndex, position = hudPos,
-                                uv = Vec3(u, v, 0f), st = stCoords(u, v, prim.appearances.getOrNull(face.faceIndex)),
-                                depth = depth,
+                    val i0 = idx[i]; val i1 = idx[i + 1]; val i2 = idx[i + 2]
+                    val a = i0 * 3; val b = i1 * 3; val c = i2 * 3
+                    if (a >= 0 && b >= 0 && c >= 0 && a + 2 < pos.size && b + 2 < pos.size && c + 2 < pos.size) {
+                        val v0 = Vec3(pos[a], pos[a + 1], pos[a + 2])
+                        val v1 = Vec3(pos[b], pos[b + 1], pos[b + 2])
+                        val v2 = Vec3(pos[c], pos[c + 1], pos[c + 2])
+                        val hit = rayTriangle(o, d, v0, v1, v2)
+                        if (hit != null) {
+                            val (t, bu, bv) = hit
+                            val w0 = 1f - bu - bv
+                            val uv0 = i0 * 2; val uv1 = i1 * 2; val uv2 = i2 * 2
+                            val u: Float
+                            val v: Float
+                            if (uv0 >= 0 && uv1 >= 0 && uv2 >= 0 && uv0 + 1 < uv.size && uv1 + 1 < uv.size && uv2 + 1 < uv.size) {
+                                u = w0 * uv[uv0] + bu * uv[uv1] + bv * uv[uv2]
+                                v = w0 * uv[uv0 + 1] + bu * uv[uv1 + 1] + bv * uv[uv2 + 1]
+                            } else {
+                                u = bu.coerceIn(0f, 1f)
+                                v = bv.coerceIn(0f, 1f)
+                            }
+                            val local = o + d * t
+                            val hudPos = prim.placement.position + prim.placement.rotation.rotate(
+                                Vec3(local.x * sx, local.y * sy, local.z * sz),
                             )
+                            val depth = hudPos.x - origin.x // the ray runs along +x in HUD space
+                            if (best == null || depth < best.depth) {
+                                best = HudPick(
+                                    localId = prim.localId, faceIndex = face.faceIndex, position = hudPos,
+                                    uv = Vec3(u, v, 0f), st = stCoords(u, v, prim.appearances.getOrNull(face.faceIndex)),
+                                    depth = depth,
+                                )
+                            }
                         }
                     }
                     i += 3

@@ -116,6 +116,21 @@ private class CrashTestSharedPreferences(
 
 class CrashCaptureAndLoginPopupTest {
 
+    private val forbidNetworkUpload: (String, ByteArray, Map<String, String>) -> Int = { endpoint, _, _ ->
+        throw AssertionError("Unit test attempted unexpected bug report upload to $endpoint")
+    }
+
+    /**
+     * Synchronously disables auto-upload and clears the default production endpoint even when
+     * [CrashTestSharedPreferences] drops async `apply()` calls (`dropAsyncApply = true`).
+     */
+    private fun disableRemoteUpload(sp: CrashTestSharedPreferences) {
+        sp.edit()
+            .putBoolean("bug_auto_upload", false)
+            .putString("bug_upload_endpoint", "")
+            .commit()
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
@@ -128,14 +143,14 @@ class CrashCaptureAndLoginPopupTest {
         try {
             // Even if async SharedPreferences.apply() were lost on process death, commit() must succeed!
             val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            disableRemoteUpload(sp)
             val prefs = Prefs(sp)
-            // Keep synthetic test crashes local: default prefs auto-upload to the production endpoint.
-            prefs.bugAutoUploadEnabled = false
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = prefs,
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
+                reportUploader = forbidNetworkUpload,
             )
             reporter.contextProvider = {
                 AutoBugReporter.SessionContextSnapshot(
@@ -200,6 +215,7 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = restartedPrefs,
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
+                reportUploader = forbidNetworkUpload,
             )
             val pending = restartedReporter.pendingCrashPrompt.value
             assertNotNull("Unacknowledged crash must reload automatically on next app launch", pending)
@@ -220,9 +236,8 @@ class CrashCaptureAndLoginPopupTest {
         val reportsDir = Files.createTempDirectory("linkpoint-popup-transitions").toFile()
         try {
             val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            disableRemoteUpload(sp)
             val prefs = Prefs(sp)
-            // Keep synthetic test crashes local: default prefs auto-upload to the production endpoint.
-            prefs.bugAutoUploadEnabled = false
             val launchedUrls = mutableListOf<String>()
 
             // 1. Clean install: no crash -> LoginScreen popup is NOT shown
@@ -232,6 +247,7 @@ class CrashCaptureAndLoginPopupTest {
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 urlLauncher = { _, url -> launchedUrls.add(url); true },
+                reportUploader = forbidNetworkUpload,
             )
             assertNull(initialReporter.pendingCrashPrompt.value)
             assertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(initialReporter.pendingCrashPrompt.value))
@@ -255,6 +271,7 @@ class CrashCaptureAndLoginPopupTest {
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 urlLauncher = { _, url -> launchedUrls.add(url); true },
+                reportUploader = forbidNetworkUpload,
             )
             val crash1 = relaunchedAfterCrash1.pendingCrashPrompt.value
             assertNotNull(crash1)
@@ -283,6 +300,7 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = Prefs(sp),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
+                reportUploader = forbidNetworkUpload,
             )
             assertNull(
                 "Dismissed crash must not reappear on subsequent launches",
@@ -299,6 +317,7 @@ class CrashCaptureAndLoginPopupTest {
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 urlLauncher = { _, url -> launchedUrls.add(url); true },
+                reportUploader = forbidNetworkUpload,
             )
             val crash2 = relaunchedAfterCrash2.pendingCrashPrompt.value
             assertNotNull(crash2)
@@ -326,6 +345,7 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = Prefs(sp),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
+                reportUploader = forbidNetworkUpload,
             )
             assertNull(
                 "Reported crash must not reappear on subsequent launches",
@@ -353,15 +373,15 @@ class CrashCaptureAndLoginPopupTest {
         val reportsDir = Files.createTempDirectory("linkpoint-manual-github").toFile()
         try {
             val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            disableRemoteUpload(sp)
             val launchedUrls = mutableListOf<String>()
-            // Keep synthetic test crashes local: default prefs auto-upload to the production endpoint.
-            Prefs(sp).bugAutoUploadEnabled = false
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = Prefs(sp),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 urlLauncher = { _, url -> launchedUrls.add(url); true },
+                reportUploader = forbidNetworkUpload,
             )
 
             // Startup Android 11+ NATIVE_OR_ANR historical exit capture must synchronously update unacknowledgedCrashId
@@ -541,6 +561,7 @@ class CrashCaptureAndLoginPopupTest {
         val reportsDir = Files.createTempDirectory("linkpoint-downloads-export").toFile()
         try {
             val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            disableRemoteUpload(sp)
             val prefs = Prefs(sp)
             val exportedFiles = CopyOnWriteArrayList<Pair<String, String>>()
 
@@ -553,6 +574,7 @@ class CrashCaptureAndLoginPopupTest {
                     exportedFiles += fileName to markdown
                     BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
                 },
+                reportUploader = forbidNetworkUpload,
             )
 
             // Verify path traversal characters are stripped from filenames
@@ -715,6 +737,7 @@ class CrashCaptureAndLoginPopupTest {
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 appKey = "",
+                reportUploader = forbidNetworkUpload,
             )
             assertFalse(blankKeyReporter.hasConfiguredAppKey)
             val r = blankKeyReporter.captureEvent(
@@ -735,6 +758,7 @@ class CrashCaptureAndLoginPopupTest {
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 appKey = "valid-key",
+                reportUploader = forbidNetworkUpload,
             )
             blankEndpointReporter.setUploadEndpoint("")
             val blankBatch = runBlocking { blankEndpointReporter.uploadPendingReportsNow() }
@@ -1096,6 +1120,101 @@ class CrashCaptureAndLoginPopupTest {
             assertEquals(noKeyResult.message, noKeyReporter.lastUploadSummary.value)
         } finally {
             server.stop(0)
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testEnvironmentBlocksExplicitAndAutomaticUploadsToRemoteEndpoint() {
+        val reportsDir = Files.createTempDirectory("linkpoint-test-env-block").toFile()
+        try {
+            assertTrue(
+                "JUnit/Gradle JVM runtime must be detected as a test environment",
+                AutoBugReporter.isRunningInTestEnvironment(),
+            )
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp)
+            // Keep default production endpoint and default bugAutoUploadEnabled = true
+            assertEquals(AutoBugReporter.DEFAULT_ENDPOINT, prefs.bugUploadEndpoint)
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "synthetic-ci-key",
+            )
+            assertTrue(reporter.isRemoteUploadBlocked(AutoBugReporter.DEFAULT_ENDPOINT))
+            assertFalse(reporter.isRemoteUploadBlocked("http://127.0.0.1:8080/report"))
+
+            val report = reporter.captureEvent(
+                severity = BugReportSeverity.NETWORK_ERROR,
+                title = "Synthetic test error",
+                message = "Must never leave the test JVM",
+            )!!
+
+            // Trigger every automatic and explicit upload path against the production endpoint
+            reporter.setAutoUploadEnabled(true)
+            reporter.setUploadEndpoint(AutoBugReporter.DEFAULT_ENDPOINT)
+            reporter.onLoginCompleted()
+            reporter.onConnectivityRestored()
+            reporter.uploadPendingReportsAsync("manual")
+
+            val batch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(0, batch.attempted)
+            assertEquals(0, batch.sent)
+            assertEquals(0, batch.failed)
+            assertTrue(reporter.lastUploadSummary.value?.contains("test environment", ignoreCase = true) == true)
+
+            val single = runBlocking { reporter.uploadReportByIdNow(report.id) }
+            assertFalse(single.uploaded)
+            assertTrue(single.message.contains("test environment", ignoreCase = true))
+            assertEquals(BugReportStatus.PENDING, reporter.reports.value.first { it.id == report.id }.status)
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun injectedReportUploaderReceivesSanitizedPayloadWithoutOpeningSocket() {
+        val reportsDir = Files.createTempDirectory("linkpoint-fake-uploader").toFile()
+        try {
+            val capturedCalls = CopyOnWriteArrayList<Triple<String, String, Map<String, String>>>()
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = "https://bugs.example.test/v1/report"
+            }
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "fake-uploader-key",
+                reportUploader = { endpoint, payload, headers ->
+                    capturedCalls += Triple(endpoint, payload.toString(Charsets.UTF_8), headers)
+                    200
+                },
+            )
+
+            val report = reporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Fake uploader test",
+                message = "Failed with auth_token=tok_should_be_redacted",
+            )!!
+            val batch = runBlocking { reporter.uploadPendingReportsNow() }
+            assertEquals(1, batch.attempted)
+            assertEquals(1, batch.sent)
+            assertEquals(0, batch.failed)
+            assertEquals(1, capturedCalls.size)
+
+            val (endpoint, body, headers) = capturedCalls.single()
+            assertEquals("https://bugs.example.test/v1/report", endpoint)
+            assertEquals("Bearer fake-uploader-key", headers["Authorization"])
+            assertEquals(report.fingerprint, headers["X-Linkpoint-Fingerprint"])
+            assertEquals(BugReportSeverity.NON_FATAL_ERROR.name, headers["X-Linkpoint-Severity"])
+            assertFalse("Payload must redact secrets", body.contains("tok_should_be_redacted"))
+            assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == report.id }.status)
+        } finally {
             reportsDir.deleteRecursively()
         }
     }

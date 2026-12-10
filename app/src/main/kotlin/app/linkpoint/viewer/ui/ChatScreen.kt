@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
@@ -248,9 +249,18 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 val other = last.fromId
                 val name = ims.lastOrNull { it.sessionId == last.sessionId && !it.outgoing }?.fromName ?: last.fromName
                 val blocked = other != null && other in mutedIds
-                ListItem(
-                    headlineContent = { Text(if (blocked) "$name · Blocked" else name, fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text(last.text, maxLines = 1) },
+                SafeListItem(
+                    headlineContent = {
+                        Text(
+                            text = if (blocked) "$name · Blocked" else name,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    supportingContent = {
+                        Text(last.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
                     trailingContent = if (other != null && other != host.session.selfId) {
                         {
                             TextButton(
@@ -366,7 +376,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     isActive -> "Session active — tap to send a message"
                     else -> "Tap to join group chat on demand"
                 }
-                ListItem(
+                SafeListItem(
                     leadingContent = {
                         Icon(
                             Icons.Filled.Groups,
@@ -375,45 +385,52 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         )
                     },
                     headlineContent = {
-                        Text(g.name.ifBlank { "—" }, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = g.name.ifBlank { "—" },
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
                     supportingContent = {
                         Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    trailingContent = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (noticeCount > 0) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) {
-                                    Text(
-                                        text = "$noticeCount notice${if (noticeCount == 1) "" else "s"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
+                    trailingContent = if (noticeCount > 0 || isActive) {
+                        {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (noticeCount > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "$noticeCount notice${if (noticeCount == 1) "" else "s"}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
-                            }
-                            if (isActive) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ) {
-                                    Text(
-                                        text = "Live",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
+                                if (isActive) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "Live",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
-                    },
+                    } else null,
                     modifier = Modifier
                         .clickable(role = Role.Button) {
                             openGroupId = g.id

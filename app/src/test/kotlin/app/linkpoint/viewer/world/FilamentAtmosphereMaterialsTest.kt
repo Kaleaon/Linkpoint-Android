@@ -202,15 +202,67 @@ class FilamentAtmosphereMaterialsTest {
         assertEquals("transparent", parsed.blending)
         assertTrue("weather_precip.mat must enable hardware depthCulling", parsed.depthCulling)
         assertEquals("weather_precip.mat must disable depthWrite", false, parsed.depthWrite)
+        assertEquals("weather_precip.mat must disable flipUV so symmetric quad UVs stay centered", false, parsed.flipUV)
+        assertTrue(
+            "weather_precip.mat vertex stage must read material.uv0 and material.uv1 directly",
+            parsed.vertexCode!!.contains("material.uv0") && parsed.vertexCode!!.contains("material.uv1"),
+        )
         assertTrue(
             "weather_precip.mat must premultiply RGB by finalAlpha for Filament transparent blending",
             parsed.fragmentCode.contains("material.baseColor = vec4(litTint * finalAlpha, finalAlpha);"),
+        )
+        assertTrue(
+            "weather_precip.mat must use dropActive instead of reserved GLSL keyword active",
+            parsed.vertexCode!!.contains("dropActive") && parsed.fragmentCode.contains("dropActive"),
         )
         val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
         assertTrue(
             "Materials.kt must load weather_precip via MobileMaterialCompiler.loadOrCompile",
             materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\")"),
         )
+    }
+
+    @Test
+    fun `all mobile mat vertex stages avoid fragment-only Filament helpers`() {
+        val fragmentOnlyRegex = Regex(
+            """\b(getUV0|getUV1|getColor|getWorldPosition|getWorldTangentFrame|getWorldViewVector|getWorldNormalVector|getNormalizedViewportCoord)\s*\(""",
+        )
+        val commentRegex = Regex("""//.*|/\*[\s\S]*?\*/""")
+        val matFiles = assetsMaterialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected .mat shader files under assets/materials", matFiles.isNotEmpty())
+        for (file in matFiles) {
+            val vertexCode = MatFileParser.parse(file.readText()).vertexCode ?: continue
+            val stripped = commentRegex.replace(vertexCode, "")
+            val match = fragmentOnlyRegex.find(stripped)
+            assertEquals(
+                "${file.name} vertex stage must not call fragment-only Filament helper '${match?.value}'",
+                null,
+                match?.value,
+            )
+        }
+    }
+
+    @Test
+    fun `all mobile mat shaders avoid GLSL ES reserved keywords in vertex and fragment stages`() {
+        val reservedRegex = Regex(
+            """\b(active|input|output|filter|common|partition|resource|superp|sample|subroutine|patch|fixed|half|sizeof|cast|namespace|using|asm|class|union|enum|typedef|template|this|packed|inline|noinline|public|static|extern|external|interface|long|short|double|unsigned|goto|volatile|hvec2|hvec3|hvec4|dvec2|dvec3|dvec4|fvec2|fvec3|fvec4)\b""",
+        )
+        val commentRegex = Regex("""//.*|/\*[\s\S]*?\*/""")
+        val matFiles = assetsMaterialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+        assertTrue("Expected .mat shader files under assets/materials", matFiles.isNotEmpty())
+        for (file in matFiles) {
+            val parsed = MatFileParser.parse(file.readText())
+            for ((stage, code) in listOf("vertex" to parsed.vertexCode, "fragment" to parsed.fragmentCode)) {
+                if (code == null) continue
+                val stripped = commentRegex.replace(code, "")
+                val match = reservedRegex.find(stripped)
+                assertEquals(
+                    "${file.name} ($stage stage) must not use GLSL reserved keyword '${match?.value}'",
+                    null,
+                    match?.value,
+                )
+            }
+        }
     }
 }
 

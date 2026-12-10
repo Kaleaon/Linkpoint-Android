@@ -1,0 +1,606 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.HudLayout
+import app.linkpoint.core.scene.HudPickPrim
+import app.linkpoint.core.scene.HudPrimPlacement
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Ray3
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.zip.Deflater
+import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class LlsdBinBuilder {
+    val out = ByteArrayOutputStream()
+    fun raw(vararg b: Int) = apply { b.forEach { out.write(it) } }
+    fun i32(v: Int) = apply { out.write(ByteBuffer.allocate(4).putInt(v).array()) }
+    fun key(k: String) = apply { raw('k'.code).i32(k.length); out.write(k.toByteArray()) }
+    fun str(s: String) = apply { raw('s'.code).i32(s.length); out.write(s.toByteArray()) }
+    fun int(v: Int) = apply { raw('i'.code).i32(v) }
+    fun real(v: Double) = apply { raw('r'.code); out.write(ByteBuffer.allocate(8).putDouble(v).array()) }
+    fun bin(b: ByteArray) = apply { raw('b'.code).i32(b.size); out.write(b) }
+    fun map(n: Int) = raw('{'.code).i32(n)
+    fun endMap() = raw('}'.code)
+    fun arr(n: Int) = raw('['.code).i32(n)
+    fun endArr() = raw(']'.code)
+    fun bytes() = out.toByteArray()
+}
+
+private fun u16Bytes(vararg v: Int): ByteArray {
+    val o = ByteArrayOutputStream()
+    for (x in v) {
+        o.write(x and 0xFF)
+        o.write((x ushr 8) and 0xFF)
+    }
+    return o.toByteArray()
+}
+
+private fun deflateBytes(b: ByteArray): ByteArray {
+    val d = Deflater()
+    d.setInput(b)
+    d.finish()
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(1024)
+    while (!d.finished()) out.write(buf, 0, d.deflate(buf))
+    d.end()
+    return out.toByteArray()
+}
+
+class OutfitWearablesAndAttachmentTest {
+
+    private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+    private val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+    private val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000048")
+    private val casualOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+    private val clothingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000051")
+
+    private val shapeTargetId = UUID.fromString("10000000-0000-4000-8000-000000000010")
+    private val shapeAssetId = UUID.fromString("20000000-0000-4000-8000-000000000010")
+    private val skinTargetId = UUID.fromString("10000000-0000-4000-8000-000000000011")
+    private val skinAssetId = UUID.fromString("20000000-0000-4000-8000-000000000011")
+    private val tattooTargetId = UUID.fromString("10000000-0000-4000-8000-000000000012")
+    private val tattooAssetId = UUID.fromString("20000000-0000-4000-8000-000000000012")
+    private val oldHudTargetId = UUID.fromString("10000000-0000-4000-8000-000000000013")
+    private val newRingTargetId = UUID.fromString("10000000-0000-4000-8000-000000000014")
+    private val cofTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000012")
+    private val cofOldHudLinkId = UUID.fromString("30000000-0000-4000-8000-000000000013")
+    private val cofShapeLinkId = UUID.fromString("30000000-0000-4000-8000-000000000010")
+    private val outfitTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000022")
+    private val outfitRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000024")
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            check()?.let { return it }
+            delay(20)
+        }
+        throw AssertionError("Timed out waiting for condition")
+    }
+
+    private fun skeletonFolders() = listOf(
+        InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+        InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+        InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+        InventoryFolder(casualOutfitId, myOutfitsId, "Casual Outfit", -1, 1),
+        InventoryFolder(clothingFolderId, rootId, "Clothing", 5, 1),
+    )
+
+    private fun testHttp(): Http = object : Http {
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) =
+            request("GET", url, null, null, headers, timeoutMs)
+
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+            request("POST", url, body, contentType, headers, timeoutMs)
+
+        override suspend fun request(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+        ): HttpResponse = when (url) {
+            "http://sim.test/seed" -> HttpResponse(
+                200,
+                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+            )
+            "http://sim.test/inv" -> {
+                val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                val items = when (folderId) {
+                    cofId -> listOf(
+                        mapOf(
+                            "item_id" to cofShapeLinkId,
+                            "parent_id" to cofId,
+                            "name" to "Classic Shape",
+                            "type" to 24,
+                            "inv_type" to 18,
+                            "flags" to 0,
+                            "asset_id" to shapeTargetId,
+                        ),
+                        mapOf(
+                            "item_id" to cofOldHudLinkId,
+                            "parent_id" to cofId,
+                            "name" to "Old AO HUD",
+                            "type" to 24,
+                            "inv_type" to 6,
+                            "flags" to 0,
+                            "asset_id" to oldHudTargetId,
+                        ),
+                        mapOf(
+                            "item_id" to cofTattooLinkId,
+                            "parent_id" to cofId,
+                            "name" to "BoM Tattoo",
+                            "type" to 24,
+                            "inv_type" to 18,
+                            "flags" to 14,
+                            "asset_id" to tattooTargetId,
+                        ),
+                    )
+                    casualOutfitId -> listOf(
+                        mapOf(
+                            "item_id" to outfitTattooLinkId,
+                            "parent_id" to casualOutfitId,
+                            "name" to "BoM Tattoo",
+                            "type" to 24,
+                            "inv_type" to 18,
+                            "flags" to 14,
+                            "asset_id" to tattooTargetId,
+                        ),
+                        mapOf(
+                            "item_id" to outfitRingLinkId,
+                            "parent_id" to casualOutfitId,
+                            "name" to "Gold Ring",
+                            "type" to 24,
+                            "inv_type" to 6,
+                            "flags" to 0,
+                            "asset_id" to newRingTargetId,
+                        ),
+                    )
+                    else -> emptyList()
+                }
+                val categories = skeletonFolders()
+                    .filter { it.parentId == folderId }
+                    .map {
+                        mapOf(
+                            "category_id" to it.id,
+                            "parent_id" to folderId,
+                            "name" to it.name,
+                            "type_default" to it.typeDefault,
+                            "version" to 1,
+                        )
+                    }
+                val resp = mapOf(
+                    "folders" to listOf(
+                        mapOf(
+                            "folder_id" to folderId,
+                            "owner_id" to UUID(0, 1),
+                            "version" to 1,
+                            "descendents" to categories.size + items.size,
+                            "categories" to categories,
+                            "items" to items,
+                        ),
+                    ),
+                )
+                HttpResponse(200, Llsd.toXml(resp).toByteArray())
+            }
+            else -> HttpResponse(404, ByteArray(0))
+        }
+    }
+
+    private fun buildLogin(sim: FakeSim) = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "http://sim.test/seed",
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = rootId.toString(),
+        inventorySkeleton = skeletonFolders(),
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private fun buildAgentWearablesUpdatePacket(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<Triple<UUID, UUID, Int>>,
+    ): Outgoing {
+        val w = WireWriter()
+        w.uuid(agentId).uuid(sessionId).u32(serialNum)
+        w.u8(wearables.size)
+        for ((itemId, assetId, wearableType) in wearables) {
+            w.uuid(itemId).uuid(assetId).u8(wearableType)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true)
+    }
+
+    private fun decodeAgentIsNowWearing(body: ByteArray): List<Pair<UUID, Int>> {
+        val r = WireReader(body)
+        r.uuid() // agentId
+        r.uuid() // sessionId
+        val count = r.u8()
+        return List(count) { r.uuid() to r.u8() }
+    }
+
+    private fun decodeRezAttachment(body: ByteArray): Pair<UUID, Int> {
+        val r = WireReader(body)
+        r.uuid() // agentId
+        r.uuid() // sessionId
+        val itemId = r.uuid()
+        r.uuid() // ownerId
+        val attachPt = r.u8()
+        return itemId to attachPt
+    }
+
+    @Test
+    fun agentWearablesUpdatePopulatesSessionAndWearOutfitHandlesLinksCorrectly(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(testHttp(), scope)
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolder(cofId)
+
+                // Simulator sends initial AgentWearablesUpdate with Shape(0), Skin(1), Undershirt(10)
+                val undershirtId = UUID.fromString("10000000-0000-4000-8000-000000000019")
+                val undershirtAssetId = UUID.fromString("20000000-0000-4000-8000-000000000019")
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 4L,
+                        wearables = listOf(
+                            Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code),
+                            Triple(skinTargetId, skinAssetId, WearableType.SKIN.code),
+                            Triple(undershirtId, undershirtAssetId, WearableType.UNDERSHIRT.code),
+                        ),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SKIN] }
+                assertEquals(3, session.wornWearables.value.size)
+
+                // Wear Casual Outfit (replace = true) containing AT_LINKs to Tattoo (14) + Object Ring.
+                val applied = session.wearOutfitFolder(casualOutfitId, replace = true)
+                assertTrue(applied)
+
+                // Existing COF attachment link must detach via unwrapped target UUID (never the link's own ID),
+                // and NO DetachAttachmentIntoInv may be sent for COF wearables!
+                val detachedIds = eventually {
+                    sim.packets.filter { it.first == Msg.DetachAttachmentIntoInv }
+                        .takeIf { it.isNotEmpty() }
+                        ?.map { WireReader(it.second).also { r -> r.uuid() }.uuid() }
+                }
+                assertEquals(listOf(oldHudTargetId), detachedIds)
+
+                // Outfit attachment link must attach via RezSingleAttachmentFromInv with unwrapped target UUID and 0x80 addToPoint bit.
+                val rezzedAttachments = eventually {
+                    sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }
+                        .takeIf { it.isNotEmpty() }
+                        ?.map { decodeRezAttachment(it.second) }
+                }
+                assertEquals(listOf(newRingTargetId to 0x80), rezzedAttachments)
+
+                // Wearables must travel via AgentIsNowWearing preserving mandatory bodyparts (Shape, Skin),
+                // dropping replaced non-bodypart clothing (Undershirt), and wearing Tattoo (14).
+                val wearingPayload = eventually {
+                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
+                }
+                assertEquals(
+                    mapOf(
+                        WearableType.SHAPE.code to shapeTargetId,
+                        WearableType.SKIN.code to skinTargetId,
+                        WearableType.TATTOO.code to tattooTargetId,
+                    ),
+                    wearingPayload.associate { (id, code) -> code to id },
+                )
+
+                // Taking off a linked bodypart must be blocked cleanly; taking off linked Tattoo routes via AgentIsNowWearing.
+                val cofItems = session.inventory.value.items[cofId]!!
+                val cofShapeLink = cofItems.first { it.id == cofShapeLinkId }
+                val cofTattooLink = cofItems.first { it.id == cofTattooLinkId }
+                assertTrue(session.isBodyPartItem(cofShapeLink, session.inventory.value))
+                assertFalse(session.takeOffOrDetachItem(cofShapeLink))
+
+                val countBeforeTakeOff = sim.packets.count { it.first == Msg.AgentIsNowWearing }
+                assertTrue(session.takeOffOrDetachItem(cofTattooLink))
+                val afterTakeOff = eventually {
+                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
+                        .takeIf { it.size > countBeforeTakeOff }
+                        ?.last()
+                        ?.let { decodeAgentIsNowWearing(it.second) }
+                }
+                assertEquals(
+                    setOf(WearableType.SHAPE.code, WearableType.SKIN.code),
+                    afterTakeOff.map { it.second }.toSet(),
+                )
+
+                // Saving current outfit unwraps AT_LINKs so new LinkInventoryItem never creates link-to-link chains.
+                val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
+                val savedId = session.saveCurrentOutfitAs("Clean Saved Outfit")
+                assertNotNull(savedId)
+                val createdLinkTargets = eventually {
+                    sim.packets.filter { it.first == Msg.LinkInventoryItem }
+                        .drop(linkCountBeforeSave)
+                        .takeIf { it.size >= 3 }
+                        ?.map {
+                            val r = WireReader(it.second)
+                            r.uuid(); r.uuid(); r.u32(); r.uuid(); r.uuid()
+                            r.uuid() // OldItemID
+                        }
+                }
+                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in createdLinkTargets)
+                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in createdLinkTargets)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun meshDecoderDropsOnlyCorruptTriangleAndNormalizesNormalsAndRetainsBrokenAltInverseBind() {
+        // Two triangles: triangle 0 is corrupt (references vertex 99), triangle 1 is valid (0, 1, 2).
+        // PositionDomain spans [-1, 1]; Normal is encoded unnormalized (0.2, 0.2, 0.8) -> must normalize to unit length.
+        val posBytes = u16Bytes(
+            0, 0, 0,
+            65535, 0, 0,
+            0, 65535, 0,
+        )
+        // Normal center 32768 => 0. Put (0.2, 0.2, 0.8) mapped as (0.5 + 0.1) * 65535 etc.
+        val n0 = 32768 + 6553
+        val nz = 32768 + 26214
+        val normBytes = u16Bytes(n0, n0, nz, n0, n0, nz, n0, n0, nz)
+        val sub = LlsdBinBuilder().arr(1).map(5)
+            .key("Position").bin(posBytes)
+            .key("Normal").bin(normBytes)
+            .key("TexCoord0").bin(u16Bytes(0, 0, 65535, 0, 0, 65535))
+            .key("TriangleList").bin(u16Bytes(0, 99, 2, 0, 1, 2))
+            .key("PositionDomain").map(2)
+            .key("Min").arr(3).real(-1.0).real(-1.0).real(-1.0).endArr()
+            .key("Max").arr(3).real(1.0).real(1.0).real(1.0).endArr()
+            .endMap().endMap().endArr().bytes()
+        val lodBlock = deflateBytes(sub)
+
+        fun LlsdBinBuilder.mat16(): LlsdBinBuilder {
+            val m = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+            arr(16)
+            for (v in m) real(v.toDouble())
+            endArr()
+            return this
+        }
+        // Malformed alt_inverse_bind_matrix (only 3 elements instead of 16) should NOT discard the MeshSkin!
+        val skinLlsd = LlsdBinBuilder().map(4)
+            .key("joint_names").arr(1).str("mPelvis").endArr()
+            .key("bind_shape_matrix").mat16()
+            .key("inverse_bind_matrix").arr(1).mat16().endArr()
+            .key("alt_inverse_bind_matrix").arr(1).arr(3).real(1.0).real(2.0).real(3.0).endArr().endArr()
+            .endMap().bytes()
+        val skinBlock = deflateBytes(skinLlsd)
+
+        val header = LlsdBinBuilder().map(2)
+            .key("high_lod").map(2).key("offset").int(0).key("size").int(lodBlock.size).endMap()
+            .key("skin").map(2).key("offset").int(lodBlock.size).key("size").int(skinBlock.size).endMap()
+            .endMap().bytes()
+
+        val decoded = LlMesh.decode(header + lodBlock + skinBlock)
+        assertNotNull("Malformed optional alt_inverse_bind_matrix must preserve core MeshSkin", decoded.skin)
+        assertNull(decoded.skin?.altInverseBind)
+
+        val face = decoded.faces.single()
+        assertArrayEquals(
+            "Only intact triangle (0, 1, 2) remains without shifting indices",
+            intArrayOf(0, 1, 2),
+            face.indices,
+        )
+        val nx = face.normals[0]
+        val ny = face.normals[1]
+        val nzDec = face.normals[2]
+        val len = sqrt(nx * nx + ny * ny + nzDec * nzDec)
+        assertEquals("Decoded U16 normals must be unit-normalized", 1f, len, 1e-3f)
+    }
+
+    @Test
+    fun hudLayoutPickHandlesZeroScaleAndMalformedMeshIndicesSafely() {
+        val goodFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                -0.5f, -0.5f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f, 0.5f, 0.5f,
+                -0.5f, -0.5f, -0.5f, -0.5f, 0.5f, 0.5f, -0.5f, -0.5f, 0.5f,
+            ),
+            normals = FloatArray(18),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 3, 4, 5),
+        )
+        val zeroScalePrim = HudPickPrim(
+            localId = 1L,
+            placement = HudPrimPlacement(SimObject(localId = 1L, scale = Vec3.ZERO), Vec3.ZERO, Quat.IDENTITY),
+            scale = Vec3.ZERO,
+            faces = listOf(goodFace),
+        )
+        val corruptFaces = listOf(
+            MeshFace(
+                faceIndex = 0,
+                positions = floatArrayOf(-0.5f, -0.5f, -0.5f, -0.5f, 0.5f, -0.5f, -0.5f, 0.5f, 0.5f),
+                normals = FloatArray(9),
+                uvs = floatArrayOf(0f, 0f), // shorter than vertex count!
+                indices = intArrayOf(0, 99, 2, 0, 1, 2),
+            ),
+        )
+        val validPrim = HudPickPrim(
+            localId = 2L,
+            placement = HudPrimPlacement(SimObject(localId = 2L, scale = Vec3(0.05f, 0.4f, 0.4f)), Vec3.ZERO, Quat.IDENTITY),
+            scale = Vec3(0.05f, 0.4f, 0.4f),
+            faces = corruptFaces,
+        )
+        val hit = HudLayout.pick(
+            origin = Vec3(-1f, 0f, 0f),
+            dir = Vec3(1f, 0f, 0f),
+            prims = listOf(zeroScalePrim, validPrim),
+        )
+        assertNotNull(hit)
+        assertEquals(2L, hit!!.localId)
+    }
+
+    @Test
+    fun sceneStoreCleansMultiHopDescendantsAndWorldPickerSupportsPosedAttachmentsAndRiggedMeshes() {
+        val store = SceneStore()
+        // Root parent -> child -> grandchild (grandchild is animesh mesh + indexed in spatial index)
+        store.putForTest(SimObject(localId = 10L, fullId = UUID(0x2, 10L), position = Vec3(128f, 128f, 25f)))
+        store.putForTest(SimObject(localId = 11L, fullId = UUID(0x2, 11L), parentId = 10L, position = Vec3(1f, 0f, 0f)))
+        store.putForTest(
+            SimObject(
+                localId = 12L,
+                fullId = UUID(0x2, 12L),
+                parentId = 11L,
+                position = Vec3(0f, 1f, 0f),
+                sculpt = SculptInfo(UUID(0x3, 12L), type = 5),
+                isAnimesh = true,
+            ),
+        )
+        assertTrue(store.animeshObjects().any { it.localId == 12L })
+        assertEquals(3, store.spatialIndexSize())
+
+        store.process(
+            app.linkpoint.core.net.Received(
+                Msg.KillObject,
+                WireWriter().u8(1).u32(10L).toByteArray(),
+            ),
+        )
+        assertFalse(
+            "Multi-hop descendant animesh entry must be cleaned when root dies",
+            store.animeshObjects().any { it.localId == 12L },
+        )
+        assertEquals(0, store.spatialIndexSize())
+
+        // Posed bone-anchored rigid attachment + rigged mesh attachment picking
+        val avatar = SimObject(
+            localId = 100L,
+            fullId = UUID(0x1, 100L),
+            pcode = PCode.AVATAR,
+            position = Vec3(50f, 50f, 25f),
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        val rigidAttachment = SimObject(
+            localId = 101L,
+            fullId = UUID(0x1, 101L),
+            pcode = PCode.PRIM,
+            parentId = 100L,
+            attachmentPoint = 2, // Skull
+            position = Vec3(0f, 0f, 0f),
+            scale = Vec3(0.4f, 0.4f, 0.4f),
+        )
+        val riggedShirt = SimObject(
+            localId = 102L,
+            fullId = UUID(0x1, 102L),
+            pcode = PCode.PRIM,
+            parentId = 100L,
+            attachmentPoint = 1, // Chest
+            position = Vec3(0f, 0f, 0f),
+            scale = Vec3(0.01f, 0.01f, 0.01f), // raw attach offset scale differs from rigged vertex space
+            sculpt = SculptInfo(UUID(0x2, 102L), type = 5),
+        )
+        store.putForTest(avatar)
+        store.putForTest(rigidAttachment)
+        store.putForTest(riggedShirt)
+
+        val posedHatWorldPos = Vec3(50f, 50f, 27.5f) // well above avatar OBB
+        val hitHat = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(45f, 50f, 27.5f), dir = Vec3(1f, 0f, 0f)),
+            scene = store,
+            ignoreLocalId = null, // third-person / remote avatar attachment picking
+            transformProvider = { obj ->
+                if (obj.localId == 101L) posedHatWorldPos to Quat.IDENTITY else null
+            },
+        )
+        assertNotNull("Custom bone-anchored transformProvider must allow picking posed attachment", hitHat)
+        assertEquals(101L, hitHat!!.obj.localId)
+
+        // Mouselook (ignoreLocalId == avatar.localId) skips own attachments cleanly.
+        assertNull(
+            WorldPicker.pick(
+                ray = Ray3(origin = Vec3(45f, 50f, 27.5f), dir = Vec3(1f, 0f, 0f)),
+                scene = store,
+                ignoreLocalId = 100L,
+                transformProvider = { obj ->
+                    if (obj.localId == 101L) posedHatWorldPos to Quat.IDENTITY else null
+                },
+            ),
+        )
+
+        val shirtQuad = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0.45f, -0.3f, -0.3f,
+                0.45f, 0.3f, -0.3f,
+                0.45f, 0.3f, 0.3f,
+                0.45f, -0.3f, 0.3f,
+            ),
+            normals = floatArrayOf(1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val hitRigged = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(55f, 50f, 25f), dir = Vec3(-1f, 0f, 0f)),
+            scene = store,
+            ignoreLocalId = null,
+            transformProvider = { obj ->
+                if (obj.localId == 102L) avatar.position to Quat.IDENTITY else null
+            },
+            isRiggedProvider = { obj -> obj.localId == 102L },
+            geometryProvider = { obj, _ ->
+                if (obj.localId == 102L) listOf(shirtQuad) else WorldPicker.primFaces(obj.params)
+            },
+        )
+        assertNotNull("Rigged mesh attachment must pick using posed rigged geometry regardless of small prim scale", hitRigged)
+        assertEquals(102L, hitRigged!!.obj.localId)
+    }
+
+    private fun assertArrayEquals(message: String, expected: IntArray, actual: IntArray) {
+        assertTrue("$message: expected=${expected.contentToString()} actual=${actual.contentToString()}", expected.contentEquals(actual))
+    }
+}
