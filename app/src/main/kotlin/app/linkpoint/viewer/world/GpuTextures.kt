@@ -542,19 +542,20 @@ class GpuTextures(
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
 
         /**
-         * Build a Filament pixel buffer descriptor backed by a direct top-down RGBA8 slab
+         * Build a Filament `PixelBufferDescriptor` backed by a direct top-down RGBA8 slab
          * borrowed from [stagingPool]. The slab is recycled strictly inside the descriptor's
          * completion callback once Filament's render thread finishes uploading level 0.
          */
         internal fun createTopDownPixelBufferDescriptor(
             d: TextureData,
             stagingPool: NativeBufferPool,
-        ) = SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d, stagingPool).let { buf ->
+        ) = run {
+            val buf = SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d, stagingPool)
             pixelBufferDescriptor(
                 buffer = buf,
                 format = Texture.Format.RGBA,
                 type = Texture.Type.UBYTE,
-                handler = DIRECT_CALLBACK_EXECUTOR,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
                 callback = Runnable { stagingPool.release(buf) },
             )
         }

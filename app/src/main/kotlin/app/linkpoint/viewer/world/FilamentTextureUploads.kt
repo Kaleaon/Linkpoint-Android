@@ -19,10 +19,10 @@ internal fun pixelBufferDescriptor(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
-    handler: Executor? = null,
+    callbackExecutor: Executor? = null,
     callback: Runnable? = null,
-): Texture.PixelBufferDescriptor = if (handler != null && callback != null) {
-    Texture.PixelBufferDescriptor(buffer, format, type, handler, callback)
+) = if (callbackExecutor != null && callback != null) {
+    Texture.PixelBufferDescriptor(buffer, format, type, callbackExecutor, callback)
 } else {
     Texture.PixelBufferDescriptor(buffer, format, type)
 }

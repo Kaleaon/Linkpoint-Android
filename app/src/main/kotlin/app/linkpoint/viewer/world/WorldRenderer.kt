@@ -1055,7 +1055,9 @@ class WorldRenderer(
                     stereoRefractionHeight = viewportHeight
                 }
                 val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-                val runStereoRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
+                val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
+                    currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+                val runStereoRefractionBase = FilamentRenderPolicy.shouldRunRefractionPass(
                     showWater = renderDebugFilter.showWater,
                     isolatedObject = renderDebugFilter.isolatedLocalId != null,
                     isUnderwater = environmentRenderer.isEyeUnderwater,
@@ -1065,35 +1067,62 @@ class WorldRenderer(
                     cameraForwardZ = stereoForward.z,
                     shadowDetail = shadowDetail,
                     batterySaver = batterySaverEnabled,
-                    gpuOverloaded = vsyncController.isSteppedDownForLoad,
+                    gpuOverloaded = lowBudgetOrOverloaded,
                 )
+                val waterHeight = environmentRenderer.currentRegionWaterHeight
+                val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
+                val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
+                val runLeftRefraction = runStereoRefractionBase &&
+                    refractionPassLeft.texture != null &&
+                    FilamentRenderPolicy.isWaterVisibleInFrustum(
+                        pose = leftEye,
+                        aspect = stereoAspect.toFloat(),
+                        fovDegrees = fovDegrees,
+                        drawDistanceMeters = drawDistanceMeters,
+                        waterHeight = waterHeight,
+                        waterPrimBounds = waterPrimBounds,
+                        eyeInsideWaterPrim = eyeInsideWaterPrim,
+                        near = CAMERA_NEAR,
+                    )
                 view.viewport = Viewport(0, 0, halfW, viewportHeight)
                 camera.lookAt(
                     leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
                     leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
                     leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                 )
-                if (runStereoRefraction) {
+                if (runLeftRefraction) {
                     refractionPassLeft.render(renderer)
                     bindWaterRefractionMap(refractionPassLeft.texture)
                 } else {
                     bindWaterRefractionMap(null)
                 }
                 renderer.render(view)
+                val runRightRefraction = runStereoRefractionBase &&
+                    refractionPassRight.texture != null &&
+                    FilamentRenderPolicy.isWaterVisibleInFrustum(
+                        pose = rightEye,
+                        aspect = stereoAspect.toFloat(),
+                        fovDegrees = fovDegrees,
+                        drawDistanceMeters = drawDistanceMeters,
+                        waterHeight = waterHeight,
+                        waterPrimBounds = waterPrimBounds,
+                        eyeInsideWaterPrim = eyeInsideWaterPrim,
+                        near = CAMERA_NEAR,
+                    )
                 view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
                 camera.lookAt(
                     rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
                     rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
                     rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                 )
-                if (runStereoRefraction) {
+                if (runRightRefraction) {
                     refractionPassRight.render(renderer)
                     bindWaterRefractionMap(refractionPassRight.texture)
                 } else {
                     bindWaterRefractionMap(null)
                 }
                 renderer.render(view)
-                refractionPassActiveNow = runStereoRefraction && refractionPassLeft.texture != null
+                refractionPassActiveNow = runLeftRefraction || runRightRefraction
                 lastStereoApplied = true
             } else {
                 if (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05) {
@@ -1105,6 +1134,8 @@ class WorldRenderer(
                     }
                 }
                 val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+                val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
+                    currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
                 val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
                     showWater = renderDebugFilter.showWater,
                     isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1115,9 +1146,20 @@ class WorldRenderer(
                     cameraForwardZ = camForward.z,
                     shadowDetail = shadowDetail,
                     batterySaver = batterySaverEnabled,
-                    gpuOverloaded = vsyncController.isSteppedDownForLoad,
-                )
-                if (runRefraction && refractionPass.texture != null) {
+                    gpuOverloaded = lowBudgetOrOverloaded,
+                ) &&
+                    refractionPass.texture != null &&
+                    FilamentRenderPolicy.isWaterVisibleInFrustum(
+                        pose = lastCameraPose,
+                        aspect = aspect.toFloat(),
+                        fovDegrees = fovDegrees,
+                        drawDistanceMeters = drawDistanceMeters,
+                        waterHeight = environmentRenderer.currentRegionWaterHeight,
+                        waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds,
+                        eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
+                        near = CAMERA_NEAR,
+                    )
+                if (runRefraction) {
                     refractionPass.render(renderer)
                     bindWaterRefractionMap(refractionPass.texture)
                     refractionPassActiveNow = true
