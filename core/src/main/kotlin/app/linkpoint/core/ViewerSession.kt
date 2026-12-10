@@ -313,6 +313,9 @@ class ViewerSession(
     private val _mapBlocks = MutableStateFlow<Map<Pair<Int, Int>, MapBlockInfo>>(emptyMap())
     /** World map simulator metadata keyed by `(gridX, gridY)` from `MapBlockReply` and current region handshakes. */
     val mapBlocks: StateFlow<Map<Pair<Int, Int>, MapBlockInfo>> = _mapBlocks
+    private val _terrainVersion = MutableStateFlow(0)
+    /** Monotonic terrain version updated whenever `LayerData` heightmap patches arrive or reset. */
+    val terrainVersion: StateFlow<Int> = _terrainVersion
 
     private class PendingTaskInvXfer(
         val xferId: Long,
@@ -756,6 +759,7 @@ class ViewerSession(
     private var logoutDone: CompletableDeferred<Unit>? = null
     private var mapReply: CompletableDeferred<List<MapBlockInfo>>? = null
     @Volatile private var pendingMapNameTarget: String? = null
+    @Volatile private var mapBlockRequestActiveUntilMs: Long = 0L
     private var coarse: Incoming.CoarseLocations? = null
 
     val selfId: UUID? get() = if (::agentId.isInitialized) agentId else null
@@ -765,7 +769,7 @@ class ViewerSession(
     suspend fun connect(result: LoginResult) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
-        _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
+        _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
@@ -786,6 +790,7 @@ class ViewerSession(
         _mapServerUrl.value = result.mapServerUrl
         _mapBlocks.value = emptyMap()
         pendingMapNameTarget = null
+        mapBlockRequestActiveUntilMs = 0L
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
         pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
         classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
@@ -1090,7 +1095,7 @@ class ViewerSession(
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
-        scene.clear(); heightmap.clear(); _nearby.value = emptyList()
+        scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version; _nearby.value = emptyList()
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -1669,8 +1674,9 @@ class ViewerSession(
                 val waiter = mapReply
                 if (waiter != null) {
                     val matched = target != null && m.blocks.any { it.name.equals(target, ignoreCase = true) }
-                    val sentinel = m.blocks.isEmpty() || m.blocks.any { it.name.isBlank() }
-                    if (target == null || matched || sentinel) {
+                    val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
+                    val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && clock() >= mapBlockRequestActiveUntilMs
+                    if (target == null || matched || canonicalSentinel || emptyReplyWithoutMapBlocks) {
                         waiter.complete(m.blocks)
                     }
                 }
@@ -1681,7 +1687,11 @@ class ViewerSession(
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
             is Incoming.TerrainLayer -> try {
-                TerrainDecoder.decode(m.data).patches.forEach(heightmap::put)
+                val patches = TerrainDecoder.decode(m.data).patches
+                if (patches.isNotEmpty()) {
+                    patches.forEach(heightmap::put)
+                    _terrainVersion.value = heightmap.version
+                }
             } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
             is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
             is Incoming.AvatarAppearance -> {
@@ -5324,6 +5334,8 @@ class ViewerSession(
     /** Query simulator map blocks in the grid rectangle `[minX..maxX] x [minY..maxY]` (`MapBlockRequest` -> `MapBlockReply`). */
     fun requestMapBlocks(minX: Int, maxX: Int, minY: Int, maxY: Int) {
         if (_state.value != ConnectionState.CONNECTED) return
+        if (pendingMapNameTarget != null) return
+        mapBlockRequestActiveUntilMs = clock() + 3_000L
         val loX = minOf(minX, maxX).coerceIn(0, 65535)
         val hiX = maxOf(minX, maxX).coerceIn(0, 65535)
         val loY = minOf(minY, maxY).coerceIn(0, 65535)
@@ -6662,7 +6674,9 @@ class ViewerSession(
         _estateCovenant.value = null
         _mapServerUrl.value = null
         _mapBlocks.value = emptyMap()
+        _terrainVersion.value = 0
         pendingMapNameTarget = null
+        mapBlockRequestActiveUntilMs = 0L
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
         pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
         classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()

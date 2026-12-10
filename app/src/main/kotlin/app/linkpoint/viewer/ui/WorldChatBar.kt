@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -327,17 +329,36 @@ fun dispatchChatOrSlashCommand(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     scope: CoroutineScope? = null,
+): Boolean = dispatchChatOrSlashCommand(
+    session = host.session,
+    raw = raw,
+    range = range,
+    scope = scope,
+    onSendChat = { text, chatType, channel ->
+        host.session.sendChat(text = text, chatType = chatType, channel = channel)
+    },
+    onFocusCameraTarget = { host.focusCameraTarget.value = it },
+)
+
+internal fun dispatchChatOrSlashCommand(
+    session: ViewerSession,
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+    scope: CoroutineScope? = null,
+    onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
+        session.sendChat(text = text, chatType = chatType, channel = channel)
+    },
+    onFocusCameraTarget: (Vec3) -> Unit = {},
 ): Boolean {
     val action = parseViewerSlashCommand(raw, range) ?: return false
-    val session = host.session
     if (session.state.value != ConnectionState.CONNECTED) return false
     return runCatching {
         when (action) {
             is SlashCommandAction.SendChat -> {
-                host.session.sendChat(
-                    text = action.message,
-                    chatType = action.chatType,
-                    channel = action.channel,
+                onSendChat(
+                    action.message,
+                    action.chatType,
+                    action.channel,
                 )
             }
             is SlashCommandAction.TeleportLocalCoords -> {
@@ -355,6 +376,7 @@ fun dispatchChatOrSlashCommand(
                                 z = action.z,
                             )
                         }.onFailure { err ->
+                            if (err is CancellationException) throw err
                             val reason = err.message?.takeIf { it.isNotBlank() } ?: "Region lookup failed"
                             session.appendSystemMessage("Teleport to \"${action.regionName}\" failed: $reason")
                         }
@@ -386,10 +408,12 @@ fun dispatchChatOrSlashCommand(
                 }
                 if (match != null) {
                     val scenePos = session.scene.findByFullId(match.id)?.position
-                    host.focusCameraTarget.value = scenePos ?: Vec3(
-                        match.x.toFloat(),
-                        match.y.toFloat(),
-                        match.z.toFloat(),
+                    onFocusCameraTarget(
+                        scenePos ?: Vec3(
+                            match.x.toFloat(),
+                            match.y.toFloat(),
+                            match.z.toFloat(),
+                        ),
                     )
                 }
             }

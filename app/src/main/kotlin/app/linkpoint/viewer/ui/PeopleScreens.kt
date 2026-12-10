@@ -502,6 +502,7 @@ fun RadarScreen(host: ViewerHost) {
     val selfHalo = cs.background
     val me = region?.position
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
+    val terrainVersion by host.session.terrainVersion.collectAsState()
 
     var selectedAvatarId by remember { mutableStateOf<UUID?>(null) }
     var showMapBackdrop by rememberSaveable { mutableStateOf(true) }
@@ -601,7 +602,6 @@ fun RadarScreen(host: ViewerHost) {
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
-                            val terrainVersion = host.session.heightmap.version
                             val localTerrainBitmap = remember(r.handle, terrainVersion, r.waterHeight) {
                                 if (host.session.heightmap.patchCount > 0) {
                                     val size = 128

@@ -1,8 +1,24 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.tools.MapTiles
 import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,6 +79,25 @@ class InteractiveMapSearchTeleportTest {
         assertEquals(1003, bounds.maxX)
         assertEquals(998, bounds.minY)
         assertEquals(1003, bounds.maxY)
+    }
+
+    @Test
+    fun renderGridBoundsIsCenterAnchoredAndNeverDropsCenterOnLargeScreens() {
+        val viewport = WorldMapViewport(
+            centerGridX = 1000.5f,
+            centerGridY = 1000.5f,
+            tileSizePx = WorldMapViewport.MIN_TILE_SIZE_PX,
+        )
+        // Simulate a 1080p / tablet screen zoomed all the way out
+        val visible = viewport.visibleGridBounds(widthPx = 2200f, heightPx = 1600f, paddingTiles = 1)
+        val rendered = viewport.renderGridBounds(visible, maxHalfSpan = WorldMapViewport.MAX_RENDER_HALF_SPAN)
+
+        assertEquals(1000 - WorldMapViewport.MAX_RENDER_HALF_SPAN, rendered.minX)
+        assertEquals(1000 + WorldMapViewport.MAX_RENDER_HALF_SPAN, rendered.maxX)
+        assertEquals(1000 - WorldMapViewport.MAX_RENDER_HALF_SPAN, rendered.minY)
+        assertEquals(1000 + WorldMapViewport.MAX_RENDER_HALF_SPAN, rendered.maxY)
+        assertTrue("Center region X must always be rendered", 1000 in rendered.minX..rendered.maxX)
+        assertTrue("Center region Y must always be rendered", 1000 in rendered.minY..rendered.maxY)
     }
 
     @Test
@@ -166,6 +201,89 @@ class InteractiveMapSearchTeleportTest {
     fun slashTeleportCoroutineGuardsFailuresWithRunCatchingAndSystemNotice() {
         val chatBarSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         assertTrue("Slash /tp must guard coroutine with runCatching", chatBarSrc.contains("runCatching {"))
+        assertTrue("Slash /tp must rethrow CancellationException", chatBarSrc.contains("if (err is CancellationException) throw err"))
         assertTrue("Slash /tp must log failure via appendSystemMessage", chatBarSrc.contains("session.appendSystemMessage("))
+    }
+
+    @Test
+    fun dispatchChatOrSlashCommandHandlesFailedTeleportWithoutUncaughtException() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-slash-tp-test").toFile()
+        val http = UrlConnectionHttp()
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val handler = CoroutineExceptionHandler { _, throwable -> uncaught.add(throwable) }
+        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + handler)
+        val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + handler)
+        try {
+            val session = ViewerSession(http = http, scope = sessionScope)
+            // Disconnected session returns false without throwing
+            assertFalse(dispatchChatOrSlashCommand(session, "/tp NonExistentRegion", scope = uiScope))
+
+            LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                server.start()
+                val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Slash Tester", "local", deviceId = "dev-slash"))
+                session.connect(login)
+
+                // 1. Failed /tp with scope logs a local system notice and never throws an uncaught exception
+                val dispatched = dispatchChatOrSlashCommand(
+                    session = session,
+                    raw = "/tp NonExistentRegion 128 128 25",
+                    scope = uiScope,
+                )
+                assertTrue(dispatched)
+
+                val deadline = System.currentTimeMillis() + 5_000L
+                while (
+                    System.currentTimeMillis() < deadline &&
+                    session.chat.value.none {
+                        it.kind == ChatKind.SYSTEM &&
+                            it.text.contains("Teleport to \"NonExistentRegion\" failed:")
+                    }
+                ) {
+                    delay(25)
+                }
+
+                assertTrue(
+                    "Expected system error notice in local chat, got: ${session.chat.value.map { it.text }}",
+                    session.chat.value.any {
+                        it.kind == ChatKind.SYSTEM &&
+                            it.text.contains("Teleport to \"NonExistentRegion\" failed:")
+                    },
+                )
+                assertTrue("Expected zero uncaught coroutine exceptions, got: $uncaught", uncaught.isEmpty())
+
+                // 2. /tp to remote region without a scope appends a clean system notice
+                val dispatchedNoScope = dispatchChatOrSlashCommand(
+                    session = session,
+                    raw = "/tp AnotherMissingRegion",
+                    scope = null,
+                )
+                assertTrue(dispatchedNoScope)
+                assertTrue(
+                    session.chat.value.any {
+                        it.kind == ChatKind.SYSTEM &&
+                            it.text.contains("Teleport to \"AnotherMissingRegion\" could not be started")
+                    },
+                )
+
+                // 3. Plain chat dispatches cleanly through onSendChat
+                var sentText: String? = null
+                assertTrue(
+                    dispatchChatOrSlashCommand(
+                        session = session,
+                        raw = "Hello from test",
+                        onSendChat = { text, _, _ -> sentText = text },
+                    ),
+                )
+                assertEquals("Hello from test", sentText)
+
+                session.logout()
+            }
+        } finally {
+            uiScope.cancel()
+            sessionScope.cancel()
+            dir.deleteRecursively()
+        }
+        Unit
     }
 }

@@ -177,6 +177,21 @@ internal data class WorldMapViewport(
         return GridBounds(minX, maxX, minY, maxY)
     }
 
+    /**
+     * Intersects [visibleBounds] with a center-anchored square of half-span [maxHalfSpan] around
+     * `(floor(centerGridX), floor(centerGridY))` so zooming out on large screens never clips
+     * right/top tiles asymmetrically or drops the center region.
+     */
+    fun renderGridBounds(visibleBounds: GridBounds, maxHalfSpan: Int = MAX_RENDER_HALF_SPAN): GridBounds {
+        val centerX = floor(centerGridX).toInt()
+        val centerY = floor(centerGridY).toInt()
+        val startX = maxOf(visibleBounds.minX, (centerX - maxHalfSpan).coerceAtLeast(0))
+        val endX = minOf(visibleBounds.maxX, (centerX + maxHalfSpan).coerceAtMost(65535))
+        val startY = maxOf(visibleBounds.minY, (centerY - maxHalfSpan).coerceAtLeast(0))
+        val endY = minOf(visibleBounds.maxY, (centerY + maxHalfSpan).coerceAtMost(65535))
+        return GridBounds(startX, maxOf(startX, endX), startY, maxOf(startY, endY))
+    }
+
     fun resolveTap(
         tapX: Float,
         tapY: Float,
@@ -220,6 +235,7 @@ internal data class WorldMapViewport(
         const val MAX_TILE_SIZE_PX = 280f
         const val DEFAULT_TILE_SIZE_PX = 112f
         const val MAP_BLOCK_DEBOUNCE_MS = 200L
+        const val MAX_RENDER_HALF_SPAN = 12
     }
 }
 
@@ -252,6 +268,7 @@ fun MapScreen(host: ViewerHost) {
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
+    val terrainVersion by host.session.terrainVersion.collectAsState()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     @Suppress("DEPRECATION")
@@ -303,7 +320,6 @@ fun MapScreen(host: ViewerHost) {
         MapScreenAccessibility.formatMapGridDescription(r.name, r.gridX, r.gridY)
     }
 
-    val terrainVersion = host.session.heightmap.version
     val localTerrainTile = remember(r.handle, terrainVersion, r.waterHeight, mapServerUrl) {
         if (mapServerUrl == null && host.session.heightmap.patchCount > 0) {
             val cacheKey = "${r.gridX},${r.gridY}:v$terrainVersion"
@@ -337,12 +353,12 @@ fun MapScreen(host: ViewerHost) {
                 .clipToBounds()
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
-                .pointerInput(Unit) {
+                .pointerInput(r.handle) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         viewport = viewport.panByPixels(pan.x, pan.y).zoomBy(zoom)
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(r.handle) {
                     detectTapGestures { offset ->
                         val curRegion = latestRegion
                         when (
@@ -381,11 +397,11 @@ fun MapScreen(host: ViewerHost) {
             ) {
                 val cw = canvasSize.width.toFloat().coerceAtLeast(1f)
                 val ch = canvasSize.height.toFloat().coerceAtLeast(1f)
-                val maxTilesPerAxis = 9
-                val startX = visibleBounds.minX
-                val endX = minOf(visibleBounds.maxX, startX + maxTilesPerAxis)
-                val startY = visibleBounds.minY
-                val endY = minOf(visibleBounds.maxY, startY + maxTilesPerAxis)
+                val renderBounds = viewport.renderGridBounds(visibleBounds, maxHalfSpan = WorldMapViewport.MAX_RENDER_HALF_SPAN)
+                val startX = renderBounds.minX
+                val endX = renderBounds.maxX
+                val startY = renderBounds.minY
+                val endY = renderBounds.maxY
 
                 for (gy in startY..endY) {
                     for (gx in startX..endX) {

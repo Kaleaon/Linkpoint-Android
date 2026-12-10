@@ -22,6 +22,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.nio.file.Files
 import java.util.UUID
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -344,5 +345,45 @@ class MapSearchTeleportProtocolTest {
         assertEquals(100f, event.localX, 0.01f)
         assertEquals(200f, event.localY, 0.01f)
         assertEquals("Adult", event.maturityLabel)
+    }
+
+    @Test
+    fun localGridServerSessionUpdatesTerrainVersionStateFlowAndIgnoresNonSentinelMapBlocksDuringLookup() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-session-map-race").toFile()
+        val http = UrlConnectionHttp()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        try {
+            LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                server.start()
+                val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Terrain Watcher", "local", deviceId = "dev-terrain"))
+                val session = ViewerSession(http = http, scope = scope)
+                session.connect(login)
+
+                // 1. LayerData terrain patches from LocalGridServer increment terrainVersion StateFlow
+                val terrainDeadline = System.currentTimeMillis() + 3_000L
+                while (System.currentTimeMillis() < terrainDeadline && session.terrainVersion.value == 0) {
+                    kotlinx.coroutines.delay(25)
+                }
+                assertTrue(
+                    "Expected ViewerSession.terrainVersion StateFlow to increment on LayerData",
+                    session.terrainVersion.value > 0,
+                )
+
+                // 2. Canonical not-found sentinel (0, 0, "") fails teleport(regionName) cleanly
+                val err = runCatching { session.teleport("DefinitelyMissingRegion", 128f, 128f, 25f) }.exceptionOrNull()
+                assertNotNull("Expected unknown region teleport to fail", err)
+                assertTrue(
+                    "Expected not-found message, got: ${err?.message}",
+                    err?.message?.contains("DefinitelyMissingRegion") == true,
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+        Unit
     }
 }
