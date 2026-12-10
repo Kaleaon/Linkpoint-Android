@@ -63,6 +63,7 @@ class AutoBugReporter(
     private val urlLauncher: ((Context?, String) -> Boolean)? = null,
     private val downloadsExporter: ((Context?, String, String) -> BugReportSaveResult)? = null,
     private val appKey: String = BuildConfig.BUG_REPORT_KEY,
+    private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
 ) {
     constructor(
         context: Context,
@@ -75,6 +76,7 @@ class AutoBugReporter(
         urlLauncher = null,
         downloadsExporter = null,
         appKey = BuildConfig.BUG_REPORT_KEY,
+        reportUploader = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -190,7 +192,7 @@ class AutoBugReporter(
         autoUploadEnabled.value = enabled
         authRejectedDuringSession = false
         recordBreadcrumb("settings", "Automatic bug upload ${if (enabled) "enabled" else "disabled"}")
-        if (enabled && isValidEndpoint(uploadEndpoint.value)) {
+        if (enabled && shouldAutoUpload()) {
             uploadPendingReportsAsync("settings")
         }
     }
@@ -206,7 +208,7 @@ class AutoBugReporter(
         prefs.bugUploadEndpoint = trimmed
         uploadEndpoint.value = trimmed
         authRejectedDuringSession = false
-        if (autoUploadEnabled.value && isValidEndpoint(trimmed)) {
+        if (shouldAutoUpload()) {
             uploadPendingReportsAsync("endpoint_updated")
         }
     }
@@ -540,18 +542,35 @@ class AutoBugReporter(
     }
 
     /**
-     * Automatic (unsolicited) uploads only ever run on a real device, where [context] is present.
-     * JVM unit tests construct this class with `context = null` while default prefs leave auto-upload
-     * on against the production endpoint — without this guard every synthetic crash a test captures
-     * is POSTed to the production bug-report endpoint as if a user had hit it. Explicit flushes
-     * ([uploadPendingReportsNow], [onLoginCompleted], [onConnectivityRestored]) are unaffected.
+     * Automatic (unsolicited) uploads only ever run on a real Android device, where [context] is
+     * present and the process is not executing inside a JUnit/Gradle/Robolectric test runtime.
+     * JVM unit tests construct this class with `context = null` (or mocked contexts) while default
+     * prefs leave auto-upload on against the production endpoint — without this guard every
+     * synthetic crash a test captures is POSTed to the production bug-report endpoint.
      */
     private fun shouldAutoUpload(): Boolean =
-        context != null && autoUploadEnabled.value && isValidEndpoint(uploadEndpoint.value) && appKey.isNotBlank()
+        context != null &&
+            !isRunningInTestEnvironment() &&
+            autoUploadEnabled.value &&
+            isValidEndpoint(uploadEndpoint.value) &&
+            appKey.isNotBlank()
+
+    /**
+     * Blocks real outbound HTTP uploads to non-loopback endpoints when running in a unit/test
+     * environment or without an Android [context], unless a test-injected [reportUploader] handles
+     * the upload in-memory. Local loopback (`127.0.0.1` / `localhost`) endpoints remain allowed so
+     * unit tests can verify HTTP serialization, headers, and retries against a local test server.
+     */
+    internal fun isRemoteUploadBlocked(endpoint: String): Boolean {
+        if (reportUploader != null) return false
+        if (isLoopbackEndpoint(endpoint)) return false
+        return context == null || isRunningInTestEnvironment()
+    }
 
     fun uploadPendingReportsAsync(reason: String = "manual") {
         val endpoint = uploadEndpoint.value.trim()
         if (!isValidEndpoint(endpoint) || appKey.isBlank()) return
+        if (isRemoteUploadBlocked(endpoint)) return
         if (authRejectedDuringSession && reason != "manual") return
         scope.launch {
             flushPendingInternal(isManual = false)
@@ -573,6 +592,10 @@ class AutoBugReporter(
             }
             if (appKey.isBlank()) {
                 _lastUploadSummary.value = "Ingest key not configured; reports remain safely queued on device."
+                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+            }
+            if (isRemoteUploadBlocked(endpoint)) {
+                _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
             if (!isManual && authRejectedDuringSession) {
@@ -648,6 +671,10 @@ class AutoBugReporter(
                 _lastUploadSummary.value = msg
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
             }
+            if (isRemoteUploadBlocked(endpoint)) {
+                _lastUploadSummary.value = TEST_UPLOAD_BLOCKED_MESSAGE
+                return@withLock SingleUploadResult(uploaded = false, message = TEST_UPLOAD_BLOCKED_MESSAGE)
+            }
             val report = _reports.value.firstOrNull { it.id == reportId }
             if (report == null) {
                 val msg = "Bug report is no longer available on device."
@@ -698,12 +725,22 @@ class AutoBugReporter(
     }
 
     private suspend fun uploadSingleReport(report: BugReport, endpoint: String): UploadOutcome {
+        if (isRemoteUploadBlocked(endpoint)) {
+            return UploadOutcome.TransientFailure(TEST_UPLOAD_BLOCKED_MESSAGE)
+        }
         val clean = BugReportSanitizer.sanitizeReport(report)
         var maxPayloadBytes = BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES
         var payload = BugReportFormatter.toEndpointV1Json(
             report = clean,
             maxBytes = maxPayloadBytes,
         ).toByteArray(Charsets.UTF_8)
+        val headers = mapOf(
+            "Content-Type" to "application/json; charset=utf-8",
+            "Authorization" to "Bearer $appKey",
+            "User-Agent" to "Linkpoint-Android/${BuildConfig.VERSION_NAME}",
+            "X-Linkpoint-Fingerprint" to clean.fingerprint,
+            "X-Linkpoint-Severity" to clean.severity.name,
+        )
         var lastError: String? = null
         var retried413 = false
         var attempt = 0
@@ -711,20 +748,22 @@ class AutoBugReporter(
             attempt++
             var conn: HttpURLConnection? = null
             try {
-                conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    instanceFollowRedirects = false
-                    connectTimeout = 10_000
-                    readTimeout = 10_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Authorization", "Bearer $appKey")
-                    setRequestProperty("User-Agent", "Linkpoint-Android/${BuildConfig.VERSION_NAME}")
-                    setRequestProperty("X-Linkpoint-Fingerprint", clean.fingerprint)
-                    setRequestProperty("X-Linkpoint-Severity", clean.severity.name)
+                val code = if (reportUploader != null) {
+                    reportUploader.invoke(endpoint, payload, headers)
+                } else {
+                    conn = (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        instanceFollowRedirects = false
+                        connectTimeout = 10_000
+                        readTimeout = 10_000
+                        doOutput = true
+                        for ((headerName, headerValue) in headers) {
+                            setRequestProperty(headerName, headerValue)
+                        }
+                    }
+                    conn.outputStream.use { it.write(payload) }
+                    conn.responseCode
                 }
-                conn.outputStream.use { it.write(payload) }
-                val code = conn.responseCode
                 if (code in 200..299) {
                     Log.i(TAG, "Uploaded bug report ${clean.fingerprint} (${clean.severity.name}) -> HTTP $code")
                     updateReportStatus(clean.id, BugReportStatus.SENT, null, rejectedAppVersion = null)
@@ -1435,7 +1474,20 @@ class AutoBugReporter(
         private const val TAG = "AutoBugReporter"
         private const val MAX_BREADCRUMBS = 60
         private const val MAX_STORED_REPORTS = 50
+        private const val TEST_UPLOAD_BLOCKED_MESSAGE =
+            "Remote bug report upload disabled in test environment."
         const val DEFAULT_ENDPOINT = BugReportFormatter.DEFAULT_ENDPOINT
+
+        internal fun isRunningInTestEnvironment(): Boolean {
+            if (Build.VERSION.SDK_INT == 0) return true
+            if (Build.FINGERPRINT?.equals("robolectric", ignoreCase = true) == true) return true
+            if (System.getProperty("org.gradle.test.worker") != null) return true
+            if (isClassPresent("org.junit.Test") || isClassPresent("org.junit.jupiter.api.Test")) return true
+            return false
+        }
+
+        private fun isClassPresent(className: String): Boolean =
+            runCatching { Class.forName(className, false, AutoBugReporter::class.java.classLoader) }.isSuccess
 
         fun isValidEndpoint(raw: String): Boolean {
             val trimmed = raw.trim()
