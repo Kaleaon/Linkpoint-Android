@@ -60,6 +60,10 @@ class VoiceChannelSession(
     private val localAgentId: UUID? = null,
     /** The voice-processing settings to hand the engine at join time (U-62). */
     private val voiceProcessingSettings: () -> VoiceProcessingSettings = { VoiceProcessingSettings.DEFAULT },
+    /** Cached ICE servers from a prior provision answer; empty falls back to grid STUN defaults. */
+    private val initialIceServers: () -> List<IceServerConfig> = { emptyList() },
+    /** Invoked when provisioning returns a non-empty list of ICE servers so the controller can cache them. */
+    private val onIceServersProvisioned: (List<IceServerConfig>) -> Unit = {},
 ) {
     private val scope: CoroutineScope =
         CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
@@ -77,10 +81,6 @@ class VoiceChannelSession(
     private val _parcelVoice = MutableStateFlow<ParcelVoiceInfo?>(null)
     /** The parcel voice info this session's join negotiated from, when it asked. */
     val parcelVoice: StateFlow<ParcelVoiceInfo?> = _parcelVoice
-
-    private val _provisionedIceServers = MutableStateFlow<List<IceServerConfig>>(emptyList())
-    /** ICE servers from the provision answer; they configure reconnects (they arrive too late for the peer connection that made the offer). */
-    val provisionedIceServers: StateFlow<List<IceServerConfig>> = _provisionedIceServers
 
     private val _events = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<VoiceEvent> = _events
@@ -190,7 +190,13 @@ class VoiceChannelSession(
                 }
             }
 
-            val pc = engine.createPeerConnection(IceServerConfig.defaultStunServers(gridKey()))
+            val cachedServers = initialIceServers()
+            val iceServers = if (cachedServers.isNotEmpty()) {
+                cachedServers
+            } else {
+                IceServerConfig.defaultStunServers(gridKey())
+            }
+            val pc = engine.createPeerConnection(iceServers)
             peer = pc
             pc.listener = peerListener
             // Hand the engine the voice-processing settings (U-62): the
@@ -216,10 +222,10 @@ class VoiceChannelSession(
             val answer = signaling.provision(provisionUrl, channelFields, munged)
                 ?: throw VoiceException("ProvisionVoiceAccountRequest failed")
             viewerSession = answer.viewerSession
-            // The answer's ice_servers arrived too late to configure this
-            // peer connection (it had to exist before the offer); they
-            // are recorded for any future session or reconnect.
-            _provisionedIceServers.value = answer.iceServers
+            if (answer.iceServers.isNotEmpty()) {
+                onIceServersProvisioned(answer.iceServers)
+                pc.updateIceServers(answer.iceServers)
+            }
             pc.setRemoteDescription(answer.answerSdp)
             remoteDescriptionSet = true
             _state.value = VoiceSessionState.CONNECTED

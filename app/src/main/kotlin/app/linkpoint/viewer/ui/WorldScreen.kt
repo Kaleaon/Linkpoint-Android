@@ -197,7 +197,9 @@ fun WorldScreen(
             predictivePreloader = host.predictivePreloader,
             sharedResourcePool = host.sharedRenderPool,
         ).also { (engine, _) ->
-            engine.onCameraPoseUpdated = host.soundController::updateCameraPose
+            engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                host.soundController.updateCameraPose(eye, center, avatarPos)
+            }
             if (previous != null) {
                 engine.cameraRig.copyFrom(previous.cameraRig)
                 engine.restoreHudLayout(
@@ -777,7 +779,7 @@ fun WorldScreen(
                     }
                 }
                 WorldAction.TOGGLE_VOICE_MUTE -> {
-                    host.session.voice.setMicrophoneMuted(!host.session.voice.microphoneMuted)
+                    host.session.voice.setMicrophoneMuted(!host.session.voice.microphoneMuted.value)
                 }
                 WorldAction.FOCUS_CHAT -> {
                     if (!zenMode && selectedPick == null) {
