@@ -3447,7 +3447,6 @@ class WorldRenderer(
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun syncGlow() {
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn,
@@ -3487,27 +3486,27 @@ class WorldRenderer(
 
         val oldGrading = appliedColorGrading
         if (needsPost) {
-            val tm = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ColorGrading.ToneMapping.LINEAR
-                ToneMapperCurve.ACES -> ColorGrading.ToneMapping.ACES
-                ToneMapperCurve.FILMIC -> ColorGrading.ToneMapping.FILMIC
-                ToneMapperCurve.NEUTRAL -> ColorGrading.ToneMapping.LINEAR
+            val toneMapper: ToneMapper = when (grade.toneMapper) {
+                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+                ToneMapperCurve.ACES -> ToneMapper.ACES()
+                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
             }
             val newGrading = ColorGrading.Builder()
-                .toneMapping(tm)
+                .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
                 .saturation(grade.saturation)
                 .whiteBalance(grade.temperature, 0f)
                 .build(engine)
-            view.setColorGrading(newGrading)
+            view.colorGrading = newGrading
             appliedColorGrading = newGrading
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
             }
             view.isPostProcessingEnabled = true
         } else {
-            view.setColorGrading(null)
+            view.colorGrading = null
             appliedColorGrading = null
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
@@ -4115,6 +4114,7 @@ class WorldRenderer(
         weatherRenderer.destroy()
         studioSkybox?.let { engine.destroySkybox(it) }
         studioSkybox = null
+        view.colorGrading = null
         appliedColorGrading?.let { engine.destroyColorGrading(it) }
         appliedColorGrading = null
         waterPrimRenderer.destroy()
