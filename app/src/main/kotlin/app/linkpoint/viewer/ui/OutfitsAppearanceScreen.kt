@@ -135,6 +135,7 @@ fun OutfitsAppearanceScreen(
 @Composable
 private fun OutfitsAndWornTab(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
+    val wornWearables by host.session.wornWearables.collectAsState()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
@@ -158,6 +159,22 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     }
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
+    val wornWearablesList = remember(wornWearables) {
+        wornWearables.values.sortedBy { it.wearableType.code }
+    }
+    val wornWearableItemIds = remember(wornWearablesList) {
+        wornWearablesList.map { it.itemId }.toSet()
+    }
+    val wornAttachments = remember(wornItems, wornWearableItemIds) {
+        wornItems.filter { item ->
+            item.assetType != 25 &&
+                item.id !in wornWearableItemIds &&
+                (item.assetId == null || item.assetId !in wornWearableItemIds) &&
+                item.assetType != 5 &&
+                item.assetType != 13
+        }
+    }
+    val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
     val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
 
     LazyColumn(
@@ -216,6 +233,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             BomWearablesStatusCard(
                 host = host,
                 wornItems = wornItems,
+                wornWearables = wornWearables,
                 onRebake = {
                     runCatching { host.session.rebakeAvatarTextures() }
                         .onSuccess { status = "Requested avatar & BoM texture rebake" }
@@ -294,18 +312,20 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
         }
 
         item(key = "sec_currently_worn") {
-            ThemedSectionTitle("Currently Worn (${wornItems.size})")
+            ThemedSectionTitle("Currently Worn ($totalCurrentlyWorn)")
         }
-        if (wornItems.isEmpty() && !loading) {
+        if (totalCurrentlyWorn == 0 && !loading) {
             item(key = "no_worn_items") {
                 Text(
-                    if (cofId == null) "Current Outfit Folder not available yet." else "No items reported in Current Outfit Folder.",
+                    if (cofId == null) "Current Outfit Folder not available yet." else "No wearables or attachments currently worn.",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
             }
         }
-        items(wornItems, key = { "worn_${it.id}" }) { item ->
+        items(wornWearablesList, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
+            val label = worn.name.ifBlank { worn.wearableType.label }
+            val isRequiredBodyPart = worn.isMandatoryBodyPart
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -316,24 +336,69 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (item.assetType != 13) {
-                        ThemedHudChip(
-                            label = "Take Off",
-                            icon = Icons.Filled.RemoveCircleOutline,
-                            onClick = {
-                                val ok = host.session.detachInventoryItem(item.id)
-                                status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
-                            },
-                            modifier = Modifier.testTag("cof_detach_${item.id}"),
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (isRequiredBodyPart) "${worn.wearableType.label} · Required body part" else worn.wearableType.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    ThemedHudChip(
+                        label = "Take Off",
+                        icon = Icons.Filled.RemoveCircleOutline,
+                        enabled = !isRequiredBodyPart,
+                        onClick = {
+                            val ok = host.session.takeOffWearable(worn.wearableType)
+                            status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
+                        },
+                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+        items(wornAttachments, key = { "worn_${it.id}" }) { item ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Attachment",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedHudChip(
+                        label = "Take Off",
+                        icon = Icons.Filled.RemoveCircleOutline,
+                        onClick = {
+                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
+                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                        },
+                        modifier = Modifier.testTag("cof_detach_${item.id}"),
+                    )
                 }
             }
         }
@@ -395,6 +460,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 @Composable
 private fun InventoryWearAndRezTab(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
+    val wornWearables by host.session.wornWearables.collectAsState()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -475,7 +541,11 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 )
             }
             items(items, key = { it.id }) { item ->
-                val isAttachable = item.assetType == 6 || item.assetType == 5 || item.assetType == 13
+                val isWearable = item.assetType == 5 || item.assetType == 13
+                val isAttachable = item.assetType == 6 || isWearable
+                val activeWornSlot = remember(wornWearables, item.id) {
+                    wornWearables.values.firstOrNull { it.itemId == item.id }
+                }
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = cs.surfaceContainerLow,
@@ -489,29 +559,42 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                         if (isAttachable) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ThemedHudChip(
-                                    label = "Wear",
+                                    label = if (item.assetType == 6) "Attach" else "Wear",
                                     icon = Icons.Filled.Checkroom,
                                     active = true,
                                     onClick = {
                                         if (item.assetType == 6) {
                                             attachPickerItem = item
                                         } else {
-                                            val ok = host.session.attachInventoryItem(item, 0)
+                                            val ok = host.session.wearItem(item)
                                             status = if (ok) "Wearing ${item.name}" else "Blocked by RLVa"
                                         }
                                     },
                                     modifier = Modifier.testTag("inv_wear_${item.id}"),
                                 )
-                                ThemedHudChip(
-                                    label = "Detach",
-                                    icon = Icons.Filled.RemoveCircleOutline,
-                                    onClick = {
-                                        val ok = host.session.detachInventoryItem(item.id)
-                                        status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
-                                    },
-                                    modifier = Modifier.testTag("inv_detach_${item.id}"),
-                                )
-                                if (item.assetType == 6) {
+                                if (isWearable) {
+                                    if (activeWornSlot != null) {
+                                        ThemedHudChip(
+                                            label = "Take Off",
+                                            icon = Icons.Filled.RemoveCircleOutline,
+                                            enabled = !activeWornSlot.isMandatoryBodyPart,
+                                            onClick = {
+                                                val ok = host.session.takeOffWearable(activeWornSlot.wearableType)
+                                                status = if (ok) "Took off ${item.name}" else "Cannot remove ${activeWornSlot.wearableType.label}"
+                                            },
+                                            modifier = Modifier.testTag("inv_takeoff_${item.id}"),
+                                        )
+                                    }
+                                } else {
+                                    ThemedHudChip(
+                                        label = "Detach",
+                                        icon = Icons.Filled.RemoveCircleOutline,
+                                        onClick = {
+                                            val ok = host.session.detachInventoryItem(item.id)
+                                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                                        },
+                                        modifier = Modifier.testTag("inv_detach_${item.id}"),
+                                    )
                                     ThemedHudChip(
                                         label = "Rez",
                                         icon = Icons.Filled.AddBox,

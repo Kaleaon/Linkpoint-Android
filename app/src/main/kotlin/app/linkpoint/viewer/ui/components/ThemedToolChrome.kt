@@ -945,6 +945,7 @@ fun ThemedHudChip(
     accent: Color = MaterialTheme.colorScheme.primary,
     role: Role = Role.Button,
     selected: Boolean? = null,
+    enabled: Boolean = true,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -1007,22 +1008,27 @@ fun ThemedHudChip(
         pack.uppercaseHeaders -> label.uppercase()
         else -> label
     }
+    val effectiveFg = if (enabled) fg else fg.copy(alpha = 0.42f)
     val performHaptic = rememberHapticPerformer()
     val hapticClick = {
-        performHaptic(
-            if (selected != null || role == Role.Tab) HapticEffect.SELECTION_TICK
-            else HapticEffect.CHIP_TAP,
-        )
-        onClick()
+        if (enabled) {
+            performHaptic(
+                if (selected != null || role == Role.Tab) HapticEffect.SELECTION_TICK
+                else HapticEffect.CHIP_TAP,
+            )
+            onClick()
+        }
     }
     val interactionModifier = if (selected != null || role == Role.Tab) {
         Modifier.selectable(
             selected = isActive,
+            enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
     } else {
         Modifier.clickable(
+            enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
@@ -1064,7 +1070,7 @@ fun ThemedHudChip(
             )
         }
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
         }
         Text(
             text = displayLabel,
@@ -1072,7 +1078,7 @@ fun ThemedHudChip(
                 fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
                 letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
             ),
-            color = fg,
+            color = effectiveFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
