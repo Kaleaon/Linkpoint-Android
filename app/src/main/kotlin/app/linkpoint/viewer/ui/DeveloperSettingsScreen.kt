@@ -216,7 +216,7 @@ internal fun DeveloperSettingsScreen(
             item(key = "dev_settings_perf_panel") {
                 ThemedToolPanel(
                     title = "Performance Monitor Overlay",
-                    subtitle = if (perfMonitorEnabled) "Live renderer & memory HUD enabled on World view" else "Compact stats bar only",
+                    subtitle = if (perfMonitorEnabled) "Live renderer & memory HUD enabled on World view" else "Uses World Tools Stats toggle (hidden by default)",
                     accentColor = perfAccent,
                     modifier = Modifier.testTag("dev_settings_perf_panel"),
                 ) {
@@ -225,7 +225,7 @@ internal fun DeveloperSettingsScreen(
                         summary = if (perfMonitorEnabled) {
                             "Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view."
                         } else {
-                            "Disabled — shows only the standard compact telemetry badge on the World view."
+                            "Disabled — compact stats remain hidden unless turned on via World Tools → Stats."
                         },
                         checked = perfMonitorEnabled,
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },

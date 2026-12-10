@@ -411,6 +411,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("performance_monitor_enabled", false)
         set(v) = sp.edit { putBoolean("performance_monitor_enabled", v) }
 
+    /** Compact render stats HUD strip (Filament/OpenGL ES FPS, avatars, meshes, VRAM) toggled from World Tools. */
+    var showRenderStats: Boolean
+        get() = sp.getBoolean("show_render_stats", false)
+        set(v) = sp.edit { putBoolean("show_render_stats", v) }
+
     /** Hide own avatar and worn body attachments when camera is in Mouselook mode. */
     var hideSelfInMouselook: Boolean
         get() = sp.getBoolean("hide_self_in_mouselook", true)

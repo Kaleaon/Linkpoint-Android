@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
@@ -265,6 +266,7 @@ fun WorldScreen(
     LaunchedEffect(keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
+    val showRenderStats by host.showRenderStats.collectAsState()
     val preloadTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
@@ -1068,13 +1070,14 @@ fun WorldScreen(
                             diagnosticHudEnabled = developerMode,
                             onDisableOverlay = { host.setPerformanceMonitorEnabled(false) },
                         )
-                    } else {
-                        // Compact telemetry strip
+                    } else if (showRenderStats) {
+                        // Compact telemetry strip (toggled via World Tools -> Stats)
                         Surface(
                             shape = MaterialTheme.shapes.small,
                             color = cs.surface.copy(alpha = 0.78f),
                             contentColor = cs.onSurface,
                             border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+                            modifier = Modifier.testTag("world_render_stats_overlay"),
                         ) {
                             Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
                                 val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
@@ -1208,7 +1211,7 @@ fun WorldScreen(
                         ActiveWorldTool.GESTURES,
                         ActiveWorldTool.RLVA_AUDIT,
                         ActiveWorldTool.DIAGNOSTICS,
-                    ) || quickTouch || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
+                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2249,7 +2252,7 @@ fun WorldScreen(
                     )
                     ActiveWorldTool.TOOLS_MENU -> ThemedToolPanel(
                         title = "World Tools",
-                        subtitle = "Photo, Gestures, Search, Camera & Tap Mode",
+                        subtitle = "Photo, Stats, Gestures, Search, Camera & Tap Mode",
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -2359,6 +2362,31 @@ fun WorldScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_quick_touch_chip"),
+                            )
+                            val statsVisible = showRenderStats || perfMonitorEnabled
+                            ThemedHudChip(
+                                label = if (statsVisible) "Stats · ON" else "Stats",
+                                icon = Icons.Filled.Speed,
+                                active = statsVisible,
+                                accent = cs.secondary,
+                                onClick = {
+                                    if (statsVisible) {
+                                        host.setShowRenderStats(false)
+                                        if (perfMonitorEnabled) host.setPerformanceMonitorEnabled(false)
+                                    } else {
+                                        host.setShowRenderStats(true)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        contentDescription = if (statsVisible) {
+                                            "Hide Filament and OpenGL ES render stats"
+                                        } else {
+                                            "Show Filament and OpenGL ES render stats"
+                                        }
+                                    }
+                                    .testTag("world_stats_toggle_chip"),
                             )
                             if (rlvaEnabled) {
                                 ThemedHudChip(

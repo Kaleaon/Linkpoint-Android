@@ -87,17 +87,20 @@ class DeveloperSettingsTest {
 
         assertFalse("3D diagnostic HUD should default to off", prefs.developerModeEnabled)
         assertFalse("Performance monitor overlay should default to off", prefs.performanceMonitorEnabled)
+        assertFalse("Compact render stats strip should default to off", prefs.showRenderStats)
         assertFalse("File log auto-export should default to off", prefs.bugAutoSaveDownloadsEnabled)
         assertTrue("Hide self in Mouselook should default to on", prefs.hideSelfInMouselook)
 
         prefs.developerModeEnabled = true
         prefs.performanceMonitorEnabled = true
+        prefs.showRenderStats = true
         prefs.bugAutoSaveDownloadsEnabled = true
         prefs.hideSelfInMouselook = false
 
         val reloaded = Prefs(sp)
         assertTrue(reloaded.developerModeEnabled)
         assertTrue(reloaded.performanceMonitorEnabled)
+        assertTrue(reloaded.showRenderStats)
         assertTrue(reloaded.bugAutoSaveDownloadsEnabled)
         assertFalse(reloaded.hideSelfInMouselook)
     }
@@ -178,8 +181,10 @@ class DeveloperSettingsTest {
         assertTrue(loginSrc.contains("StartupOverlay.DEVELOPER_SETTINGS"))
         assertTrue(loginSrc.contains("DeveloperSettingsScreen("))
 
-        // Live 3D WorldScreen wiring for both 3D Diagnostic HUD & Performance Monitor Overlay
+        // Live 3D WorldScreen wiring for both 3D Diagnostic HUD & Performance Monitor Overlay / Stats toggle
         assertTrue(worldSrc.contains("WorldPerformanceMonitorOverlay("))
+        assertTrue(worldSrc.contains("world_render_stats_overlay"))
+        assertTrue(worldSrc.contains("world_stats_toggle_chip"))
         assertTrue(worldSrc.contains("world_inspect_3d_button"))
         assertTrue(perfOverlaySrc.contains("world_performance_monitor_overlay"))
     }

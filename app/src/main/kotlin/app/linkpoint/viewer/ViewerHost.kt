@@ -326,6 +326,8 @@ class ViewerHost(
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
     /** Performance Monitor overlay toggle on WorldScreen. */
     val performanceMonitorEnabled = MutableStateFlow(prefs.performanceMonitorEnabled)
+    /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
+    val showRenderStats = MutableStateFlow(prefs.showRenderStats)
     /** Hide own avatar & worn body attachments automatically when camera is in Mouselook. */
     val hideSelfInMouselook = MutableStateFlow(prefs.hideSelfInMouselook)
     /** Shared predictive frustum texture preloader synced by WorldRenderer and observed in Settings. */
@@ -1452,6 +1454,12 @@ class ViewerHost(
         prefs.performanceMonitorEnabled = enabled
         performanceMonitorEnabled.value = enabled
         bugReporter.recordBreadcrumb("settings", "Performance monitor overlay ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setShowRenderStats(enabled: Boolean) {
+        prefs.showRenderStats = enabled
+        showRenderStats.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
     }
 
     fun setHideSelfInMouselook(enabled: Boolean) {

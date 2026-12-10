@@ -49,6 +49,8 @@ class DeclutterUiContractTest {
         assertTrue("World HUD must expose Lumiya-style expandable Cam toggle", world.contains("world_cam_controls_toggle"))
         assertTrue("World HUD must preserve hover height chip", world.contains("world_hover_chip"))
         assertTrue("World HUD must preserve movement style toggle", world.contains("world_movement_style_toggle"))
+        assertTrue("World HUD must gate compact Filament/GLES stats behind showRenderStats", world.contains("else if (showRenderStats)") && world.contains("world_render_stats_overlay"))
+        assertTrue("World Tools drawer must expose Stats show/hide toggle chip", world.contains("world_stats_toggle_chip") && world.contains("setShowRenderStats"))
     }
 
     @Test
