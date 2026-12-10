@@ -74,6 +74,7 @@ class SceneStore {
         maxDistanceMeters: Float,
         culler: FrustumCuller?,
         outObjects: MutableList<SimObject>,
+        excludeCuller: FrustumCuller? = null,
         onCulled: (Int) -> Unit = {},
     ) {
         val visibleIds = ArrayList<Long>(512)
@@ -85,6 +86,7 @@ class SceneStore {
             culler = culler,
             outIds = visibleIds,
             onCulled = onCulled,
+            excludeCuller = excludeCuller,
         )
         for (i in 0 until visibleIds.size) {
             objects[visibleIds[i]]?.let { outObjects += it }
@@ -422,19 +424,27 @@ class SceneStore {
 
     private fun collectLinksetSubtree(root: SimObject, out: MutableList<SimObject>) {
         out += root
-        var frontier = listOf(root.localId)
-        var depth = 0
+        val directChildren = childrenByParent[root.localId]
+        if (directChildren == null || directChildren.isEmpty()) return
+        var frontier = ArrayList<Long>(directChildren.size)
+        for (cid in directChildren) {
+            val child = objects[cid] ?: continue
+            out += child
+            frontier += child.localId
+        }
+        var depth = 1
         while (frontier.isNotEmpty() && depth++ <= 8) {
-            val next = ArrayList<Long>()
-            for (pid in frontier) {
-                val children = childrenByParent[pid] ?: continue
+            var next: ArrayList<Long>? = null
+            for (i in 0 until frontier.size) {
+                val children = childrenByParent[frontier[i]] ?: continue
                 for (cid in children) {
                     val child = objects[cid] ?: continue
                     out += child
-                    next += child.localId
+                    val n = next ?: ArrayList<Long>().also { next = it }
+                    n += child.localId
                 }
             }
-            frontier = next
+            frontier = next ?: break
         }
     }
 

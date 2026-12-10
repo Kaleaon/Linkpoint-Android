@@ -172,16 +172,17 @@ class SpatialOctree(
         culler: FrustumCuller?,
         nearGuardDistSq: Float = DEFAULT_NEAR_GUARD_DIST_SQ,
         outIds: MutableList<Long>,
+        excludeCuller: FrustumCuller? = null,
         onCulled: (Int) -> Unit = {},
     ) {
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
         lock.read {
             for (i in 0 until overflow.size) {
                 val e = overflow[i]
-                testAndEmit(e, camX, camY, camZ, maxDistSq, culler, nearGuardDistSq, outIds, onCulled)
+                testAndEmit(e, camX, camY, camZ, maxDistanceMeters, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
             }
             if (root.totalCount > 0) {
-                queryNodeLocked(root, camX, camY, camZ, maxDistSq, culler, nearGuardDistSq, outIds, onCulled)
+                queryNodeLocked(root, camX, camY, camZ, maxDistanceMeters, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
             }
         }
     }
@@ -191,11 +192,13 @@ class SpatialOctree(
         camX: Float,
         camY: Float,
         camZ: Float,
+        maxDist: Float,
         maxDistSq: Float,
         culler: FrustumCuller?,
         nearGuardDistSq: Float,
         outIds: MutableList<Long>,
         onCulled: (Int) -> Unit,
+        excludeCuller: FrustumCuller?,
     ) {
         if (node.totalCount <= 0) return
         if (node.minDistSqToPoint(camX, camY, camZ) > maxDistSq) return
@@ -205,13 +208,13 @@ class SpatialOctree(
         }
         val list = node.entries
         for (i in 0 until list.size) {
-            testAndEmit(list[i], camX, camY, camZ, maxDistSq, culler, nearGuardDistSq, outIds, onCulled)
+            testAndEmit(list[i], camX, camY, camZ, maxDist, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
         }
         val kids = node.children ?: return
         for (k in 0 until 8) {
             val child = kids[k] ?: continue
             if (child.totalCount > 0) {
-                queryNodeLocked(child, camX, camY, camZ, maxDistSq, culler, nearGuardDistSq, outIds, onCulled)
+                queryNodeLocked(child, camX, camY, camZ, maxDist, maxDistSq, culler, nearGuardDistSq, outIds, onCulled, excludeCuller)
             }
         }
     }
@@ -221,24 +224,28 @@ class SpatialOctree(
         camX: Float,
         camY: Float,
         camZ: Float,
+        maxDist: Float,
         maxDistSq: Float,
         culler: FrustumCuller?,
         nearGuardDistSq: Float,
         outIds: MutableList<Long>,
         onCulled: (Int) -> Unit,
+        excludeCuller: FrustumCuller?,
     ) {
         val dx = e.cx - camX
         val dy = e.cy - camY
         val dz = e.cz - camZ
         val d2 = dx * dx + dy * dy + dz * dz
-        val reach = maxDistSq
         // Allow large meshes/prims whose center is slightly beyond draw distance if their radius reaches inside.
-        if (d2 > reach) {
-            val maxReach = (kotlin.math.sqrt(maxDistSq) + e.radius)
+        if (d2 > maxDistSq) {
+            val maxReach = maxDist + e.radius
             if (d2 > maxReach * maxReach) return
         }
-        if (culler != null && d2 > nearGuardDistSq && !culler.intersectsSphere(Vec3(e.cx, e.cy, e.cz), e.radius)) {
+        if (culler != null && d2 > nearGuardDistSq && !culler.intersectsSphere(e.cx, e.cy, e.cz, e.radius)) {
             onCulled(1)
+            return
+        }
+        if (excludeCuller != null && excludeCuller.intersectsSphere(e.cx, e.cy, e.cz, e.radius)) {
             return
         }
         outIds += e.id

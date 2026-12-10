@@ -15,6 +15,7 @@ import com.google.android.filament.Texture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** The uploaded texture plus its decoded width (the spot-projector pass needs the width for `PROJECTOR_LOD` = log2(width) — design §6, E-3 material pass, session 246; the fetcher releases decoded pixels after upload, so the width is remembered here). */
 class GpuTexture(
@@ -50,6 +51,7 @@ class GpuTextures(
     private val sharedPool: SharedRenderResourcePool? = null,
 ) {
     private val textures = HashMap<UUID, GpuTexture>()
+    private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
     private val lastUsed = HashMap<UUID, Long>()
     private val bytes = HashMap<UUID, Long>()
     private val usedThisFrame = HashSet<UUID>()
@@ -232,7 +234,9 @@ class GpuTextures(
         }
         uploadBudget.recordUpload(b)
         evictFor(b)
-        textures[id] = upload(id, entry.data, entry)
+        val uploaded = upload(id, entry.data, entry)
+        textures[id] = uploaded
+        if (!uploaded.isPreviewMip) residentFullIds.add(id)
         lastUsed[id] = frame
         usedThisFrame += id
         bytes[id] = b
@@ -243,9 +247,13 @@ class GpuTextures(
     /** Inspect an already-uploaded GPU texture without triggering a fetch or upload. */
     fun peekResident(id: UUID): GpuTexture? = mediaTextures[id] ?: textures[id]
 
-    /** True when this texture is already resident on the GPU at full resolution (not a preview mip). */
-    fun isResidentFull(id: UUID): Boolean =
-        mediaTextures.containsKey(id) || textures[id]?.isPreviewMip == false
+    /** True when this texture is already resident on the GPU at full resolution (not a preview mip). Thread-safe. */
+    fun isResidentFull(id: UUID): Boolean = residentFullIds.contains(id)
+
+    /** Test helper for concurrent [isResidentFull] verification on JVM without a native Filament Engine. */
+    internal fun markResidentFullForTest(id: UUID, resident: Boolean) {
+        if (resident) residentFullIds.add(id) else residentFullIds.remove(id)
+    }
 
     /**
      * Proactively upload an already-decoded predictive preview mipmap onto the GPU when spare
@@ -260,7 +268,9 @@ class GpuTextures(
         uploadBudget.recordUpload(b)
         evictFor(b)
         val entry = pooled ?: sharedPool?.putTexture(id, mip)
-        textures[id] = upload(id, mip, entry)
+        val uploaded = upload(id, mip, entry)
+        textures[id] = uploaded
+        if (!uploaded.isPreviewMip) residentFullIds.add(id)
         lastUsed[id] = frame
         bytes[id] = b
         bytesUsed += b
@@ -329,6 +339,7 @@ class GpuTextures(
                     val entry = sharedPool.putTexture(id, fullData)
                     return upload(id, fullData, entry).also {
                         textures[id] = it
+                        if (!it.isPreviewMip) residentFullIds.add(id)
                         lastUsed[id] = frame
                         usedThisFrame += id
                         bytes[id] = fullBytes
@@ -346,6 +357,7 @@ class GpuTextures(
             evictFor(b)
             return upload(id, data, pooled).also {
                 textures[id] = it
+                if (!it.isPreviewMip) residentFullIds.add(id)
                 lastUsed[id] = frame
                 usedThisFrame += id
                 bytes[id] = b
@@ -370,6 +382,7 @@ class GpuTextures(
         val entry = sharedPool?.putTexture(id, data)
         return upload(id, data, entry).also {
             textures[id] = it
+            if (!it.isPreviewMip) residentFullIds.add(id)
             lastUsed[id] = frame
             usedThisFrame += id
             bytes[id] = b
@@ -396,6 +409,7 @@ class GpuTextures(
         onBeforeDestroyTexture?.invoke(id, existing.texture, upgraded.texture)
         engine.destroyTexture(existing.texture)
         textures[id] = upgraded
+        if (!upgraded.isPreviewMip) residentFullIds.add(id)
         bytes[id] = newBytes
         bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
         upgradedOnGpuCount++
@@ -430,6 +444,7 @@ class GpuTextures(
             }
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
             mediaTextures[id] = replacement
+            residentFullIds.add(id)
             mediaSizes[id] = frame.textureWidth to frame.textureHeight
             mediaBytes[id] = frame.textureWidth.toLong() * frame.textureHeight * 4
             mediaBytesUsed += mediaBytes[id] ?: 0L
@@ -470,6 +485,7 @@ class GpuTextures(
                 onBeforeDestroyTexture?.invoke(id, it.texture, null)
                 engine.destroyTexture(it.texture)
             }
+            if (textures[id]?.isPreviewMip != false) residentFullIds.remove(id)
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
             mediaSizes.remove(id)
             mediaLastUsed.remove(id)
@@ -484,6 +500,7 @@ class GpuTextures(
                 onBeforeDestroyTexture?.invoke(victim, it.texture, null)
                 engine.destroyTexture(it.texture)
             }
+            if (!mediaTextures.containsKey(victim)) residentFullIds.remove(victim)
             bytesUsed -= bytes.remove(victim) ?: 0L
             lastUsed.remove(victim)
         }
@@ -518,7 +535,7 @@ class GpuTextures(
     fun destroy() {
         loadQueue.clear()
         for (t in textures.values) engine.destroyTexture(t.texture)
-        textures.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
+        textures.clear(); residentFullIds.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
         for (t in mediaTextures.values) engine.destroyTexture(t.texture)
         mediaTextures.clear(); mediaSizes.clear(); mediaBytes.clear(); mediaLastUsed.clear(); mediaBytesUsed = 0L
     }

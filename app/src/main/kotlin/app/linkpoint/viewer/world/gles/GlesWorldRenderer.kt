@@ -150,7 +150,10 @@ class GlesWorldRenderer(
         set(value) {
             field = value
             predictivePreloader.enabled = value
-            if (!value) predictiveWarmQueue.clear()
+            if (!value) {
+                predictiveWarmQueue.clear()
+                bgPrepWorker.clearQueuedPreloadIds()
+            }
         }
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
     @Volatile override var weatherSettings: app.linkpoint.core.env.WeatherSettings = app.linkpoint.core.env.WeatherSettings.DEFAULT
@@ -228,6 +231,7 @@ class GlesWorldRenderer(
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var hasPendingDrawTextures: Boolean = true
     private val predictiveWarmQueue = ArrayDeque<UUID>()
+    private var lastPredictivePreloadScheduleNanos: Long = 0L
     private val frameGovernor = AdaptiveFrameGovernor()
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-gles-frame-prep")
@@ -586,18 +590,20 @@ class GlesWorldRenderer(
             lastSceneVersion = ver
             lastSyncNanos = nowNanos
             forceSync = false
-            syncSceneObjects(selfAv?.localId)
+            syncSceneObjects(selfAv?.localId, nowNanos)
             updateWornHuds()
             syncLights(pose.eye)
             syncWaterPrims(waterHeight)
             textures?.pruneMediaTextures(System.currentTimeMillis())
+        } else if (currentBudget.predictivePreloadsAllowed && nowNanos - lastPredictivePreloadScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+            textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
         }
 
         stepDynamicGeometry(dt)
         stepParticles(dt)
     }
 
-    private fun syncSceneObjects(selfLocalId: Long?) {
+    private fun syncSceneObjects(selfLocalId: Long?, nowNanos: Long) {
         val budget = currentBudget
         val filter = renderDebugFilter
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
@@ -720,7 +726,7 @@ class GlesWorldRenderer(
         avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys)
 
         if (budget.predictivePreloadsAllowed) {
-            textures?.let { runPredictiveTexturePreload(it) }
+            textures?.let { runPredictiveTexturePreload(it, nowNanos) }
         }
 
         stats = stats.copy(
@@ -1592,15 +1598,27 @@ class GlesWorldRenderer(
         return anyPendingTextures
     }
 
-    private fun runPredictiveTexturePreload(tex: GlesTextureCache) {
-        val queued = predictivePreloader.tick(
-            pose = lastCameraPose,
-            aspect = aspect.coerceAtLeast(0.2f),
-            viewportFovDegrees = fovDegrees,
-            drawDistanceMeters = drawDistanceMeters,
+    private fun schedulePredictiveTexturePreloadAsync(tex: GlesTextureCache, nowNanos: Long) {
+        if (!currentBudget.predictivePreloadsAllowed || !predictiveTexturePreloadingEnabled) return
+        lastPredictivePreloadScheduleNanos = nowNanos
+        val pose = lastCameraPose
+        val safeAspect = aspect.coerceAtLeast(0.2f)
+        val fov = fovDegrees
+        val drawDist = drawDistanceMeters
+        val batterySaver = batterySaverEnabled
+        val selfId = session.selfId
+        bgPrepWorker.schedulePredictivePreload(
+            preloader = predictivePreloader,
+            pose = pose,
+            aspect = safeAspect,
+            viewportFovDegrees = fov,
+            drawDistanceMeters = drawDist,
             scene = session.scene,
-            selfId = session.selfId,
+            selfId = selfId,
             nowMs = System.currentTimeMillis(),
+            sharedPool = sharedPool,
+            textureFetcher = textureFetcher,
+            prepareTopDownSlab = false,
             peekMaterial = { null },
             isTextureAlreadyReadyOrQueued = { id ->
                 tex.isResidentFull(id) ||
@@ -1616,16 +1634,18 @@ class GlesWorldRenderer(
                     prepareTopDownSlab = false,
                 )
             },
-            decodedMipsCount = { textureFetcher.preloadedMipCount },
-            upgradedMipsCount = { textureFetcher.upgradedToFullCount },
-            batterySaver = batterySaverEnabled,
+            batterySaver = batterySaver,
         )
-        sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
-        for (req in queued) {
+    }
+
+    private fun runPredictiveTexturePreload(tex: GlesTextureCache, nowNanos: Long) {
+        schedulePredictiveTexturePreloadAsync(tex, nowNanos)
+        val newlyQueued = bgPrepWorker.drainQueuedPreloadIds()
+        for (id in newlyQueued) {
             if (predictiveWarmQueue.size >= MAX_PREDICTIVE_WARM_QUEUE) {
                 predictiveWarmQueue.removeFirst()
             }
-            predictiveWarmQueue.addLast(req.textureId)
+            predictiveWarmQueue.addLast(id)
         }
         if (!predictiveTexturePreloadingEnabled) return
         val streamerWarmed = tex.warmReadyPrefetches(2)
@@ -1992,5 +2012,6 @@ class GlesWorldRenderer(
         const val HUD_SCALE_MAX = 2.5f
         const val HUD_OFFSET_MAX = 1.5f
         const val MAX_PREDICTIVE_WARM_QUEUE = 128
+        const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
     }
 }

@@ -549,12 +549,16 @@ class WorldRenderer(
             if (field != value) {
                 field = value
                 predictivePreloader.enabled = value
-                if (!value) predictiveWarmQueue.clear()
+                if (!value) {
+                    predictiveWarmQueue.clear()
+                    bgPrepWorker.clearQueuedPreloadIds()
+                }
             }
         }
 
     /** Ring of recently preloaded texture IDs eligible for spare-budget GPU preview-mip warming. */
     private val predictiveWarmQueue = ArrayDeque<UUID>()
+    private var lastPredictivePreloadScheduleNs: Long = 0L
 
     // ---- HUD state (Lumiya parity; rendered by [hudRenderer]) -------------------------------
     /**
@@ -1280,6 +1284,8 @@ class WorldRenderer(
         if (shouldSyncNow) {
             lastVersion = v; lastSync = now; forceSync = false
             syncObjects(now)
+        } else if (currentBudget.predictivePreloadsAllowed && now - lastPredictivePreloadScheduleNs >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
+            schedulePredictiveTexturePreloadAsync(now)
         }
         updateAvatarsEveryFrame(dt, now)
         stepDynamicEffects()
@@ -1690,9 +1696,9 @@ class WorldRenderer(
             val avObj = session.scene.get(avId) ?: continue
             if (avObj.isAvatar) refreshTextures(avDrawn, avObj)
         }
-        // Run predictive frustum low-res mipmap preloading for objects & avatars approaching the viewport.
+        // Schedule off-thread predictive mipmap preloading and warm ready preview mipmaps on the UI thread.
         if (budget.predictivePreloadsAllowed) {
-            runPredictiveTexturePreload()
+            runPredictiveTexturePreload(now)
         }
 
         val hasPreviewMips = drawn.values.any { d ->
@@ -1745,19 +1751,30 @@ class WorldRenderer(
     }
 
     /**
-     * Predictively preload low-resolution mipmaps for avatars and world objects in the camera's
-     * immediate outer frustum / motion trajectory before they fully enter the viewport, and warm
-     * already-decoded preview mipmaps onto the GPU when spare upload budget remains.
+     * Schedule an off-thread predictive mipmap preload pass on [bgPrepWorker] without blocking the
+     * Choreographer UI thread. Overlapping submissions are dropped while a prior pass is running.
      */
-    private fun runPredictiveTexturePreload() {
-        val queued = predictivePreloader.tick(
-            pose = lastCameraPose,
-            aspect = aspect.toFloat().coerceAtLeast(0.2f),
-            viewportFovDegrees = fovDegrees,
-            drawDistanceMeters = drawDistanceMeters,
+    private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) {
+        if (!currentBudget.predictivePreloadsAllowed || !predictiveTexturePreloadingEnabled) return
+        lastPredictivePreloadScheduleNs = nowNanos
+        val pose = lastCameraPose
+        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+        val fov = fovDegrees
+        val drawDist = drawDistanceMeters
+        val batterySaver = batterySaverEnabled
+        val selfId = session.selfId
+        bgPrepWorker.schedulePredictivePreload(
+            preloader = predictivePreloader,
+            pose = pose,
+            aspect = safeAspect,
+            viewportFovDegrees = fov,
+            drawDistanceMeters = drawDist,
             scene = session.scene,
-            selfId = session.selfId,
+            selfId = selfId,
             nowMs = System.currentTimeMillis(),
+            sharedPool = sharedPool,
+            textureFetcher = textureFetcherRef,
+            prepareTopDownSlab = true,
             peekMaterial = materialFetcher::peek,
             isTextureAlreadyReadyOrQueued = { id ->
                 gpuTextures.isResidentFull(id) ||
@@ -1773,16 +1790,23 @@ class WorldRenderer(
                     prepareTopDownSlab = true,
                 )
             },
-            decodedMipsCount = { textureFetcherRef.preloadedMipCount },
-            upgradedMipsCount = { textureFetcherRef.upgradedToFullCount },
-            batterySaver = batterySaverEnabled,
+            batterySaver = batterySaver,
         )
-        sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
-        for (req in queued) {
+    }
+
+    /**
+     * Schedule off-thread predictive preload planning for avatars and world objects in the camera's
+     * immediate outer frustum / motion trajectory, drain newly queued IDs, and warm already-decoded
+     * preview mipmaps onto the GPU strictly on the UI thread when spare upload budget remains.
+     */
+    private fun runPredictiveTexturePreload(nowNanos: Long) {
+        schedulePredictiveTexturePreloadAsync(nowNanos)
+        val newlyQueued = bgPrepWorker.drainQueuedPreloadIds()
+        for (id in newlyQueued) {
             if (predictiveWarmQueue.size >= MAX_PREDICTIVE_WARM_QUEUE) {
                 predictiveWarmQueue.removeFirst()
             }
-            predictiveWarmQueue.addLast(req.textureId)
+            predictiveWarmQueue.addLast(id)
         }
         if (!predictiveTexturePreloadingEnabled) return
         val maxWarm = (2 - gpuTextures.warmReadyPrefetches(2)).coerceAtLeast(0)
@@ -4165,6 +4189,7 @@ class WorldRenderer(
         const val PARTICLE_DISTANCE = 96f
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
+        const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
         const val MAX_PARTICLE_BATCHES = 12
         const val MAX_VIRTUAL_SCENE_NODES = 20
         const val MAX_A11Y_SCENE_DISTANCE = 64f
