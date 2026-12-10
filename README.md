@@ -9,7 +9,7 @@ from where).
 [![Latest release](https://img.shields.io/github/v/release/Kaleaon/Linkpoint-Android?label=latest%20release)](https://github.com/Kaleaon/Linkpoint-Android/releases/latest)
 
 <!-- LATEST-RELEASE:START -->
-**Current release: [v2.0.25](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/v2.0.0.127)** · [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
+**Current release: [v2.0.26](https://github.com/Kaleaon/Linkpoint-Android/releases/tag/v2.0.0.128)** · [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
 <!-- LATEST-RELEASE:END -->
 
 **Requires Android 8.0 (Oreo) or newer** (minSdk 26).
