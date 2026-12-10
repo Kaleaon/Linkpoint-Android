@@ -357,4 +357,161 @@ class PredictiveTexturePreloaderTest {
         assertTrue(disabledQueued.isEmpty())
         assertFalse(preloader.telemetry.value.enabled)
     }
+
+    @Test
+    fun concurrentTickAndResetMotionAreThreadSafe() {
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
+        val store = SceneStore()
+        for (i in 1..60) {
+            store.putForTest(
+                SimObject(
+                    localId = i.toLong(),
+                    position = Vec3(10f + (i % 20) * 2f, -15f - (i % 10), 20f),
+                    textures = solidTexEntry(UUID.randomUUID()),
+                ),
+            )
+        }
+
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val startLatch = java.util.concurrent.CountDownLatch(1)
+        val threads = (0 until 4).map { idx ->
+            Thread {
+                try {
+                    startLatch.await()
+                    for (iter in 0 until 80) {
+                        val yaw = (iter + idx) * 0.05f
+                        val pose = CameraPose(
+                            eye = Vec3(0f, 0f, 20f),
+                            center = Vec3(kotlin.math.cos(yaw), kotlin.math.sin(yaw), 20f),
+                            up = Vec3(0f, 0f, 1f),
+                            fovYDegrees = 60f,
+                        )
+                        preloader.tick(
+                            pose = pose,
+                            aspect = 1.0f,
+                            viewportFovDegrees = 60f,
+                            drawDistanceMeters = 96f,
+                            scene = store,
+                            selfId = null,
+                            nowMs = 1_000L + iter * 150L,
+                            requestMip = { _, _ -> true },
+                        )
+                        if (iter % 13 == 0) {
+                            preloader.resetMotion()
+                        }
+                    }
+                } catch (t: Throwable) {
+                    errors.add(t)
+                }
+            }.apply { start() }
+        }
+        startLatch.countDown()
+        threads.forEach { it.join(5_000L) }
+        assertTrue("Expected zero concurrency errors, got: $errors", errors.isEmpty())
+        assertTrue(preloader.telemetry.value.totalMipsQueued > 0L)
+    }
+
+    @Test
+    fun indexedPlanPreloadsStaysUnder1MsMedianAt5292And15000Objects() {
+        fun benchmarkScene(totalObjects: Int, avatarCount: Int, attachmentsPerAvatar: Int): Double {
+            val store = SceneStore()
+            val rng = java.util.Random(42L + totalObjects)
+            var nextId = 1L
+
+            // Add avatars + non-HUD body attachments distributed across the 256x256m region.
+            for (a in 0 until avatarCount) {
+                val avId = nextId++
+                val ax = 20f + rng.nextFloat() * 216f
+                val ay = 20f + rng.nextFloat() * 216f
+                val az = 22f + rng.nextFloat() * 6f
+                store.putForTest(
+                    SimObject(
+                        localId = avId,
+                        fullId = UUID(0L, avId),
+                        pcode = PCode.AVATAR,
+                        position = Vec3(ax, ay, az),
+                        textures = solidTexEntry(UUID(1L, avId)),
+                    ),
+                )
+                for (att in 0 until attachmentsPerAvatar) {
+                    val attId = nextId++
+                    store.putForTest(
+                        SimObject(
+                            localId = attId,
+                            fullId = UUID(2L, attId),
+                            parentId = avId,
+                            attachmentPoint = 1,
+                            textures = solidTexEntry(UUID(3L, attId)),
+                        ),
+                    )
+                }
+            }
+
+            // Fill remaining objects with world prims spread across a 256x256m region.
+            while (nextId <= totalObjects) {
+                val id = nextId++
+                val px = rng.nextFloat() * 256f
+                val py = rng.nextFloat() * 256f
+                val pz = 20f + rng.nextFloat() * 40f
+                store.putForTest(
+                    SimObject(
+                        localId = id,
+                        fullId = UUID(4L, id),
+                        position = Vec3(px, py, pz),
+                        scale = Vec3(1.5f, 1.5f, 1.5f),
+                        textures = solidTexEntry(UUID(5L, id)),
+                    ),
+                )
+            }
+
+            val preloader = PredictiveTexturePreloader()
+            val pose = CameraPose(
+                eye = Vec3(128f, 128f, 25f),
+                center = Vec3(129f, 128f, 25f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+
+            // Warm up JIT.
+            repeat(80) {
+                preloader.planPreloads(
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 64f,
+                    scene = store,
+                    selfId = null,
+                )
+            }
+
+            val samplesMs = DoubleArray(25)
+            for (i in samplesMs.indices) {
+                val t0 = System.nanoTime()
+                val (outerCount, plan) = preloader.planPreloads(
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 64f,
+                    scene = store,
+                    selfId = null,
+                )
+                samplesMs[i] = (System.nanoTime() - t0) / 1_000_000.0
+                assertTrue("Expected outer-zone objects in $totalObjects-object region", outerCount > 0)
+                assertTrue("Expected preload requests in $totalObjects-object region", plan.isNotEmpty())
+            }
+            samplesMs.sort()
+            return samplesMs[samplesMs.size / 2]
+        }
+
+        val median5292 = benchmarkScene(totalObjects = 5_292, avatarCount = 6, attachmentsPerAvatar = 183)
+        val median15000 = benchmarkScene(totalObjects = 15_000, avatarCount = 12, attachmentsPerAvatar = 100)
+        assertTrue(
+            "Expected planPreloads median < 1.0 ms at 5,292 objects, was %.3f ms".format(median5292),
+            median5292 < 1.0,
+        )
+        assertTrue(
+            "Expected planPreloads median < 1.0 ms at 15,000 objects, was %.3f ms".format(median15000),
+            median15000 < 1.0,
+        )
+    }
 }

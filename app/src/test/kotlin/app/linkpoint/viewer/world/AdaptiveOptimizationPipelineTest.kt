@@ -1,31 +1,48 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import com.google.android.filament.Engine
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -38,6 +55,13 @@ class AdaptiveOptimizationPipelineTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
+    private fun readCoreSource(relPath: String): String {
+        val candidates = listOf(File("../core", relPath), File("core", relPath), File(relPath))
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate core/$relPath from ${File(".").absolutePath}")
         return file.readText()
     }
 
@@ -307,12 +331,18 @@ class AdaptiveOptimizationPipelineTest {
 
         val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertFalse("GlesWorldRenderer should use indexed SceneStore queries instead of snapshot()", glesSource.contains("session.scene.snapshot()"))
+        assertFalse("GlesWorldRenderer must not call predictivePreloader.tick synchronously on UI thread", glesSource.contains("predictivePreloader.tick("))
+        assertTrue(glesSource.contains("bgPrepWorker.schedulePredictivePreload("))
+        assertTrue(glesSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
         assertTrue(glesSource.contains("AdaptiveFrameGovernor("))
         assertTrue(glesSource.contains("RetainedGlesDrawCache"))
         assertTrue(glesSource.contains("GlesUniformBuffers("))
 
         val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertFalse("WorldRenderer should use indexed SceneStore queries instead of snapshot()", filamentSource.contains("session.scene.snapshot()"))
+        assertFalse("WorldRenderer must not call predictivePreloader.tick synchronously on UI thread", filamentSource.contains("predictivePreloader.tick("))
+        assertTrue(filamentSource.contains("bgPrepWorker.schedulePredictivePreload("))
+        assertTrue(filamentSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
         assertTrue(filamentSource.contains("AdaptiveFrameGovernor("))
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
         assertTrue(filamentSource.contains("session.scene.structuralVersion"))
@@ -322,6 +352,226 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(glesSource.contains("session.scene.structuralVersion"))
         assertTrue(glesSource.contains("drainMotionDirty(SceneStore.MotionConsumer.GLES)"))
         assertTrue(glesSource.contains("patchMovedDrawnTransforms("))
+
+        val preloaderSource = readCoreSource("src/main/kotlin/app/linkpoint/core/scene/PredictiveTexturePreloader.kt")
+        assertFalse("PredictiveTexturePreloader must not call scene.snapshot()", preloaderSource.contains(".snapshot()"))
+        assertTrue(preloaderSource.contains("scene.avatars()"))
+        assertTrue(preloaderSource.contains("scene.bodyAttachmentsOf("))
+        assertTrue(preloaderSource.contains("scene.queryVisibleWorldObjects("))
+    }
+
+    @Test
+    fun `background frame prep worker offloads predictive preload, drops overlaps, and terminates cleanly`() {
+        val scene = SceneStore()
+        val peripheralTex = UUID.randomUUID()
+        val nearHaloTex = UUID.randomUUID()
+        val solidTe = { texId: UUID ->
+            TextureEntry(
+                default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                faces = emptyMap(),
+            )
+        }
+        scene.putForTest(SimObject(localId = 1L, position = Vec3(20f, -15f, 20f), textures = solidTe(peripheralTex)))
+        scene.putForTest(SimObject(localId = 2L, position = Vec3(-10f, 0f, 20f), textures = solidTe(nearHaloTex)))
+
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
+        val worker = BackgroundFramePrepWorker("test-preload-worker")
+        val callingThread = Thread.currentThread().name
+        val workerThreadRef = AtomicReference<String>()
+        val startedLatch = CountDownLatch(1)
+        val releaseLatch = CountDownLatch(1)
+
+        try {
+            val pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f)
+            val scheduledFirst = worker.schedulePredictivePreload(
+                preloader = preloader,
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = scene,
+                selfId = null,
+                nowMs = 1_000L,
+                requestMip = { _, _ ->
+                    workerThreadRef.set(Thread.currentThread().name)
+                    startedLatch.countDown()
+                    releaseLatch.await(3, TimeUnit.SECONDS)
+                    true
+                },
+            )
+            assertTrue("First predictive preload submission should be accepted", scheduledFirst)
+            assertTrue("Worker should begin executing off-thread", startedLatch.await(3, TimeUnit.SECONDS))
+
+            // Overlapping submission while prior pass is running must be dropped without queueing.
+            val scheduledOverlap = worker.schedulePredictivePreload(
+                preloader = preloader,
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = scene,
+                selfId = null,
+                nowMs = 1_500L,
+                requestMip = { _, _ -> true },
+            )
+            assertFalse("Overlapping preload submission must be dropped", scheduledOverlap)
+
+            releaseLatch.countDown()
+
+            var drained = emptyList<UUID>()
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (drained.isEmpty() && System.currentTimeMillis() < deadline) {
+                drained = worker.drainQueuedPreloadIds()
+                if (drained.isEmpty()) Thread.sleep(10L)
+            }
+            assertEquals("Expected both outer-frustum and near-halo textures", setOf(peripheralTex, nearHaloTex), drained.toSet())
+            assertNotEquals("Predictive preload must execute off the calling thread", callingThread, workerThreadRef.get())
+            assertTrue("Draining again without new work must return empty", worker.drainQueuedPreloadIds().isEmpty())
+        } finally {
+            releaseLatch.countDown()
+            worker.shutdown()
+        }
+        assertTrue("Worker thread must terminate cleanly on shutdown without leaks", worker.awaitTerminationForTest(3_000L))
+    }
+
+    @Test
+    fun `ui thread predictive preload dispatch stays under 0_1 ms at 15000 objects`() {
+        val scene = SceneStore()
+        val rng = java.util.Random(1234L)
+        for (i in 1..15_000) {
+            scene.putForTest(
+                SimObject(
+                    localId = i.toLong(),
+                    fullId = UUID(0L, i.toLong()),
+                    position = Vec3(rng.nextFloat() * 256f, rng.nextFloat() * 256f, 20f + rng.nextFloat() * 30f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(UUID(1L, i.toLong()), floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            )
+        }
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
+        val worker = BackgroundFramePrepWorker("test-dispatch-bench")
+        val pose = CameraPose(Vec3(128f, 128f, 25f), Vec3(129f, 128f, 25f), Vec3(0f, 0f, 1f), 60f)
+        try {
+            // Warm up executor, worker thread, and JIT before measuring dispatch latency.
+            repeat(50) { idx ->
+                val scheduled = worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 96f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 1_000L + idx * 500L,
+                    requestMip = { _, _ -> true },
+                )
+                assertTrue("Warm-up iteration $idx should schedule", scheduled)
+                assertTrue("Warm-up worker pass $idx should finish", worker.awaitPredictivePreloadIdleForTest(3_000L))
+                worker.drainQueuedPreloadIds()
+            }
+            val dispatchMs = DoubleArray(20)
+            for (i in dispatchMs.indices) {
+                val t0 = System.nanoTime()
+                val scheduled = worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 96f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 10_000L + i * 500L,
+                    requestMip = { _, _ -> true },
+                )
+                worker.drainQueuedPreloadIds()
+                dispatchMs[i] = (System.nanoTime() - t0) / 1_000_000.0
+                assertTrue("Timed iteration $i should schedule a real submission", scheduled)
+                assertTrue("Worker pass $i should finish before next timed iteration", worker.awaitPredictivePreloadIdleForTest(3_000L))
+            }
+            dispatchMs.sort()
+            val p95 = dispatchMs[(dispatchMs.size * 95) / 100 - 1]
+            assertTrue("Expected UI-thread preload dispatch p95 < 0.1 ms, was %.4f ms".format(p95), p95 < 0.1)
+        } finally {
+            worker.shutdown()
+        }
+        assertTrue(worker.awaitTerminationForTest(3_000L))
+    }
+
+    @Test
+    fun `concurrent isResidentFull checks on GpuTextures and GlesTextureCache are thread-safe`() {
+        val dummyHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glesCache = GlesTextureCache(fetcher = fetcher, isEs3 = true)
+
+            val unsafeField = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+            val unsafe = unsafeField.get(null) as sun.misc.Unsafe
+            val dummyEngine = unsafe.allocateInstance(Engine::class.java) as Engine
+            val gpuTextures = GpuTextures(engine = dummyEngine, fetcher = fetcher)
+
+            val ids = List(256) { UUID.randomUUID() }
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val startLatch = CountDownLatch(1)
+
+            val writer = Thread {
+                try {
+                    startLatch.await()
+                    repeat(50) { round ->
+                        for (id in ids) {
+                            val add = (round % 2 == 0)
+                            glesCache.markResidentFullForTest(id, add)
+                            gpuTextures.markResidentFullForTest(id, add)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    errors.add(t)
+                }
+            }
+            val readers = (0 until 4).map {
+                Thread {
+                    try {
+                        startLatch.await()
+                        repeat(50) {
+                            for (id in ids) {
+                                glesCache.isResidentFull(id)
+                                gpuTextures.isResidentFull(id)
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        errors.add(t)
+                    }
+                }
+            }
+
+            writer.start()
+            readers.forEach { it.start() }
+            startLatch.countDown()
+            writer.join(5_000L)
+            readers.forEach { it.join(5_000L) }
+
+            assertTrue("Expected zero thread races on isResidentFull, got: $errors", errors.isEmpty())
+            val finalId = ids.first()
+            glesCache.markResidentFullForTest(finalId, true)
+            gpuTextures.markResidentFullForTest(finalId, true)
+            assertTrue(glesCache.isResidentFull(finalId))
+            assertTrue(gpuTextures.isResidentFull(finalId))
+            glesCache.markResidentFullForTest(finalId, false)
+            gpuTextures.markResidentFullForTest(finalId, false)
+            assertFalse(glesCache.isResidentFull(finalId))
+            assertFalse(gpuTextures.isResidentFull(finalId))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

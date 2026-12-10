@@ -14,6 +14,7 @@ import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Uploaded OpenGL ES 2D texture handle and metadata. */
 internal class GlesTexture(
@@ -38,6 +39,7 @@ internal class GlesTextureCache(
     private val sharedPool: SharedRenderResourcePool? = null,
 ) {
     private val textures = HashMap<UUID, GlesTexture>()
+    private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
     private val lastUsed = HashMap<UUID, Long>()
     private val bytes = HashMap<UUID, Long>()
     private val usedThisFrame = HashSet<UUID>()
@@ -221,6 +223,7 @@ internal class GlesTextureCache(
         val uploaded = upload(id, entry.data)
         if (uploaded.glId == 0) return false
         textures[id] = uploaded
+        if (!uploaded.isPreviewMip) residentFullIds.add(id)
         lastUsed[id] = frame
         usedThisFrame += id
         bytes[id] = b
@@ -230,8 +233,13 @@ internal class GlesTextureCache(
 
     fun peekResident(id: UUID): GlesTexture? = mediaTextures[id] ?: textures[id]
 
-    fun isResidentFull(id: UUID): Boolean =
-        mediaTextures.containsKey(id) || textures[id]?.isPreviewMip == false
+    /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
+    fun isResidentFull(id: UUID): Boolean = residentFullIds.contains(id)
+
+    /** Test helper for concurrent [isResidentFull] verification on JVM without an active GLES context. */
+    internal fun markResidentFullForTest(id: UUID, resident: Boolean) {
+        if (resident) residentFullIds.add(id) else residentFullIds.remove(id)
+    }
 
     fun warmPreviewMip(id: UUID): Boolean {
         if (mediaTextures.containsKey(id) || textures.containsKey(id)) return false
@@ -244,6 +252,7 @@ internal class GlesTextureCache(
         val uploaded = upload(id, mip)
         if (uploaded.glId == 0) return false
         textures[id] = uploaded
+        if (!uploaded.isPreviewMip) residentFullIds.add(id)
         lastUsed[id] = frame
         bytes[id] = b
         bytesUsed += b
@@ -315,6 +324,7 @@ internal class GlesTextureCache(
                             sharedPool.putTexture(id, fullData)
                         }
                         textures[id] = uploadedFull
+                        if (!uploadedFull.isPreviewMip) residentFullIds.add(id)
                         lastUsed[id] = frame
                         usedThisFrame += id
                         bytes[id] = fullBytes
@@ -334,6 +344,7 @@ internal class GlesTextureCache(
             val uploaded = upload(id, data)
             if (uploaded.glId == 0) return null
             textures[id] = uploaded
+            if (!uploaded.isPreviewMip) residentFullIds.add(id)
             lastUsed[id] = frame
             usedThisFrame += id
             bytes[id] = b
@@ -361,6 +372,7 @@ internal class GlesTextureCache(
             sharedPool.putTexture(id, data)
         }
         textures[id] = uploaded
+        if (!uploaded.isPreviewMip) residentFullIds.add(id)
         lastUsed[id] = frame
         usedThisFrame += id
         bytes[id] = b
@@ -391,6 +403,7 @@ internal class GlesTextureCache(
         if (upgraded.glId == 0) return existing
         deleteGlTexture(existing.glId)
         textures[id] = upgraded
+        if (!upgraded.isPreviewMip) residentFullIds.add(id)
         bytes[id] = newBytes
         bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
         upgradedOnGpuCount++
@@ -409,6 +422,7 @@ internal class GlesTextureCache(
             existing?.let { deleteGlTexture(it.glId) }
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
             mediaTextures[id] = replacement
+            residentFullIds.add(id)
             mediaSizes[id] = frameData.textureWidth to frameData.textureHeight
             val mem = frameData.textureWidth.toLong() * frameData.textureHeight * 4L
             mediaBytes[id] = mem
@@ -439,6 +453,7 @@ internal class GlesTextureCache(
         val stale = mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
         for (id in stale) {
             mediaTextures.remove(id)?.let { deleteGlTexture(it.glId) }
+            if (textures[id]?.isPreviewMip != false) residentFullIds.remove(id)
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
             mediaSizes.remove(id)
             mediaLastUsed.remove(id)
@@ -549,6 +564,7 @@ internal class GlesTextureCache(
         val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
         for (victim in TextureEviction.selectVictims(entries, incomingBytes, budgetBytes, usedThisFrame)) {
             textures.remove(victim)?.let { deleteGlTexture(it.glId) }
+            if (!mediaTextures.containsKey(victim)) residentFullIds.remove(victim)
             bytesUsed -= bytes.remove(victim) ?: 0L
             lastUsed.remove(victim)
         }
@@ -561,7 +577,7 @@ internal class GlesTextureCache(
     fun destroy() {
         loadQueue.clear()
         for (t in textures.values) deleteGlTexture(t.glId)
-        textures.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
+        textures.clear(); residentFullIds.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
         for (t in mediaTextures.values) deleteGlTexture(t.glId)
         mediaTextures.clear(); mediaSizes.clear(); mediaBytes.clear(); mediaLastUsed.clear(); mediaBytesUsed = 0L
         deleteGlTexture(whiteTextureId); whiteTextureId = 0

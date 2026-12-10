@@ -11,7 +11,8 @@ import kotlin.math.tan
  * frustum, cutting GPU draw calls and CPU skinning/flexi updates in crowded regions.
  */
 class FrustumCuller private constructor(
-    private val planes: Array<Plane>,
+    // 6 planes * 4 floats (nx, ny, nz, d) where nx*x + ny*y + nz*z + d >= 0 means inside.
+    private val planeData: FloatArray,
     private val frustumMinX: Float,
     private val frustumMinY: Float,
     private val frustumMinZ: Float,
@@ -19,16 +20,18 @@ class FrustumCuller private constructor(
     private val frustumMaxY: Float,
     private val frustumMaxZ: Float,
 ) {
-    /** Plane equation `nx*x + ny*y + nz*z + d >= 0` means inside the frustum. */
-    private class Plane(val nx: Float, val ny: Float, val nz: Float, val d: Float) {
-        fun signedDistance(p: Vec3): Float = nx * p.x + ny * p.y + nz * p.z + d
-    }
-
     /** True when the sphere `(center, radius)` intersects or lies inside the view frustum. */
-    fun intersectsSphere(center: Vec3, radius: Float): Boolean {
-        val r = radius.coerceAtLeast(0f)
-        for (p in planes) {
-            if (p.signedDistance(center) < -r) return false
+    fun intersectsSphere(center: Vec3, radius: Float): Boolean =
+        intersectsSphere(center.x, center.y, center.z, radius)
+
+    /** Allocation-free sphere-frustum intersection test. */
+    fun intersectsSphere(cx: Float, cy: Float, cz: Float, radius: Float): Boolean {
+        val negR = -radius.coerceAtLeast(0f)
+        val pd = planeData
+        var i = 0
+        while (i < 24) {
+            if (pd[i] * cx + pd[i + 1] * cy + pd[i + 2] * cz + pd[i + 3] < negR) return false
+            i += 4
         }
         return true
     }
@@ -52,11 +55,17 @@ class FrustumCuller private constructor(
         ) {
             return false
         }
-        for (p in planes) {
-            val px = if (p.nx >= 0f) maxX else minX
-            val py = if (p.ny >= 0f) maxY else minY
-            val pz = if (p.nz >= 0f) maxZ else minZ
-            if (p.nx * px + p.ny * py + p.nz * pz + p.d < 0f) return false
+        val pd = planeData
+        var i = 0
+        while (i < 24) {
+            val nx = pd[i]
+            val ny = pd[i + 1]
+            val nz = pd[i + 2]
+            val px = if (nx >= 0f) maxX else minX
+            val py = if (ny >= 0f) maxY else minY
+            val pz = if (nz >= 0f) maxZ else minZ
+            if (nx * px + ny * py + nz * pz + pd[i + 3] < 0f) return false
+            i += 4
         }
         return true
     }
@@ -87,12 +96,13 @@ class FrustumCuller private constructor(
             val nearCenter = pose.eye + fwd * near
             val farCenter = pose.eye + frontFar
 
-            val nearP = planeFromPointNormal(nearCenter, fwd)
-            val farP = planeFromPointNormal(farCenter, Vec3(-fwd.x, -fwd.y, -fwd.z))
-            val rightP = planeFromPointNormal(pose.eye, normalize(cross(up, frontFar + right * halfH)))
-            val leftP = planeFromPointNormal(pose.eye, normalize(cross(frontFar - right * halfH, up)))
-            val topP = planeFromPointNormal(pose.eye, normalize(cross(frontFar + up * halfV, right)))
-            val bottomP = planeFromPointNormal(pose.eye, normalize(cross(right, frontFar - up * halfV)))
+            val data = FloatArray(24)
+            writePlane(data, 0, nearCenter, fwd)
+            writePlane(data, 4, farCenter, Vec3(-fwd.x, -fwd.y, -fwd.z))
+            writePlane(data, 8, pose.eye, normalize(cross(frontFar - right * halfH, up)))
+            writePlane(data, 12, pose.eye, normalize(cross(up, frontFar + right * halfH)))
+            writePlane(data, 16, pose.eye, normalize(cross(frontFar + up * halfV, right)))
+            writePlane(data, 20, pose.eye, normalize(cross(right, frontFar - up * halfV)))
 
             val absRx = abs(right.x); val absRy = abs(right.y); val absRz = abs(right.z)
             val absUx = abs(up.x); val absUy = abs(up.y); val absUz = abs(up.z)
@@ -104,7 +114,7 @@ class FrustumCuller private constructor(
             val farExtZ = absRz * halfH + absUz * halfV
 
             return FrustumCuller(
-                planes = arrayOf(nearP, farP, leftP, rightP, topP, bottomP),
+                planeData = data,
                 frustumMinX = minOf(nearCenter.x - nearExtX, farCenter.x - farExtX),
                 frustumMinY = minOf(nearCenter.y - nearExtY, farCenter.y - farExtY),
                 frustumMinZ = minOf(nearCenter.z - nearExtZ, farCenter.z - farExtZ),
@@ -114,11 +124,12 @@ class FrustumCuller private constructor(
             )
         }
 
-        private operator fun Vec3.times(s: Float) = Vec3(x * s, y * s, z * s)
-
-        private fun planeFromPointNormal(point: Vec3, normal: Vec3): Plane {
+        private fun writePlane(out: FloatArray, offset: Int, point: Vec3, normal: Vec3) {
             val n = normalize(normal)
-            return Plane(n.x, n.y, n.z, -(n.x * point.x + n.y * point.y + n.z * point.z))
+            out[offset] = n.x
+            out[offset + 1] = n.y
+            out[offset + 2] = n.z
+            out[offset + 3] = -(n.x * point.x + n.y * point.y + n.z * point.z)
         }
 
         private fun cross(a: Vec3, b: Vec3) = Vec3(
