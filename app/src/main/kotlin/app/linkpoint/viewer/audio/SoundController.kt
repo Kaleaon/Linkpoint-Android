@@ -8,7 +8,9 @@ import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.voice.SlData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,15 +48,25 @@ class SoundController(
 
     @Volatile private var cameraPos: Vec3? = null
     @Volatile private var cameraForward: Vec3? = null
+    @Volatile private var avatarPos: Vec3? = null
 
-    /** Updated by [app.linkpoint.viewer.world.WorldRenderer] so Ears-at-Camera spatializes from the active 3D view. */
-    fun updateCameraPose(eye: Vec3, lookAt: Vec3) {
+    /**
+     * Updated by [app.linkpoint.viewer.world.WorldRenderer] / [app.linkpoint.viewer.world.gles.GlesWorldRenderer]
+     * so Ears-at-Camera 3D object audio and WebRTC spatial voice track the active 3D view and avatar.
+     */
+    fun updateCameraPose(eye: Vec3, lookAt: Vec3, avatarPosition: Vec3? = null) {
         cameraPos = eye
         val dir = lookAt - eye
         val len = dir.length()
         if (len > 1e-4f) {
             cameraForward = dir * (1f / len)
         }
+        if (avatarPosition != null) {
+            avatarPos = avatarPosition
+        }
+        val region = session.region.value ?: return
+        val speakerPos = avatarPosition ?: avatarPos ?: region.position?.let { Vec3(it[0], it[1], it[2]) } ?: return
+        pushVoiceSpatial(region, speakerPos)
     }
 
     init {
@@ -72,8 +84,9 @@ class SoundController(
             while (true) {
                 delay(TICK_MS)
                 try {
-                    val me = session.region.value?.position
-                    if (session.state.value != ConnectionState.CONNECTED || me == null) {
+                    val region = session.region.value
+                    val me = region?.position
+                    if (session.state.value != ConnectionState.CONNECTED || region == null || me == null) {
                         if (_playing.value != 0 || _activeSources.value.isNotEmpty()) {
                             scene.stopAll()
                             _playing.value = 0
@@ -81,8 +94,10 @@ class SoundController(
                         }
                         continue
                     }
-                    val listener = resolveListener(Vec3(me[0], me[1], me[2]))
+                    val speakerPos = avatarPos ?: Vec3(me[0], me[1], me[2])
+                    val listener = resolveListener(speakerPos)
                     scene.tick(listener, session.scene)
+                    pushVoiceSpatial(region, speakerPos)
                     _playing.value = scene.activeChannels
                     _activeSources.value = scene.activeSources
                 } catch (e: Exception) {
@@ -90,6 +105,24 @@ class SoundController(
                 }
             }
         }
+    }
+
+    private fun pushVoiceSpatial(region: RegionInfo, speakerPos: Vec3) {
+        val sp = SlData.GlobalPos.fromRegionHandle(region.handle, speakerPos.x, speakerPos.y, speakerPos.z)
+        val sh = SlData.Heading.fromYaw(session.bodyYawRadians)
+        val useCam = settings.value.earsAtCamera
+        val camEye = cameraPos
+        val camFwd = cameraForward
+        val lp: SlData.GlobalPos
+        val lh: SlData.Heading
+        if (useCam && camEye != null && camFwd != null) {
+            lp = SlData.GlobalPos.fromRegionHandle(region.handle, camEye.x, camEye.y, camEye.z)
+            lh = SlData.Heading.fromForward(camFwd.x, camFwd.y, camFwd.z)
+        } else {
+            lp = sp
+            lh = sh
+        }
+        session.voice.updateSpatial(sp, sh, lp, lh)
     }
 
     private fun resolveListener(avatarPos: Vec3): Listener {

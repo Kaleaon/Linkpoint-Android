@@ -99,6 +99,30 @@ fun LinkpointApp(host: ViewerHost) {
                 if (state != ConnectionState.DISCONNECTED) {
                     CrashDetectedDialog(host)
                 }
+                val mcpPending by host.mcpPendingApprovals.collectAsState()
+                val activeTab by host.activeAppTab.collectAsState()
+                val activeMore by host.activeMoreSubscreen.collectAsState()
+                val activeStartupOverlay by host.activeStartupOverlay.collectAsState()
+                val inOwnMcpCard = (state == ConnectionState.DISCONNECTED && activeStartupOverlay == "MCP_AGENT") ||
+                    (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
+                    (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
+                if (mcpPending.isNotEmpty() && !inOwnMcpCard) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .systemBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        McpApprovalOverlayCard(
+                            pending = mcpPending.first(),
+                            queueCount = mcpPending.size,
+                            onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
+                            onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                            modifier = Modifier.widthIn(max = 460.dp),
+                        )
+                    }
+                }
                 UpdateGate(host)
             }
         }
@@ -172,8 +196,30 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             }
         }
     }
+    val mcpTabReq by host.pendingTabNavigation.collectAsState()
+    LaunchedEffect(mcpTabReq) {
+        val req = mcpTabReq ?: return@LaunchedEffect
+        Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+            tab = target
+            if (target != Tab.WORLD) zenMode = false
+        }
+        host.consumeTabNavigation(req.first)
+    }
+    val mcpZenReq by host.pendingZenModeRequest.collectAsState()
+    LaunchedEffect(mcpZenReq) {
+        val req = mcpZenReq ?: return@LaunchedEffect
+        if (req.second && tab != Tab.WORLD) {
+            tab = Tab.WORLD
+        }
+        zenMode = req.second
+        host.consumeZenModeRequest(req.first)
+    }
     LaunchedEffect(tab) {
         if (tab != Tab.WORLD && zenMode) zenMode = false
+        host.reportAppTab(tab.name)
+    }
+    LaunchedEffect(zenMode) {
+        host.reportZenMode(zenMode)
     }
 
     LaunchedEffect(session) {
@@ -228,68 +274,77 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val activeContent = remember(host) {
         movableContentOf { currentTab: Tab, isZen: Boolean, toggleZen: () -> Unit ->
             val autoPilot by session.autoPilot.collectAsState()
-            Column(Modifier.fillMaxSize()) {
-                if (!isZen) {
-                    OffersBanner(host)
-                    if (currentTab != Tab.RADAR) {
-                        AutoPilotStatusBanner(
-                            autoPilot = autoPilot,
-                            onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
-                        )
-                    }
-                    ScriptPermissionBanner(host)
-                    ScriptDialogCard(host)
-                }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val availWidth = maxWidth
-                    val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
-                    val keepWorldReady = keepWorldInBackground && worldVisited
-                    if (useSplitCockpit) {
-                        Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(0.64f).fillMaxHeight()) {
-                                worldViewport(true, false, toggleZen) { splitPaneTab = SplitCockpitPane.CHAT }
-                            }
-                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            AdaptiveSplitCockpitPane(
-                                host = host,
-                                selected = splitPaneTab,
-                                onSelect = { splitPaneTab = it },
-                                onCollapse = { splitCockpitEnabled = false },
-                                modifier = Modifier.weight(0.36f).fillMaxHeight(),
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    if (!isZen) {
+                        OffersBanner(host)
+                        if (currentTab != Tab.RADAR) {
+                            AutoPilotStatusBanner(
+                                autoPilot = autoPilot,
+                                onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
                             )
                         }
-                    } else {
-                        Box(Modifier.fillMaxSize()) {
-                            if (currentTab != Tab.WORLD && keepWorldReady) {
-                                worldViewport(false, false, toggleZen) { tab = Tab.CHAT }
+                        ScriptPermissionBanner(host)
+                        ScriptDialogCard(host)
+                    }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val availWidth = maxWidth
+                        val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
+                        val keepWorldReady = keepWorldInBackground && worldVisited
+                        if (useSplitCockpit) {
+                            Row(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(0.64f).fillMaxHeight()) {
+                                    worldViewport(true, false, toggleZen) { splitPaneTab = SplitCockpitPane.CHAT }
+                                }
+                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                AdaptiveSplitCockpitPane(
+                                    host = host,
+                                    selected = splitPaneTab,
+                                    onSelect = { splitPaneTab = it },
+                                    onCollapse = { splitCockpitEnabled = false },
+                                    modifier = Modifier.weight(0.36f).fillMaxHeight(),
+                                )
                             }
-                            when (currentTab) {
-                                Tab.CHAT -> ChatScreen(host)
-                                Tab.PEOPLE -> FriendsScreen(host)
-                                Tab.RADAR -> RadarScreen(host)
-                                Tab.MAP -> MapScreen(host)
-                                Tab.WORLD -> {
-                                    worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
-                                    if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
-                                        FilledTonalIconButton(
-                                            onClick = { splitCockpitEnabled = true },
-                                            modifier = Modifier
-                                                .align(Alignment.CenterEnd)
-                                                .padding(8.dp)
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("split_cockpit_expand"),
-                                        ) {
-                                            Icon(Icons.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
+                        } else {
+                            Box(Modifier.fillMaxSize()) {
+                                if (currentTab != Tab.WORLD && keepWorldReady) {
+                                    worldViewport(false, false, toggleZen) { tab = Tab.CHAT }
+                                }
+                                when (currentTab) {
+                                    Tab.CHAT -> ChatScreen(host)
+                                    Tab.PEOPLE -> FriendsScreen(host)
+                                    Tab.RADAR -> RadarScreen(host)
+                                    Tab.MAP -> MapScreen(host)
+                                    Tab.WORLD -> {
+                                        worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
+                                        if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
+                                            FilledTonalIconButton(
+                                                onClick = { splitCockpitEnabled = true },
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterEnd)
+                                                    .padding(8.dp)
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("split_cockpit_expand"),
+                                            ) {
+                                                Icon(Icons.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
+                                            }
                                         }
                                     }
+                                    Tab.MORE -> MoreScreen(host)
                                 }
-                                Tab.MORE -> MoreScreen(host)
                             }
                         }
                     }
+                    ErrorRecoveryModal(host, onNavigateFallback = { tab = it })
                 }
-                ErrorRecoveryModal(host, onNavigateFallback = { tab = it })
-                TeleportModalSheet(session)
+                val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
+                TeleportModalSheet(
+                    session = session,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    recentLocations = recentTeleportLocations,
+                    onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+                    onClearRecentHistory = { host.clearRecentTeleportLocations() },
+                )
             }
         }
     }

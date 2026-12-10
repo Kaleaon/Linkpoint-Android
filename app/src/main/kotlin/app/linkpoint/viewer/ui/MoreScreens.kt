@@ -234,6 +234,24 @@ fun MoreScreen(host: ViewerHost) {
             host.openSettingsRequested.value = false
         }
     }
+    val mcpMoreReq by host.pendingMoreNavigation.collectAsState()
+    LaunchedEffect(mcpMoreReq) {
+        val req = mcpMoreReq ?: return@LaunchedEffect
+        val targetName = req.second
+        if (targetName == null) {
+            returnScreen = null
+            screen = null
+        } else {
+            MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
+                returnScreen = null
+                screen = target
+            }
+        }
+        host.consumeMoreNavigation(req.first)
+    }
+    LaunchedEffect(screen) {
+        host.reportMoreSubscreen(screen?.name)
+    }
     val s = screen
     val navigateBack: () -> Unit = {
         val parent = returnScreen

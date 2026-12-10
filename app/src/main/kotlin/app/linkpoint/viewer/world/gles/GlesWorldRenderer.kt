@@ -162,6 +162,7 @@ class GlesWorldRenderer(
     @Volatile override var activeBeacon: WorldBeacon? = null
     @Volatile override var cubemapPoseOverride: CameraPose? = null
     override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
+    override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
@@ -318,7 +319,14 @@ class GlesWorldRenderer(
     override fun pickCenter(): PickHit? {
         val pose = lastCameraPose
         val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, aspect.coerceAtLeast(0.2f))
-        return WorldPicker.pick(ray, session.scene, ignoreLocalId = ownLocalId, geometryProvider = ::cpuFacesForPick)
+        return WorldPicker.pick(
+            ray = ray,
+            scene = session.scene,
+            ignoreLocalId = ownLocalId,
+            geometryProvider = ::cpuFacesForPick,
+            transformProvider = ::pickTransformForObject,
+            isRiggedProvider = ::isRiggedMeshObject,
+        )
     }
 
     override fun captureSceneDiagnostics(
@@ -540,10 +548,12 @@ class GlesWorldRenderer(
                 targetX = pos.x; targetY = pos.y; targetZ = pos.z + 0.6f
             }
         }
-        val pose = cameraRig.resolveMono(Vec3(targetX, targetY, targetZ))
+        val avatarPos = Vec3(targetX, targetY, targetZ)
+        val pose = cameraRig.resolveMono(avatarPos)
         lastCameraPose = pose
         camPos[0] = pose.eye.x; camPos[1] = pose.eye.y; camPos[2] = pose.eye.z
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
+        onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
 
         frustumCuller = FrustumCuller.fromCamera(
             pose = pose.copy(fovYDegrees = fovDegrees),
@@ -1864,7 +1874,14 @@ class GlesWorldRenderer(
         pickExecutor.execute {
             if (destroyed || pickGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay((tapX / w).coerceIn(0f, 1f), (tapY / h).coerceIn(0f, 1f), pose.eye, pose.center, pose.up, fov, aspectRatio)
-            val hit = WorldPicker.pick(ray, session.scene, ignoreLocalId = ignoreId, geometryProvider = ::cpuFacesForPick)
+            val hit = WorldPicker.pick(
+                ray = ray,
+                scene = session.scene,
+                ignoreLocalId = ignoreId,
+                geometryProvider = ::cpuFacesForPick,
+                transformProvider = ::pickTransformForObject,
+                isRiggedProvider = ::isRiggedMeshObject,
+            )
             if (hit != null && !destroyed && pickGeneration.get() == gen) {
                 hostView.post { if (!destroyed) onWorldPick?.invoke(hit) }
             }
@@ -1887,6 +1904,38 @@ class GlesWorldRenderer(
         }
     }
 
+    private fun isRiggedMeshObject(o: SimObject): Boolean {
+        if (o.isAvatar || o.pcode != PCode.PRIM) return false
+        val s = o.sculpt ?: return false
+        if (s.kind != SculptKind.MESH) return false
+        val attachRoot = session.scene.attachmentRoot(o)
+        val isBodyAttach = attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)
+        if (!isBodyAttach && !o.isAnimesh) return false
+        val decoded = meshes.peek(s.assetId) ?: return false
+        return decoded.skin != null && decoded.faces.any { it.isRigged }
+    }
+
+    private fun pickTransformForObject(o: SimObject): Pair<Vec3, Quat>? {
+        val attachRoot = session.scene.attachmentRoot(o) ?: return session.scene.worldTransform(o)
+        if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
+        val ownerAv = session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
+            ?: return session.scene.worldTransform(o)
+        val (avPos, avRot) = session.scene.worldTransform(ownerAv) ?: return null
+        if (isRiggedMeshObject(o)) {
+            return avPos to avRot
+        }
+        val pose = AvatarRig.computePose(ownerAv.scale.z)
+        val (bonePos, boneRot) = pose.attachmentTransform(attachRoot.attachmentPoint)
+        val (relPos, relRot) = if (o.localId == attachRoot.localId) {
+            attachRoot.position to attachRoot.rotation
+        } else {
+            session.scene.relativeTransform(o, attachRoot) ?: return null
+        }
+        val finalLocalPos = bonePos + boneRot.rotate(relPos)
+        val finalLocalRot = boneRot * relRot
+        return (avPos + avRot.rotate(finalLocalPos)) to (avRot * finalLocalRot)
+    }
+
     private fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
         if (o.isAvatar || o.pcode != PCode.PRIM) return null
         val s = o.sculpt
@@ -1906,7 +1955,23 @@ class GlesWorldRenderer(
             }
             val lod = MeshLod.selectLodName(distance, maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f), lodFactor)
             meshes.request(s.assetId)
-            return meshes.peek(s.assetId, lod)?.faces
+            val decoded = meshes.peek(s.assetId, lod) ?: return null
+            val skin = decoded.skin
+            if (skin != null && decoded.faces.any { it.isRigged }) {
+                val attachRoot = session.scene.attachmentRoot(o)
+                val ownerAv = if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+                    session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
+                } else {
+                    null
+                }
+                if (ownerAv != null || o.isAnimesh) {
+                    val h = ownerAv?.scale?.z ?: o.scale.z.coerceIn(0.5f, 3f)
+                    val pose = AvatarRig.computePose(h)
+                    val pal = MeshSkinner.palette(skin, pose)
+                    return decoded.faces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
+                }
+            }
+            return decoded.faces
         }
         return PrimVolume.build(o.params).faces
     }
@@ -1945,6 +2010,7 @@ class GlesWorldRenderer(
         h = h * 31 + ownerKey.hashCode()
         h = h * 31 + (if (o.flexible != null) 1 else 0)
         h = h * 31 + (if (o.isAnimesh) 1 else 0)
+        h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
         return h
     }
 

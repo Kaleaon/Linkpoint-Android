@@ -23,6 +23,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -31,16 +32,23 @@ data class McpServerEndpoint(
     val bindAddress: String,
     val advertisedHost: String,
     val port: Int,
+    val scope: McpAccessScope = McpAccessScope.LOOPBACK,
+    val publicEndpointUrl: String? = null,
 ) {
-    val mcpUrl: String get() = "http://$advertisedHost:$port/mcp"
+    val mcpUrl: String
+        get() = when {
+            scope == McpAccessScope.REMOTE_PUBLIC && !publicEndpointUrl.isNullOrBlank() -> publicEndpointUrl
+            else -> "http://$advertisedHost:$port/mcp"
+        }
 }
 
 /**
  * Pure-JVM embedded **MCP Streamable HTTP (`2025-03-26`) JSON-RPC 2.0** server.
  *
  * Security invariants:
- * - Binds strictly to `127.0.0.1` by default (optional RFC-1918 LAN bind requires explicit opt-in)
+ * - Binds strictly to `127.0.0.1` by default (optional RFC-1918 LAN, public tunnel, or outbound WSS relay)
  * - Constant-time Bearer token authentication (`MessageDigest.isEqual`)
+ * - Per-source-IP brute-force auth rate limiter (`429 Too Many Requests` after repeated failures)
  * - Strict `Host` & `Origin` header validation (no wildcard CORS, blocks DNS rebinding)
  * - Bounded request size (`64 KB`) and bounded thread pool (`8` workers)
  */
@@ -51,20 +59,32 @@ class McpLocalServer(
     private val advertisedHost: String = DEFAULT_LOOPBACK_HOST,
     private val bindAddress: String = DEFAULT_LOOPBACK_HOST,
     private val port: Int = DEFAULT_PORT,
+    private val accessScope: McpAccessScope = McpAccessScope.LOOPBACK,
+    private val allowedPublicHosts: Set<String> = emptySet(),
+    private val publicEndpointUrl: String? = null,
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) : Closeable {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val tokenBytes: ByteArray = bearerToken.toByteArray(Charsets.UTF_8)
+    private val authFailures = ConcurrentHashMap<String, AuthFailureBucket>()
 
     @Volatile private var running = false
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var workerPool: ExecutorService? = null
 
+    private data class AuthFailureBucket(
+        val failures: Int,
+        val blockedUntilMs: Long,
+    )
+
     val endpoint: McpServerEndpoint
         get() = McpServerEndpoint(
             bindAddress = bindAddress,
             advertisedHost = advertisedHost,
             port = serverSocket?.localPort ?: port,
+            scope = accessScope,
+            publicEndpointUrl = publicEndpointUrl,
         )
 
     fun start(): McpLocalServer {
@@ -109,6 +129,7 @@ class McpLocalServer(
     }
 
     private fun handleConnection(client: Socket) {
+        val remoteIp = client.inetAddress?.hostAddress ?: "unknown"
         client.use { sock ->
             sock.soTimeout = SOCKET_TIMEOUT_MS
             val input = BufferedInputStream(sock.getInputStream())
@@ -117,25 +138,52 @@ class McpLocalServer(
 
             // 1. Anti-DNS-rebinding Host & Origin validation
             val hostHeader = req.headers["host"]
-            if (!isAllowedHostHeader(hostHeader, advertisedHost, bindAddress)) {
+            if (!isAllowedHostHeader(hostHeader, advertisedHost, bindAddress, accessScope, allowedPublicHosts)) {
                 writeHttpResponse(out, 403, "Forbidden", """{"error":"Invalid Host header"}""")
                 return
             }
             val originHeader = req.headers["origin"]
-            if (originHeader != null && !isAllowedOriginHeader(originHeader, advertisedHost)) {
+            if (originHeader != null && !isAllowedOriginHeader(originHeader, advertisedHost, allowedPublicHosts)) {
                 writeHttpResponse(out, 403, "Forbidden", """{"error":"Cross-origin access is not permitted"}""")
                 return
             }
 
-            // 2. Constant-time Bearer token authentication
-            val authHeader = req.headers["authorization"]
-            if (!verifyBearerToken(authHeader)) {
-                writeHttpResponse(out, 401, "Unauthorized", """{"error":"Missing or invalid Bearer token"}""")
+            // 2. Per-IP brute-force auth lockout check
+            if (isRateLimited(remoteIp)) {
+                writeHttpResponse(
+                    out = out,
+                    code = 429,
+                    reason = "Too Many Requests",
+                    body = """{"error":"Too many failed authentication attempts. Retry after cooldown."}""",
+                    extraHeaders = mapOf("Retry-After" to (AUTH_LOCKOUT_MS / 1000L).toString()),
+                )
                 return
             }
 
-            // 3. Route Streamable HTTP endpoint
+            // 3. Constant-time Bearer token authentication
+            val authHeader = req.headers["authorization"]
+            if (!verifyBearerToken(authHeader)) {
+                recordAuthFailure(remoteIp)
+                writeHttpResponse(out, 401, "Unauthorized", """{"error":"Missing or invalid Bearer token"}""")
+                return
+            }
+            authFailures.remove(remoteIp)
+
+            // 4. Route Streamable HTTP endpoint + authenticated health endpoint
             val path = req.path.substringBefore('?')
+            if (path == "/health" && req.method == "GET") {
+                val healthJson = buildJsonObject {
+                    put("status", "ok")
+                    put("server", McpCatalog.SERVER_NAME)
+                    put("version", McpCatalog.SERVER_VERSION)
+                    put("protocolVersion", McpCatalog.PROTOCOL_VERSION)
+                    put("scope", accessScope.name)
+                    put("killSwitchEngaged", policy.killSwitchEngaged.value)
+                }.toString()
+                writeHttpResponse(out, 200, "OK", healthJson)
+                return
+            }
+
             if (path != "/mcp") {
                 writeHttpResponse(out, 404, "Not Found", """{"error":"Use POST /mcp for MCP JSON-RPC 2.0 requests"}""")
                 return
@@ -163,15 +211,39 @@ class McpLocalServer(
         }
     }
 
+    private fun isRateLimited(remoteIp: String): Boolean {
+        val bucket = authFailures[remoteIp] ?: return false
+        val now = clock()
+        if (bucket.blockedUntilMs > now) return true
+        if (bucket.blockedUntilMs in 1..now) {
+            authFailures.remove(remoteIp)
+        }
+        return false
+    }
+
+    private fun recordAuthFailure(remoteIp: String) {
+        val now = clock()
+        authFailures.compute(remoteIp) { _, prev ->
+            val count = (prev?.failures ?: 0) + 1
+            val blockedUntil = if (count >= MAX_AUTH_FAILURES) now + AUTH_LOCKOUT_MS else 0L
+            AuthFailureBucket(failures = count, blockedUntilMs = blockedUntil)
+        }
+    }
+
     internal fun verifyBearerToken(authHeader: String?): Boolean {
         if (authHeader.isNullOrBlank() || !authHeader.startsWith("Bearer ", ignoreCase = false)) return false
-        val provided = authHeader.substring(7).trim().toByteArray(Charsets.UTF_8)
+        return verifyRawToken(authHeader.substring(7).trim())
+    }
+
+    internal fun verifyRawToken(rawToken: String?): Boolean {
+        if (rawToken.isNullOrBlank()) return false
+        val provided = rawToken.trim().toByteArray(Charsets.UTF_8)
         if (provided.size != tokenBytes.size) return false
         return MessageDigest.isEqual(tokenBytes, provided)
     }
 
     /** Process one JSON-RPC 2.0 request string and return the JSON response string (or null for notifications). */
-    internal fun processJsonRpc(rawBody: String, clientName: String): String? {
+    fun processJsonRpc(rawBody: String, clientName: String): String? {
         val root = try {
             json.parseToJsonElement(rawBody).jsonObject
         } catch (_: Exception) {
@@ -222,7 +294,7 @@ class McpLocalServer(
         })
         put(
             "instructions",
-            "Linkpoint Android local MCP server. Guarded tools trigger a live in-app user confirmation prompt and respect active RLVa locks and the Emergency Kill Switch.",
+            "Linkpoint Android MCP server (${accessScope.label}). Supports full app control, diagnostics, and automated QA testing. Guarded tools obey user policy, RLVa locks, and the Emergency Kill Switch.",
         )
     }
 
@@ -257,6 +329,13 @@ class McpLocalServer(
                     put("type", "text")
                     put("text", exec.text)
                 })
+                if (!exec.imageBase64.isNullOrBlank()) {
+                    add(buildJsonObject {
+                        put("type", "image")
+                        put("data", exec.imageBase64)
+                        put("mimeType", exec.imageMimeType ?: "image/jpeg")
+                    })
+                }
             })
         }
     }
@@ -383,7 +462,13 @@ class McpLocalServer(
         return out.toString(Charsets.UTF_8.name())
     }
 
-    private fun writeHttpResponse(out: OutputStream, code: Int, reason: String, body: String) {
+    private fun writeHttpResponse(
+        out: OutputStream,
+        code: Int,
+        reason: String,
+        body: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         val header = buildString {
             append("HTTP/1.1 $code $reason\r\n")
@@ -391,6 +476,9 @@ class McpLocalServer(
             append("Content-Length: ${bytes.size}\r\n")
             append("Cache-Control: no-store\r\n")
             append("X-Content-Type-Options: nosniff\r\n")
+            for ((k, v) in extraHeaders) {
+                append("$k: $v\r\n")
+            }
             append("Connection: close\r\n")
             append("\r\n")
         }
@@ -403,6 +491,8 @@ class McpLocalServer(
         const val DEFAULT_LOOPBACK_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 8765
         const val MAX_BODY_BYTES = 64 * 1024
+        const val MAX_AUTH_FAILURES = 5
+        const val AUTH_LOCKOUT_MS = 60_000L
         private const val MAX_WORKERS = 8
         private const val SOCKET_TIMEOUT_MS = 55_000
 
@@ -413,7 +503,13 @@ class McpLocalServer(
             return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         }
 
-        internal fun isAllowedHostHeader(hostHeader: String?, advertisedHost: String, bindAddress: String): Boolean {
+        internal fun isAllowedHostHeader(
+            hostHeader: String?,
+            advertisedHost: String,
+            bindAddress: String,
+            scope: McpAccessScope = if (bindAddress == "0.0.0.0") McpAccessScope.LAN else McpAccessScope.LOOPBACK,
+            allowedPublicHosts: Set<String> = emptySet(),
+        ): Boolean {
             if (hostHeader.isNullOrBlank()) return false
             val hostOnly = stripPort(hostHeader.trim().lowercase(Locale.US))
             val allowed = buildSet {
@@ -422,12 +518,21 @@ class McpLocalServer(
                 add("::1")
                 add(advertisedHost.lowercase(Locale.US))
                 if (bindAddress != "0.0.0.0") add(bindAddress.lowercase(Locale.US))
+                if (scope == McpAccessScope.REMOTE_PUBLIC) {
+                    allowedPublicHosts.forEach { add(it.lowercase(Locale.US)) }
+                }
             }
             if (hostOnly in allowed) return true
-            return bindAddress == "0.0.0.0" && isPrivateLanIpv4(hostOnly)
+            return (scope == McpAccessScope.LAN || scope == McpAccessScope.REMOTE_PUBLIC) &&
+                bindAddress == "0.0.0.0" &&
+                McpRelayProtocol.isPrivateLanIpv4(hostOnly)
         }
 
-        internal fun isAllowedOriginHeader(originHeader: String, advertisedHost: String): Boolean {
+        internal fun isAllowedOriginHeader(
+            originHeader: String,
+            advertisedHost: String,
+            allowedPublicHosts: Set<String> = emptySet(),
+        ): Boolean {
             val cleaned = originHeader.trim().lowercase(Locale.US)
             if (cleaned == "null") return false
             val afterScheme = when {
@@ -437,7 +542,11 @@ class McpLocalServer(
             }
             val authority = afterScheme.substringBefore('/')
             val host = stripPort(authority)
-            return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == advertisedHost.lowercase(Locale.US)
+            return host == "127.0.0.1" ||
+                host == "localhost" ||
+                host == "::1" ||
+                host == advertisedHost.lowercase(Locale.US) ||
+                allowedPublicHosts.any { it.equals(host, ignoreCase = true) }
         }
 
         private fun stripPort(authority: String): String {
@@ -445,14 +554,6 @@ class McpLocalServer(
                 return authority.substringAfter('[').substringBefore(']')
             }
             return authority.substringBefore(':')
-        }
-
-        private fun isPrivateLanIpv4(host: String): Boolean {
-            val octets = host.split('.').mapNotNull { it.toIntOrNull() }
-            if (octets.size != 4 || octets.any { it !in 0..255 }) return false
-            return octets[0] == 10 ||
-                (octets[0] == 172 && octets[1] in 16..31) ||
-                (octets[0] == 192 && octets[1] == 168)
         }
     }
 }
