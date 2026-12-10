@@ -3155,7 +3155,13 @@ class WorldRenderer(
                 d.appliedFaceAlpha[i] = faceAlpha
                 continue
             }
-            val (mi, shaderLabel) = instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom = isBom)
+            // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
+            // preview-mip promotion on a shared texture UUID cannot leave a destroyed Texture handle.
+            val liveTex = effectiveId?.let { gpuTextures.peekResident(it) } ?: tex
+            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex
+            val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex
+            val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex
+            val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom)
             rm.setMaterialInstanceAt(inst, i, mi)
             if (!hud && shaderLabel == "prim_blend") {
                 rm.setPriority(inst, FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -3471,12 +3477,13 @@ class WorldRenderer(
                 }
             )
         if (needsOptions) {
+            val clampedCascades = cascades.coerceIn(1, 4)
             val shadowOptions = LightManager.ShadowOptions()
             shadowOptions.mapSize = options.mapSize.coerceIn(512, maxMapSize)
-            shadowOptions.shadowCascades = cascades
-            if (cascades > 1) {
+            shadowOptions.shadowCascades = clampedCascades
+            if (clampedCascades > 1) {
                 shadowOptions.setCascadeSplitPositions(
-                    FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, cascades)
+                    FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, clampedCascades)
                 )
             }
             shadowOptions.stable = true
@@ -3907,19 +3914,32 @@ class WorldRenderer(
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
     private fun reclaimUnusedRetiredMaterials() {
-        val active = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
+        val activeNativeObjects = HashSet<Long>(drawn.size * 2)
         for (d in drawn.values) {
             val ri = rm.getInstance(d.entity)
             if (ri == 0) continue
-            for (i in d.faces.indices) {
-                active.add(rm.getMaterialInstanceAt(ri, i))
+            val primCount = rm.getPrimitiveCount(ri)
+            for (i in 0 until primCount) {
+                val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                if (handle != 0L) activeNativeObjects.add(handle)
             }
         }
-        hudRenderer.collectActiveMaterialInstances(active, rm)
-        if (!beaconUsesCustomFilamat) {
-            beaconMaterial?.let { active.add(it) }
+        hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+        if (beaconEntity != 0) {
+            val beaconRi = rm.getInstance(beaconEntity)
+            if (beaconRi != 0) {
+                val beaconPrimCount = rm.getPrimitiveCount(beaconRi)
+                for (i in 0 until beaconPrimCount) {
+                    val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(beaconRi, i))
+                    if (handle != 0L) activeNativeObjects.add(handle)
+                }
+            }
         }
-        materials.reclaimUnusedRetired(active)
+        if (!beaconUsesCustomFilamat) {
+            val handle = safeMaterialNativeObject(beaconMaterial)
+            if (handle != 0L) activeNativeObjects.add(handle)
+        }
+        materials.reclaimUnusedRetired(activeNativeObjects)
     }
 
     private fun toDiagnosticDrawnMap(): Map<Long, DiagnosticDrawnRecord> {
