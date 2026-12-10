@@ -109,7 +109,10 @@ class DeveloperSettingsTest {
     fun `session log export redacts credentials and writes markdown to Downloads exporter`() {
         val reportsDir = Files.createTempDirectory("linkpoint-dev-log-export").toFile()
         try {
-            val prefs = Prefs(InMemorySharedPreferences())
+            val prefs = Prefs(InMemorySharedPreferences()).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = ""
+            }
             val exported = CopyOnWriteArrayList<Pair<String, String>>()
             val reporter = AutoBugReporter(
                 context = null,
@@ -119,6 +122,9 @@ class DeveloperSettingsTest {
                 downloadsExporter = { _, fileName, markdown ->
                     exported += fileName to markdown
                     BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
+                },
+                reportUploader = { endpoint, _, _ ->
+                    throw AssertionError("Unexpected bug report upload to $endpoint in unit test")
                 },
             )
             reporter.recordBreadcrumb(
