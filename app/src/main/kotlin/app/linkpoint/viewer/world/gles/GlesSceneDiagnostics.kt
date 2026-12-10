@@ -29,6 +29,8 @@ internal class GlesDrawnObject(
     val baseFlexMesh: List<MeshFace>? = null,
     val isGpuSkinned: Boolean = false,
     val boneCount: Int = 0,
+    val faceActiveJoints: List<IntArray?>? = null,
+    val faceBoneCounts: IntArray? = null,
     val isSelfAvatar: Boolean = false,
     val isBodyAttachment: Boolean = false,
     val isSelfAttachment: Boolean = false,
@@ -46,6 +48,7 @@ internal class GlesDrawnObject(
     var appliedPoseRevision: Long = -1L
     var appliedJellyDoll: Boolean = false
     var boneScratch: FloatArray? = null
+    var faceBoneScratch: Array<FloatArray?>? = null
     val appliedShaderPath = Array(faces.size) { "gles_lit" }
     val appliedHidden = BooleanArray(faces.size)
     val appliedIsBom = BooleanArray(faces.size)
@@ -77,6 +80,7 @@ internal object GlesSceneDiagnostics {
         for ((localId, d) in drawn.entries) {
             val skinningMode = when {
                 d.appliedJellyDoll -> "JellyDoll"
+                d.geometryKind == "AvatarBody" && d.isGpuSkinned -> "AvatarGPU"
                 d.isGpuSkinned -> "GLES_GPU"
                 d.isRiggedAttachment || (d.isAnimesh && d.riggedDecoded != null) -> "GLES_CPU"
                 d.geometryKind == "AvatarBody" -> "AvatarCPU"

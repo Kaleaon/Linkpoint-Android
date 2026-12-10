@@ -4,6 +4,7 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -40,6 +41,16 @@ internal class GlesMeshBuffer(
 internal object GlesGeometryBuilder {
     const val STATIC_STRIDE: Int = 32 // 3f pos + 3f normal + 2f uv
     const val RIGGED_STRIDE: Int = 64 // 3f pos + 3f normal + 2f uv + 4f joints + 4f weights
+
+    private val defaultScratchPool = NativeBufferPool(
+        minSlabBytes = 4 * 1024,
+        maxRetainedSlabBytes = 2 * 1024 * 1024,
+        maxTotalRetainedBytes = 4L * 1024L * 1024L,
+    )
+
+    fun releaseScratchBuffers() {
+        defaultScratchPool.clear()
+    }
 
     fun packStatic(face: MeshFace, isEs3: Boolean = true): PackedGlesMeshFace? {
         val n = face.vertexCount
@@ -171,16 +182,25 @@ internal object GlesGeometryBuilder {
     fun uploadRigged(face: MeshFace, maxBoneIndex: Int, isEs3: Boolean = true): GlesMeshBuffer? =
         packRigged(face, maxBoneIndex, isEs3)?.let { uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
 
-    /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place. */
-    fun updateStaticVertices(buffer: GlesMeshBuffer, face: MeshFace): Boolean {
+    /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place using a pooled staging slab. */
+    fun updateStaticVertices(
+        buffer: GlesMeshBuffer,
+        face: MeshFace,
+        scratchPool: NativeBufferPool = defaultScratchPool,
+    ): Boolean {
         if (buffer.isRigged || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
-        val (vertBuf, center, half) = packStaticVertices(face)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        buffer.boundsCenter = center
-        buffer.boundsHalfExtents = half
-        return true
+        val vertBuf = scratchPool.acquire(face.vertexCount * STATIC_STRIDE)
+        return try {
+            val (center, half) = packStaticVerticesInto(face, vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            buffer.boundsCenter = center
+            buffer.boundsHalfExtents = half
+            true
+        } finally {
+            scratchPool.release(vertBuf)
+        }
     }
 
     /** Bind [buffer]'s VAO (ES 3.0) or VBO/IBO (ES 2.0 fallback) and issue `glDrawElements`. */
@@ -265,9 +285,9 @@ internal object GlesGeometryBuilder {
         return vao
     }
 
-    private fun packStaticVertices(face: MeshFace): Triple<ByteBuffer, Vec3, Vec3> {
+    internal fun packStaticVerticesInto(face: MeshFace, out: ByteBuffer): Pair<Vec3, Vec3> {
         val n = face.vertexCount
-        val data = ByteBuffer.allocateDirect(n * STATIC_STRIDE).order(ByteOrder.nativeOrder())
+        out.clear()
         var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
         for (i in 0 until n) {
@@ -279,19 +299,26 @@ internal object GlesGeometryBuilder {
             val nz = face.normals.getOrElse(i * 3 + 2) { 1f }
             val u = face.uvs.getOrElse(i * 2) { 0f }
             val v = face.uvs.getOrElse(i * 2 + 1) { 0f }
-            data.putFloat(px).putFloat(py).putFloat(pz)
-            data.putFloat(nx).putFloat(ny).putFloat(nz)
-            data.putFloat(u).putFloat(v)
+            out.putFloat(px).putFloat(py).putFloat(pz)
+            out.putFloat(nx).putFloat(ny).putFloat(nz)
+            out.putFloat(u).putFloat(v)
             if (px < minX) minX = px; if (py < minY) minY = py; if (pz < minZ) minZ = pz
             if (px > maxX) maxX = px; if (py > maxY) maxY = py; if (pz > maxZ) maxZ = pz
         }
-        data.flip()
+        out.flip()
         val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
         val half = Vec3(
             ((maxX - minX) * 0.5f).coerceAtLeast(1e-4f),
             ((maxY - minY) * 0.5f).coerceAtLeast(1e-4f),
             ((maxZ - minZ) * 0.5f).coerceAtLeast(1e-4f),
         )
+        return center to half
+    }
+
+    private fun packStaticVertices(face: MeshFace): Triple<ByteBuffer, Vec3, Vec3> {
+        val n = face.vertexCount
+        val data = ByteBuffer.allocateDirect(n * STATIC_STRIDE).order(ByteOrder.nativeOrder())
+        val (center, half) = packStaticVerticesInto(face, data)
         return Triple(data, center, half)
     }
 

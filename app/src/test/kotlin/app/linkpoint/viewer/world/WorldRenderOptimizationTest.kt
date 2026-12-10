@@ -201,7 +201,7 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `GPU skinning eligibility filters alpha hair, invisible BoM faces, and partially rigged meshes`() {
+    fun `GPU skinning eligibility keeps alpha, BoM, hidden, fullbright, and PBR faces on GPU when skinned shaders are ready`() {
         // Opaque non-alpha face stays on GPU skinning.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
@@ -216,36 +216,59 @@ class WorldRenderOptimizationTest {
                 textureHasAlpha = true, textureFullyTransparent = true,
             ),
         )
-        // Alpha-cutout hair / eyelashes / partial BoM cutout require CPU skinning.
-        assertTrue(
+        // Alpha-cutout hair / eyelashes / partial BoM cutout stay on GPU skinning when masked shader is ready.
+        assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
                 textureHasAlpha = true, textureFullyTransparent = false,
             ),
         )
-        assertTrue(
+        assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
                 textureHasAlpha = true, textureFullyTransparent = false,
             ),
         )
-        // Resolved IMG_INVISIBLE (direct or BoM), fullbright, and translucent alpha require CPU skinning.
-        assertTrue(
+        // Hidden (IMG_INVISIBLE), fullbright, and translucent alpha stay on GPU skinning when unlit skinned shader is ready.
+        assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = true, isBom = true,
                 textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = true, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 0.5f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+            ),
+        )
+
+        // Fallback to CPU skinning only when the corresponding skinned shader variant failed to compile.
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
+                textureHasAlpha = true, textureFullyTransparent = false,
+                hasMaskedSkinnedShader = false,
             ),
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = true, alpha = 1f, isInvisible = false, isBom = false,
                 textureHasAlpha = false, textureFullyTransparent = false,
+                hasUnlitSkinnedShader = false,
             ),
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 0.5f, isInvisible = false, isBom = false,
                 textureHasAlpha = false, textureFullyTransparent = false,
+                hasUnlitSkinnedShader = false,
             ),
         )
 
@@ -268,7 +291,7 @@ class WorldRenderOptimizationTest {
                 boneCount = 26, allFacesRigged = true, anyFaceRequiresCpu = false,
             ),
         )
-        // glTF PBR MASK/BLEND materials require CPU skinning because prim_lit_skinned.mat is opaque-only.
+        // glTF PBR OPAQUE, MASK, and BLEND stay on GPU skinning when masked/unlit skinned shaders exist.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
@@ -276,11 +299,26 @@ class WorldRenderOptimizationTest {
                 alphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
             ),
         )
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
+                textureHasAlpha = false, textureFullyTransparent = false,
+                alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+            ),
+        )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
                 textureHasAlpha = false, textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+                hasMaskedSkinnedShader = false,
             ),
         )
         assertTrue(
@@ -288,6 +326,7 @@ class WorldRenderOptimizationTest {
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
                 textureHasAlpha = false, textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+                hasUnlitSkinnedShader = false,
             ),
         )
     }
@@ -436,5 +475,69 @@ class WorldRenderOptimizationTest {
                 maxDistanceMeters = 32f,
             ),
         )
+    }
+
+    @Test
+    fun `skinned Filament materials parse cleanly and dynamic vertex packing reuses direct buffers`() {
+        val assetsDir = java.io.File("src/main/assets/materials").takeIf { it.exists() }
+            ?: java.io.File("app/src/main/assets/materials")
+        val maskMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(assetsDir, "prim_lit_skinned_mask.mat").readText())
+        assertEquals("prim_lit_skinned_mask", maskMat.name)
+        assertEquals("lit", maskMat.shadingModel)
+        assertEquals("masked", maskMat.blending)
+        assertTrue("boneIndices" in maskMat.requires && "boneWeights" in maskMat.requires)
+
+        val unlitMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(assetsDir, "prim_unlit_skinned.mat").readText())
+        assertEquals("prim_unlit_skinned", unlitMat.name)
+        assertEquals("unlit", unlitMat.shadingModel)
+        assertEquals("transparent", unlitMat.blending)
+        assertTrue(unlitMat.parameters.any { it.name == "uFullbright" })
+        assertTrue(unlitMat.parameters.any { it.name == "uGlow" })
+
+        // Verify pure-Kotlin tangent-frame quaternion packing produces unit-length SNORM16 quaternions.
+        val normals = listOf(
+            Triple(0f, 0f, 1f),
+            Triple(0f, 0f, -1f),
+            Triple(1f, 0f, 0f),
+            Triple(0f, 1f, 0f),
+            Triple(0.57735f, 0.57735f, 0.57735f),
+            Triple(0f, 0f, 0f),
+        )
+        val qBuf = java.nio.ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.nativeOrder())
+        for ((nx, ny, nz) in normals) {
+            qBuf.clear()
+            Geometry.packNormalToTangentQuatShort4(nx, ny, nz, qBuf)
+            qBuf.flip()
+            val qx = qBuf.short / 32767f
+            val qy = qBuf.short / 32767f
+            val qz = qBuf.short / 32767f
+            val qw = qBuf.short / 32767f
+            val norm = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+            assertEquals("Quaternion norm for ($nx,$ny,$nz)", 1f, norm, 0.01f)
+        }
+
+        // Verify persistent direct buffer packing for Filament and pooled staging buffer packing for GLES.
+        val face = app.linkpoint.core.scene.MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val filamentBuf = java.nio.ByteBuffer.allocateDirect(face.vertexCount * 28).order(java.nio.ByteOrder.nativeOrder())
+        val (center, half) = Geometry.packDynamicVerticesInto(face, filamentBuf)
+        assertEquals(face.vertexCount * 28, filamentBuf.remaining())
+        assertEquals(0.5f, center[0], 1e-5f)
+        assertEquals(0.5f, half[0], 1e-5f)
+
+        val pool = NativeBufferPool()
+        val firstSlab = pool.acquire(face.vertexCount * 32)
+        app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packStaticVerticesInto(face, firstSlab)
+        assertEquals(face.vertexCount * 32, firstSlab.remaining())
+        pool.release(firstSlab)
+
+        val secondSlab = pool.acquire(face.vertexCount * 32)
+        assertTrue("NativeBufferPool must reuse released direct staging slab", firstSlab === secondSlab)
+        pool.release(secondSlab)
     }
 }

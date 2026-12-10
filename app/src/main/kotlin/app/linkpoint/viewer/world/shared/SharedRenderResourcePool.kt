@@ -16,7 +16,12 @@ sealed interface SharedGeometryKey {
     data class Prim(val params: PrimParams, val mirrorMask: Int) : SharedGeometryKey
     data class Mesh(val assetId: UUID, val lod: String, val mirrorMask: Int) : SharedGeometryKey
     data class Sculpt(val assetId: UUID, val type: Int, val mirrorMask: Int) : SharedGeometryKey
-    data class RiggedMesh(val assetId: UUID, val lod: String, val maxBoneIndex: Int) : SharedGeometryKey
+    data class RiggedMesh(
+        val assetId: UUID,
+        val lod: String,
+        val maxBoneIndex: Int,
+        val maxBonesLimit: Int = 255,
+    ) : SharedGeometryKey
 }
 
 /**

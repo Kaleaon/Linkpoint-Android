@@ -159,6 +159,10 @@ class Materials(private val engine: Engine, private val context: Context) {
     val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
     /** GPU-skinned PBR lit material compiled natively on mobile via filamat-android (cached as .filamat). */
     val primLitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
+    /** GPU-skinned PBR lit masked material for alpha-cutout, BoM cutout, and hidden faces. */
+    val primLitSkinnedMask: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask")
+    /** GPU-skinned unlit transparent material for alpha-blended and fullbright rigged faces. */
+    val primUnlitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned")
     /** Night/twilight sky aurora curtains compiled natively on mobile via filamat-android. */
     val auroraSky: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
     /** Sun/moon screen-space radial god rays compiled natively on mobile via filamat-android. */
@@ -195,7 +199,7 @@ class Materials(private val engine: Engine, private val context: Context) {
      */
     val clampLinearSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
 
-    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_SKINNED }
+    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_SKINNED, LIT_SKINNED_MASKED, UNLIT_SKINNED }
 
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
@@ -214,6 +218,10 @@ class Materials(private val engine: Engine, private val context: Context) {
     private val litMaskedInstances = HashMap<LitMaterialKey, MaterialInstance>()
     /** GPU hardware-skinned lit instances backed by mobile-compiled `prim_lit_skinned.filamat`. */
     private val litSkinnedInstances = HashMap<LitSkinnedMaterialKey, MaterialInstance>()
+    /** GPU hardware-skinned masked lit instances backed by `prim_lit_skinned_mask`. */
+    private val litSkinnedMaskedInstances = HashMap<LitSkinnedMaterialKey, MaterialInstance>()
+    /** GPU hardware-skinned unlit/transparent instances backed by `prim_unlit_skinned`. */
+    private val unlitSkinnedInstances = HashMap<UnlitSkinnedMaterialKey, MaterialInstance>()
 
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
     private val textureBindings = IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>()
@@ -263,6 +271,8 @@ class Materials(private val engine: Engine, private val context: Context) {
             CacheKind.LIT -> if (key is LitMaterialKey && litInstances[key] === mi) { litInstances.remove(key); true } else false
             CacheKind.LIT_MASKED -> if (key is LitMaterialKey && litMaskedInstances[key] === mi) { litMaskedInstances.remove(key); true } else false
             CacheKind.LIT_SKINNED -> if (key is LitSkinnedMaterialKey && litSkinnedInstances[key] === mi) { litSkinnedInstances.remove(key); true } else false
+            CacheKind.LIT_SKINNED_MASKED -> if (key is LitSkinnedMaterialKey && litSkinnedMaskedInstances[key] === mi) { litSkinnedMaskedInstances.remove(key); true } else false
+            CacheKind.UNLIT_SKINNED -> if (key is UnlitSkinnedMaterialKey && unlitSkinnedInstances[key] === mi) { unlitSkinnedInstances.remove(key); true } else false
         }
         if (removed) {
             retiredInstances.add(mi)
@@ -273,7 +283,8 @@ class Materials(private val engine: Engine, private val context: Context) {
                 }
                 CacheKind.LIT -> retiredLitInstances.add(mi)
                 CacheKind.LIT_MASKED -> retiredLitMaskedInstances.add(mi)
-                CacheKind.LIT_SKINNED -> Unit
+                CacheKind.LIT_SKINNED, CacheKind.LIT_SKINNED_MASKED -> Unit
+                CacheKind.UNLIT_SKINNED -> retiredUnlitInstances.add(mi)
             }
         }
     }
@@ -550,6 +561,7 @@ class Materials(private val engine: Engine, private val context: Context) {
     /** Re-apply the lighting to every cached face instance (when the environment changes). */
     fun relight(l: Lighting) {
         for (mi in instances.values) applyLight(mi, l)
+        for (mi in unlitSkinnedInstances.values) applyLight(mi, l)
         for (mi in retiredUnlitInstances) applyLight(mi, l)
     }
 
@@ -760,33 +772,125 @@ class Materials(private val engine: Engine, private val context: Context) {
             emissiveNative = emissiveTexture?.nativeObject ?: 0L,
         )
         return litSkinnedInstances.getOrPut(key) {
+            createLitSkinnedInstance(
+                mat = mat,
+                cacheKind = CacheKind.LIT_SKINNED,
+                key = key,
+                app = app,
+                texture = texture,
+                resolved = resolved,
+                normalTexture = normalTexture,
+                mrTexture = mrTexture,
+                emissiveTexture = emissiveTexture,
+            )
+        }
+    }
+
+    /**
+     * A shared GPU-skinned masked lit material instance backed by `prim_lit_skinned_mask`.
+     * Supports alpha-cutout hair/eyelashes, BoM cutouts, PBR `AlphaMode.MASK`, and hidden
+     * (`INVISIBLE_APPEARANCE`, `cutoff = 1.0f`) faces without falling back to CPU skinning.
+     */
+    fun faceLitSkinnedMasked(
+        app: FaceAppearance,
+        texture: Texture?,
+        pbr: ResolvedPbr? = null,
+        normalTexture: Texture? = null,
+        mrTexture: Texture? = null,
+        emissiveTexture: Texture? = null,
+        cutoff: Float = 0.5f,
+    ): MaterialInstance? {
+        val mat = primLitSkinnedMask ?: return null
+        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val key = LitSkinnedMaterialKey.ofMasked(
+            app = app,
+            textureNative = texture?.nativeObject ?: 0L,
+            resolved = resolved,
+            normalNative = normalTexture?.nativeObject ?: 0L,
+            mrNative = mrTexture?.nativeObject ?: 0L,
+            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+            cutoff = cutoff,
+        )
+        return litSkinnedMaskedInstances.getOrPut(key) {
+            createLitSkinnedInstance(
+                mat = mat,
+                cacheKind = CacheKind.LIT_SKINNED_MASKED,
+                key = key,
+                app = app,
+                texture = texture,
+                resolved = resolved,
+                normalTexture = normalTexture,
+                mrTexture = mrTexture,
+                emissiveTexture = emissiveTexture,
+            ).also { mi ->
+                mi.setMaskThreshold(cutoff)
+            }
+        }
+    }
+
+    private fun createLitSkinnedInstance(
+        mat: Material,
+        cacheKind: CacheKind,
+        key: LitSkinnedMaterialKey,
+        app: FaceAppearance,
+        texture: Texture?,
+        resolved: ResolvedPbr,
+        normalTexture: Texture?,
+        mrTexture: Texture?,
+        emissiveTexture: Texture?,
+    ): MaterialInstance = mat.createInstance().also { mi ->
+        mi.setParameter("baseColorMap", texture ?: white, sampler)
+        mi.setParameter("useBaseColorMap", if (texture != null) 1f else 0f)
+        trackTextureBinding(texture, mi, cacheKind, key, "baseColorMap", "useBaseColorMap")
+        mi.setParameter(
+            "baseColorFactor",
+            app.color[0] * resolved.baseColor[0],
+            app.color[1] * resolved.baseColor[1],
+            app.color[2] * resolved.baseColor[2],
+            app.color[3] * resolved.baseColor[3],
+        )
+        mi.setParameter("metallicFactor", resolved.metallic)
+        mi.setParameter("roughnessFactor", resolved.roughness)
+        mi.setParameter("emissiveFactor", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
+        mi.setParameter("glowStrength", app.glow)
+        mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+        mi.setParameter("uvRotation", app.rotation)
+        mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
+        mi.setParameter("normalMap", normalTexture ?: white, sampler)
+        trackTextureBinding(normalTexture, mi, cacheKind, key, "normalMap", "useNormalMap")
+        mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("mrMap", mrTexture ?: white, sampler)
+        trackTextureBinding(mrTexture, mi, cacheKind, key, "mrMap", "useMrMap")
+        mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+        mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
+        trackTextureBinding(emissiveTexture, mi, cacheKind, key, "emissiveMap", "useEmissiveMap")
+        mi.setDoubleSided(resolved.doubleSided)
+    }
+
+    /**
+     * A shared GPU-skinned unlit/transparent material instance backed by `prim_unlit_skinned`.
+     * Supports alpha-blended rigged hair/clothing/accessories and fullbright rigged faces.
+     */
+    fun faceUnlitSkinned(
+        app: FaceAppearance,
+        texture: Texture?,
+        light: Lighting,
+        doubleSided: Boolean = false,
+    ): MaterialInstance? {
+        val mat = primUnlitSkinned ?: return null
+        val key = UnlitSkinnedMaterialKey.of(app, texture?.nativeObject ?: 0L, doubleSided)
+        return unlitSkinnedInstances.getOrPut(key) {
             mat.createInstance().also { mi ->
-                mi.setParameter("baseColorMap", texture ?: white, sampler)
-                mi.setParameter("useBaseColorMap", if (texture != null) 1f else 0f)
-                trackTextureBinding(texture, mi, CacheKind.LIT_SKINNED, key, "baseColorMap", "useBaseColorMap")
-                mi.setParameter(
-                    "baseColorFactor",
-                    app.color[0] * resolved.baseColor[0],
-                    app.color[1] * resolved.baseColor[1],
-                    app.color[2] * resolved.baseColor[2],
-                    app.color[3],
-                )
-                mi.setParameter("metallicFactor", resolved.metallic)
-                mi.setParameter("roughnessFactor", resolved.roughness)
-                mi.setParameter("emissiveFactor", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
-                mi.setParameter("glowStrength", app.glow)
-                mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-                mi.setParameter("uvRotation", app.rotation)
-                mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
-                mi.setParameter("normalMap", normalTexture ?: white, sampler)
-                trackTextureBinding(normalTexture, mi, CacheKind.LIT_SKINNED, key, "normalMap", "useNormalMap")
-                mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
-                mi.setParameter("mrMap", mrTexture ?: white, sampler)
-                trackTextureBinding(mrTexture, mi, CacheKind.LIT_SKINNED, key, "mrMap", "useMrMap")
-                mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
-                mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
-                trackTextureBinding(emissiveTexture, mi, CacheKind.LIT_SKINNED, key, "emissiveMap", "useEmissiveMap")
-                mi.setDoubleSided(resolved.doubleSided)
+                mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
+                mi.setParameter("uGlow", app.glow)
+                mi.setParameter("uFullbright", if (app.fullbright) 1f else 0f)
+                mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
+                mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
+                mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uTexture", texture ?: white, sampler)
+                trackTextureBinding(texture, mi, CacheKind.UNLIT_SKINNED, key, "uTexture", "uUseTexture")
+                applyLight(mi, light)
+                mi.setDoubleSided(doubleSided)
             }
         }
     }
@@ -808,12 +912,16 @@ class Materials(private val engine: Engine, private val context: Context) {
         allInstances.addAll(litInstances.values)
         allInstances.addAll(litMaskedInstances.values)
         allInstances.addAll(litSkinnedInstances.values)
+        allInstances.addAll(litSkinnedMaskedInstances.values)
+        allInstances.addAll(unlitSkinnedInstances.values)
         allInstances.addAll(retiredInstances)
         for (mi in allInstances) engine.destroyMaterialInstance(mi)
         instances.clear()
         litInstances.clear()
         litMaskedInstances.clear()
         litSkinnedInstances.clear()
+        litSkinnedMaskedInstances.clear()
+        unlitSkinnedInstances.clear()
         retiredInstances.clear()
         retiredLitInstances.clear()
         retiredLitMaskedInstances.clear()
@@ -824,6 +932,8 @@ class Materials(private val engine: Engine, private val context: Context) {
         for (m in listOf(prim, primBlend, primLit, primLitMask, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
         beacon?.let { engine.destroyMaterial(it) }
         primLitSkinned?.let { engine.destroyMaterial(it) }
+        primLitSkinnedMask?.let { engine.destroyMaterial(it) }
+        primUnlitSkinned?.let { engine.destroyMaterial(it) }
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }

@@ -170,6 +170,8 @@ internal data class LitMaterialKey(
 }
 
 internal data class LitSkinnedMaterialKey(
+    val masked: Boolean = false,
+    val cutoff: Float = 0f,
     val glow: Float,
     val colorR: Float,
     val colorG: Float,
@@ -204,6 +206,8 @@ internal data class LitSkinnedMaterialKey(
             mrNative: Long,
             emissiveNative: Long,
         ): LitSkinnedMaterialKey = LitSkinnedMaterialKey(
+            masked = false,
+            cutoff = 0f,
             glow = app.glow,
             colorR = app.color.getOrElse(0) { 1f },
             colorG = app.color.getOrElse(1) { 1f },
@@ -228,6 +232,81 @@ internal data class LitSkinnedMaterialKey(
             mrNative = mrNative,
             emissiveNative = emissiveNative,
             doubleSided = resolved.doubleSided,
+        )
+
+        fun ofMasked(
+            app: FaceAppearance,
+            textureNative: Long,
+            resolved: ResolvedPbr,
+            normalNative: Long,
+            mrNative: Long,
+            emissiveNative: Long,
+            cutoff: Float,
+        ): LitSkinnedMaterialKey = LitSkinnedMaterialKey(
+            masked = true,
+            cutoff = cutoff,
+            glow = app.glow,
+            colorR = app.color.getOrElse(0) { 1f },
+            colorG = app.color.getOrElse(1) { 1f },
+            colorB = app.color.getOrElse(2) { 1f },
+            colorA = app.color.getOrElse(3) { 1f },
+            textureNative = textureNative,
+            repeatU = app.repeatU,
+            repeatV = app.repeatV,
+            offsetU = app.offsetU,
+            offsetV = app.offsetV,
+            rotation = app.rotation,
+            roughness = resolved.roughness,
+            metallic = resolved.metallic,
+            baseColorR = resolved.baseColor.getOrElse(0) { 1f },
+            baseColorG = resolved.baseColor.getOrElse(1) { 1f },
+            baseColorB = resolved.baseColor.getOrElse(2) { 1f },
+            baseColorA = resolved.baseColor.getOrElse(3) { 1f },
+            emissiveR = resolved.emissive.getOrElse(0) { 0f },
+            emissiveG = resolved.emissive.getOrElse(1) { 0f },
+            emissiveB = resolved.emissive.getOrElse(2) { 0f },
+            normalNative = normalNative,
+            mrNative = mrNative,
+            emissiveNative = emissiveNative,
+            doubleSided = resolved.doubleSided,
+        )
+    }
+}
+
+internal data class UnlitSkinnedMaterialKey(
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+    val colorA: Float,
+    val glow: Float,
+    val fullbright: Boolean,
+    val textureNative: Long,
+    val repeatU: Float,
+    val repeatV: Float,
+    val offsetU: Float,
+    val offsetV: Float,
+    val rotation: Float,
+    val doubleSided: Boolean,
+) : MaterialCacheKey {
+    companion object {
+        fun of(
+            app: FaceAppearance,
+            textureNative: Long,
+            doubleSided: Boolean = false,
+        ): UnlitSkinnedMaterialKey = UnlitSkinnedMaterialKey(
+            colorR = app.color.getOrElse(0) { 1f },
+            colorG = app.color.getOrElse(1) { 1f },
+            colorB = app.color.getOrElse(2) { 1f },
+            colorA = app.color.getOrElse(3) { 1f },
+            glow = app.glow,
+            fullbright = app.fullbright,
+            textureNative = textureNative,
+            repeatU = app.repeatU,
+            repeatV = app.repeatV,
+            offsetU = app.offsetU,
+            offsetV = app.offsetV,
+            rotation = app.rotation,
+            doubleSided = doubleSided,
         )
     }
 }

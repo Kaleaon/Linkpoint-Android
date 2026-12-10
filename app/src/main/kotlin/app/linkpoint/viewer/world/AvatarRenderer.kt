@@ -463,6 +463,35 @@ internal class AvatarRenderer(
         }
     }
 
+    /** Upload bind-pose [AvatarBodyMesh.FACES] with GPU bone weights for hardware skinning via [AvatarBodyMesh.SKIN]. */
+    fun buildGpuSkinnedAvatarBodyFaces(): List<GpuFace> {
+        val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
+        if (sharedPool != null) {
+            val key = SharedGeometryKey.RiggedMesh(AVATAR_BODY_MESH_ASSET_ID, "body", maxIdx, maxBonesLimit = 255)
+            val entry = sharedPool.getGeometry(key)
+            val existingPacked = entry?.currentFilamentPacked()
+            if (existingPacked != null) {
+                sharedPool.recordPackedHit()
+                return existingPacked.map { Geometry.uploadPacked(engine, it) }
+            }
+            val packed = AvatarBodyMesh.FACES.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+            sharedPool.attachFilamentPacked(key, AvatarBodyMesh.FACES, packed)
+            return packed.map { Geometry.uploadPacked(engine, it) }
+        }
+        return AvatarBodyMesh.FACES.map { Geometry.uploadRigged(engine, it, maxIdx) }
+    }
+
+    /** Push initial GPU bone palette onto a freshly built GPU-skinned system avatar body. */
+    fun uploadInitialAvatarBodyBones(
+        avatarLocalId: Long,
+        fallbackScaleZ: Float,
+        drawn: WorldRenderer.Drawn,
+        rm: RenderableManager,
+    ) {
+        val pose = states[avatarLocalId]?.pose ?: AvatarRig.computePose(fallbackScaleZ)
+        uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm)
+    }
+
     /** Upload a freshly skinned rigged mesh attachment for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
     fun buildRiggedAttachmentFaces(avatarLocalId: Long, decoded: LlMesh.Decoded, fallbackScaleZ: Float): List<GpuFace>? {
         val skin = decoded.skin ?: return null
@@ -489,7 +518,7 @@ internal class AvatarRenderer(
         if (boneCount !in 1..255) return null
         val maxIdx = boneCount - 1
         if (sharedPool != null && assetId != null && lod != null) {
-            val key = SharedGeometryKey.RiggedMesh(assetId, lod, maxIdx)
+            val key = SharedGeometryKey.RiggedMesh(assetId, lod, maxIdx, maxBonesLimit = 255)
             val entry = sharedPool.getGeometry(key)
             val existingPacked = entry?.currentFilamentPacked()
             if (existingPacked != null) {
@@ -581,7 +610,7 @@ internal class AvatarRenderer(
         drawn.appliedPoseRevision = st.poseRevision
     }
 
-    /** Update an existing system avatar body's vertex buffers in-place if its pose moved. */
+    /** Update an existing system avatar body's GPU bone palette or CPU vertex buffers if its pose moved. */
     fun reskinAvatarBodyIfNeeded(
         avatarLocalId: Long,
         drawn: WorldRenderer.Drawn,
@@ -589,6 +618,11 @@ internal class AvatarRenderer(
     ) {
         val st = states[avatarLocalId] ?: return
         if (drawn.appliedPoseRevision == st.poseRevision) return
+        if (drawn.isGpuSkinned) {
+            uploadBonePalette(AvatarBodyMesh.SKIN, st.pose, drawn, rm)
+            drawn.appliedPoseRevision = st.poseRevision
+            return
+        }
         val skinned = AvatarBodyMesh.skinFor(st.pose)
         if (skinned.size != drawn.faces.size) return
         updateFacesAndBounds(drawn, skinned, rm)
@@ -700,6 +734,7 @@ internal class AvatarRenderer(
 
     private companion object {
         val UNIT_SCALE = Vec3(1f, 1f, 1f)
+        val AVATAR_BODY_MESH_ASSET_ID: UUID = UUID.fromString("00000000-0000-4000-8000-0000a0a7a700")
         const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
         const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
         const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
