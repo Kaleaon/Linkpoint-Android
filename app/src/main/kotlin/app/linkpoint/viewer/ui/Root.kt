@@ -93,7 +93,7 @@ fun LinkpointApp(host: ViewerHost) {
                 when (state) {
                     ConnectionState.DISCONNECTED -> LoginScreen(host)
                     ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
-                    else -> Main(host, state)
+                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state)
                 }
                 if (state != ConnectionState.DISCONNECTED) {
                     CrashDetectedDialog(host)
@@ -129,6 +129,16 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
         val detail = region?.name ?: host.session.selfName
         if (!detail.isNullOrBlank()) {
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(24.dp))
+        OutlinedButton(
+            onClick = { host.cancelLogin() },
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
+                .testTag("connecting_cancel_button"),
+        ) {
+            Text("Cancel")
         }
     }
 }
@@ -189,7 +199,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     }
 
-    val regionTitle = region?.name ?: if (state == ConnectionState.CONNECTED) "—" else "Connecting…"
+    val regionTitle = region?.name ?: when (state) {
+        ConnectionState.CONNECTED -> "—"
+        ConnectionState.RECONNECTING -> "Reconnecting…"
+        else -> "Connecting…"
+    }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
@@ -301,8 +315,13 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             snackbarHost = { SnackbarHost(snack) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                activeContent(tab, true) { zenMode = false }
+            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                Box(Modifier.statusBarsPadding()) {
+                    ErrorRecoveryBanner(host)
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    activeContent(tab, true) { zenMode = false }
+                }
             }
         }
     } else {

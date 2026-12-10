@@ -2,13 +2,20 @@ package app.linkpoint.viewer.net
 
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /**
  * Android [Http] implementation backed by [OkHttpClient].
@@ -81,8 +88,27 @@ class OkHttpViewerHttp(
             reqBuilder.header("Content-Type", contentType)
         }
 
-        client.newCall(reqBuilder.build()).execute().use { resp ->
-            HttpResponse(resp.code, resp.body?.bytes() ?: ByteArray(0))
+        val call = client.newCall(reqBuilder.build())
+        suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation {
+                call.cancel()
+            }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val httpResponse = response.use { resp ->
+                            HttpResponse(resp.code, resp.body?.bytes() ?: ByteArray(0))
+                        }
+                        if (cont.isActive) cont.resume(httpResponse)
+                    } catch (e: IOException) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            })
         }
     }
 }

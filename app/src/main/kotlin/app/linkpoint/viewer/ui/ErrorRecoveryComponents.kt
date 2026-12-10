@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -32,9 +33,10 @@ import kotlinx.coroutines.launch
 fun ErrorRecoveryBanner(host: ViewerHost) {
     val isOnline by host.errorRecoveryManager.isOnline.collectAsState()
     val isRetrying by host.errorRecoveryManager.isRetrying.collectAsState()
-    val scope = rememberCoroutineScope()
+    val sessionState by host.session.state.collectAsState()
+    val isReconnecting = sessionState == ConnectionState.RECONNECTING
 
-    if (isOnline && !isRetrying) return
+    if (isOnline && !isRetrying && !isReconnecting) return
 
     val statusText = if (!isOnline) {
         stringResource(R.string.error_recovery_reconnecting)
@@ -48,7 +50,9 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
     val bannerFg = if (!isOnline) cs.onErrorContainer else extra.onWarn
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("error_recovery_banner"),
         color = bannerBg,
         contentColor = bannerFg,
     ) {
@@ -66,8 +70,10 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
             action = if (isOnline) {
                 {
                     TextButton(
-                        onClick = { scope.launch { host.errorRecoveryManager.processRetryQueue() } },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        onClick = { host.retryActiveRecovery() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("error_recovery_retry_button"),
                         colors = ButtonDefaults.textButtonColors(contentColor = bannerFg),
                     ) {
                         Text(stringResource(R.string.action_retry), fontSize = 12.sp)
@@ -116,7 +122,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Service Recovery Gateway",
+                    text = "Connection Recovery",
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = cs.onSurface,
                         fontWeight = FontWeight.Bold,
@@ -124,7 +130,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 )
 
                 Text(
-                    text = "Diagnostic Code: ${err.code} (${err.category})",
+                    text = "Issue: ${err.code} (${err.category})",
                     style = MaterialTheme.typography.labelMedium.copy(color = cs.error),
                 )
 
@@ -142,15 +148,18 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Attempts made: ${err.attempts} / 3",
+                            text = "Tried ${err.attempts} of 3 times",
                             style = MaterialTheme.typography.labelSmall.copy(color = cs.onSurfaceVariant),
                         )
                     }
                 }
 
-                TextButton(onClick = { showTelemetry = !showTelemetry }) {
+                TextButton(
+                    onClick = { showTelemetry = !showTelemetry },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
                     Text(
-                        text = if (showTelemetry) "Hide Diagnostic Telemetry" else "View Diagnostic Telemetry",
+                        text = if (showTelemetry) "Hide technical details" else "Show technical details",
                         color = cs.primary,
                         fontSize = 12.sp,
                     )
@@ -186,12 +195,11 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        onClick = {
-                            host.errorRecoveryManager.clearActiveError()
-                            scope.launch { host.errorRecoveryManager.processRetryQueue() }
-                        },
+                        onClick = { host.retryActiveRecovery() },
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.primary,
                             contentColor = cs.onPrimary,
@@ -203,10 +211,16 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     Button(
                         onClick = {
                             host.errorRecoveryManager.clearActiveError()
-                            onNavigateFallback(Tab.CHAT)
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                runCatching { host.session.teleportHome() }
+                            } else {
+                                onNavigateFallback(Tab.CHAT)
+                            }
                         },
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = extra.ok,
                             contentColor = extra.onOk,
@@ -214,6 +228,17 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     ) {
                         Text("Safe Home")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        host.errorRecoveryManager.clearActiveError()
+                        onNavigateFallback(Tab.CHAT)
+                    },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("View Chat", color = cs.onSurface)
                 }
 
                 val ctx = androidx.compose.ui.platform.LocalContext.current

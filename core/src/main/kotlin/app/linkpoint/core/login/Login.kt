@@ -310,12 +310,17 @@ object LoginClient {
     }
 
     /** Log in. Throws [LoginFailure] when the grid refuses, or another exception for transport problems. */
-    suspend fun login(http: Http, req: LoginRequest): LoginResult {
+    suspend fun login(
+        http: Http,
+        req: LoginRequest,
+        stepTimeoutMs: Int = DEFAULT_STEP_TIMEOUT_MS,
+        overallTimeoutMs: Long = DEFAULT_OVERALL_TIMEOUT_MS,
+    ): LoginResult = kotlinx.coroutines.withTimeout(overallTimeoutMs) {
         var url = req.grid.loginUrl
         var params = buildParams(req)
         repeat(4) {
             val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
-            val response = http.post(url, body, "text/xml", mapOf("Accept" to "text/xml, application/xml"), 60_000)
+            val response = http.post(url, body, "text/xml", mapOf("Accept" to "text/xml, application/xml"), stepTimeoutMs)
             if (!response.ok) throw java.io.IOException("The login server answered HTTP ${response.status}")
             val value = try {
                 XmlRpc.parseResponse(response.text)
@@ -325,7 +330,7 @@ object LoginClient {
             @Suppress("UNCHECKED_CAST")
             val map = value as? Map<String, Any?> ?: throw IllegalArgumentException("Unexpected login response")
             when (map["login"]?.toString()) {
-                "true" -> return parseResult(map)
+                "true" -> return@withTimeout parseResult(map)
                 "indeterminate" -> {
                     // The grid redirects the login to another service, with extra options to request.
                     val next = map["next_url"]?.toString() ?: throw describeFailure(map)
@@ -338,6 +343,9 @@ object LoginClient {
         }
         throw LoginFailure("", "login_failed", false, "The grid kept redirecting the login.")
     }
+
+    private const val DEFAULT_STEP_TIMEOUT_MS = 20_000
+    private const val DEFAULT_OVERALL_TIMEOUT_MS = 45_000L
 
     fun parseResult(m: Map<String, Any?>): LoginResult {
         fun str(k: String) = m[k]?.toString() ?: ""

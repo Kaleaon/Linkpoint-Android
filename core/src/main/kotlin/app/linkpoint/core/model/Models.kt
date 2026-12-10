@@ -48,7 +48,7 @@ data class RegionInfo(
 /** Terrain texturing parameters from the region handshake. */
 class TerrainInfo(val detailTextureIds: List<UUID>, val startHeights: FloatArray, val heightRanges: FloatArray)
 
-enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, LOGGING_OUT }
+enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
 sealed class ViewerNotice {
     data class Teleport(val text: String) : ViewerNotice()
