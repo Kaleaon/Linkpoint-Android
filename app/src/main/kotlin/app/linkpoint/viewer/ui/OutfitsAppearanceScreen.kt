@@ -233,7 +233,6 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             BomWearablesStatusCard(
                 host = host,
                 wornItems = wornItems,
-                wornWearables = wornWearables,
                 onRebake = {
                     runCatching { host.session.rebakeAvatarTextures() }
                         .onSuccess { status = "Requested avatar & BoM texture rebake" }

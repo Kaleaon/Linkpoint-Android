@@ -14,11 +14,17 @@ import java.nio.Buffer
  * file so future Filament upgrades only need to update this file.
  */
 @Suppress("DEPRECATION")
-private fun pixelBufferDescriptor(
+internal fun pixelBufferDescriptor(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
-): Texture.PixelBufferDescriptor = Texture.PixelBufferDescriptor(buffer, format, type)
+    handler: Any? = null,
+    callback: Runnable? = null,
+): Texture.PixelBufferDescriptor = if (callback != null) {
+    Texture.PixelBufferDescriptor(buffer, format, type, handler, callback)
+} else {
+    Texture.PixelBufferDescriptor(buffer, format, type)
+}
 
 /** Upload a full 2D mip [level] from [buffer] into this Filament [Texture]. */
 internal fun Texture.uploadImage(
