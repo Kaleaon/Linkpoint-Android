@@ -173,9 +173,13 @@ class GlesWorldRenderer(
         private set
     @Volatile override var displayedHudId: Long? = null
         private set
-    @Volatile private var hudScaleFactor: Float = 1f
-    @Volatile private var hudOffsetX: Float = 0f
-    @Volatile private var hudOffsetY: Float = 0f
+    @Volatile override var hudEditLayoutMode: Boolean = false
+    @Volatile override var hudScaleFactor: Float = 1f
+        private set
+    @Volatile override var hudOffsetX: Float = 0f
+        private set
+    @Volatile override var hudOffsetY: Float = 0f
+        private set
     private var lastWornHudIds: Set<Long> = emptySet()
 
     // ---- Lifecycle & timing ----
@@ -272,6 +276,7 @@ class GlesWorldRenderer(
     override fun selectHud(id: Long?) {
         if (id == displayedHudId) return
         displayedHudId = id
+        if (id == null) hudEditLayoutMode = false
         hudScaleFactor = 1f
         hudOffsetX = 0f
         hudOffsetY = 0f
@@ -296,6 +301,15 @@ class GlesWorldRenderer(
     override fun resetHudLayout() {
         hudScaleFactor = 1f; hudOffsetX = 0f; hudOffsetY = 0f
         LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    override fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float) {
+        this.displayedHudId = displayedHudId
+        if (displayedHudId == null) hudEditLayoutMode = false
+        hudScaleFactor = scaleFactor.coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        hudOffsetX = offsetX.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        hudOffsetY = offsetY.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
         attachedSurface?.invalidateVirtualNodes()
     }
 
@@ -1745,9 +1759,11 @@ class GlesWorldRenderer(
         if (w <= 0 || h <= 0) return false
         val isDiagPick = diagnosticPickMode
         if (!isDiagPick && displayedHudId != null) {
-            val handled = hudPass?.onTap(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, tapX, tapY, w, h) == true
-            if (handled) LinkpointHaptics.perform(hostView, HapticEffect.HUD_TAP, hapticsEnabled)
-            return handled
+            if (hudEditLayoutMode) return false
+            if (hudPass?.onTap(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, tapX, tapY, w, h) == true) {
+                LinkpointHaptics.perform(hostView, HapticEffect.HUD_TAP, hapticsEnabled)
+                return true
+            }
         }
         val pose = lastCameraPose
         val fov = fovDegrees
@@ -1908,7 +1924,7 @@ class GlesWorldRenderer(
 
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
             val worldSv = v as? WorldSurfaceView
-            val hudShown = displayedHudId != null
+            val hudEditActive = displayedHudId != null && hudEditLayoutMode
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     lastDownTimeMs = e.eventTime
@@ -1922,13 +1938,13 @@ class GlesWorldRenderer(
                 MotionEvent.ACTION_MOVE -> {
                     val move = tapDetector.onMove(e.x, e.y, e.pointerCount, if (e.pointerCount >= 2) spread(e) else 0f)
                     if (move.isPinching) {
-                        if (hudShown) {
+                        if (hudEditActive) {
                             hudScaleFactor = (hudScaleFactor * move.pinchRatio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
                         } else {
                             distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
                         }
                     } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
-                        if (hudShown) {
+                        if (hudEditActive) {
                             val unit = (v.height.coerceAtLeast(1) / 2f)
                             hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
                             hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
