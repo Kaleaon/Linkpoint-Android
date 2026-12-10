@@ -562,11 +562,13 @@ class WorldRenderer(
      * and the sync below); read on the render thread. Lumiya displays ONE HUD.
      */
     @Volatile override var displayedHudId: Long? = null; private set
+    /** True while the user explicitly enabled Adjust HUD mode to drag/pinch HUD layout. */
+    @Volatile override var hudEditLayoutMode: Boolean = false
     /** The user's HUD scale factor (Lumiya's hudScaleFactor; 1 = Lumiya's default fit). */
-    @Volatile var hudScaleFactor: Float = 1f
+    @Volatile override var hudScaleFactor: Float = 1f
     /** The user's HUD pan, in view units: X is screen-horizontal (feeds HUD y), Y screen-vertical (feeds HUD z). */
-    @Volatile var hudOffsetX: Float = 0f
-    @Volatile var hudOffsetY: Float = 0f
+    @Volatile override var hudOffsetX: Float = 0f
+    @Volatile override var hudOffsetY: Float = 0f
     /** The worn HUDs the picker offers, refreshed on the object sync cadence. */
     @Volatile override var wornHuds: List<HudOption> = emptyList(); private set
     private var lastWornHudIds: Set<Long> = emptySet()
@@ -579,6 +581,7 @@ class WorldRenderer(
     override fun selectHud(id: Long?) {
         if (id == displayedHudId) return
         displayedHudId = id
+        if (id == null) hudEditLayoutMode = false
         hudScaleFactor = 1f
         hudOffsetX = 0f
         hudOffsetY = 0f
@@ -608,6 +611,16 @@ class WorldRenderer(
         hudOffsetX = 0f
         hudOffsetY = 0f
         LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    /** Restore displayed HUD selection and layout offsets/scale across an in-place engine swap. */
+    override fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float) {
+        this.displayedHudId = displayedHudId
+        if (displayedHudId == null) hudEditLayoutMode = false
+        hudScaleFactor = scaleFactor.coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        hudOffsetX = offsetX.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        hudOffsetY = offsetY.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
         attachedSurface?.invalidateVirtualNodes()
     }
 
@@ -833,11 +846,11 @@ class WorldRenderer(
         if (w <= 0 || h <= 0) return false
         val isDiagPick = diagnosticPickMode
         if (!isDiagPick && displayedHudId != null) {
-            val handled = hudRenderer.onTap(tapX, tapY, w, h)
-            if (handled) {
+            if (hudEditLayoutMode) return false
+            if (hudRenderer.onTap(tapX, tapY, w, h)) {
                 LinkpointHaptics.perform(hostView, HapticEffect.HUD_TAP, hapticsEnabled)
+                return true
             }
-            return handled
         }
         val pose = lastCameraPose
         val fov = fovDegrees
@@ -3447,7 +3460,6 @@ class WorldRenderer(
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun syncGlow() {
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn,
@@ -3487,27 +3499,27 @@ class WorldRenderer(
 
         val oldGrading = appliedColorGrading
         if (needsPost) {
-            val tm = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ColorGrading.ToneMapping.LINEAR
-                ToneMapperCurve.ACES -> ColorGrading.ToneMapping.ACES
-                ToneMapperCurve.FILMIC -> ColorGrading.ToneMapping.FILMIC
-                ToneMapperCurve.NEUTRAL -> ColorGrading.ToneMapping.LINEAR
+            val toneMapper: ToneMapper = when (grade.toneMapper) {
+                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+                ToneMapperCurve.ACES -> ToneMapper.ACES()
+                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
             }
             val newGrading = ColorGrading.Builder()
-                .toneMapping(tm)
+                .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
                 .saturation(grade.saturation)
                 .whiteBalance(grade.temperature, 0f)
                 .build(engine)
-            view.setColorGrading(newGrading)
+            view.colorGrading = newGrading
             appliedColorGrading = newGrading
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
             }
             view.isPostProcessingEnabled = true
         } else {
-            view.setColorGrading(null)
+            view.colorGrading = null
             appliedColorGrading = null
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
@@ -3756,7 +3768,7 @@ class WorldRenderer(
 
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
             val worldSv = v as? WorldSurfaceView
-            val hudShown = displayedHudId != null
+            val hudEditActive = displayedHudId != null && hudEditLayoutMode
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     lastDownTimeMs = e.eventTime
@@ -3777,15 +3789,14 @@ class WorldRenderer(
                         spreadPx = if (e.pointerCount >= 2) spread(e) else 0f,
                     )
                     if (move.isPinching) {
-                        if (hudShown) {
+                        if (hudEditActive) {
                             hudScaleFactor = (hudScaleFactor * move.pinchRatio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
                         } else {
                             distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
                         }
                     } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
-                        if (hudShown) {
-                            // Dragging pans the displayed HUD (Lumiya's hud offsets);
-                            // the camera stays where it is while a HUD is up.
+                        if (hudEditActive) {
+                            // Dragging pans the displayed HUD only while Adjust HUD mode is explicitly active.
                             val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
                             hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
                             hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
@@ -4115,6 +4126,7 @@ class WorldRenderer(
         weatherRenderer.destroy()
         studioSkybox?.let { engine.destroySkybox(it) }
         studioSkybox = null
+        view.colorGrading = null
         appliedColorGrading?.let { engine.destroyColorGrading(it) }
         appliedColorGrading = null
         waterPrimRenderer.destroy()

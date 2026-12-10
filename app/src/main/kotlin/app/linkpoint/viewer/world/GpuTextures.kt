@@ -436,9 +436,9 @@ class GpuTextures(
         }
         val tex = mediaTextures[id] ?: return false
         val buf = ByteBuffer.allocateDirect(frame.rgba.size).order(ByteOrder.nativeOrder()).put(frame.rgba).also { it.flip() }
-        tex.texture.setImage(
+        tex.texture.uploadImage(
             engine, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight,
-            Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE),
+            buf, Texture.Format.RGBA, Texture.Type.UBYTE,
         )
         mediaLastUsed[id] = System.currentTimeMillis()
         return true
@@ -458,7 +458,7 @@ class GpuTextures(
             i += 4
         }
         val buf = ByteBuffer.allocateDirect(pixels.size).order(ByteOrder.nativeOrder()).put(pixels).also { it.flip() }
-        t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
+        t.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
         return GpuTexture(t, true, width)
     }
 
@@ -510,7 +510,7 @@ class GpuTextures(
         } ?: SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d).also { fresh ->
             sharedPool?.attachFilamentTopDownLevel0(id, d, fresh.duplicate().order(ByteOrder.nativeOrder()))
         }
-        t.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.RGBA, Texture.Type.UBYTE))
+        t.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
         if (levels > 1) t.generateMipmaps(engine)
         return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent, isPreviewMip = d.isPreviewMip)
     }
