@@ -3603,6 +3603,54 @@ class ViewerSession(
         }
     }
 
+    /** True when [item] (or its resolved `AT_LINK` target) is a classic/BoM clothing or body-part wearable. */
+    fun isWearableItem(item: InventoryItem, inv: InventoryState = _inventory.value): Boolean {
+        val effective = inv.effectiveAssetType(item)
+        return effective == 5 || effective == 13
+    }
+
+    /** True when [item] (or its resolved `AT_LINK` target) is a mandatory base body part (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
+    fun isBodyPartItem(item: InventoryItem, inv: InventoryState = _inventory.value): Boolean {
+        val effective = inv.effectiveAssetType(item)
+        if (effective == 13) return true
+        return resolveWearableSlot(item, inv)?.isBodyPart == true
+    }
+
+    /** Resolve the [WearableType] slot for [item] using live worn wearables, [inv] link resolution, or [resolveWearableType]. */
+    fun resolveWearableSlot(item: InventoryItem, inv: InventoryState = _inventory.value): WearableType? {
+        val targetId = inv.linkTargetId(item)
+        _wornWearables.value.entries.firstOrNull { it.value.itemId == targetId || it.value.itemId == item.id }?.key?.let {
+            return it
+        }
+        return inv.resolveWearableType(item) ?: resolveWearableType(item)
+    }
+
+    /**
+     * Take off a worn clothing/BoM wearable via `AgentIsNowWearing` or detach a worn attachment.
+     * Refuses to remove mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`).
+     */
+    fun takeOffOrDetachItem(item: InventoryItem): Boolean {
+        requireConnected()
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        val targetId = inv.linkTargetId(item)
+        if (isBodyPartItem(item, inv)) {
+            val slot = resolveWearableSlot(item, inv)
+            _notices.tryEmit(
+                ViewerNotice.Error("Cannot remove required body part (${slot?.label ?: resolved.name}) without a replacement"),
+            )
+            return false
+        }
+        if (isWearableItem(item, inv)) {
+            if (takeOffWearableItem(targetId)) return true
+            if (targetId != item.id && takeOffWearableItem(item.id)) return true
+            val slot = resolveWearableSlot(item, inv)
+            if (slot != null) return takeOffWearable(slot)
+            return false
+        }
+        return detachInventoryItem(targetId)
+    }
+
     /** Request the simulator's authoritative worn wearables list (`AgentWearablesRequest`, Low 381). */
     fun requestAgentWearables() {
         requireConnected()
@@ -3893,14 +3941,20 @@ class ViewerSession(
             runCatching { fetchInventoryFolder(cofId) }
         }
 
-        val folderItems = _inventory.value.items[folderId].orEmpty().map { resolveLinkedItem(it) }
+        val inv = _inventory.value
+        val rawFolderItems = inv.items[folderId].orEmpty()
         val wearableItems = mutableListOf<Pair<WearableType, InventoryItem>>()
         val attachmentItems = mutableListOf<InventoryItem>()
-        for (item in folderItems) {
-            val slot = resolveWearableType(item)
+        for (rawItem in rawFolderItems) {
+            if (rawItem.assetType == AT_LINK_FOLDER) continue
+            val resolved = inv.resolveItem(rawItem)
+            val targetId = inv.linkTargetId(rawItem)
+            val slot = resolveWearableSlot(rawItem, inv)
+            val effectiveType = inv.effectiveAssetType(rawItem)
+            val unwrapped = resolved.copy(id = targetId, assetType = effectiveType)
             when {
-                slot != null -> wearableItems += slot to item
-                item.assetType == 6 || item.assetType == 49 -> attachmentItems += item
+                slot != null -> wearableItems += slot to unwrapped
+                effectiveType == 6 || effectiveType == 49 -> attachmentItems += unwrapped
             }
         }
 
@@ -3916,16 +3970,19 @@ class ViewerSession(
                 }
             }
             if (cofId != null) {
-                val existingCof = _inventory.value.items[cofId].orEmpty()
+                val incomingTargetIds = (wearableItems.map { it.second.id } + attachmentItems.map { it.id }).toSet()
+                val existingCof = inv.items[cofId].orEmpty()
                 val staleLinkIds = mutableListOf<UUID>()
                 for (cofEntry in existingCof) {
-                    val resolvedCof = resolveLinkedItem(cofEntry)
-                    val cofSlot = resolveWearableType(resolvedCof)
+                    val cofTargetId = inv.linkTargetId(cofEntry)
+                    if (cofEntry.assetType != AT_LINK_FOLDER && cofTargetId in incomingTargetIds) continue
+                    val cofSlot = resolveWearableSlot(cofEntry, inv)
+                    val cofEffectiveType = inv.effectiveAssetType(cofEntry)
                     when {
                         cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
                         cofSlot != null && !cofSlot.isBodyPart -> staleLinkIds += cofEntry.id
-                        resolvedCof.assetType == 6 || resolvedCof.assetType == 49 -> {
-                            detachInventoryItem(resolvedCof.id)
+                        cofEffectiveType == 6 || cofEffectiveType == 49 -> {
+                            detachInventoryItem(cofTargetId)
                             staleLinkIds += cofEntry.id
                         }
                     }
@@ -3961,7 +4018,7 @@ class ViewerSession(
         }
 
         for (att in attachmentItems) {
-            attachInventoryItem(att, 0)
+            attachInventoryItem(att, 0x80)
         }
 
         val folder = _inventory.value.folders[folderId]
@@ -4081,9 +4138,12 @@ class ViewerSession(
      */
     fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0): Boolean {
         requireConnected()
-        val resolved = resolveLinkedItem(item)
-        if (resolved.assetType == 5 || resolved.assetType == 13) {
-            return wearItem(resolved)
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        val targetId = inv.linkTargetId(item)
+        val effectiveType = inv.effectiveAssetType(item)
+        if (effectiveType == 5 || effectiveType == 13) {
+            return wearItem(resolved.copy(id = targetId, assetType = effectiveType))
         }
         if (!rlva.canAddOutfit()) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
@@ -4093,7 +4153,7 @@ class ViewerSession(
             Messages.rezSingleAttachmentFromInv(
                 agentId = agentId,
                 sessionId = sessionId,
-                itemId = resolved.id,
+                itemId = targetId,
                 ownerId = agentId,
                 attachmentPt = attachmentPt,
                 name = resolved.name,
@@ -5436,20 +5496,24 @@ class ViewerSession(
             runCatching { fetchInventoryFolder(cofId) }
         }
         val newFolderId = createInventoryFolderAsync(parentId, cleanName)
-        val wornItems = if (cofId != null) _inventory.value.items[cofId].orEmpty() else emptyList()
+        val inv = _inventory.value
+        val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
         val c = circuit!!
         for (item in wornItems) {
-            val linkInvType = if (item.assetType == 5 || item.assetType == 13) 18 else item.invType
+            val resolved = inv.resolveItem(item)
+            val targetId = inv.linkTargetId(item)
+            val effectiveType = inv.effectiveAssetType(item)
+            val linkInvType = if (effectiveType == 5 || effectiveType == 13) 18 else resolved.invType
             c.send(
                 Messages.linkInventoryItem(
                     agentId = agentId,
                     sessionId = sessionId,
                     folderId = newFolderId,
-                    oldItemId = item.id,
-                    assetType = 24, // AT_LINK
+                    oldItemId = targetId,
+                    assetType = if (item.assetType == AT_LINK_FOLDER) AT_LINK_FOLDER else 24,
                     invType = linkInvType,
-                    name = item.name,
-                    description = item.description,
+                    name = resolved.name.ifBlank { item.name },
+                    description = resolved.description.ifBlank { item.description },
                 ),
             )
         }
@@ -6390,6 +6454,7 @@ class ViewerSession(
     private fun recordDepartureForHistory() {
         val snap = currentLocationSnapshot() ?: return
         _teleportHistory.update { st ->
+            val mergedRecent = TeleportHistoryFilter.mergeRecent(listOf(snap), st.recentLocations)
             val last = st.backStack.lastOrNull()
             if (last != null &&
                 last.regionHandle == snap.regionHandle &&
@@ -6397,11 +6462,15 @@ class ViewerSession(
                 kotlin.math.abs(last.y - snap.y) < 1f &&
                 kotlin.math.abs(last.z - snap.z) < 1f
             ) {
-                st.copy(forwardStack = emptyList())
+                st.copy(
+                    forwardStack = emptyList(),
+                    recentLocations = mergedRecent,
+                )
             } else {
                 st.copy(
                     backStack = (st.backStack + snap).takeLast(32),
                     forwardStack = emptyList(),
+                    recentLocations = mergedRecent,
                 )
             }
         }
@@ -6569,6 +6638,24 @@ class ViewerSession(
             z = target.z,
             destinationLabel = "${target.regionName} (${target.x.toInt()}, ${target.y.toInt()}, ${target.z.toInt()})",
             recordHistory = false,
+        )
+    }
+
+    /** Teleport directly to a [TeleportHistoryEntry] from recent history when its region handle is known. */
+    fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
+        requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        if (entry.regionHandle == 0L) return false
+        return teleportByRegionHandle(
+            regionHandle = entry.regionHandle,
+            x = entry.x,
+            y = entry.y,
+            z = entry.z,
+            destinationLabel = entry.displayLabel,
+            recordHistory = true,
         )
     }
 
