@@ -2,8 +2,8 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.viewer.world.NativeBufferPool
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -24,6 +24,7 @@ data class SharedTextureStreamerStats(
     val queuedCount: Int,
     val activeCount: Int,
     val readyForGpuCount: Int,
+    val readyForGpuBytes: Long,
     val asyncStreamsCompleted: Long,
     val asyncPrefetchesCompleted: Long,
     val failedStreams: Long,
@@ -59,12 +60,20 @@ class SharedTextureStreamer internal constructor(
 
     private val pendingQueue = PriorityTextureLoadQueue()
     private val readyForGpuQueue = PriorityTextureLoadQueue()
+    private val readyBytesLock = Any()
+    private val readyEntryBytes = HashMap<UUID, Long>()
+    private var _readyForGpuBytes: Long = 0L
+    @Volatile var maxReadyForGpuBytes: Long = DEFAULT_MAX_READY_FOR_GPU_BYTES
     private val tracks = ConcurrentHashMap<UUID, StreamTrack>()
     private val activeIds = ConcurrentHashMap.newKeySet<UUID>()
 
     private val completedStreams = AtomicLong(0L)
     private val completedPrefetches = AtomicLong(0L)
     private val failedCount = AtomicLong(0L)
+
+    /** Current bytes of unread decoded textures waiting in [readyForGpuQueue]. */
+    val readyForGpuBytes: Long
+        get() = synchronized(readyBytesLock) { _readyForGpuBytes }
 
     @Volatile
     var onTexturePooled: ((UUID, SharedTextureEntry) -> Unit)? = null
@@ -91,11 +100,15 @@ class SharedTextureStreamer internal constructor(
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
         var currentPooled = pool.peekTexture(id)
         if (currentPooled != null && !currentPooled.data.isPreviewMip && currentPooled.data.targetMaxDimension >= safeTarget) {
-            if (prepareTopDownSlab && currentPooled.filamentTopDownLevel0 == null) {
-                scheduleTopDownPreparation(id, currentPooled.data)
-            }
             if (enqueueGpuUploadIfPooled) {
-                readyForGpuQueue.enqueue(id, priorityTier, safeDistSq, currentPooled.data.targetMaxDimension, highPriority)
+                enqueueReadyForGpuBounded(
+                    id = id,
+                    priorityTier = priorityTier,
+                    distanceSq = safeDistSq,
+                    targetMaxDimension = currentPooled.data.targetMaxDimension,
+                    highPriority = highPriority,
+                    entryBytes = currentPooled.totalBytes,
+                )
             }
             tracks[id]?.status = TextureStreamState.POOLED_FULL
             return pool.getTexture(id)
@@ -104,30 +117,49 @@ class SharedTextureStreamer internal constructor(
         // Non-blocking check if fetcher already finished decoding in memory.
         val alreadyFull = fetcher.peek(id)
         if (alreadyFull != null && !alreadyFull.isPreviewMip && alreadyFull.targetMaxDimension >= safeTarget) {
-            val topDown = if (prepareTopDownSlab) createFilamentTopDownLevel0Buffer(alreadyFull) else null
-            val stored = pool.putTexture(id, alreadyFull, topDown)
+            val stored = pool.putTexture(id, alreadyFull)
             if (pool.peekTexture(id)?.data === alreadyFull) {
                 fetcher.release(id)
             }
             tracks[id]?.status = TextureStreamState.POOLED_FULL
             if (enqueueGpuUploadIfPooled) {
-                readyForGpuQueue.enqueue(id, priorityTier, safeDistSq, alreadyFull.targetMaxDimension, highPriority)
+                enqueueReadyForGpuBounded(
+                    id = id,
+                    priorityTier = priorityTier,
+                    distanceSq = safeDistSq,
+                    targetMaxDimension = alreadyFull.targetMaxDimension,
+                    highPriority = highPriority,
+                    entryBytes = stored.totalBytes,
+                )
             }
             completedStreams.incrementAndGet()
             return stored
         }
 
         if (currentPooled != null && enqueueGpuUploadIfPooled) {
-            readyForGpuQueue.enqueue(id, priorityTier, safeDistSq, currentPooled.data.targetMaxDimension, highPriority)
+            enqueueReadyForGpuBounded(
+                id = id,
+                priorityTier = priorityTier,
+                distanceSq = safeDistSq,
+                targetMaxDimension = currentPooled.data.targetMaxDimension,
+                highPriority = highPriority,
+                entryBytes = currentPooled.totalBytes,
+            )
         } else if (currentPooled == null) {
             fetcher.peekMip(id)?.let { mip ->
-                val mipTopDown = if (prepareTopDownSlab) createFilamentTopDownLevel0Buffer(mip) else null
-                val storedMip = pool.putTexture(id, mip, mipTopDown)
+                val storedMip = pool.putTexture(id, mip)
                 if (pool.peekTexture(id)?.data === mip) {
                     fetcher.releaseMip(id)
                 }
                 if (enqueueGpuUploadIfPooled) {
-                    readyForGpuQueue.enqueue(id, priorityTier, safeDistSq, mip.targetMaxDimension, highPriority)
+                    enqueueReadyForGpuBounded(
+                        id = id,
+                        priorityTier = priorityTier,
+                        distanceSq = safeDistSq,
+                        targetMaxDimension = mip.targetMaxDimension,
+                        highPriority = highPriority,
+                        entryBytes = storedMip.totalBytes,
+                    )
                 }
                 currentPooled = storedMip
             }
@@ -222,8 +254,10 @@ class SharedTextureStreamer internal constructor(
         prepareTopDownSlab: Boolean = false,
     ): Int {
         if (maxDispatches <= 0) return 0
+        if (readyForGpuBytes >= maxReadyForGpuBytes) return 0
         var dispatched = 0
         while (dispatched < maxDispatches) {
+            if (readyForGpuBytes >= maxReadyForGpuBytes) break
             val req = pendingQueue.pollNext() ?: break
             val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
             if (isPrefetchTier && activeIds.size >= maxConcurrentPrefetchActive) {
@@ -235,10 +269,14 @@ class SharedTextureStreamer internal constructor(
             val pooled = pool.peekTexture(req.id)
             if (pooled != null && !pooled.data.isPreviewMip && pooled.data.targetMaxDimension >= req.targetMaxDimension) {
                 track?.status = TextureStreamState.POOLED_FULL
-                if (wantTopDown && pooled.filamentTopDownLevel0 == null) {
-                    scheduleTopDownPreparation(req.id, pooled.data)
-                }
-                readyForGpuQueue.enqueue(req.id, req.priorityTier, req.distanceSq, pooled.data.targetMaxDimension, req.highPriority)
+                enqueueReadyForGpuBounded(
+                    id = req.id,
+                    priorityTier = req.priorityTier,
+                    distanceSq = req.distanceSq,
+                    targetMaxDimension = pooled.data.targetMaxDimension,
+                    highPriority = req.highPriority,
+                    entryBytes = pooled.totalBytes,
+                )
                 continue
             }
             if (isPrefetchTier && pooled != null) {
@@ -298,7 +336,14 @@ class SharedTextureStreamer internal constructor(
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
     ): Boolean {
         val entry = pool.peekTexture(id) ?: return false
-        readyForGpuQueue.enqueue(id, priorityTier, distanceSq, entry.data.targetMaxDimension, highPriority)
+        enqueueReadyForGpuBounded(
+            id = id,
+            priorityTier = priorityTier,
+            distanceSq = distanceSq,
+            targetMaxDimension = entry.data.targetMaxDimension,
+            highPriority = highPriority,
+            entryBytes = entry.totalBytes,
+        )
         return true
     }
 
@@ -323,33 +368,84 @@ class SharedTextureStreamer internal constructor(
         return uploaded
     }
 
-    fun pollNextReadyForGpu(maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_PREVIEW_MIP): PriorityTextureLoadQueue.Request? =
-        readyForGpuQueue.pollNext(maxPriorityTier)
+    fun pollNextReadyForGpu(maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_PREVIEW_MIP): PriorityTextureLoadQueue.Request? {
+        val req = readyForGpuQueue.pollNext(maxPriorityTier) ?: return null
+        untrackReadyBytes(req.id)
+        return req
+    }
 
     fun requeueReadyForGpu(req: PriorityTextureLoadQueue.Request) {
-        readyForGpuQueue.enqueue(
+        val entryBytes = pool.peekTexture(req.id)?.totalBytes ?: 0L
+        enqueueReadyForGpuBounded(
             id = req.id,
             priorityTier = req.priorityTier,
             distanceSq = req.distanceSq,
             targetMaxDimension = req.targetMaxDimension,
             highPriority = req.highPriority,
+            entryBytes = entryBytes,
         )
+    }
+
+    internal fun onTextureConsumed(id: UUID) {
+        readyForGpuQueue.remove(id)
+        untrackReadyBytes(id)
+        if (!activeIds.contains(id)) {
+            tracks.remove(id)
+        }
     }
 
     fun isVisibleTrack(id: UUID): Boolean = tracks[id]?.let { !it.isPrefetchOnly } ?: false
 
     fun peekReadyEntry(id: UUID): SharedTextureEntry? = pool.peekTexture(id)
 
+    private fun enqueueReadyForGpuBounded(
+        id: UUID,
+        priorityTier: Int,
+        distanceSq: Float,
+        targetMaxDimension: Int,
+        highPriority: Boolean,
+        entryBytes: Long,
+    ) {
+        val safeBytes = entryBytes.coerceAtLeast(0L)
+        val evictedIds = ArrayList<UUID>()
+        readyForGpuQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+        synchronized(readyBytesLock) {
+            val prev = readyEntryBytes.put(id, safeBytes) ?: 0L
+            _readyForGpuBytes = (_readyForGpuBytes - prev + safeBytes).coerceAtLeast(0L)
+            val cap = maxReadyForGpuBytes.coerceAtLeast(SharedRenderResourcePool.MIN_POOL_BYTES)
+            while (_readyForGpuBytes > cap) {
+                val victim = readyForGpuQueue.pollLowestPriority(excludeId = id) ?: break
+                val victimBytes = readyEntryBytes.remove(victim.id) ?: 0L
+                _readyForGpuBytes = (_readyForGpuBytes - victimBytes).coerceAtLeast(0L)
+                evictedIds += victim.id
+            }
+        }
+        for (victimId in evictedIds) {
+            pool.evictUnpinnedTexture(victimId)
+            if (!activeIds.contains(victimId)) {
+                tracks.remove(victimId)
+            }
+        }
+    }
+
+    private fun untrackReadyBytes(id: UUID) {
+        synchronized(readyBytesLock) {
+            val removed = readyEntryBytes.remove(id) ?: 0L
+            if (removed > 0L) {
+                _readyForGpuBytes = (_readyForGpuBytes - removed).coerceAtLeast(0L)
+            }
+        }
+    }
+
     private fun onDecodedReady(
         fetcher: TextureFetcher,
         req: PriorityTextureLoadQueue.Request,
         decoded: TextureData,
-        wantTopDown: Boolean,
+        @Suppress("UNUSED_PARAMETER") wantTopDown: Boolean,
         isPrefetch: Boolean,
     ) {
         submitOffThread {
-            val topDown = if (wantTopDown) createFilamentTopDownLevel0Buffer(decoded) else null
-            val stored = pool.putTexture(req.id, decoded, topDown)
+            val stored = pool.putTexture(req.id, decoded)
             if (pool.peekTexture(req.id)?.data === decoded) {
                 if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
             }
@@ -372,12 +468,13 @@ class SharedTextureStreamer internal constructor(
             val effectiveTier = currentTrack?.priorityTier ?: req.priorityTier
             val effectiveDistSq = currentTrack?.distanceSq ?: req.distanceSq
             val effectiveHighPrio = currentTrack?.highPriority ?: req.highPriority
-            readyForGpuQueue.enqueue(
+            enqueueReadyForGpuBounded(
                 id = req.id,
                 priorityTier = effectiveTier,
                 distanceSq = effectiveDistSq,
                 targetMaxDimension = decoded.targetMaxDimension,
                 highPriority = effectiveHighPrio,
+                entryBytes = stored.totalBytes,
             )
             onTexturePooled?.invoke(req.id, stored)
         }
@@ -387,15 +484,6 @@ class SharedTextureStreamer internal constructor(
         activeIds.remove(id)
         tracks[id]?.status = TextureStreamState.FAILED
         failedCount.incrementAndGet()
-    }
-
-    private fun scheduleTopDownPreparation(id: UUID, data: TextureData) {
-        submitOffThread {
-            val existing = pool.peekTexture(id) ?: return@submitOffThread
-            if (existing.data !== data || existing.filamentTopDownLevel0 != null) return@submitOffThread
-            val buf = createFilamentTopDownLevel0Buffer(data)
-            pool.attachFilamentTopDownLevel0(id, data, buf)
-        }
     }
 
     private fun submitOffThread(task: () -> Unit) {
@@ -413,6 +501,10 @@ class SharedTextureStreamer internal constructor(
     fun clear() {
         pendingQueue.clear()
         readyForGpuQueue.clear()
+        synchronized(readyBytesLock) {
+            readyEntryBytes.clear()
+            _readyForGpuBytes = 0L
+        }
         tracks.clear()
         activeIds.clear()
     }
@@ -428,6 +520,7 @@ class SharedTextureStreamer internal constructor(
         queuedCount = pendingQueue.pendingCount,
         activeCount = activeIds.size,
         readyForGpuCount = readyForGpuQueue.pendingCount,
+        readyForGpuBytes = readyForGpuBytes,
         asyncStreamsCompleted = completedStreams.get(),
         asyncPrefetchesCompleted = completedPrefetches.get(),
         failedStreams = failedCount.get(),
@@ -436,14 +529,21 @@ class SharedTextureStreamer internal constructor(
     companion object {
         const val DEFAULT_MAX_DISPATCHES = 16
         const val DEFAULT_MAX_CONCURRENT_PREFETCH_ACTIVE = 6
+        const val DEFAULT_MAX_READY_FOR_GPU_BYTES = 32L * 1024L * 1024L
 
         /**
-         * Build a direct native-order top-row-first RGBA8 level-0 buffer for Filament from a
-         * bottom-up decoded [TextureData]. Safe to call from background streaming threads.
+         * Borrow a direct native-order staging slab from [stagingPool] and populate it with
+         * top-row-first RGBA8 level-0 pixels for Filament from a bottom-up decoded [TextureData].
+         *
+         * Callers MUST return the returned buffer to [stagingPool] inside Filament's
+         * `PixelBufferDescriptor` completion callback (never synchronously after `setImage`).
          */
-        fun createFilamentTopDownLevel0Buffer(d: TextureData): ByteBuffer {
+        fun createFilamentTopDownLevel0Buffer(
+            d: TextureData,
+            stagingPool: NativeBufferPool,
+        ): ByteBuffer {
             val base = d.levels[0]
-            val buf = ByteBuffer.allocateDirect(base.size).order(ByteOrder.nativeOrder())
+            val buf = stagingPool.acquire(base.size)
             val rowBytes = d.width * 4
             if (d.height > 1 && base.size == rowBytes * d.height) {
                 for (y in d.height - 1 downTo 0) {

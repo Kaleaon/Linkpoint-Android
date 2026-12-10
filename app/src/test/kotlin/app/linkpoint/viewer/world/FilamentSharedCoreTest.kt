@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
@@ -12,8 +13,10 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -387,5 +390,62 @@ class FilamentSharedCoreTest {
         assertTrue("WorldScreen must sync keepWorldSceneInBackground into backgroundWarmupEnabled", worldScreen.contains("backgroundWarmupEnabled"))
         assertTrue("WorldScreen must forward sharedRenderPool across swaps", worldScreen.contains("sharedResourcePool = host.sharedRenderPool"))
         assertTrue("GraphicsSettingsSection must display live GPU/fallback status card", graphics.contains("settings_render_engine_status"))
+    }
+
+    @Test
+    fun gpuTexturesTopDownPixelBufferDescriptorFlipsRowsAndRecyclesSlabViaCallback() {
+        val pool = SharedRenderResourcePool()
+        // 2x2 RGBA8 bottom-up texture: row 0 (bottom) = 0x11, row 1 (top) = 0x22.
+        val row0 = ByteArray(8) { 0x11 }
+        val row1 = ByteArray(8) { 0x22 }
+        val bottomUp = row0 + row1
+        val tex = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = true,
+            levels = listOf(bottomUp),
+            isFullyTransparent = false,
+            isPreviewMip = false,
+        )
+
+        val descriptor1 = GpuTextures.createTopDownPixelBufferDescriptor(tex, pool.textureStagingPool)
+        val buf1 = descriptor1.storage as ByteBuffer
+        assertTrue("Staged top-down buffer must be direct", buf1.isDirect)
+        assertEquals(16, buf1.remaining())
+        // Top-row-first layout: row 1 (0x22) must appear before row 0 (0x11).
+        assertEquals(0x22.toByte(), buf1.get(0))
+        assertEquals(0x22.toByte(), buf1.get(7))
+        assertEquals(0x11.toByte(), buf1.get(8))
+        assertEquals(0x11.toByte(), buf1.get(15))
+
+        // Must NOT be returned synchronously before Filament finishes reading.
+        assertEquals(0, pool.textureStagingPool.pooledCount)
+        assertEquals(1L, pool.textureStagingPool.missCount)
+        assertEquals(0L, pool.textureStagingPool.hitCount)
+
+        // Executing the PixelBufferDescriptor completion callback recycles the slab.
+        assertNotNull(descriptor1.callback)
+        descriptor1.callback!!.run()
+        assertEquals(1, pool.textureStagingPool.pooledCount)
+
+        // Subsequent upload reuses the exact same pooled direct slab with zero new allocations.
+        val descriptor2 = GpuTextures.createTopDownPixelBufferDescriptor(tex, pool.textureStagingPool)
+        val buf2 = descriptor2.storage as ByteBuffer
+        assertSame("Subsequent upload must reuse recycled staging slab", buf1, buf2)
+        assertEquals(1L, pool.textureStagingPool.hitCount)
+        assertEquals(1L, pool.textureStagingPool.missCount)
+        descriptor2.callback!!.run()
+        assertEquals(1, pool.textureStagingPool.pooledCount)
+
+        // Verify post-upload eviction vs beginBackendSwapPin() retention on the same pool.
+        val texId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        pool.putTexture(texId, tex)
+        pool.beginBackendSwapPin()
+        assertFalse(pool.consumeAfterGpuUpload(texId))
+        assertNotNull(pool.peekTexture(texId))
+        pool.endBackendSwapPin()
+        assertTrue(pool.consumeAfterGpuUpload(texId))
+        assertNull(pool.peekTexture(texId))
+        assertEquals(0L, pool.texturePoolBytes)
     }
 }

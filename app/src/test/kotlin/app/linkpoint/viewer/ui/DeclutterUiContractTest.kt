@@ -51,6 +51,7 @@ class DeclutterUiContractTest {
         assertTrue("World HUD must preserve movement style toggle", world.contains("world_movement_style_toggle"))
         assertTrue("World HUD must gate compact Filament/GLES stats behind showRenderStats", world.contains("else if (showRenderStats)") && world.contains("world_render_stats_overlay"))
         assertTrue("World Tools drawer must expose Stats show/hide toggle chip", world.contains("world_stats_toggle_chip") && world.contains("setShowRenderStats"))
+        assertTrue("World Tools drawer must expose searchable recent teleport history dropdown", world.contains("world_tools_teleport_history_trigger") && world.contains("world_tools_teleport_history_search"))
     }
 
     @Test

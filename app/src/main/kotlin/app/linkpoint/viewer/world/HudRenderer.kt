@@ -101,14 +101,16 @@ class HudRenderer(
         hudCamera.setProjection(Camera.Projection.ORTHO, -aspect.toDouble(), aspect.toDouble(), -1.0, 1.0, 0.1, 10.0)
     }
 
-    /** Record all live [MaterialInstance] bindings held by displayed HUD prims. */
-    fun collectActiveMaterialInstances(out: MutableSet<MaterialInstance>, rm: RenderableManager) {
+    /** Record all live [MaterialInstance] native handles held by displayed HUD prims. */
+    fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
         if (destroyed) return
         for (d in members.values) {
             val ri = rm.getInstance(d.entity)
             if (ri == 0) continue
-            for (i in d.faces.indices) {
-                out.add(rm.getMaterialInstanceAt(ri, i))
+            val primCount = rm.getPrimitiveCount(ri)
+            for (i in 0 until primCount) {
+                val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                if (handle != 0L) out.add(handle)
             }
         }
     }
@@ -371,7 +373,12 @@ class HudRenderer(
         incomplete = false
         for (p in placements) {
             val faces = host.facesFor(p.obj, 0f) // distance 0: the closest (highest) mesh LOD
-            if (faces == null) { incomplete = true; continue } // mesh/sculpt still arriving; retried next sync
+            if (faces == null) {
+                val s = p.obj.sculpt
+                val failed = s != null && (if (s.kind == SculptKind.MESH) meshes.failure(s.assetId) != null else sculpts.failure(s.assetId) != null)
+                if (!failed) incomplete = true
+                continue
+            }
             val d = host.buildDrawn(p.obj, host.signature(p.obj), faces, hudScene, hud = true) ?: continue
             members[p.obj.localId] = d
             val m = Geometry.transform(
@@ -400,8 +407,13 @@ class HudRenderer(
     /** Per-face appearances indexed by face index (for the pick's ST transform). */
     private fun appearancesFor(o: SimObject, faces: List<MeshFace>): List<FaceAppearance?> {
         if (faces.isEmpty()) return emptyList()
-        val apps = arrayOfNulls<FaceAppearance>(faces.maxOf { it.faceIndex } + 1)
-        for (f in faces) apps[f.faceIndex] = o.textures?.face(f.faceIndex)
+        val maxIdx = faces.maxOf { it.faceIndex }.coerceAtLeast(0)
+        val apps = arrayOfNulls<FaceAppearance>(maxIdx + 1)
+        for (f in faces) {
+            if (f.faceIndex in apps.indices) {
+                apps[f.faceIndex] = o.textures?.face(f.faceIndex)
+            }
+        }
         return apps.toList()
     }
 
