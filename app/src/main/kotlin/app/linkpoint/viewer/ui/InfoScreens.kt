@@ -78,6 +78,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1929,7 +1930,7 @@ fun ObjectsScreen(host: ViewerHost) {
                     )
                 }
 
-                ListItem(
+                SafeListItem(
                     modifier = Modifier
                         .clickable(role = Role.Button) { detailsHit = hitForRow() }
                         .testTag("objects_row_${o.localId}"),
@@ -1944,9 +1945,13 @@ fun ObjectsScreen(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    trailingContent = {
+                    bottomContent = {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             OutlinedButton(
@@ -1960,7 +1965,11 @@ fun ObjectsScreen(host: ViewerHost) {
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("objects_touch_${o.localId}"),
                             ) {
-                                Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
+                                Text(
+                                    text = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             if (isSeated) {
                                 OutlinedButton(
@@ -1988,7 +1997,11 @@ fun ObjectsScreen(host: ViewerHost) {
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("objects_sit_${o.localId}"),
                                 ) {
-                                    Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit")
+                                    Text(
+                                        text = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
