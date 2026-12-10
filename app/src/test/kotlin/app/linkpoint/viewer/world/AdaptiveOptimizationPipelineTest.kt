@@ -455,9 +455,9 @@ class AdaptiveOptimizationPipelineTest {
         val worker = BackgroundFramePrepWorker("test-dispatch-bench")
         val pose = CameraPose(Vec3(128f, 128f, 25f), Vec3(129f, 128f, 25f), Vec3(0f, 0f, 1f), 60f)
         try {
-            // Warm up executor & lambdas.
-            repeat(5) { idx ->
-                worker.schedulePredictivePreload(
+            // Warm up executor, worker thread, and JIT before measuring dispatch latency.
+            repeat(50) { idx ->
+                val scheduled = worker.schedulePredictivePreload(
                     preloader = preloader,
                     pose = pose,
                     aspect = 1.6f,
@@ -468,12 +468,14 @@ class AdaptiveOptimizationPipelineTest {
                     nowMs = 1_000L + idx * 500L,
                     requestMip = { _, _ -> true },
                 )
+                assertTrue("Warm-up iteration $idx should schedule", scheduled)
+                assertTrue("Warm-up worker pass $idx should finish", worker.awaitPredictivePreloadIdleForTest(3_000L))
                 worker.drainQueuedPreloadIds()
             }
             val dispatchMs = DoubleArray(20)
             for (i in dispatchMs.indices) {
                 val t0 = System.nanoTime()
-                worker.schedulePredictivePreload(
+                val scheduled = worker.schedulePredictivePreload(
                     preloader = preloader,
                     pose = pose,
                     aspect = 1.6f,
@@ -486,6 +488,8 @@ class AdaptiveOptimizationPipelineTest {
                 )
                 worker.drainQueuedPreloadIds()
                 dispatchMs[i] = (System.nanoTime() - t0) / 1_000_000.0
+                assertTrue("Timed iteration $i should schedule a real submission", scheduled)
+                assertTrue("Worker pass $i should finish before next timed iteration", worker.awaitPredictivePreloadIdleForTest(3_000L))
             }
             dispatchMs.sort()
             val p95 = dispatchMs[(dispatchMs.size * 95) / 100 - 1]

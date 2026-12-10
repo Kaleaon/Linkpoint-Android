@@ -1722,6 +1722,10 @@ class GlesWorldRenderer(
     }
 
     private fun runPredictiveTexturePreload(tex: GlesTextureCache, nowNanos: Long) {
+        if (!predictiveTexturePreloadingEnabled) {
+            bgPrepWorker.clearQueuedPreloadIds()
+            return
+        }
         schedulePredictiveTexturePreloadAsync(tex, nowNanos)
         val newlyQueued = bgPrepWorker.drainQueuedPreloadIds()
         for (id in newlyQueued) {
@@ -1730,7 +1734,6 @@ class GlesWorldRenderer(
             }
             predictiveWarmQueue.addLast(id)
         }
-        if (!predictiveTexturePreloadingEnabled) return
         val streamerWarmed = tex.warmReadyPrefetches(2)
         val maxWarm = (2 - streamerWarmed).coerceAtLeast(0)
         var warmQueueWarmed = 0

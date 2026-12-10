@@ -195,13 +195,15 @@ class BackgroundFramePrepWorker(
                     if (sharedPool != null && textureFetcher != null) {
                         sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = prepareTopDownSlab)
                     }
-                    if (queued.isNotEmpty() && !closed) {
+                    if (queued.isNotEmpty() && !closed && preloader.enabled) {
                         synchronized(preloadQueueLock) {
-                            for (req in queued) {
-                                if (queuedPreloadIds.size >= MAX_QUEUED_PRELOAD_IDS) {
-                                    queuedPreloadIds.removeFirst()
+                            if (!closed && preloader.enabled) {
+                                for (req in queued) {
+                                    if (queuedPreloadIds.size >= MAX_QUEUED_PRELOAD_IDS) {
+                                        queuedPreloadIds.removeFirst()
+                                    }
+                                    queuedPreloadIds.addLast(req.textureId)
                                 }
-                                queuedPreloadIds.addLast(req.textureId)
                             }
                         }
                     }
@@ -248,6 +250,12 @@ class BackgroundFramePrepWorker(
         clearQueuedPreloadIds()
         executor.shutdownNow()
     }
+
+    internal fun awaitPredictivePreloadIdleForTest(timeoutMs: Long): Boolean =
+        runCatching {
+            executor.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
+            true
+        }.getOrDefault(false)
 
     internal fun awaitTerminationForTest(timeoutMs: Long): Boolean =
         executor.awaitTermination(timeoutMs, TimeUnit.MILLISECONDS)

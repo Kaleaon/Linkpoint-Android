@@ -1959,6 +1959,10 @@ class WorldRenderer(
      * preview mipmaps onto the GPU strictly on the UI thread when spare upload budget remains.
      */
     private fun runPredictiveTexturePreload(nowNanos: Long) {
+        if (!predictiveTexturePreloadingEnabled) {
+            bgPrepWorker.clearQueuedPreloadIds()
+            return
+        }
         schedulePredictiveTexturePreloadAsync(nowNanos)
         val newlyQueued = bgPrepWorker.drainQueuedPreloadIds()
         for (id in newlyQueued) {
@@ -1967,7 +1971,6 @@ class WorldRenderer(
             }
             predictiveWarmQueue.addLast(id)
         }
-        if (!predictiveTexturePreloadingEnabled) return
         val maxWarm = (2 - gpuTextures.warmReadyPrefetches(2)).coerceAtLeast(0)
         if (maxWarm <= 0 || predictiveWarmQueue.isEmpty()) return
         var warmed = 0
