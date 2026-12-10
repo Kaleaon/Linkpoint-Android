@@ -50,6 +50,19 @@ data class FilamentViewFogPlan(
 )
 
 /**
+ * Lightweight world-space axis-aligned bounding box (Z-up meters) used for water visibility
+ * frustum culling without allocating Filament Box instances or JNI state.
+ */
+data class WaterAabb(
+    val minX: Float,
+    val minY: Float,
+    val minZ: Float,
+    val maxX: Float,
+    val maxY: Float,
+    val maxZ: Float,
+)
+
+/**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
  * and reversed-Z sky-dome clipping invariants.
  */
@@ -257,6 +270,62 @@ object FilamentRenderPolicy {
             if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
         }
         return true
+    }
+
+    /** Half-thickness (meters) of the region-water slab tested against the camera frustum. */
+    const val REGION_WATER_SLAB_HALF_Z_METERS: Float = 0.5f
+
+    /** Margin above [waterHeight] within which water is always treated as visible to avoid underwater/surface flicker. */
+    const val WATER_SURFACE_GUARD_METERS: Float = 1.0f
+
+    /**
+     * Test whether the camera-centered region-water slab at [waterHeight] or any active custom
+     * water prim AABB in [waterPrimBounds] intersects the perspective view frustum clamped to
+     * [drawDistanceMeters].
+     *
+     * Always returns `true` when `pose.eye.z <= waterHeight + 1.0f` or [eyeInsideWaterPrim] is
+     * `true` so underwater upward refraction never flickers off.
+     */
+    fun isWaterVisibleInFrustum(
+        pose: CameraPose,
+        aspect: Float,
+        fovDegrees: Float,
+        drawDistanceMeters: Float,
+        waterHeight: Float,
+        waterPrimBounds: List<WaterAabb> = emptyList(),
+        eyeInsideWaterPrim: Boolean = false,
+        near: Float = 0.1f,
+    ): Boolean {
+        if (eyeInsideWaterPrim) return true
+        if (pose.eye.z <= waterHeight + WATER_SURFACE_GUARD_METERS) return true
+        val safeNear = near.coerceAtLeast(0.05f)
+        val far = drawDistanceMeters.coerceAtLeast(safeNear + 1f)
+        val culler = FrustumCuller.fromCamera(
+            pose = pose.copy(fovYDegrees = fovDegrees),
+            aspect = aspect.coerceAtLeast(0.2f),
+            near = safeNear,
+            far = far,
+        )
+        // Bound the region-water AABB horizontally to drawDistanceMeters around pose.eye rather
+        // than the raw [-1408, 1664] quad extents so elevated skyboxes accurately cull water.
+        if (culler.intersectsAabb(
+                minX = pose.eye.x - far,
+                minY = pose.eye.y - far,
+                minZ = waterHeight - REGION_WATER_SLAB_HALF_Z_METERS,
+                maxX = pose.eye.x + far,
+                maxY = pose.eye.y + far,
+                maxZ = waterHeight + REGION_WATER_SLAB_HALF_Z_METERS,
+            )
+        ) {
+            return true
+        }
+        for (i in waterPrimBounds.indices) {
+            val b = waterPrimBounds[i]
+            if (culler.intersectsAabb(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ)) {
+                return true
+            }
+        }
+        return false
     }
 
     // --- Tiered CSM Shadow Cascades & Adaptive Load Shedding ---

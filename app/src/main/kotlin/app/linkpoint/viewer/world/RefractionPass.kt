@@ -75,6 +75,10 @@ class RefractionPass(
         // and the HUD view (HudRenderer.kt:88): materials already output
         // display-ready colour.
         view.isPostProcessingEnabled = false
+        // Shadows OFF: the half-res refraction target only supplies behind-water
+        // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
+        // full directional CSM shadow-map passes on every frame for zero visual benefit.
+        view.isShadowingEnabled = false
     }
 
     /**

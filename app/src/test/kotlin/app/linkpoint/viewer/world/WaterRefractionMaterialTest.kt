@@ -268,4 +268,37 @@ class WaterRefractionMaterialTest {
         assertTrue("rebinds mono refraction target in doFrame after live pass render",
             r.contains("refractionPass.render(renderer)") && r.contains("bindWaterRefractionMap(refractionPass.texture)"))
     }
+
+    @Test fun refractionPassDisablesShadowing() {
+        val r = renderer("RefractionPass.kt")
+        assertTrue(
+            "refraction View disables shadow-map rendering",
+            r.contains("view.isShadowingEnabled = false"),
+        )
+    }
+
+    @Test fun worldRendererGatesRefractionPassOnFrustumVisibilityAndLowBudget() {
+        val r = renderer("WorldRenderer.kt")
+        assertTrue(
+            "WorldRenderer gates refraction pass on FilamentRenderPolicy.isWaterVisibleInFrustum",
+            r.contains("FilamentRenderPolicy.isWaterVisibleInFrustum("),
+        )
+        assertTrue(
+            "WorldRenderer passes activeWaterPrimBounds into water visibility check",
+            r.contains("waterPrimRenderer.activeWaterPrimBounds"),
+        )
+        assertTrue(
+            "WorldRenderer passes isEyeInsideAnyWaterPrim guardrail into water visibility check",
+            r.contains("waterPrimRenderer.isEyeInsideAnyWaterPrim"),
+        )
+        assertTrue(
+            "WorldRenderer falls back to analytic water during low-budget CONSERVE frames",
+            r.contains("AdaptiveFrameGovernor.BudgetTier.CONSERVE"),
+        )
+        assertTrue(
+            "WorldRenderer binds null refraction map when culled or in battery saver and restores refractionPass.texture when visible",
+            r.contains("bindWaterRefractionMap(null)") &&
+                r.contains("bindWaterRefractionMap(refractionPass.texture)"),
+        )
+    }
 }
