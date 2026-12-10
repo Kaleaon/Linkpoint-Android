@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Automatic crash, native-exit/ANR, coroutine, renderer, and user bug-reporting engine.
@@ -128,6 +129,11 @@ class AutoBugReporter(
         val attempted: Int,
         val sent: Int,
         val failed: Int,
+    )
+
+    data class SingleUploadResult(
+        val uploaded: Boolean,
+        val message: String,
     )
 
     private sealed class UploadOutcome {
@@ -558,102 +564,136 @@ class AutoBugReporter(
      */
     suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
 
-    private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = uploadMutex.withLock {
-        val endpoint = uploadEndpoint.value.trim()
-        if (!isValidEndpoint(endpoint)) {
-            _lastUploadSummary.value = "Configure a valid HTTPS reporting endpoint first."
-            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+    private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(Dispatchers.IO) {
+        uploadMutex.withLock {
+            val endpoint = uploadEndpoint.value.trim()
+            if (!isValidEndpoint(endpoint)) {
+                _lastUploadSummary.value = "Configure a valid HTTPS reporting endpoint first."
+                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+            }
+            if (appKey.isBlank()) {
+                _lastUploadSummary.value = "Ingest key not configured; reports remain safely queued on device."
+                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+            }
+            if (!isManual && authRejectedDuringSession) {
+                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+            }
+            if (!isManual && !networkOnlineProvider() && !isLoopbackEndpoint(endpoint)) {
+                _lastUploadSummary.value = "Offline — pending bug reports queued until connectivity returns."
+                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+            }
+            val currentVersion = currentAppVersionLabel()
+            val pending = _reports.value.filter { r ->
+                r.status == BugReportStatus.PENDING ||
+                    (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
+            }
+            if (pending.isEmpty()) {
+                _lastUploadSummary.value = "All captured reports have already been sent."
+                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
+            }
+            _uploadingReports.value = true
+            var sent = 0
+            var failed = 0
+            var haltedOnAuth = false
+            try {
+                for (index in pending.indices) {
+                    val report = pending[index]
+                    when (uploadSingleReport(report, endpoint)) {
+                        UploadOutcome.Sent -> {
+                            sent++
+                            authRejectedDuringSession = false
+                        }
+                        UploadOutcome.AuthRejected -> {
+                            authRejectedDuringSession = true
+                            haltedOnAuth = true
+                            failed += (pending.size - index)
+                            break
+                        }
+                        UploadOutcome.DroppedTooLarge,
+                        UploadOutcome.SecretRejected,
+                        is UploadOutcome.TransientFailure -> {
+                            failed++
+                        }
+                    }
+                }
+                val summary = when {
+                    haltedOnAuth -> "Bug reporting key rejected (HTTP 401); reports remain queued."
+                    failed == 0 -> "Sent $sent bug report(s) to reporting endpoint."
+                    sent == 0 -> "Failed to send $failed bug report(s); queued to retry."
+                    else -> "Sent $sent report(s); $failed remain queued."
+                }
+                _lastUploadSummary.value = summary
+                Log.i(TAG, summary)
+                return@withLock UploadBatchResult(attempted = pending.size, sent = sent, failed = failed)
+            } finally {
+                _uploadingReports.value = false
+            }
         }
-        if (appKey.isBlank()) {
-            _lastUploadSummary.value = "Ingest key not configured; reports remain safely queued on device."
-            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-        }
-        if (!isManual && authRejectedDuringSession) {
-            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-        }
-        if (!isManual && !networkOnlineProvider() && !isLoopbackEndpoint(endpoint)) {
-            _lastUploadSummary.value = "Offline — pending bug reports queued until connectivity returns."
-            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-        }
-        val currentVersion = currentAppVersionLabel()
-        val pending = _reports.value.filter { r ->
-            r.status == BugReportStatus.PENDING ||
-                (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
-        }
-        if (pending.isEmpty()) {
-            _lastUploadSummary.value = "All captured reports have already been sent."
-            return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-        }
-        _uploadingReports.value = true
-        var sent = 0
-        var failed = 0
-        var haltedOnAuth = false
-        try {
-            for (index in pending.indices) {
-                val report = pending[index]
-                when (uploadSingleReport(report, endpoint)) {
+    }
+
+    /**
+     * Explicitly sends a single captured bug report (of any severity or status, including reports
+     * already opened on GitHub) to the configured reporting endpoint on [Dispatchers.IO].
+     */
+    suspend fun uploadReportByIdNow(reportId: String): SingleUploadResult = withContext(Dispatchers.IO) {
+        uploadMutex.withLock {
+            val endpoint = uploadEndpoint.value.trim()
+            if (!isValidEndpoint(endpoint)) {
+                val msg = "Configure a valid HTTPS reporting endpoint first."
+                _lastUploadSummary.value = msg
+                return@withLock SingleUploadResult(uploaded = false, message = msg)
+            }
+            if (appKey.isBlank()) {
+                val msg = "Endpoint ingest key not configured; report remains queued on device."
+                _lastUploadSummary.value = msg
+                return@withLock SingleUploadResult(uploaded = false, message = msg)
+            }
+            val report = _reports.value.firstOrNull { it.id == reportId }
+            if (report == null) {
+                val msg = "Bug report is no longer available on device."
+                _lastUploadSummary.value = msg
+                return@withLock SingleUploadResult(uploaded = false, message = msg)
+            }
+            _uploadingReports.value = true
+            try {
+                when (val outcome = uploadSingleReport(report, endpoint)) {
                     UploadOutcome.Sent -> {
-                        sent++
                         authRejectedDuringSession = false
+                        val msg = "Sent report ${report.fingerprint} to reporting endpoint."
+                        _lastUploadSummary.value = msg
+                        SingleUploadResult(uploaded = true, message = msg)
                     }
                     UploadOutcome.AuthRejected -> {
                         authRejectedDuringSession = true
-                        haltedOnAuth = true
-                        failed += (pending.size - index)
-                        break
+                        val msg = "Bug reporting key rejected (HTTP 401); report remains queued."
+                        _lastUploadSummary.value = msg
+                        SingleUploadResult(uploaded = false, message = msg)
                     }
-                    UploadOutcome.DroppedTooLarge,
-                    UploadOutcome.SecretRejected,
+                    UploadOutcome.SecretRejected -> {
+                        val msg = "Server rejected report ${report.fingerprint} (HTTP 422 secret check); will not retry as-is."
+                        _lastUploadSummary.value = msg
+                        SingleUploadResult(uploaded = false, message = msg)
+                    }
+                    UploadOutcome.DroppedTooLarge -> {
+                        val msg = "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation)."
+                        _lastUploadSummary.value = msg
+                        SingleUploadResult(uploaded = false, message = msg)
+                    }
                     is UploadOutcome.TransientFailure -> {
-                        failed++
+                        val msg = "Upload failed for report ${report.fingerprint} (${outcome.error})."
+                        _lastUploadSummary.value = msg
+                        SingleUploadResult(uploaded = false, message = msg)
                     }
                 }
+            } finally {
+                _uploadingReports.value = false
             }
-            val summary = when {
-                haltedOnAuth -> "Bug reporting key rejected (HTTP 401); reports remain queued."
-                failed == 0 -> "Sent $sent bug report(s) to reporting endpoint."
-                sent == 0 -> "Failed to send $failed bug report(s); queued to retry."
-                else -> "Sent $sent report(s); $failed remain queued."
-            }
-            _lastUploadSummary.value = summary
-            Log.i(TAG, summary)
-            return@withLock UploadBatchResult(attempted = pending.size, sent = sent, failed = failed)
-        } finally {
-            _uploadingReports.value = false
         }
     }
 
     fun uploadReportNow(reportId: String) {
-        val endpoint = uploadEndpoint.value.trim()
-        if (!isValidEndpoint(endpoint) || appKey.isBlank()) return
         scope.launch {
-            uploadMutex.withLock {
-                val report = _reports.value.firstOrNull { it.id == reportId } ?: return@withLock
-                _uploadingReports.value = true
-                try {
-                    when (val outcome = uploadSingleReport(report, endpoint)) {
-                        UploadOutcome.Sent -> {
-                            authRejectedDuringSession = false
-                            _lastUploadSummary.value = "Sent report ${report.fingerprint} to reporting endpoint."
-                        }
-                        UploadOutcome.AuthRejected -> {
-                            authRejectedDuringSession = true
-                            _lastUploadSummary.value = "Bug reporting key rejected (HTTP 401); report remains queued."
-                        }
-                        UploadOutcome.SecretRejected -> {
-                            _lastUploadSummary.value = "Server rejected report ${report.fingerprint} (HTTP 422 secret check); will not retry as-is."
-                        }
-                        UploadOutcome.DroppedTooLarge -> {
-                            _lastUploadSummary.value = "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation)."
-                        }
-                        is UploadOutcome.TransientFailure -> {
-                            _lastUploadSummary.value = "Upload failed for report ${report.fingerprint} (${outcome.error})."
-                        }
-                    }
-                } finally {
-                    _uploadingReports.value = false
-                }
-            }
+            uploadReportByIdNow(reportId)
         }
     }
 

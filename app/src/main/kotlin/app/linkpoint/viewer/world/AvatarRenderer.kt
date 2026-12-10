@@ -64,6 +64,17 @@ internal class AvatarRenderer(
      * loaded rigged attachments and Animesh objects. Marks affected states dirty so the next
      * pose step immediately updates affected skeletons.
      */
+    /** Live local-avatar bone rotation overrides from the Avatar Poser Studio. */
+    @Volatile var selfPoserOverrides: Map<String, Quat> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                for (st in states.values) {
+                    st.overridesDirty = true
+                }
+            }
+        }
+
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
         animeshSkins: Map<Long, LlMesh.MeshSkin>,
@@ -254,6 +265,7 @@ internal class AvatarRenderer(
                 baseRotations = AvatarRig.proceduralLocalRotations(motion, 0f),
             )
             val overrides = avatarJointOverrides[o.localId].orEmpty()
+            val poser = if (isSelf) selfPoserOverrides else emptyMap()
             val pose = AvatarRig.computePose(
                 avatarScaleZ = o.scale.z,
                 hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -262,6 +274,7 @@ internal class AvatarRenderer(
                 blendedPose = blended,
                 shapeMorph = morph,
                 jointPosOverrides = overrides,
+                poserOverrides = poser,
             )
             states[o.localId] = AvatarState(
                 localId = o.localId,
@@ -335,6 +348,7 @@ internal class AvatarRenderer(
                     existing.phaseSeconds,
                     baseRotations = AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds),
                 )
+                val poser = if (isSelf) selfPoserOverrides else emptyMap()
                 existing.pose = AvatarRig.computePose(
                     avatarScaleZ = o.scale.z,
                     hoverZ = appState?.hoverHeight?.z ?: 0f,
@@ -343,6 +357,7 @@ internal class AvatarRenderer(
                     blendedPose = blended,
                     shapeMorph = existing.shapeMorph,
                     jointPosOverrides = existing.jointPosOverrides,
+                    poserOverrides = poser,
                 )
                 existing.poseRevision++
                 existing.lastSkinNanos = nowNanos

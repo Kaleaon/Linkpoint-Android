@@ -193,4 +193,24 @@ class FilamentAtmosphereMaterialsTest {
             assertEquals(splits[2], shadowOptions.cascadeSplitPositions[2], 1e-5f)
         }
     }
+
+    @Test
+    fun `mobile weather precipitation shader uses world-space transparent premultiplied blending and depth testing`() {
+        val parsed = MatFileParser.parse(readAssetMat("weather_precip.mat"))
+        assertEquals("weather_precip", parsed.name)
+        assertEquals("unlit", parsed.shadingModel)
+        assertEquals("transparent", parsed.blending)
+        assertTrue("weather_precip.mat must enable hardware depthCulling", parsed.depthCulling)
+        assertEquals("weather_precip.mat must disable depthWrite", false, parsed.depthWrite)
+        assertTrue(
+            "weather_precip.mat must premultiply RGB by finalAlpha for Filament transparent blending",
+            parsed.fragmentCode.contains("material.baseColor = vec4(litTint * finalAlpha, finalAlpha);"),
+        )
+        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        assertTrue(
+            "Materials.kt must load weather_precip via MobileMaterialCompiler.loadOrCompile",
+            materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\")"),
+        )
+    }
 }
+

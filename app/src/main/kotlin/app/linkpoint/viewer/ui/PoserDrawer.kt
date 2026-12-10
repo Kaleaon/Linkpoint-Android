@@ -1,0 +1,265 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.BoneRotationDeg
+import app.linkpoint.core.scene.PoseBoneGroup
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+
+/**
+ * Black Dragon–inspired **Avatar Poser Studio** drawer docked inside the 3D World viewport.
+ * Offers grouped body-region tabs, Pitch/Yaw/Roll joint sliders, L↔R mirroring, 4 built-in poses,
+ * and persistent custom user pose presets.
+ */
+@Composable
+fun PoserDrawer(
+    host: ViewerHost,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val poseState by host.avatarPoseState.collectAsState()
+    val customPresets by host.customPosePresets.collectAsState()
+
+    var selectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
+    var selectedBone by remember { mutableStateOf(selectedGroup.joints.first().boneName) }
+    var saveName by remember { mutableStateOf("") }
+
+    val activeJoint = selectedGroup.joints.firstOrNull { it.boneName == selectedBone } ?: selectedGroup.joints.first()
+    val currentRot = poseState.rotations[activeJoint.boneName] ?: BoneRotationDeg.ZERO
+
+    ThemedToolPanel(
+        title = "Avatar Poser Studio",
+        subtitle = if (poseState.enabled) "${poseState.activeBoneCount} bones active · Local preview" else "Live joint overrides & presets",
+        accentColor = cs.secondary,
+        onClose = onClose,
+        modifier = modifier.testTag("poser_drawer_panel"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedSwitchRow(
+                title = "Enable Local Poser",
+                summary = if (poseState.activeBoneCount > 0) "${poseState.activeBoneCount} bones posed locally" else "Overrides avatar joints for photography",
+                checked = poseState.enabled,
+                onCheckedChange = { host.setAvatarPoserEnabled(it) },
+                modifier = Modifier.testTag("poser_enable_switch"),
+            )
+
+            ThemedSwitchRow(
+                title = "Mirror Left ↔ Right",
+                summary = "Applies symmetric yaw/roll to paired limbs.",
+                checked = poseState.mirrorSymmetry,
+                onCheckedChange = { host.setAvatarPoserMirror(it) },
+                modifier = Modifier.testTag("poser_mirror_switch"),
+            )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Quick Pose Presets")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (preset in AvatarPoser.BUILT_IN_PRESETS) {
+                    FilterChip(
+                        selected = poseState.activePresetName == preset.name,
+                        onClick = { host.applyPosePreset(preset) },
+                        label = { Text(preset.name) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_preset_${preset.id}"),
+                    )
+                }
+            }
+
+            if (customPresets.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (preset in customPresets) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(
+                                selected = poseState.activePresetName == preset.name,
+                                onClick = { host.applyPosePreset(preset) },
+                                label = { Text(preset.name) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                            IconButton(
+                                onClick = { host.deleteCustomPosePreset(preset.id) },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete preset ${preset.name}", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Body Group & Joint")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (group in PoseBoneGroup.entries) {
+                    FilterChip(
+                        selected = selectedGroup == group,
+                        onClick = {
+                            selectedGroup = group
+                            selectedBone = group.joints.first().boneName
+                        },
+                        label = { Text(group.label) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_group_${group.name.lowercase()}"),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (joint in selectedGroup.joints) {
+                    FilterChip(
+                        selected = activeJoint.boneName == joint.boneName,
+                        onClick = { selectedBone = joint.boneName },
+                        label = { Text(joint.displayName) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_joint_${joint.boneName}"),
+                    )
+                }
+            }
+
+            ThemedLabeledSlider(
+                label = "${activeJoint.displayName} Pitch",
+                value = currentRot.pitchDeg,
+                onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
+                valueRange = -120f..120f,
+                unit = SliderValueUnit.DEGREES,
+                sliderModifier = Modifier.testTag("poser_pitch_slider"),
+            )
+            ThemedLabeledSlider(
+                label = "${activeJoint.displayName} Yaw",
+                value = currentRot.yawDeg,
+                onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
+                valueRange = -120f..120f,
+                unit = SliderValueUnit.DEGREES,
+                sliderModifier = Modifier.testTag("poser_yaw_slider"),
+            )
+            ThemedLabeledSlider(
+                label = "${activeJoint.displayName} Roll",
+                value = currentRot.rollDeg,
+                onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
+                valueRange = -120f..120f,
+                unit = SliderValueUnit.DEGREES,
+                sliderModifier = Modifier.testTag("poser_roll_slider"),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = "Reset Joint",
+                    icon = Icons.Filled.RestartAlt,
+                    onClick = { host.resetAvatarPoseBone(activeJoint.boneName) },
+                    modifier = Modifier.testTag("poser_reset_joint_button"),
+                )
+                ThemedHudChip(
+                    label = "Reset All",
+                    icon = Icons.Filled.RestartAlt,
+                    onClick = { host.resetAvatarPose() },
+                    modifier = Modifier.testTag("poser_reset_all_button"),
+                )
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = saveName,
+                    onValueChange = { saveName = it.take(32) },
+                    label = { Text("Save Pose Name") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("poser_save_name_input"),
+                )
+                OutlinedButton(
+                    onClick = {
+                        host.saveCurrentPosePreset(saveName)
+                        saveName = ""
+                    },
+                    enabled = saveName.isNotBlank() && poseState.rotations.isNotEmpty(),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_save_preset_button"),
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Save")
+                }
+            }
+        }
+    }
+}

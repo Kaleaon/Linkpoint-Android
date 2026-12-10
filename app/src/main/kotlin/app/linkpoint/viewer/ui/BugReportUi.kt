@@ -115,10 +115,12 @@ fun CrashDetectedDialog(
 ) {
     val crash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     val report = reportOverride ?: crash ?: return
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
+    val scope = rememberCoroutineScope()
     var notes by remember(report.id) { mutableStateOf(report.userNotes) }
     var showTrace by remember(report.id) { mutableStateOf(false) }
     var saveNotice by remember(report.id) { mutableStateOf<String?>(null) }
@@ -250,6 +252,38 @@ fun CrashDetectedDialog(
                 Spacer(Modifier.width(8.dp))
                 Text("Send bug report", fontWeight = FontWeight.SemiBold)
             }
+            if (AutoBugReporter.isValidEndpoint(endpoint)) {
+                Button(
+                    enabled = !uploadingReports,
+                    onClick = {
+                        if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
+                        scope.launch {
+                            val res = host.bugReporter.uploadReportByIdNow(report.id)
+                            saveNotice = res.message
+                            if (res.uploaded) {
+                                host.bugReporter.dismissCrashPrompt(report.id)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.secondary,
+                        contentColor = cs.onSecondary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = "Send crash report to reporting endpoint" }
+                        .testTag("crash_dialog_upload"),
+                ) {
+                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint",
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             OutlinedButton(
                 onClick = {
                     val res = host.bugReporter.saveReportToDownloads(
@@ -290,49 +324,22 @@ fun CrashDetectedDialog(
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            OutlinedButton(
+                onClick = {
+                    if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
+                    val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
+                    host.bugReporter.shareReport(ctx, latest)
+                    host.bugReporter.dismissCrashPrompt(report.id)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("crash_dialog_share"),
             ) {
-                OutlinedButton(
-                    onClick = {
-                        if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
-                        val latest = host.bugReporter.reports.value.firstOrNull { it.id == report.id } ?: report
-                        host.bugReporter.shareReport(ctx, latest)
-                        host.bugReporter.dismissCrashPrompt(report.id)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("crash_dialog_share"),
-                ) {
-                    Icon(Icons.Filled.Share, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Share")
-                }
-                if (AutoBugReporter.isValidEndpoint(endpoint)) {
-                    Button(
-                        onClick = {
-                            if (notes.isNotBlank()) host.bugReporter.updateUserNotes(report.id, notes)
-                            host.bugReporter.uploadReportNow(report.id)
-                            host.bugReporter.dismissCrashPrompt(report.id)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.secondary,
-                            contentColor = cs.onSecondary,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("crash_dialog_upload"),
-                    ) {
-                        Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Upload")
-                    }
-                }
+                Icon(Icons.Filled.Share, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Share")
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -379,6 +386,8 @@ fun PostCrashLoginBanner(
 ) {
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val allReports by host.bugReporter.reports.collectAsState()
+    val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     val crashReport = pendingCrash ?: remember(allReports) {
         allReports.firstOrNull {
             (it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR) &&
@@ -389,6 +398,7 @@ fun PostCrashLoginBanner(
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
+    val scope = rememberCoroutineScope()
     var saveNotice by remember(crashReport.id) { mutableStateOf<String?>(null) }
     var pendingSafExport by remember(crashReport.id) { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
     val createDocLauncher = rememberLauncherForActivityResult(
@@ -420,7 +430,7 @@ fun PostCrashLoginBanner(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "A sanitized crash report is ready. Send it to GitHub Issues, save it to Downloads, or inspect details.",
+            text = "A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.",
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -475,6 +485,34 @@ fun PostCrashLoginBanner(
                     .testTag("login_review_crash_button"),
             ) {
                 Text("Details")
+            }
+        }
+        if (AutoBugReporter.isValidEndpoint(endpoint)) {
+            Button(
+                enabled = !uploadingReports,
+                onClick = {
+                    scope.launch {
+                        val res = host.bugReporter.uploadReportByIdNow(crashReport.id)
+                        saveNotice = res.message
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.secondary,
+                    contentColor = cs.onSecondary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Send crash report to reporting endpoint" }
+                    .testTag("login_banner_send_endpoint_button"),
+            ) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint",
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         saveNotice?.let { msg ->
@@ -824,7 +862,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                 }
                 ThemedToolPanel(
                     title = "Report a Bug",
-                    subtitle = "Sends sanitized diagnostics, full 3D scene report, and snapshots to endpoint, GitHub, or Downloads",
+                    subtitle = "Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads",
                 ) {
                     OutlinedTextField(
                         value = manualTitle,
@@ -929,7 +967,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                     if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
                         Button(
                             enabled = !submittingManualReport && !uploadingReports &&
-                                (manualTitle.isNotBlank() || includeFull3dScene || (includeSnapshotAttachment && activeSnapshot != null)),
+                                (manualTitle.isNotBlank() || manualNotes.isNotBlank() || includeFull3dScene || (includeSnapshotAttachment && activeSnapshot != null)),
                             onClick = {
                                 if (submittingManualReport) return@Button
                                 submittingManualReport = true
@@ -945,7 +983,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                             snapshotOverride = pickedSnap,
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
-                                            "Manual Bug Report (${bundle.sceneObjectCount} scene objs)"
+                                            if (includeFull3dScene) {
+                                                "Manual Bug Report (${bundle.sceneObjectCount} scene objs)"
+                                            } else {
+                                                "Manual Bug Report (${notesSnap.take(48).ifBlank { "General" }})"
+                                            }
                                         }
                                         val created = host.bugReporter.captureEvent(
                                             severity = BugReportSeverity.USER_FEEDBACK,
@@ -961,15 +1003,10 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                             snapshotMimeType = bundle.snapshot?.mimeType,
                                             snapshotThumbnailDataUri = bundle.snapshot?.thumbnailDataUri,
                                         )
-                                        if (created != null && host.bugReporter.hasConfiguredAppKey) {
-                                            val batch = host.bugReporter.uploadPendingReportsNow()
-                                            statusNotice = if (batch.sent > 0) {
-                                                "Sent report (${bundle.sceneObjectCount} scene objs${if (bundle.snapshot != null) " + snapshot" else ""}) to endpoint."
-                                            } else {
-                                                "Report queued (${host.bugReporter.lastUploadSummary.value ?: "retry scheduled"})."
-                                            }
+                                        statusNotice = if (created != null) {
+                                            host.bugReporter.uploadReportByIdNow(created.id).message
                                         } else {
-                                            statusNotice = "Saved report locally (${bundle.sceneObjectCount} scene objs); endpoint key missing."
+                                            "Could not create bug report."
                                         }
                                         manualTitle = ""
                                         manualNotes = ""
@@ -983,7 +1020,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = "Send bug report with 3D scene and snapshot to reporting endpoint" }
+                                .semantics { contentDescription = "Send bug report to reporting endpoint" }
                                 .testTag("manual_bug_send_endpoint"),
                         ) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -1099,7 +1136,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         }
                         OutlinedButton(
                             enabled = !submittingManualReport &&
-                                (manualTitle.isNotBlank() || includeFull3dScene || (includeSnapshotAttachment && activeSnapshot != null)),
+                                (manualTitle.isNotBlank() || manualNotes.isNotBlank() || includeFull3dScene || (includeSnapshotAttachment && activeSnapshot != null)),
                             onClick = {
                                 if (submittingManualReport) return@OutlinedButton
                                 submittingManualReport = true
@@ -1115,7 +1152,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                             snapshotOverride = pickedSnap,
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
-                                            "Scene Snapshot (${bundle.sceneObjectCount} objs)"
+                                            if (includeFull3dScene) {
+                                                "Scene Snapshot (${bundle.sceneObjectCount} objs)"
+                                            } else {
+                                                "Bug Report (${notesSnap.take(40).ifBlank { "Saved" }})"
+                                            }
                                         }
                                         host.bugReporter.captureEvent(
                                             severity = BugReportSeverity.USER_FEEDBACK,
@@ -1134,7 +1175,11 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                                         manualTitle = ""
                                         manualNotes = ""
                                         pickedSnapshot = null
-                                        statusNotice = "Bug report saved with full diagnostics (${bundle.sceneObjectCount} scene objs${if (bundle.snapshot != null) " + snapshot" else ""})."
+                                        statusNotice = if (includeFull3dScene) {
+                                            "Bug report saved with full diagnostics (${bundle.sceneObjectCount} scene objs${if (bundle.snapshot != null) " + snapshot" else ""})."
+                                        } else {
+                                            "Bug report saved locally${if (bundle.snapshot != null) " with snapshot" else ""}."
+                                        }
                                     } finally {
                                         submittingManualReport = false
                                     }
@@ -1233,6 +1278,7 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         report = report,
                         expanded = expandedReportId == report.id,
                         canUpload = AutoBugReporter.isValidEndpoint(savedEndpoint),
+                        uploadingReports = uploadingReports,
                         snapshotBytesProvider = { host.bugReporter.readSnapshotBytes(report) },
                         onToggleExpand = {
                             expandedReportId = if (expandedReportId == report.id) null else report.id
@@ -1253,7 +1299,12 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                             host.bugReporter.copyReportToClipboard(ctx, report)
                             statusNotice = "Copied report ${report.fingerprint} to clipboard."
                         },
-                        onUpload = { host.bugReporter.uploadReportNow(report.id) },
+                        onUpload = {
+                            scope.launch {
+                                val res = host.bugReporter.uploadReportByIdNow(report.id)
+                                statusNotice = res.message
+                            }
+                        },
                         onDelete = { host.bugReporter.deleteReport(report.id) },
                     )
                 }
@@ -1267,6 +1318,7 @@ private fun BugReportCard(
     report: BugReport,
     expanded: Boolean,
     canUpload: Boolean,
+    uploadingReports: Boolean,
     snapshotBytesProvider: () -> ByteArray?,
     onToggleExpand: () -> Unit,
     onSendGitHub: () -> Unit,
@@ -1426,6 +1478,26 @@ private fun BugReportCard(
             Spacer(Modifier.width(8.dp))
             Text("Send bug report")
         }
+        if (canUpload) {
+            Button(
+                enabled = !uploadingReports,
+                onClick = onUpload,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.secondary,
+                    contentColor = cs.onSecondary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = "Send bug report ${report.title} to reporting endpoint" }
+                    .testTag("bug_card_send_endpoint_${report.fingerprint}"),
+            ) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1440,11 +1512,6 @@ private fun BugReportCard(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {
                 Text(if (expanded) "Hide Details" else "Details")
-            }
-            if (canUpload && report.status != BugReportStatus.SENT) {
-                IconButton(onClick = onUpload, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = "Upload report to reporting endpoint")
-                }
             }
             IconButton(
                 onClick = onSaveToDownloads,
@@ -1483,6 +1550,9 @@ fun MeshAssetIntegrityScannerPanel(
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
+    val scope = rememberCoroutineScope()
+    val savedEndpoint by host.bugReporter.uploadEndpoint.collectAsState()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     var includePrimsAndAvatar by remember { mutableStateOf(true) }
     var scanSummary by remember { mutableStateOf<SceneMeshScanSummary?>(null) }
     var filter by remember { mutableStateOf(MeshScanFilter.ALL) }
@@ -1674,6 +1744,39 @@ fun MeshAssetIntegrityScannerPanel(
                     Icon(Icons.Filled.BugReport, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Send Bug Report")
+                }
+            }
+            if (AutoBugReporter.isValidEndpoint(savedEndpoint)) {
+                Button(
+                    enabled = !uploadingReports,
+                    onClick = {
+                        val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
+                        val created = host.bugReporter.captureEvent(
+                            severity = BugReportSeverity.RENDERER_ERROR,
+                            title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
+                            message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
+                            details = md,
+                        )
+                        if (created != null) {
+                            scope.launch {
+                                val res = host.bugReporter.uploadReportByIdNow(created.id)
+                                onStatusNotice(res.message)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.secondary,
+                        contentColor = cs.onSecondary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = "Send 3D mesh diagnostic report to reporting endpoint" }
+                        .testTag("mesh_diag_send_endpoint_button"),
+                ) {
+                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
                 }
             }
         }

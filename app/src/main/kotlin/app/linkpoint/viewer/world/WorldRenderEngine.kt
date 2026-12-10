@@ -4,10 +4,14 @@ import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -72,6 +76,10 @@ interface WorldRenderEngine {
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
     var auroraSettings: AuroraRenderSettings
+    var weatherSettings: WeatherSettings
+    var cinematicLook: CinematicLookSettings
+    var avatarPoseState: AvatarPoseState
+    val latestWeatherFrame: WeatherFrame
 
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?

@@ -457,6 +457,7 @@ object AvatarRig {
         blendedPose: BlendedPose? = null,
         shapeMorph: AvatarShapeMorph? = null,
         jointPosOverrides: Map<String, Vec3> = emptyMap(),
+        poserOverrides: Map<String, Quat> = emptyMap(),
     ): AvatarPose {
         val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val hScale = clampedH / REST_HEIGHT
@@ -470,6 +471,14 @@ object AvatarRig {
         if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
             for ((jointName, q) in blendedPose.rotations) {
                 localRot[jointName] = normalizeQuat(q)
+            }
+        }
+
+        // Layer client-side Black Dragon–inspired Avatar Poser offsets on top of live animation.
+        if (poserOverrides.isNotEmpty()) {
+            for ((jointName, delta) in poserOverrides) {
+                val base = localRot[jointName] ?: Quat.IDENTITY
+                localRot[jointName] = normalizeQuat(base * delta)
             }
         }
 

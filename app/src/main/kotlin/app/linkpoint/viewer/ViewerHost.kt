@@ -23,13 +23,25 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpPolicyController
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarPoseState
+import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -377,7 +389,35 @@ class ViewerHost(
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
+    /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
+    val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
+    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
+    val cinematicLook = MutableStateFlow(CinematicLookSettings.DEFAULT)
+    /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
+    val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
+    val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
+    /** Floating 3D Mini-Map HUD & active waypoint state. */
+    val miniMapState = MutableStateFlow(MiniMapState(visible = prefs.miniMapVisible))
+    /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
+    val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
+
+    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
+    val mcpPolicy = McpPolicyController().apply {
+        applyPersistedPermissions(prefs.loadMcpToolPermissions())
+    }
+    private val mcpBridge = McpSessionBridgeImpl(this)
+    val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
+    val mcpPermissions = mcpPolicy.permissions
+    val mcpPendingApprovals = mcpPolicy.pendingApprovals
+    val mcpAuditLog = mcpPolicy.auditLog
+    val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
+    val mcpLanEnabled = MutableStateFlow(prefs.mcpLanEnabled)
+    val mcpPort = MutableStateFlow(prefs.mcpPort)
+    val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
+
     init {
+        McpRuntime.policyController = mcpPolicy
+        McpRuntime.sessionBridge = mcpBridge
         session.voice.engine = voiceEngine
         session.setRlvaEnabled(prefs.rlvaEnabled)
         backgroundCache.start()
@@ -1079,6 +1119,172 @@ class ViewerHost(
         val clamped = intensity.coerceIn(0f, 1f)
         prefs.auroraSkyIntensity = clamped
         auroraSettings.update { it.copy(skyAuroraIntensity = clamped).normalized() }
+    }
+
+    // ---- Aurora Dynamic Weather & Cinematic Look Studio ----
+    fun setWeatherPreset(preset: WeatherPreset) {
+        prefs.weatherPresetKey = preset.name
+        weatherSettings.value = preset.toSettings(shelterCullingEnabled = weatherSettings.value.shelterCullingEnabled)
+    }
+
+    fun updateWeatherSettings(next: WeatherSettings) {
+        prefs.weatherPresetKey = next.preset.name
+        weatherSettings.value = next
+    }
+
+    fun updateCinematicLook(next: CinematicLookSettings) {
+        cinematicLook.value = next
+    }
+
+    fun resetCinematicLook() {
+        cinematicLook.value = CinematicLookSettings.DEFAULT
+    }
+
+    // ---- Black Dragon–Inspired Avatar Poser Studio ----
+    fun setAvatarPoserEnabled(enabled: Boolean) {
+        avatarPoseState.update { it.copy(enabled = enabled) }
+    }
+
+    fun setAvatarPoserMirror(mirror: Boolean) {
+        avatarPoseState.update { it.copy(mirrorSymmetry = mirror) }
+    }
+
+    fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) {
+        avatarPoseState.update { AvatarPoser.withBoneRotation(it, boneName, rotation) }
+    }
+
+    fun resetAvatarPoseBone(boneName: String) {
+        avatarPoseState.update { AvatarPoser.resetBone(it, boneName) }
+    }
+
+    fun applyPosePreset(preset: PosePreset) {
+        avatarPoseState.value = AvatarPoser.applyPreset(preset, mirrorSymmetry = avatarPoseState.value.mirrorSymmetry)
+    }
+
+    fun resetAvatarPose() {
+        avatarPoseState.value = AvatarPoseState.INACTIVE
+    }
+
+    fun saveCurrentPosePreset(name: String) {
+        val clean = name.trim().take(32)
+        val current = avatarPoseState.value
+        if (clean.isEmpty() || current.rotations.isEmpty()) return
+        val newPreset = PosePreset(
+            id = UUID.randomUUID().toString().take(8),
+            name = clean,
+            rotations = current.rotations,
+            builtIn = false,
+        )
+        val updated = (customPosePresets.value.filterNot { it.name.equals(clean, ignoreCase = true) } + newPreset).takeLast(16)
+        customPosePresets.value = updated
+        prefs.savedPosePresetsJson = AvatarPoser.serializePresets(updated)
+    }
+
+    fun deleteCustomPosePreset(id: String) {
+        val updated = customPosePresets.value.filterNot { it.id == id }
+        customPosePresets.value = updated
+        prefs.savedPosePresetsJson = AvatarPoser.serializePresets(updated)
+    }
+
+    // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
+    fun setMiniMapVisible(visible: Boolean) {
+        prefs.miniMapVisible = visible
+        miniMapState.update { it.copy(visible = visible) }
+    }
+
+    fun cycleMiniMapZoom() {
+        miniMapState.update { it.copy(zoom = it.zoom.next()) }
+    }
+
+    fun toggleMiniMapRotation() {
+        miniMapState.update { it.copy(rotateWithCamera = !it.rotateWithCamera) }
+    }
+
+    fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
+        val cx = x.coerceIn(1f, 255f)
+        val cy = y.coerceIn(1f, 255f)
+        val targetZ = z ?: session.region.value?.position?.getOrNull(2) ?: 25f
+        val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
+        if (ok) {
+            miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
+        }
+        return ok
+    }
+
+    fun stopWalkToWaypoint(reason: String = "Stopped") {
+        session.stopAutoPilot(reason)
+        miniMapState.update { it.copy(activeWaypoint = null) }
+    }
+
+    fun requestCameraPreset(presetKey: String) {
+        pendingCameraPreset.value = System.nanoTime() to presetKey
+    }
+
+    fun consumeCameraPreset(requestId: Long) {
+        if (pendingCameraPreset.value?.first == requestId) {
+            pendingCameraPreset.value = null
+        }
+    }
+
+    // ---- Local MCP Server Control & Safety ----
+    fun setMcpServerEnabled(enabled: Boolean) {
+        prefs.mcpEnabled = enabled
+        val intent = Intent(app, McpBridgeService::class.java)
+            .putExtra(McpBridgeService.EXTRA_ENABLED, enabled)
+            .putExtra(McpBridgeService.EXTRA_LAN_ENABLED, mcpLanEnabled.value)
+            .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
+        if (enabled) {
+            ContextCompat.startForegroundService(app, intent)
+        } else {
+            app.stopService(Intent(app, McpBridgeService::class.java))
+            McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
+        }
+    }
+
+    fun setMcpLanEnabled(lan: Boolean) {
+        prefs.mcpLanEnabled = lan
+        mcpLanEnabled.value = lan
+        if (mcpStatus.value is McpRuntimeStatus.Running) {
+            setMcpServerEnabled(true)
+        }
+    }
+
+    fun setMcpPort(port: Int) {
+        val clamped = port.coerceIn(1024, 65535)
+        prefs.mcpPort = clamped
+        mcpPort.value = clamped
+        if (mcpStatus.value is McpRuntimeStatus.Running) {
+            setMcpServerEnabled(true)
+        }
+    }
+
+    fun rotateMcpBearerToken() {
+        val next = prefs.rotateMcpBearerToken()
+        mcpBearerToken.value = next
+        if (mcpStatus.value is McpRuntimeStatus.Running) {
+            setMcpServerEnabled(true)
+        }
+    }
+
+    fun setMcpToolPermission(toolName: String, perm: McpToolPermission) {
+        mcpPolicy.setPermission(toolName, perm)
+        prefs.saveMcpToolPermissions(mcpPolicy.exportPermissions())
+    }
+
+    fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) {
+        mcpPolicy.resolveApproval(requestId, choice)
+    }
+
+    fun triggerMcpKillSwitch(source: String = "HUD") {
+        mcpPolicy.triggerKillSwitch(source) { mcpBridge.onKillSwitchTriggered() }
+    }
+
+    fun resetMcpKillSwitch() {
+        mcpPolicy.resetKillSwitch()
+    }
+
+    fun clearMcpAuditLog() {
+        mcpPolicy.clearAuditLog()
     }
 
     fun setAuroraSkyForcePreview(preview: Boolean) {

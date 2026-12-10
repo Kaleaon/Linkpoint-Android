@@ -262,19 +262,10 @@ fun WorldDiagnosticsPanel(
                         if (created == null) {
                             performHaptic(HapticEffect.REJECT)
                             statusNotice = "Could not create bug report."
-                        } else if (AutoBugReporter.isValidEndpoint(host.bugReporter.uploadEndpoint.value) &&
-                            host.bugReporter.hasConfiguredAppKey
-                        ) {
-                            val batch = host.bugReporter.uploadPendingReportsNow()
-                            performHaptic(if (batch.sent > 0) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                            statusNotice = if (batch.sent > 0) {
-                                "Sent 3D scene bug report (${bundle.sceneObjectCount} objs${if (bundle.snapshot != null) " + snapshot" else ""}) to endpoint."
-                            } else {
-                                "Queued 3D scene bug report locally (${host.bugReporter.lastUploadSummary.value ?: "upload deferred"})."
-                            }
                         } else {
-                            performHaptic(HapticEffect.CONFIRM)
-                            statusNotice = "Saved 3D scene report (${created.fingerprint}) locally; configure endpoint/key to upload."
+                            val res = host.bugReporter.uploadReportByIdNow(created.id)
+                            performHaptic(if (res.uploaded) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                            statusNotice = res.message
                         }
                     }
                     "github" -> {

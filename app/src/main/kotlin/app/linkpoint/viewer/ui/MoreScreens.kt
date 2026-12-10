@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -194,6 +195,12 @@ private enum class MoreScreen(
         subtitle = "Create & export in-world invites",
         icon = Icons.Filled.Event,
         section = MoreSection.WORLD_SOCIAL,
+    ),
+    MCP_AGENT(
+        label = "MCP Agent Server",
+        subtitle = "Local AI bridge, permissions & kill switch",
+        icon = Icons.Filled.SmartToy,
+        section = MoreSection.VIEWER_SYSTEM,
     ),
     SETTINGS(
         label = "Settings & appearance",
@@ -658,6 +665,7 @@ fun MoreScreen(host: ViewerHost) {
                     screen = MoreScreen.DIAGNOSTICS
                 },
             )
+            MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
         }
     }

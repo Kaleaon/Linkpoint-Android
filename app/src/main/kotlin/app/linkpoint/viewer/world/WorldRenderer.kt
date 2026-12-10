@@ -15,6 +15,10 @@ import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.WeatherEngine
+import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -247,6 +251,14 @@ class WorldRenderer(
     private val rm get() = engine.renderableManager
 
     private val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures)
+    private val weatherRenderer = WeatherRenderer(engine, scene, materials)
+    private var studioSkybox: Skybox? = null
+    private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
+    private var appliedColorGrading: ColorGrading? = null
+    private var appliedCinematicGrade: ResolvedCinematicGrade? = null
+    private var lastWeatherShelterCheckNs: Long = 0L
+    private var cachedWeatherSheltered: Boolean = false
+    private var appliedLightningBoost: Float = 0f
     /**
      * Killer Frost water prims (studio-plan water prims, Phase 5 track,
      * steps (c)+(d)): draws the surface water for marked prims and owns
@@ -445,6 +457,31 @@ class WorldRenderer(
 
     /** Aurora-Viewer shader, god-ray, aurora sky, fog, bloom, and progressive streaming config. */
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
+
+    /** Aurora dynamic weather precipitation & lightning settings. */
+    @Volatile override var weatherSettings: WeatherSettings = WeatherSettings.DEFAULT
+
+    /** Filament cinematic color grading, Depth of Field, look filter, and studio backdrop settings. */
+    @Volatile override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
+        set(value) {
+            if (field != value) {
+                val isoChanged = field.isolateSelfOnly != value.isolateSelfOnly
+                field = value
+                if (isoChanged) forceSync = true
+            }
+        }
+
+    /** Black Dragon–inspired local Avatar Poser overrides. */
+    @Volatile override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
+        set(value) {
+            if (field != value) {
+                field = value
+                avatarRenderer.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
+            }
+        }
+
+    @Volatile override var latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
+        private set
 
     @Volatile private var dynamicResDirty: Boolean = true
     @Volatile private var forceSync: Boolean = false
@@ -1182,6 +1219,11 @@ class WorldRenderer(
         if (ownPos != null) { targetX = ownPos.x; targetY = ownPos.y; targetZ = ownPos.z }
         else if (rp != null) { targetX = rp[0]; targetY = rp[1]; targetZ = rp[2] }
 
+        session.rlva.maxCameraDistanceMeters()?.let { maxCamDist ->
+            if (cameraRig.distance > maxCamDist) {
+                cameraRig.distance = maxCamDist
+            }
+        }
         val pose = cameraRig.resolveMono(Vec3(targetX, targetY, targetZ))
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
@@ -1250,7 +1292,9 @@ class WorldRenderer(
             glowEnabled = glowOn,
         )
         latestAuroraFrame = auroraFrame
-        val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null
+        val lookSnap = cinematicLook
+        val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
+        val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
         val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
             rawStrength = auroraFrame.auroraStrength,
             showSky = showSkyLayer,
@@ -1269,6 +1313,49 @@ class WorldRenderer(
             effectiveAuroraStrength = effectiveAuroraStrength,
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
+        syncStudioBackdrop(lookSnap.studioBackdrop)
+
+        val wSettings = weatherSettings
+        val weatherActiveSetting = wSettings.precipitationKind != PrecipitationKind.NONE && wSettings.intensity > 0.01f
+        if (weatherActiveSetting && wSettings.shelterCullingEnabled && now - lastWeatherShelterCheckNs > 350_000_000L) {
+            lastWeatherShelterCheckNs = now
+            val nearbyForShelter = ArrayList<SimObject>(64)
+            session.scene.queryVisibleWorldObjects(
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                maxDistanceMeters = 36f,
+                culler = null,
+                outObjects = nearbyForShelter,
+            )
+            cachedWeatherSheltered = WeatherEngine.isCameraSheltered(pose.eye, nearbyForShelter, waterH)
+        } else if (!weatherActiveSetting || !wSettings.shelterCullingEnabled) {
+            cachedWeatherSheltered = false
+        }
+        val weatherFrame = WeatherEngine.evaluate(
+            settings = wSettings,
+            cameraEye = pose.eye,
+            waterHeight = waterH,
+            timeSeconds = elapsedSeconds,
+            overheadRoofDetected = cachedWeatherSheltered,
+        )
+        latestWeatherFrame = weatherFrame
+        val showWeather = showSkyLayer && !studioOverride
+        weatherRenderer.update(
+            frame = weatherFrame,
+            cameraPos = camPos,
+            timeSeconds = elapsedSeconds,
+            enabledByFilter = showWeather,
+        )
+        val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
+        if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
+            appliedLightningBoost = targetLightningBoost
+            val lm = engine.lightManager
+            val li = lm.getInstance(sunEntity)
+            if (li != 0) {
+                lm.setIntensity(li, (SUN_INTENSITY * (1f + appliedLightningBoost)).coerceAtMost(240_000f))
+            }
+        }
         syncGlow()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
@@ -1296,7 +1383,12 @@ class WorldRenderer(
 
         val me = session.selfId
         ownLocalId = me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
-        val filter = renderDebugFilter
+        val baseFilter = renderDebugFilter
+        val filter = if (cinematicLook.isolateSelfOnly && ownLocalId != null && baseFilter.isolatedLocalId == null) {
+            baseFilter.copy(isolatedLocalId = ownLocalId, showSky = false, showWater = false, showTerrain = false)
+        } else {
+            baseFilter
+        }
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
         lastSyncedMouselook = isMouselook
         updateWornHuds()
@@ -3336,6 +3428,26 @@ class WorldRenderer(
      * materials already output display-ready colour and the post chain
      * must not tone-map twice. Off restores the post-processing-off view.
      */
+    private fun syncStudioBackdrop(mode: StudioBackdropMode) {
+        if (appliedStudioBackdrop == mode) return
+        appliedStudioBackdrop = mode
+        if (mode.overridesWorldSky) {
+            val prev = studioSkybox
+            val next = Skybox.Builder()
+                .color(mode.clearR, mode.clearG, mode.clearB, 1f)
+                .build(engine)
+            scene.skybox = next
+            studioSkybox = next
+            if (prev != null) engine.destroySkybox(prev)
+        } else {
+            val prev = studioSkybox
+            studioSkybox = null
+            scene.skybox = skybox
+            if (prev != null) engine.destroySkybox(prev)
+        }
+    }
+
+    @Suppress("DEPRECATION")
     private fun syncGlow() {
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn,
@@ -3343,11 +3455,14 @@ class WorldRenderer(
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
         )
-        if (appliedPostProcessPlan == plan) return
+        val grade = CinematicLook.resolve(cinematicLook)
+        if (appliedPostProcessPlan == plan && appliedCinematicGrade == grade) return
         appliedPostProcessPlan = plan
+        appliedCinematicGrade = grade
+
+        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active
+        val bloom = View.BloomOptions()
         if (plan.bloomEnabled && plan.postProcessingEnabled) {
-            view.setToneMapping(View.ToneMapping.LINEAR)
-            val bloom = View.BloomOptions()
             bloom.enabled = true
             bloom.strength = plan.bloomStrength
             bloom.resolution = plan.bloomResolution
@@ -3357,12 +3472,46 @@ class WorldRenderer(
             bloom.lensFlare = plan.bloomLensFlare
             bloom.blendMode = if (plan.bloomAdditive) View.BloomOptions.BlendMode.ADD
                 else View.BloomOptions.BlendMode.INTERPOLATE
-            view.setBloomOptions(bloom)
+        } else {
+            bloom.enabled = false
+        }
+        view.setBloomOptions(bloom)
+
+        val dof = View.DepthOfFieldOptions()
+        dof.enabled = grade.dofEnabled && needsPost
+        if (dof.enabled) {
+            dof.cocScale = grade.dofCocScale
+            camera.setFocusDistance(grade.dofFocusDistanceMeters)
+        }
+        view.setDepthOfFieldOptions(dof)
+
+        val oldGrading = appliedColorGrading
+        if (needsPost) {
+            val tm = when (grade.toneMapper) {
+                ToneMapperCurve.LINEAR -> ColorGrading.ToneMapping.LINEAR
+                ToneMapperCurve.ACES -> ColorGrading.ToneMapping.ACES
+                ToneMapperCurve.FILMIC -> ColorGrading.ToneMapping.FILMIC
+                ToneMapperCurve.NEUTRAL -> ColorGrading.ToneMapping.LINEAR
+            }
+            val newGrading = ColorGrading.Builder()
+                .toneMapping(tm)
+                .exposure(grade.exposureEv)
+                .contrast(grade.contrast)
+                .saturation(grade.saturation)
+                .whiteBalance(grade.temperature, 0f)
+                .build(engine)
+            view.setColorGrading(newGrading)
+            appliedColorGrading = newGrading
+            if (oldGrading != null) {
+                engine.destroyColorGrading(oldGrading)
+            }
             view.isPostProcessingEnabled = true
         } else {
-            val bloom = View.BloomOptions()
-            bloom.enabled = false
-            view.setBloomOptions(bloom)
+            view.setColorGrading(null)
+            appliedColorGrading = null
+            if (oldGrading != null) {
+                engine.destroyColorGrading(oldGrading)
+            }
             view.isPostProcessingEnabled = false
         }
     }
@@ -3963,6 +4112,11 @@ class WorldRenderer(
         // never observes a live MaterialInstance referencing a destroyed Texture.
         terrain.destroy()
         environmentRenderer.destroy()
+        weatherRenderer.destroy()
+        studioSkybox?.let { engine.destroySkybox(it) }
+        studioSkybox = null
+        appliedColorGrading?.let { engine.destroyColorGrading(it) }
+        appliedColorGrading = null
         waterPrimRenderer.destroy()
         refractionPass.destroy()
         refractionPassLeft.destroy()

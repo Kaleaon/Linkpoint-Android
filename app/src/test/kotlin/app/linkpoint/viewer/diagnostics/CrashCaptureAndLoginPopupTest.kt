@@ -479,29 +479,39 @@ class CrashCaptureAndLoginPopupTest {
         val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val worldDiagSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt").readText()
+        val errorRecoverySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
 
         assertFalse("BugReportUi must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(bugUiSrc))
         assertFalse("LoginScreen must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(loginSrc))
         assertFalse("WorldDiagnosticsPanel must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(worldDiagSrc))
+        assertFalse("ErrorRecoveryComponents must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(errorRecoverySrc))
 
         assertTrue("CrashDetectedDialog must use ThemedToolPanel", bugUiSrc.contains("ThemedToolPanel"))
         assertTrue("CrashDetectedDialog must expose Send bug report CTA", bugUiSrc.contains("\"Send bug report\""))
         assertTrue("CrashDetectedDialog must expose crash_dialog_send_github tag", bugUiSrc.contains("crash_dialog_send_github"))
+        assertTrue("CrashDetectedDialog must expose crash_dialog_upload tag", bugUiSrc.contains("crash_dialog_upload"))
         assertTrue("CrashDetectedDialog must expose crash_dialog_dismiss tag", bugUiSrc.contains("crash_dialog_dismiss"))
+        assertTrue("PostCrashLoginBanner must expose login_banner_send_endpoint_button tag", bugUiSrc.contains("login_banner_send_endpoint_button"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_send_github", bugUiSrc.contains("manual_bug_send_github"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_send_endpoint", bugUiSrc.contains("manual_bug_send_endpoint"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_include_scene_switch", bugUiSrc.contains("manual_bug_include_scene_switch"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_include_snapshot_switch", bugUiSrc.contains("manual_bug_include_snapshot_switch"))
         assertTrue("Diagnostics manual bug report panel must expose manual_bug_pick_snapshot with PickVisualMedia", bugUiSrc.contains("manual_bug_pick_snapshot") && bugUiSrc.contains("PickVisualMedia"))
         assertTrue("Saved report cards must expose bug_card_send_github_", bugUiSrc.contains("bug_card_send_github_"))
+        assertTrue("Saved report cards must expose bug_card_send_endpoint_", bugUiSrc.contains("bug_card_send_endpoint_"))
+        assertTrue("MeshAssetIntegrityScannerPanel must expose mesh_diag_send_endpoint_button", bugUiSrc.contains("mesh_diag_send_endpoint_button"))
+        assertTrue("ErrorRecoveryModal must expose error_recovery_send_endpoint_button", errorRecoverySrc.contains("error_recovery_send_endpoint_button"))
+        assertTrue("Every bug report surface must expose Send to Reporting Endpoint CTA", bugUiSrc.contains("Send to Reporting Endpoint") && errorRecoverySrc.contains("Send to Reporting Endpoint"))
         // D280: the bug-report card footer must scroll at flip width. Pin the
         // footer region (Send button to the end of BugReportCard) so the
         // assertion cannot pass on the chip rows above it.
         val footerRegion = bugUiSrc.substringAfter("bug_card_send_github_").substringBefore("private enum class MeshScanFilter")
         assertTrue("Bug report card footer must scroll horizontally at flip width", footerRegion.contains("horizontalScroll(rememberScrollState())"))
         assertFalse("Bug report card footer must not keep a weighted spacer inside a scrolling Row", footerRegion.contains("Spacer(Modifier.weight(1f))"))
+        assertFalse("BugReportCard must not hide endpoint upload when already sent to GitHub", footerRegion.contains("report.status != BugReportStatus.SENT"))
         assertTrue("BugReportUi must enforce 48.dp touch targets", bugUiSrc.contains("48.dp"))
         assertTrue("BugReportUi must provide TalkBack contentDescription semantics", bugUiSrc.contains("contentDescription"))
+        assertTrue("ErrorRecoveryComponents must enforce 48.dp touch targets and contentDescription", errorRecoverySrc.contains("48.dp") && errorRecoverySrc.contains("contentDescription"))
 
         assertTrue("WorldDiagnosticsPanel must expose diag_send_scene_bug_report_button", worldDiagSrc.contains("diag_send_scene_bug_report_button"))
         assertTrue("WorldDiagnosticsPanel must expose diag_bug_send_endpoint_button", worldDiagSrc.contains("diag_bug_send_endpoint_button"))
@@ -1004,6 +1014,86 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(snapFile.exists())
             reporter.deleteReport(report.id)
             assertFalse("Deleting report must remove companion snapshot JPEG", snapFile.exists())
+        } finally {
+            server.stop(0)
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun uploadReportByIdNowSupportsAllSeveritiesAndPostGithubReports() {
+        val reportsDir = Files.createTempDirectory("linkpoint-single-upload-all").toFile()
+        val uploadedFingerprints = CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/report") { exchange ->
+            exchange.requestHeaders.getFirst("X-Linkpoint-Fingerprint")?.let { uploadedFingerprints += it }
+            exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+
+        try {
+            val endpointUrl = "http://127.0.0.1:${server.address.port}/report"
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            val prefs = Prefs(sp).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = endpointUrl
+            }
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                urlLauncher = { _, _ -> true },
+                appKey = "single-upload-test-key",
+            )
+
+            // Non-3D severities should all upload cleanly on explicit uploadReportByIdNow
+            val severities = listOf(
+                BugReportSeverity.FATAL_CRASH,
+                BugReportSeverity.NATIVE_OR_ANR,
+                BugReportSeverity.NETWORK_ERROR,
+                BugReportSeverity.NON_FATAL_ERROR,
+                BugReportSeverity.USER_FEEDBACK,
+            )
+            for ((index, sev) in severities.withIndex()) {
+                val created = reporter.captureEvent(
+                    severity = sev,
+                    title = "Non-3D Bug #$index (${sev.name})",
+                    message = "Captured outside 3D view",
+                    userNotes = "Repro notes $index",
+                )!!
+                if (sev == BugReportSeverity.FATAL_CRASH || sev == BugReportSeverity.NETWORK_ERROR) {
+                    // Simulate user opening GitHub issue first (marks BugReportStatus.SENT)
+                    reporter.sendBugReportToGitHub(ctx = null, report = created)
+                    assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == created.id }.status)
+                }
+                val result = runBlocking { reporter.uploadReportByIdNow(created.id) }
+                assertTrue("Expected ${sev.name} to upload to reporting endpoint", result.uploaded)
+                assertTrue(result.message.contains(created.fingerprint))
+                assertTrue(uploadedFingerprints.contains(created.fingerprint))
+                assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == created.id }.status)
+            }
+
+            // Missing ingest key should return explicit feedback rather than failing silently
+            val noKeyReporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "",
+            )
+            val queued = noKeyReporter.captureEvent(
+                severity = BugReportSeverity.NETWORK_ERROR,
+                title = "Offline circuit failure",
+                message = "Should return informative queued message",
+            )!!
+            val noKeyResult = runBlocking { noKeyReporter.uploadReportByIdNow(queued.id) }
+            assertFalse(noKeyResult.uploaded)
+            assertTrue(noKeyResult.message.contains("ingest key", ignoreCase = true))
+            assertEquals(noKeyResult.message, noKeyReporter.lastUploadSummary.value)
         } finally {
             server.stop(0)
             reportsDir.deleteRecursively()

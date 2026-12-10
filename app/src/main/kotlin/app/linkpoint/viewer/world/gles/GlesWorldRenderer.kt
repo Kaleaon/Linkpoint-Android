@@ -153,6 +153,11 @@ class GlesWorldRenderer(
             if (!value) predictiveWarmQueue.clear()
         }
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
+    @Volatile override var weatherSettings: app.linkpoint.core.env.WeatherSettings = app.linkpoint.core.env.WeatherSettings.DEFAULT
+    @Volatile override var cinematicLook: app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookSettings.DEFAULT
+    @Volatile override var avatarPoseState: app.linkpoint.core.scene.AvatarPoseState = app.linkpoint.core.scene.AvatarPoseState.INACTIVE
+    @Volatile override var latestWeatherFrame: app.linkpoint.core.env.WeatherFrame = app.linkpoint.core.env.WeatherFrame.CLEAR
+        private set
 
     @Volatile override var activeBeacon: WorldBeacon? = null
     @Volatile override var cubemapPoseOverride: CameraPose? = null

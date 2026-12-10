@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
@@ -54,11 +56,13 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
@@ -122,6 +126,8 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
@@ -147,7 +153,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -202,6 +208,34 @@ fun WorldScreen(
     LaunchedEffect(glowOn) { renderer.glowOn = glowOn }
     val auroraSettings by host.auroraSettings.collectAsState()
     LaunchedEffect(auroraSettings) { renderer.auroraSettings = auroraSettings }
+    val weatherSettings by host.weatherSettings.collectAsState()
+    LaunchedEffect(weatherSettings) { renderer.weatherSettings = weatherSettings }
+    val cinematicLook by host.cinematicLook.collectAsState()
+    LaunchedEffect(cinematicLook) { renderer.cinematicLook = cinematicLook }
+    val avatarPoseState by host.avatarPoseState.collectAsState()
+    LaunchedEffect(avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
+    val miniMapState by host.miniMapState.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsState()
+    val autoPilotState by host.session.autoPilot.collectAsState()
+    val currentRegion by host.session.region.collectAsState()
+    val mcpStatus by host.mcpStatus.collectAsState()
+    val mcpPendingApprovals by host.mcpPendingApprovals.collectAsState()
+    val mcpKillSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
+    val pendingCamPreset by host.pendingCameraPreset.collectAsState()
+    LaunchedEffect(pendingCamPreset, renderer) {
+        val req = pendingCamPreset ?: return@LaunchedEffect
+        val bodyYaw = host.session.bodyYawRadians
+        when (req.second.lowercase(Locale.ROOT)) {
+            "behind" -> renderer.cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYaw)
+            "shoulder" -> renderer.cameraRig.snapToPreset(CameraSnapPreset.SHOULDER, bodyYaw)
+            "front" -> renderer.cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYaw)
+            "left" -> renderer.cameraRig.snapToPreset(CameraSnapPreset.LEFT, bodyYaw)
+            "right" -> renderer.cameraRig.snapToPreset(CameraSnapPreset.RIGHT, bodyYaw)
+            "overhead" -> renderer.cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYaw)
+            "reset" -> renderer.cameraRig.resetToDefault(bodyYaw)
+        }
+        host.consumeCameraPreset(req.first)
+    }
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
     LaunchedEffect(vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsState()
@@ -1168,11 +1202,13 @@ fun WorldScreen(
                     val secondaryToolActive = activeTool in setOf(
                         ActiveWorldTool.TOOLS_MENU,
                         ActiveWorldTool.PHOTOTOOLS,
+                        ActiveWorldTool.POSER,
+                        ActiveWorldTool.MCP_CENTER,
                         ActiveWorldTool.AREA_SEARCH,
                         ActiveWorldTool.GESTURES,
                         ActiveWorldTool.RLVA_AUDIT,
                         ActiveWorldTool.DIAGNOSTICS,
-                    ) || quickTouch || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
+                    ) || quickTouch || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2085,6 +2121,35 @@ fun WorldScreen(
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
+                    ActiveWorldTool.POSER -> PoserDrawer(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.MCP_CENTER -> ThemedToolPanel(
+                        title = "MCP Agent Center",
+                        subtitle = "Local AI Bridge · Permissions · Kill Switch",
+                        accentColor = cs.primary,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 440.dp)
+                            .fillMaxWidth()
+                            .testTag("world_mcp_center_panel"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 460.dp),
+                        ) {
+                            McpControlCenterScreen(host = host)
+                        }
+                    }
                     ActiveWorldTool.VOICE_MIXER -> VoiceControlsSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
@@ -2212,6 +2277,42 @@ fun WorldScreen(
                                     .testTag("world_phototools_chip"),
                             )
                             ThemedHudChip(
+                                label = if (avatarPoseState.enabled) "Poser · ON" else "Poser",
+                                icon = Icons.Filled.AccessibilityNew,
+                                active = avatarPoseState.enabled || activeTool == ActiveWorldTool.POSER,
+                                accent = cs.secondary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = ActiveWorldTool.POSER
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_poser_chip"),
+                            )
+                            ThemedHudChip(
+                                label = if (miniMapState.visible) "Mini-Map · ON" else "Mini-Map",
+                                icon = Icons.Filled.Map,
+                                active = miniMapState.visible,
+                                accent = cs.primary,
+                                onClick = { host.setMiniMapVisible(!miniMapState.visible) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_minimap_chip"),
+                            )
+                            ThemedHudChip(
+                                label = if (mcpStatus is McpRuntimeStatus.Running) "MCP · ON" else "MCP Agent",
+                                icon = Icons.Filled.SmartToy,
+                                active = mcpStatus is McpRuntimeStatus.Running || activeTool == ActiveWorldTool.MCP_CENTER,
+                                accent = if (mcpKillSwitchEngaged) cs.error else cs.primary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = ActiveWorldTool.MCP_CENTER
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_mcp_agent_chip"),
+                            )
+                            ThemedHudChip(
                                 label = "Gestures",
                                 icon = Icons.Filled.WavingHand,
                                 active = activeTool == ActiveWorldTool.GESTURES,
@@ -2298,6 +2399,72 @@ fun WorldScreen(
                     }
                     ActiveWorldTool.NONE -> Unit
                 }
+            }
+
+            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip
+            val selfPosVec = remember(currentRegion?.position) {
+                val p = currentRegion?.position
+                if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 25f)
+            }
+            if (activeTool == ActiveWorldTool.NONE && pick == null) {
+                WorldMinimapOverlay(
+                    state = miniMapState,
+                    selfPos = selfPosVec,
+                    selfId = host.session.selfId,
+                    cameraYawRad = renderer.cameraRig.yaw,
+                    nearbyAvatars = nearbyAvatars,
+                    rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
+                    rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
+                    onTapWalk = { x, y ->
+                        host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
+                    },
+                    onLongPressTeleport = { x, y ->
+                        host.session.teleportLocal(x, y, selfPosVec.z)
+                    },
+                    onCycleZoom = host::cycleMiniMapZoom,
+                    onToggleRotate = host::toggleMiniMapRotation,
+                    onClose = { host.setMiniMapVisible(false) },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 64.dp, end = 10.dp),
+                )
+            }
+
+            WaypointAutopilotStrip(
+                selfPos = selfPosVec,
+                waypoint = miniMapState.activeWaypoint,
+                autoPilotState = autoPilotState,
+                onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 60.dp, start = 10.dp, end = 10.dp),
+            )
+
+            // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
+            if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                McpHudKillSwitchChip(
+                    killSwitchEngaged = mcpKillSwitchEngaged,
+                    pendingCount = mcpPendingApprovals.size,
+                    onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                    onOpenCenter = {
+                        selectedPick = null
+                        activeTool = ActiveWorldTool.MCP_CENTER
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 64.dp),
+                )
+            }
+            mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
+                McpApprovalOverlayCard(
+                    pending = pendingApproval,
+                    queueCount = mcpPendingApprovals.size,
+                    onDecision = host::resolveMcpApproval,
+                    onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 112.dp, start = 12.dp, end = 12.dp),
+                )
             }
 
             // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).

@@ -4,10 +4,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -15,10 +20,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
 @Composable
@@ -77,10 +84,14 @@ fun ErrorRecoveryBanner(host: ViewerHost) {
 fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsState()
+    val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
+    val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     var showTelemetry by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val err = activeError ?: return
+    var reportNotice by remember(err.code, err.message) { mutableStateOf<String?>(null) }
+    var sendingToEndpoint by remember(err.code, err.message) { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
@@ -206,6 +217,53 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 }
 
                 val ctx = androidx.compose.ui.platform.LocalContext.current
+                if (AutoBugReporter.isValidEndpoint(endpoint)) {
+                    Button(
+                        enabled = !sendingToEndpoint && !uploadingReports,
+                        onClick = {
+                            sendingToEndpoint = true
+                            val captured = host.bugReporter.captureEvent(
+                                severity = app.linkpoint.core.diagnostics.BugReportSeverity.NETWORK_ERROR,
+                                title = "[${err.code}] ${err.category}",
+                                message = err.message,
+                                details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
+                            )
+                            scope.launch {
+                                try {
+                                    reportNotice = if (captured != null) {
+                                        host.bugReporter.uploadReportByIdNow(captured.id).message
+                                    } else {
+                                        "Could not capture diagnostic bug report."
+                                    }
+                                } finally {
+                                    sendingToEndpoint = false
+                                }
+                            }
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.secondary,
+                            contentColor = cs.onSecondary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "Send recovery error bug report to reporting endpoint" }
+                            .testTag("error_recovery_send_endpoint_button"),
+                    ) {
+                        Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (sendingToEndpoint || uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
+                    }
+                }
+                reportNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = extra.ok,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
                 OutlinedButton(
                     onClick = {
                         val captured = host.bugReporter.captureEvent(

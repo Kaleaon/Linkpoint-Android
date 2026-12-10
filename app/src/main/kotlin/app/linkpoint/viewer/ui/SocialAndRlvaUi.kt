@@ -136,6 +136,24 @@ fun RlvaAuditSheet(
                 color = cs.onSurfaceVariant,
             )
         } else {
+            val rlva = host.session.rlva
+            val activeFlags = buildList {
+                if (!rlva.canFly()) add("Fly locked")
+                if (!rlva.canShowMinimap()) add("Mini-Map hidden")
+                if (!rlva.canShowNames()) add("Names hidden")
+                if (!rlva.canShowLocation()) add("Location hidden")
+                rlva.maxCameraDistanceMeters()?.let { cap ->
+                    add("Cam ≤ ${"%.1f".format(cap)}m")
+                }
+            }
+            if (activeFlags.isNotEmpty()) {
+                Text(
+                    text = "Active RLVa 3.4+ guards: ${activeFlags.joinToString(" · ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.tertiary,
+                    modifier = Modifier.testTag("rlva_active_guards_summary"),
+                )
+            }
             val grouped = restrictions.groupBy { it.objectId }
             LazyColumn(
                 modifier = Modifier

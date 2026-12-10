@@ -163,6 +163,8 @@ class Materials(private val engine: Engine, private val context: Context) {
     val auroraSky: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
     /** Sun/moon screen-space radial god rays compiled natively on mobile via filamat-android. */
     val godRays: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
+    /** World-space GPU precipitation volume (rain/snow/sleet) compiled natively via filamat-android. */
+    val weatherPrecip: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip")
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
@@ -824,5 +826,6 @@ class Materials(private val engine: Engine, private val context: Context) {
         primLitSkinned?.let { engine.destroyMaterial(it) }
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
+        weatherPrecip?.let { engine.destroyMaterial(it) }
     }
 }

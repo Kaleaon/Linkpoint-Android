@@ -3018,6 +3018,28 @@ class ViewerSession(
                         }
                     }
                 }
+                is RlvaEffect.QuerySharedFolder -> {
+                    val inv = _inventory.value
+                    val rlvRoot = inv.folders.values.firstOrNull {
+                        it.parentId == inv.rootId && it.name.equals("#RLV", ignoreCase = true)
+                    }
+                    var targetId = rlvRoot?.id
+                    if (targetId != null && eff.subPath.isNotBlank()) {
+                        for (seg in eff.subPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }) {
+                            targetId = inv.folders.values.firstOrNull {
+                                it.parentId == targetId && it.name.equals(seg, ignoreCase = true)
+                            }?.id
+                            if (targetId == null) break
+                        }
+                    }
+                    val subNames = if (targetId != null) {
+                        inv.children(targetId).map { it.name }
+                    } else {
+                        emptyList()
+                    }
+                    val reply = rlva.formatSharedFolderReply(subNames, eff.includeWornState)
+                    c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
+                }
             }
         }
     }

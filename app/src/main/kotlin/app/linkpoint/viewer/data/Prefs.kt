@@ -190,6 +190,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     private companion object {
         const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
+        const val MCP_BEARER_TOKEN = "mcp_bearer_token"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -632,4 +633,58 @@ class Prefs(private val sp: SharedPreferences) {
         sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
         return updated
     }
+
+    // ---- Local MCP Server & Phase 1 Studio Preferences ----
+    var mcpEnabled: Boolean
+        get() = sp.getBoolean("mcp_enabled", false)
+        set(v) = sp.edit { putBoolean("mcp_enabled", v) }
+
+    var mcpLanEnabled: Boolean
+        get() = sp.getBoolean("mcp_lan_enabled", false)
+        set(v) = sp.edit { putBoolean("mcp_lan_enabled", v) }
+
+    var mcpPort: Int
+        get() = sp.getInt("mcp_port", app.linkpoint.core.mcp.McpLocalServer.DEFAULT_PORT).coerceIn(1024, 65535)
+        set(v) = sp.edit { putInt("mcp_port", v.coerceIn(1024, 65535)) }
+
+    val mcpBearerToken: String
+        get() {
+            secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 }?.let { return it }
+            val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+            secrets.put(MCP_BEARER_TOKEN, generated)
+            return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+        }
+
+    fun rotateMcpBearerToken(): String {
+        val generated = app.linkpoint.core.mcp.McpLocalServer.generateBearerToken()
+        secrets.put(MCP_BEARER_TOKEN, generated)
+        return secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 } ?: generated
+    }
+
+    fun loadMcpToolPermissions(): Map<String, String> {
+        val raw = sp.getString("mcp_tool_permissions", null).orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(';').mapNotNull { entry ->
+            val idx = entry.indexOf('=')
+            if (idx > 0) entry.substring(0, idx) to entry.substring(idx + 1) else null
+        }.toMap()
+    }
+
+    fun saveMcpToolPermissions(perms: Map<String, String>) {
+        val encoded = perms.entries.joinToString(";") { "${it.key}=${it.value}" }
+        sp.edit { putString("mcp_tool_permissions", encoded) }
+    }
+
+    var weatherPresetKey: String
+        get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
+            ?: app.linkpoint.core.env.WeatherPreset.CLEAR.name
+        set(v) = sp.edit { putString("weather_preset_key", v) }
+
+    var miniMapVisible: Boolean
+        get() = sp.getBoolean("minimap_visible", false)
+        set(v) = sp.edit { putBoolean("minimap_visible", v) }
+
+    var savedPosePresetsJson: String
+        get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
 }

@@ -18,6 +18,7 @@ sealed class RlvaEffect {
     data object ForceUnsit : RlvaEffect()
     data class ForceTeleport(val x: Float, val y: Float, val z: Float) : RlvaEffect()
     data class ForceYaw(val yawRadians: Float) : RlvaEffect()
+    data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
 }
 
 /**
@@ -126,6 +127,12 @@ class RlvaEngine(
                         }
                     }
                 }
+                "getinv" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
+                    effects += RlvaEffect.QuerySharedFolder(channel = ch, subPath = option, includeWornState = false)
+                }
+                "getinvworn" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
+                    effects += RlvaEffect.QuerySharedFolder(channel = ch, subPath = option, includeWornState = true)
+                }
                 else -> applyRestriction(objectId, behaviour, option, param)
             }
         }
@@ -175,11 +182,36 @@ class RlvaEngine(
         !isRestricted("tplure") || (senderId != null && !isRestricted("tplure", senderId.toString()))
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
     fun canReceiveChat(): Boolean = !isRestricted("recvchat")
+    fun canSendIm(targetId: UUID? = null): Boolean =
+        !isRestricted("sendim") || (targetId != null && !isRestricted("sendim", targetId.toString()))
+    fun canReceiveIm(senderId: UUID? = null): Boolean =
+        !isRestricted("recvim") || (senderId != null && !isRestricted("recvim", senderId.toString()))
+    fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
+    fun canShowMinimap(): Boolean = !isRestricted("showminimap")
+    fun canShowNames(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
+    fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canDetach(attachPointName: String = ""): Boolean =
         !isRestricted("detach") && (attachPointName.isEmpty() || !isRestricted("detach", attachPointName))
     fun canModifyOutfit(): Boolean = !isRestricted("addoutfit") && !isRestricted("remoutfit")
+
+    /** Maximum allowed camera distance in meters (`@camdistmax:<dist>` / `@camzoommax`), or null if unrestricted. */
+    fun maxCameraDistanceMeters(): Float? {
+        if (!enabled) return null
+        var limit: Float? = null
+        for (set in byObject.values) {
+            for (k in set) {
+                if (k.startsWith("camdistmax:") || k.startsWith("camzoommax:")) {
+                    val d = k.substringAfter(':').toFloatOrNull()
+                    if (d != null && d >= 0.25f) {
+                        limit = minOf(limit ?: d, d)
+                    }
+                }
+            }
+        }
+        return limit
+    }
 
     /** Maximum touch distance in meters (`@fartouch` / `@fartouch:<dist>`), or null if unrestricted. */
     fun maxTouchDistanceMeters(): Float? {
@@ -198,6 +230,16 @@ class RlvaEngine(
             }
         }
         return limit
+    }
+
+    /** Format `#RLV` folder responses for `@getinv` and `@getinvworn`. */
+    fun formatSharedFolderReply(subFolderNames: List<String>, includeWornState: Boolean): String {
+        val clean = subFolderNames.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(".") }.sorted()
+        return if (!includeWornState) {
+            clean.joinToString(",")
+        } else {
+            (listOf("|00") + clean.map { "$it|00" }).joinToString(",")
+        }
     }
 
     /** Snapshot of all active restrictions for the Settings / HUD RLVa audit sheet. */
