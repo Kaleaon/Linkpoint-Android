@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.math.tan
 
@@ -12,6 +13,12 @@ import kotlin.math.tan
 class FrustumCuller private constructor(
     // 6 planes * 4 floats (nx, ny, nz, d) where nx*x + ny*y + nz*z + d >= 0 means inside.
     private val planeData: FloatArray,
+    private val frustumMinX: Float,
+    private val frustumMinY: Float,
+    private val frustumMinZ: Float,
+    private val frustumMaxX: Float,
+    private val frustumMaxY: Float,
+    private val frustumMaxZ: Float,
 ) {
     /** True when the sphere `(center, radius)` intersects or lies inside the view frustum. */
     fun intersectsSphere(center: Vec3, radius: Float): Boolean =
@@ -31,7 +38,8 @@ class FrustumCuller private constructor(
 
     /**
      * True when the axis-aligned bounding box `[minX..maxX, minY..maxY, minZ..maxZ]` intersects or
-     * lies inside the view frustum (uses positive p-vertex testing against all 6 planes).
+     * lies inside the view frustum (uses frustum-bounds overlap plus positive p-vertex testing
+     * against all 6 planes).
      */
     fun intersectsAabb(
         minX: Float,
@@ -41,6 +49,12 @@ class FrustumCuller private constructor(
         maxY: Float,
         maxZ: Float,
     ): Boolean {
+        if (maxX < frustumMinX || minX > frustumMaxX ||
+            maxY < frustumMinY || minY > frustumMaxY ||
+            maxZ < frustumMinZ || minZ > frustumMaxZ
+        ) {
+            return false
+        }
         val pd = planeData
         var i = 0
         while (i < 24) {
@@ -71,8 +85,12 @@ class FrustumCuller private constructor(
             val right = normalize(cross(fwd, pose.up))
             val up = normalize(cross(right, fwd))
 
-            val halfV = far * tan(Math.toRadians((pose.fovYDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
-            val halfH = halfV * aspect.coerceAtLeast(0.2f)
+            val halfTan = tan(Math.toRadians((pose.fovYDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
+            val safeAspect = aspect.coerceAtLeast(0.2f)
+            val halfV = far * halfTan
+            val halfH = halfV * safeAspect
+            val nearHalfV = near * halfTan
+            val nearHalfH = nearHalfV * safeAspect
             val frontFar = fwd * far
 
             val nearCenter = pose.eye + fwd * near
@@ -85,7 +103,25 @@ class FrustumCuller private constructor(
             writePlane(data, 12, pose.eye, normalize(cross(up, frontFar + right * halfH)))
             writePlane(data, 16, pose.eye, normalize(cross(frontFar + up * halfV, right)))
             writePlane(data, 20, pose.eye, normalize(cross(right, frontFar - up * halfV)))
-            return FrustumCuller(data)
+
+            val absRx = abs(right.x); val absRy = abs(right.y); val absRz = abs(right.z)
+            val absUx = abs(up.x); val absUy = abs(up.y); val absUz = abs(up.z)
+            val nearExtX = absRx * nearHalfH + absUx * nearHalfV
+            val nearExtY = absRy * nearHalfH + absUy * nearHalfV
+            val nearExtZ = absRz * nearHalfH + absUz * nearHalfV
+            val farExtX = absRx * halfH + absUx * halfV
+            val farExtY = absRy * halfH + absUy * halfV
+            val farExtZ = absRz * halfH + absUz * halfV
+
+            return FrustumCuller(
+                planeData = data,
+                frustumMinX = minOf(nearCenter.x - nearExtX, farCenter.x - farExtX),
+                frustumMinY = minOf(nearCenter.y - nearExtY, farCenter.y - farExtY),
+                frustumMinZ = minOf(nearCenter.z - nearExtZ, farCenter.z - farExtZ),
+                frustumMaxX = maxOf(nearCenter.x + nearExtX, farCenter.x + farExtX),
+                frustumMaxY = maxOf(nearCenter.y + nearExtY, farCenter.y + farExtY),
+                frustumMaxZ = maxOf(nearCenter.z + nearExtZ, farCenter.z + farExtZ),
+            )
         }
 
         private fun writePlane(out: FloatArray, offset: Int, point: Vec3, normal: Vec3) {
