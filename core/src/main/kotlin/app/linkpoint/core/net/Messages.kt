@@ -2402,9 +2402,10 @@ object Messages {
                 val aid = r.uuid()
                 val sid = r.uuid()
                 val serial = r.u32()
-                val count = r.u8()
+                val count = if (r.remaining >= 1) r.u8() else 0
                 val wearables = ArrayList<WornWearable>(count)
-                repeat(count) {
+                for (i in 0 until count) {
+                    if (r.remaining < 33) break
                     val itemId = r.uuid()
                     val assetId = r.uuid()
                     val typeCode = r.u8()

@@ -13,6 +13,14 @@ interface UdpInventoryPacketSender {
     fun purgeFolder(folderId: UUID)
     fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String = "")
     fun removeItem(itemId: UUID)
+    fun linkItem(
+        folderId: UUID,
+        targetId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String = "",
+    ) {}
 }
 
 class UdpInventoryDataSource(
@@ -97,6 +105,28 @@ class UdpInventoryDataSource(
             packetSender.removeItem(parseUuid(itemId))
         }
         return true
+    }
+
+    fun linkItem(
+        folderId: String,
+        targetId: String,
+        assetType: Int = 24,
+        invType: Int = 18,
+        name: String,
+        description: String = "",
+    ): String {
+        operationLog.add("UDP:LinkInventoryItem(folderId=$folderId, targetId=$targetId, assetType=$assetType, invType=$invType, name=$name)")
+        if (packetSender != null) {
+            packetSender.linkItem(
+                folderId = parseUuid(folderId),
+                targetId = parseUuid(targetId),
+                assetType = assetType,
+                invType = invType,
+                name = name,
+                description = description,
+            )
+        }
+        return targetId
     }
 
     private fun parseUuid(raw: String): UUID = try {

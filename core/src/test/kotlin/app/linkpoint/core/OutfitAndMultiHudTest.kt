@@ -77,4 +77,52 @@ class OutfitAndMultiHudTest {
         val cached = Messages.agentCachedTexture(agentId, sessionId, serialNum = 9, wearables = listOf(14 to oldItemId))
         assertEquals(Msg.AgentCachedTexture, cached.id)
     }
+
+    @Test
+    fun agentWearablesUpdateEncodesAndDecodesRoundTrip() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val shapeItem = UUID.randomUUID()
+        val shapeAsset = UUID.randomUUID()
+        val jacketItem = UUID.randomUUID()
+        val jacketAsset = UUID.randomUUID()
+
+        val outgoing = Messages.agentWearablesUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            serialNum = 42L,
+            wearables = listOf(
+                app.linkpoint.core.model.WornWearable(WearableType.SHAPE, shapeItem, shapeAsset),
+                app.linkpoint.core.model.WornWearable(WearableType.JACKET, jacketItem, jacketAsset),
+            ),
+        )
+        assertEquals(Msg.AgentWearablesUpdate, outgoing.id)
+        assertTrue(outgoing.reliable)
+
+        val decoded = Messages.parse(outgoing.id, outgoing.body)
+        assertTrue(decoded is app.linkpoint.core.net.Incoming.AgentWearablesUpdate)
+        val update = decoded as app.linkpoint.core.net.Incoming.AgentWearablesUpdate
+        assertEquals(agentId, update.agentId)
+        assertEquals(sessionId, update.sessionId)
+        assertEquals(42L, update.serialNum)
+        assertEquals(2, update.wearables.size)
+        assertEquals(shapeItem, update.wearables[0].itemId)
+        assertEquals(shapeAsset, update.wearables[0].assetId)
+        assertEquals(WearableType.SHAPE, update.wearables[0].wearableType)
+        assertEquals(jacketItem, update.wearables[1].itemId)
+        assertEquals(jacketAsset, update.wearables[1].assetId)
+        assertEquals(WearableType.JACKET, update.wearables[1].wearableType)
+    }
+
+    @Test
+    fun mandatoryBodyPartsAreIdentifiedCorrectly() {
+        assertTrue(WearableType.SHAPE.isMandatoryBodyPart)
+        assertTrue(WearableType.SKIN.isMandatoryBodyPart)
+        assertTrue(WearableType.HAIR.isMandatoryBodyPart)
+        assertTrue(WearableType.EYES.isMandatoryBodyPart)
+        assertFalse(WearableType.SHIRT.isMandatoryBodyPart)
+        assertFalse(WearableType.JACKET.isMandatoryBodyPart)
+        assertFalse(WearableType.TATTOO.isMandatoryBodyPart)
+        assertFalse(WearableType.UNIVERSAL.isMandatoryBodyPart)
+    }
 }
