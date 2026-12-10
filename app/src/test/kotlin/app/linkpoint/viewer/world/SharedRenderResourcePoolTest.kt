@@ -73,7 +73,7 @@ class SharedRenderResourcePoolTest {
     )
 
     @Test
-    fun texturePoolProtectsFullResFromPreviewDowngradeAndDuplicatesTopDownBuffer() {
+    fun texturePoolProtectsFullResFromPreviewDowngradeAndEvictsAfterGpuUpload() {
         val pool = SharedRenderResourcePool(
             maxTexturePoolBytes = 256 * 1024L,
             maxGeometryPoolBytes = 256 * 1024L,
@@ -103,21 +103,19 @@ class SharedRenderResourcePoolTest {
         pool.putTexture(id, sampleTexture(dim = 4, fill = 0x33, preview = true))
         assertSame(full, pool.getTexture(id)!!.data)
 
-        // Attach a top-down direct slab (simulating Filament's initial upload) and confirm
-        // duplicated cursors stay independent across subsequent swaps back to Filament.
-        val topDown = ByteBuffer.allocateDirect(full.levels[0].size).order(ByteOrder.nativeOrder())
-        topDown.put(full.levels[0]).flip()
-        pool.attachFilamentTopDownLevel0(id, full, topDown)
+        // When backend swap pin is active, consumeAfterGpuUpload retains the texture in RAM.
+        pool.beginBackendSwapPin()
+        assertTrue(pool.isBackendSwapPinned)
+        assertFalse(pool.consumeAfterGpuUpload(id))
+        assertNotNull("Pinned texture must stay resident across swap", pool.peekTexture(id))
+        assertTrue(pool.texturePoolBytes > 0L)
 
-        val dup1 = pool.getTexture(id)!!.duplicateFilamentTopDownLevel0()
-        val dup2 = pool.getTexture(id)!!.duplicateFilamentTopDownLevel0()
-        assertNotNull(dup1)
-        assertNotNull(dup2)
-        assertNotSame(dup1, dup2)
-        assertEquals(full.levels[0].size, dup1!!.remaining())
-        dup1.position(dup1.limit()) // Simulate Filament consuming dup1
-        assertEquals(0, dup2!!.position())
-        assertEquals(full.levels[0].size, dup2.remaining())
+        // Once the swap pin ends, consumeAfterGpuUpload evicts the uploaded CPU copy immediately.
+        pool.endBackendSwapPin()
+        assertFalse(pool.isBackendSwapPinned)
+        assertTrue(pool.consumeAfterGpuUpload(id))
+        assertNull("Uploaded texture must be evicted from SharedRenderResourcePool", pool.peekTexture(id))
+        assertEquals(0L, pool.texturePoolBytes)
     }
 
     @Test
@@ -243,12 +241,24 @@ class SharedRenderResourcePoolTest {
         assertTrue("RenderBackendProbe must forward sharedPool to both renderers", probe.contains("sharedPool = sharedResourcePool"))
 
         assertTrue("Filament WorldRenderer must accept SharedRenderResourcePool", filament.contains("SharedRenderResourcePool"))
-        assertTrue("Filament GpuTextures must reuse SharedRenderResourcePool", gpuTex.contains("duplicateFilamentTopDownLevel0()"))
+        assertTrue("Filament WorldRenderer must release geometry after GPU upload", filament.contains("consumeGeometryAfterGpuUpload("))
+        assertTrue("Filament GpuTextures must borrow top-down slabs from textureStagingPool", gpuTex.contains("sharedPool?.textureStagingPool"))
+        assertTrue("Filament GpuTextures must recycle staging slabs via PixelBufferDescriptor callback", gpuTex.contains("stagingPool.release(buf)"))
+        assertTrue("Filament GpuTextures must evict uploaded full-res textures", gpuTex.contains("consumeAfterGpuUpload(id)"))
+        assertFalse("Filament GpuTextures must not retain permanent filamentTopDownLevel0 slabs", gpuTex.contains("attachFilamentTopDownLevel0"))
         assertTrue("Filament Geometry must expose uploadPacked for pooled slabs", geometry.contains("fun uploadPacked("))
 
         assertTrue("GlesWorldRenderer must accept SharedRenderResourcePool", gles.contains("SharedRenderResourcePool"))
+        assertTrue("GlesWorldRenderer must release geometry after GPU upload", gles.contains("consumeGeometryAfterGpuUpload("))
         assertTrue("GlesTextureCache must share staging pool and decoded textures", glesTex.contains("sharedPool?.textureStagingPool"))
+        assertTrue("GlesTextureCache must evict uploaded full-res textures", glesTex.contains("consumeAfterGpuUpload(id)"))
         assertTrue("GlesGeometryCache must expose uploadPacked for pooled slabs", glesGeom.contains("fun uploadPacked("))
+
+        val streamerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedTextureStreamer.kt")
+        assertFalse(
+            "SharedTextureStreamer must borrow top-down slabs from textureStagingPool without ByteBuffer.allocateDirect",
+            streamerSrc.contains("ByteBuffer.allocateDirect"),
+        )
     }
 
     @Test
@@ -342,8 +352,14 @@ class SharedRenderResourcePoolTest {
             assertFalse(selfEntry!!.data.isPreviewMip)
             assertFalse(nearEntry!!.data.isPreviewMip)
             assertTrue(preEntry!!.data.isPreviewMip)
-            assertNotNull("Filament top-down level0 slab must be pre-built off-thread", selfEntry.filamentTopDownLevel0)
-            assertNotNull("Filament top-down level0 slab must be pre-built off-thread", preEntry.filamentTopDownLevel0)
+
+            // Top-down flip slabs are borrowed transiently from textureStagingPool and recycled
+            // strictly inside Filament's PixelBufferDescriptor completion callback.
+            val desc = GpuTextures.createTopDownPixelBufferDescriptor(selfEntry.data, pool.textureStagingPool)
+            assertEquals("Borrowed slab must remain checked out until Filament callback runs", 0, pool.textureStagingPool.pooledCount)
+            assertNotNull("PixelBufferDescriptor must carry a completion callback", desc.callback)
+            desc.callback!!.run()
+            assertEquals("Slab must recycle into textureStagingPool on callback completion", 1, pool.textureStagingPool.pooledCount)
 
             // Drain strictly visible tiers first (<= TIER_WORLD_DISTANT); prefetch stays queued!
             val visibleUploadOrder = ArrayList<UUID>()
@@ -418,5 +434,151 @@ class SharedRenderResourcePoolTest {
         val hudPreIdx = glesEnv.indexOf("// Pre-upload HUD textures")
         val hudClearIdx = glesEnv.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
         assertTrue("GLES HUD pass must pre-upload HUD textures before drawing", hudPreIdx in 1 until hudClearIdx)
+    }
+
+    @Test
+    fun uploading200TexturesAnd250StaticMeshesRetainsUnder24MiBInSharedPool() {
+        val pool = SharedRenderResourcePool()
+        pool.updateVramBudgetMb(512)
+
+        // 1. Upload 200 512x512 RGBA8 textures (200 MiB raw) via staged top-down flips + post-upload eviction.
+        val reusablePixels = ByteArray(512 * 512 * 4) { 0x5A }
+        for (i in 0 until 200) {
+            val id = UUID(0x1000L, i.toLong())
+            val tex = TextureData(
+                width = 512,
+                height = 512,
+                hasAlpha = false,
+                levels = listOf(reusablePixels),
+                isFullyTransparent = false,
+                isPreviewMip = false,
+            )
+            pool.putTexture(id, tex)
+            val descriptor = GpuTextures.createTopDownPixelBufferDescriptor(tex, pool.textureStagingPool)
+            // Simulate Filament completing async GPU upload and firing the release runnable.
+            descriptor.callback!!.run()
+            assertTrue(pool.consumeAfterGpuUpload(id))
+        }
+
+        // 2. Upload 250 static 8,000-vertex meshes and evict CPU + packed slabs after GPU upload.
+        val vertexCount = 8_000
+        val positions = FloatArray(vertexCount * 3)
+        val normals = FloatArray(vertexCount * 3)
+        val uvs = FloatArray(vertexCount * 2)
+        val indices = IntArray(vertexCount * 3) { it % vertexCount }
+        val staticFace = MeshFace(
+            faceIndex = 0,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+        )
+        for (i in 0 until 250) {
+            val key = SharedGeometryKey.Mesh(UUID(0x2000L, i.toLong()), "high_lod", mirrorMask = 0)
+            val packed = listOfNotNull(GlesGeometryBuilder.packStatic(staticFace, isEs3 = true))
+            pool.putGeometry(key, listOf(staticFace), glesPacked = packed)
+            assertTrue(pool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false))
+        }
+
+        val totalRetainedBytes = pool.texturePoolBytes +
+            pool.geometryPoolBytes +
+            pool.textureStagingPool.pooledBytes +
+            pool.geometryScratchPool.pooledBytes
+        assertEquals(0, pool.textureCount)
+        assertEquals(0L, pool.texturePoolBytes)
+        assertEquals(0, pool.geometryCount)
+        assertEquals(0L, pool.geometryPoolBytes)
+        assertEquals("200 sequential 1 MiB uploads should recycle the same 1 MiB slab 199 times", 199L, pool.textureStagingPool.hitCount)
+        assertTrue(
+            "Steady-state retained RAM ($totalRetainedBytes bytes) must be < 24 MiB",
+            totalRetainedBytes < 24L * 1024L * 1024L,
+        )
+    }
+
+    @Test
+    fun riggedGeometryRetentionDropsPackedSlabsAndCapsCpuFacesAt24MiB() {
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 64L * 1024L * 1024L,
+            maxGeometryPoolBytes = 128L * 1024L * 1024L,
+            maxRiggedGeometryPoolBytes = 24L * 1024L * 1024L,
+        )
+
+        // Each face is ~6 MiB of CPU arrays (positions + normals + uvs + indices + skinJoints + skinWeights).
+        val n = 80_000
+        val bigRiggedFace = MeshFace(
+            faceIndex = 0,
+            positions = FloatArray(n * 3),
+            normals = FloatArray(n * 3),
+            uvs = FloatArray(n * 2),
+            indices = IntArray(n * 3) { it % n },
+            skinJoints = IntArray(n * 4),
+            skinWeights = FloatArray(n * 4) { 0.25f },
+        )
+        val keys = (0 until 6).map { SharedGeometryKey.RiggedMesh(UUID(0x3000L, it.toLong()), "high_lod", 31) }
+        for (key in keys) {
+            val packed = listOfNotNull(GlesGeometryBuilder.packRigged(bigRiggedFace, maxBoneIndex = 31, isEs3 = true))
+            pool.putGeometry(key, listOf(bigRiggedFace), glesPacked = packed)
+            assertTrue(pool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = true))
+            val retained = pool.getGeometry(key)
+            assertNotNull("Most recent rigged CPU face should be kept for CPU fallback skinning", retained)
+            assertNull("Duplicate packed GLES slab must be released after GPU upload", retained!!.currentGlesPacked())
+            assertNull("Duplicate packed Filament slab must be released after GPU upload", retained.currentFilamentPacked())
+        }
+
+        assertTrue(
+            "Retained rigged CPU MeshFace bytes (${pool.geometryPoolBytes}) must stay <= 24 MiB",
+            pool.geometryPoolBytes <= SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES,
+        )
+
+        // Verify backend swap pin retains both packed slabs and CPU faces across swaps.
+        val pinnedKey = SharedGeometryKey.Mesh(UUID(0x4000L, 1L), "high_lod", 0)
+        val triFace = sampleTriangleFace()
+        val triPacked = listOfNotNull(GlesGeometryBuilder.packStatic(triFace, isEs3 = true))
+        pool.beginBackendSwapPin()
+        pool.putGeometry(pinnedKey, listOf(triFace), glesPacked = triPacked)
+        assertFalse(pool.consumeGeometryAfterGpuUpload(pinnedKey, keepCpuFacesForSkinning = false))
+        assertNotNull(pool.getGeometry(pinnedKey)?.currentGlesPacked())
+        pool.endBackendSwapPin()
+        assertTrue(pool.consumeGeometryAfterGpuUpload(pinnedKey, keepCpuFacesForSkinning = false))
+        assertNull(pool.getGeometry(pinnedKey))
+    }
+
+    @Test
+    fun readyForGpuQueueEnforces32MiBCapByEvictingLowestPriorityUnreadTextures() {
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 64L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+        )
+        // Use a small cap (4 KiB) to verify byte-cap eviction deterministically in milliseconds.
+        pool.textureStreamer.maxReadyForGpuBytes = 4096L
+
+        val lowPrioA = UUID.fromString("00000010-0000-0000-0000-000000000001")
+        val lowPrioB = UUID.fromString("00000010-0000-0000-0000-000000000002")
+        val highPrio = UUID.fromString("00000010-0000-0000-0000-000000000003")
+
+        // Each 24x24 RGBA8 texture is 2304 + 128 = 2432 bytes (> half of 4096).
+        pool.putTexture(lowPrioA, sampleTexture(24, 1))
+        pool.enqueueReadyForGpuIfPooled(lowPrioA, PriorityTextureLoadQueue.TIER_PREVIEW_MIP, 100f, highPriority = false)
+        assertEquals(2432L, pool.textureStreamer.readyForGpuBytes)
+
+        pool.putTexture(lowPrioB, sampleTexture(24, 2))
+        pool.enqueueReadyForGpuIfPooled(lowPrioB, PriorityTextureLoadQueue.TIER_WORLD_DISTANT, 50f, highPriority = false)
+        assertTrue(
+            "Unread readyForGpuBytes (${pool.textureStreamer.readyForGpuBytes}) must stay <= cap",
+            pool.textureStreamer.readyForGpuBytes <= 4096L,
+        )
+        assertNull("Lowest-priority unread texture must be evicted from pool", pool.peekTexture(lowPrioA))
+        assertNotNull("Higher-priority unread texture must remain queued", pool.peekTexture(lowPrioB))
+
+        pool.putTexture(highPrio, sampleTexture(24, 3))
+        pool.enqueueReadyForGpuIfPooled(highPrio, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 1f, highPriority = true)
+        assertTrue(pool.textureStreamer.readyForGpuBytes <= 4096L)
+        assertNull("Lower-priority unread texture must be evicted for self avatar", pool.peekTexture(lowPrioB))
+        assertNotNull("Self avatar texture must stay queued", pool.peekTexture(highPrio))
+
+        // Draining the queue drops readyForGpuBytes back to 0.
+        assertNotNull(pool.textureStreamer.pollNextReadyForGpu())
+        assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
+        pool.shutdown()
     }
 }

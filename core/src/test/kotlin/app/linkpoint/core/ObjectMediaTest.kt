@@ -200,6 +200,61 @@ class ObjectMediaTest {
         assertTrue(store.get(77)!!.mediaTextureIds.isEmpty())
     }
 
+    @Test fun dirtyMediaTracksFullUpdatesOnlyAndSkipsTerseMotionAndCached() {
+        val store = SceneStore()
+        // Initial Full update with mediaVersion marks object dirty.
+        store.process(objectUpdatePacket(spec(version1)))
+        val firstDrain = store.drainDirtyMediaObjects()
+        assertEquals(listOf(77L), firstDrain.map { it.localId })
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+
+        // Re-delivering identical mediaVersion does not re-dirty.
+        store.process(objectUpdatePacket(spec(version1)))
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+
+        // Terse motion packets never mark media dirty.
+        val terse = app.linkpoint.core.net.Received(
+            Msg.ImprovedTerseObjectUpdate,
+            ObjectPackets.terse(77L, Vec3(12f, 22f, 30f)),
+        )
+        store.process(terse)
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+
+        // Updating mediaVersion to a newer string marks dirty again.
+        store.process(objectUpdatePacket(spec(version2)))
+        assertEquals(listOf(77L), store.drainDirtyMediaObjects().map { it.localId })
+    }
+
+    @Test fun markAllMediaDirtyCatchesUpEarlyObjectsAndRequeueSupportsCapRollover() {
+        val store = SceneStore()
+        store.process(objectUpdatePacket(ObjectSpec(10, fullId = UUID(1, 10), position = Vec3.ZERO, mediaVersion = version1)))
+        store.process(objectUpdatePacket(ObjectSpec(11, fullId = UUID(1, 11), position = Vec3.ZERO, mediaVersion = "")))
+        store.process(objectUpdatePacket(ObjectSpec(12, fullId = UUID(1, 12), position = Vec3.ZERO, mediaVersion = version2)))
+        // Drain before capability arrival (simulates ObjectUpdate arriving before ObjectMedia cap).
+        assertEquals(setOf(10L, 12L), store.drainDirtyMediaObjects().map { it.localId }.toSet())
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+
+        // Capability arrives: markAllMediaDirty re-queues only objects carrying a mediaVersion.
+        store.markAllMediaDirty()
+        val caughtUp = store.drainDirtyMediaObjects().map { it.localId }.toSet()
+        assertEquals(setOf(10L, 12L), caughtUp)
+
+        // Simulate batch cap rollover: requeue one id and verify next drain receives it.
+        store.requeueDirtyMedia(12L)
+        assertEquals(listOf(12L), store.drainDirtyMediaObjects().map { it.localId })
+    }
+
+    @Test fun killObjectRemovesDirtyMediaAndEmitsKilledFullId() {
+        val store = SceneStore()
+        val id = UUID(5, 77)
+        store.process(objectUpdatePacket(ObjectSpec(77, fullId = id, position = Vec3.ZERO, mediaVersion = version1)))
+        // Kill before draining media dirty set.
+        store.process(app.linkpoint.core.net.Received(Msg.KillObject, ObjectPackets.kill(listOf(77L))))
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+        assertEquals(setOf(id), store.drainKilledFullIds())
+        assertTrue(store.drainKilledFullIds().isEmpty())
+    }
+
     private fun objectUpdatePacket(spec: ObjectSpec) =
         app.linkpoint.core.net.Received(Msg.ObjectUpdate, ObjectPackets.full(spec))
 

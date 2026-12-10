@@ -54,7 +54,7 @@ data class McpAuditEntry(
 
 /**
  * Governance, synchronous human-in-the-loop confirmation queue, and Emergency Kill Switch
- * controller for Linkpoint's Local MCP Server.
+ * controller for Linkpoint's MCP Server.
  */
 class McpPolicyController(
     private val approvalTimeoutMs: Long = DEFAULT_APPROVAL_TIMEOUT_MS,
@@ -99,6 +99,33 @@ class McpPolicyController(
             sessionApprovedTools.remove(toolName)
         }
         _permissions.value = permissionsMap.toMap()
+    }
+
+    /** Apply a curated one-tap governance preset (honoring all confirmation floors). */
+    fun applyPermissionProfile(profile: McpPermissionProfile) {
+        sessionApprovedTools.clear()
+        for (tool in McpCatalog.TOOLS) {
+            val next = when (profile) {
+                McpPermissionProfile.SAFE_DEFAULT -> tool.defaultPermission
+                McpPermissionProfile.INTERACTIVE_ASK -> when {
+                    tool.category == McpToolCategory.READ_ONLY || tool.name == "stop_movement" -> McpToolPermission.ALLOW
+                    tool.requireConfirmationFloor -> McpToolPermission.OFF
+                    else -> McpToolPermission.ASK
+                }
+                McpPermissionProfile.FULL_APP_TEST -> when {
+                    tool.requireConfirmationFloor -> McpToolPermission.ASK
+                    else -> McpToolPermission.ALLOW
+                }
+            }
+            permissionsMap[tool.name] = next
+        }
+        _permissions.value = permissionsMap.toMap()
+        recordAudit(
+            clientName = "User",
+            action = "PROFILE_${profile.name}",
+            summary = "Applied permission profile: ${profile.label}",
+            decision = McpAuditDecision.ALLOWED,
+        )
     }
 
     /** Load persisted permission overrides safely (enforcing confirmation floors). */
@@ -303,7 +330,15 @@ class McpPolicyController(
 
     private fun summarizeArguments(args: JsonObject): String {
         if (args.isEmpty()) return "(no arguments)"
-        return args.entries.joinToString(", ") { (k, v) -> "$k=${v.toString().take(48)}" }.take(160)
+        return args.entries.joinToString(", ") { (k, v) ->
+            // Redact password fields from audit logs
+            val valueStr = if (k.contains("password", ignoreCase = true) || k.contains("token", ignoreCase = true)) {
+                "***"
+            } else {
+                v.toString().take(48)
+            }
+            "$k=$valueStr"
+        }.take(160)
     }
 
     private fun recordAudit(

@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.SafeListItem
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -340,9 +341,21 @@ fun FriendsScreen(host: ViewerHost) {
                         null -> "Status unknown"
                     } + if (blocked) " · Blocked" else ""
                     Column(Modifier.fillMaxWidth()) {
-                        ListItem(
-                            headlineContent = { Text(f.name ?: "—") },
-                            supportingContent = { Text(statusLabel) },
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = f.name ?: "—",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = statusLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             leadingContent = {
                                 Box(
                                     Modifier
@@ -354,8 +367,14 @@ fun FriendsScreen(host: ViewerHost) {
                                         ),
                                 )
                             },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                            bottomContent = {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(start = 32.dp, end = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     IconButton(
                                         enabled = f.id != host.session.selfId,
                                         onClick = { host.session.offerTeleport(f.id) },
@@ -1126,19 +1145,31 @@ fun RadarScreen(host: ViewerHost) {
                         (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
                         (if (isFriend) "  ·  Friend" else "") +
                         (if (blocked) "  ·  Blocked" else "")
-                    ListItem(
+                    SafeListItem(
                         headlineContent = {
                             Text(
                                 text = a.name ?: "—",
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        supportingContent = { Text(detail) },
-                        colors = ListItemDefaults.colors(
-                            containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
-                        ),
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        supportingContent = {
+                            Text(
+                                text = detail,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
+                        bottomContent = {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 IconButton(
                                     enabled = a.id != host.session.selfId,
                                     onClick = {

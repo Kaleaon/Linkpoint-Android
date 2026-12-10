@@ -1,0 +1,268 @@
+package app.linkpoint.core.mcp
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.net.URI
+import java.security.MessageDigest
+import java.util.Locale
+
+/** Validation outcome for remote public endpoints and outbound WSS relay URLs. */
+sealed interface McpUrlValidation {
+    data class Valid(
+        val normalizedUrl: String,
+        val host: String,
+        val port: Int,
+        val isTls: Boolean,
+    ) : McpUrlValidation
+
+    data class Invalid(val reason: String) : McpUrlValidation
+}
+
+/** Result of processing one incoming WebSocket frame from an internet MCP relay. */
+sealed interface McpRelayFrameOutcome {
+    data class ReplyText(val text: String) : McpRelayFrameOutcome
+    data class Rejected(val reason: String, val errorResponseText: String? = null) : McpRelayFrameOutcome
+    data object NoReply : McpRelayFrameOutcome
+}
+
+/**
+ * Pure-JVM internet relay & remote URL security validator + JSON-RPC envelope router.
+ *
+ * Security invariants:
+ * - Enforces `wss://` for outbound internet relays (allows `ws://` only for strict loopback in tests).
+ * - Enforces `https://` for public tunnel/reverse-proxy endpoints (allows `http://` only for loopback / private LAN).
+ * - Blocks embedded userinfo (`user:pass@`), non-standard schemes, and cloud instance metadata SSRF IPs.
+ * - Verifies Bearer tokens inside envelope messages using constant-time [MessageDigest.isEqual].
+ */
+object McpRelayProtocol {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val BLOCKED_METADATA_HOSTS = setOf(
+        "169.254.169.254",
+        "metadata.google.internal",
+        "metadata.goog",
+        "100.100.100.200",
+        "fd00:ec2::254",
+    )
+
+    fun validateRelayUrl(rawUrl: String): McpUrlValidation {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) {
+            return McpUrlValidation.Invalid("Enter a wss:// WebSocket relay URL.")
+        }
+        val uri = runCatching { URI(trimmed) }.getOrElse {
+            return McpUrlValidation.Invalid("Malformed relay URL.")
+        }
+        val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+        if (scheme != "wss" && scheme != "ws") {
+            return McpUrlValidation.Invalid("Relay URL must start with wss:// (or ws:// on localhost for testing).")
+        }
+        if (!uri.rawUserInfo.isNullOrEmpty()) {
+            return McpUrlValidation.Invalid("Relay URL must not embed credentials.")
+        }
+        val host = uri.host?.lowercase(Locale.US)?.trim('[', ']').orEmpty()
+        if (host.isEmpty()) {
+            return McpUrlValidation.Invalid("Relay URL is missing a valid hostname.")
+        }
+        if (host in BLOCKED_METADATA_HOSTS || isLinkLocalIpv4(host)) {
+            return McpUrlValidation.Invalid("Blocked link-local or cloud metadata host.")
+        }
+        val isLoopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
+        if (scheme == "ws" && !isLoopback) {
+            return McpUrlValidation.Invalid("Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays.")
+        }
+        val effectivePort = when {
+            uri.port > 0 -> uri.port
+            scheme == "wss" -> 443
+            else -> 80
+        }
+        return McpUrlValidation.Valid(
+            normalizedUrl = trimmed,
+            host = host,
+            port = effectivePort,
+            isTls = scheme == "wss",
+        )
+    }
+
+    fun validatePublicEndpointUrl(rawUrl: String): McpUrlValidation {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) {
+            return McpUrlValidation.Invalid("Enter your public https:// tunnel or reverse-proxy URL (ending with /mcp or domain).")
+        }
+        val uri = runCatching { URI(trimmed) }.getOrElse {
+            return McpUrlValidation.Invalid("Malformed public endpoint URL.")
+        }
+        val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+        if (scheme != "https" && scheme != "http") {
+            return McpUrlValidation.Invalid("Public URL must start with https:// (or http:// on local LAN).")
+        }
+        if (!uri.rawUserInfo.isNullOrEmpty()) {
+            return McpUrlValidation.Invalid("Public URL must not embed credentials.")
+        }
+        val host = uri.host?.lowercase(Locale.US)?.trim('[', ']').orEmpty()
+        if (host.isEmpty()) {
+            return McpUrlValidation.Invalid("Public URL is missing a hostname.")
+        }
+        if (host in BLOCKED_METADATA_HOSTS || isLinkLocalIpv4(host)) {
+            return McpUrlValidation.Invalid("Blocked link-local or cloud metadata host.")
+        }
+        val isLocal = host == "127.0.0.1" || host == "localhost" || host == "::1" || isPrivateLanIpv4(host)
+        if (scheme == "http" && !isLocal) {
+            return McpUrlValidation.Invalid("Use https:// for public internet access to protect Bearer tokens in transit.")
+        }
+        val path = uri.rawPath.orEmpty()
+        val normalized = when {
+            path.isEmpty() || path == "/" -> trimmed.trimEnd('/') + "/mcp"
+            else -> trimmed
+        }
+        val effectivePort = when {
+            uri.port > 0 -> uri.port
+            scheme == "https" -> 443
+            else -> 80
+        }
+        return McpUrlValidation.Valid(
+            normalizedUrl = normalized,
+            host = host,
+            port = effectivePort,
+            isTls = scheme == "https",
+        )
+    }
+
+    /**
+     * Dispatch one incoming WebSocket text frame to [server].
+     *
+     * Supports:
+     * 1. Keepalive: `{"type":"ping"}` -> `{"type":"pong"}`
+     * 2. Authenticated relay envelope:
+     *    `{"bearerToken":"...","clientName":"...","correlationId":"...","payload":{...jsonrpc...}}`
+     *    Wait — `bearerToken` is verified in constant time against [server].
+     * 3. Direct JSON-RPC 2.0 frame (`{"jsonrpc":"2.0",...}`) ONLY when [allowUnenvelopedOnAuthenticatedSocket]
+     *    is true AND (if `bearerToken` field is optionally included) it matches [server].
+     */
+    fun handleIncomingRelayFrame(
+        rawText: String,
+        server: McpLocalServer,
+        allowUnenvelopedOnAuthenticatedSocket: Boolean = false,
+        defaultClientName: String = "Internet Relay Client",
+    ): McpRelayFrameOutcome {
+        val root = try {
+            json.parseToJsonElement(rawText).jsonObject
+        } catch (_: Exception) {
+            return McpRelayFrameOutcome.Rejected(
+                reason = "Malformed JSON frame",
+                errorResponseText = """{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error: invalid JSON"}}""",
+            )
+        }
+
+        val frameType = root["type"]?.jsonPrimitive?.contentOrNull
+        if (frameType == "ping") {
+            return McpRelayFrameOutcome.ReplyText("""{"type":"pong"}""")
+        }
+        if (frameType == "pong" || frameType == "relay_ack") {
+            return McpRelayFrameOutcome.NoReply
+        }
+
+        val payloadObj = root["payload"] as? JsonObject
+        val tokenInFrame = root["bearerToken"]?.jsonPrimitive?.contentOrNull
+        if (payloadObj != null) {
+            if (!server.verifyRawToken(tokenInFrame)) {
+                return McpRelayFrameOutcome.Rejected(
+                    reason = "Invalid or missing bearerToken in relay envelope",
+                    errorResponseText = buildEnvelopeError(
+                        correlationId = root["correlationId"],
+                        rpcId = payloadObj["id"],
+                        code = -32001,
+                        message = "Unauthorized: missing or invalid bearerToken",
+                    ),
+                )
+            }
+            val clientName = root["clientName"]?.jsonPrimitive?.contentOrNull
+                ?.trim()?.take(48)?.takeIf { it.isNotEmpty() } ?: defaultClientName
+            val responseJson = server.processJsonRpc(payloadObj.toString(), clientName)
+                ?: return McpRelayFrameOutcome.NoReply
+            val corr = root["correlationId"]
+            return if (corr != null) {
+                val parsedResp = json.parseToJsonElement(responseJson).jsonObject
+                McpRelayFrameOutcome.ReplyText(
+                    buildJsonObject {
+                        put("type", "mcp_response")
+                        put("correlationId", corr)
+                        put("payload", parsedResp)
+                    }.toString(),
+                )
+            } else {
+                McpRelayFrameOutcome.ReplyText(responseJson)
+            }
+        }
+
+        // Direct JSON-RPC frame (requires authenticated WebSocket upgrade or matching bearerToken)
+        if (!allowUnenvelopedOnAuthenticatedSocket) {
+            if (!server.verifyRawToken(tokenInFrame)) {
+                return McpRelayFrameOutcome.Rejected(
+                    reason = "Unauthenticated relay frame rejected",
+                    errorResponseText = """{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Unauthorized: relay envelope with bearerToken required"}}""",
+                )
+            }
+        } else if (tokenInFrame != null && !server.verifyRawToken(tokenInFrame)) {
+            return McpRelayFrameOutcome.Rejected(
+                reason = "Invalid bearerToken on frame",
+                errorResponseText = """{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Unauthorized: invalid bearerToken"}}""",
+            )
+        }
+
+        val clientName = root["clientName"]?.jsonPrimitive?.contentOrNull
+            ?.trim()?.take(48)?.takeIf { it.isNotEmpty() } ?: defaultClientName
+        val rpcBody = buildJsonObject {
+            for ((k, v) in root) {
+                if (k != "bearerToken" && k != "clientName") put(k, v)
+            }
+        }.toString()
+        val responseJson = server.processJsonRpc(rpcBody, clientName)
+            ?: return McpRelayFrameOutcome.NoReply
+        return McpRelayFrameOutcome.ReplyText(responseJson)
+    }
+
+    private fun buildEnvelopeError(
+        correlationId: JsonElement?,
+        rpcId: JsonElement?,
+        code: Int,
+        message: String,
+    ): String {
+        val rpcErr = buildJsonObject {
+            put("jsonrpc", "2.0")
+            if (rpcId != null) put("id", rpcId) else put("id", kotlinx.serialization.json.JsonNull)
+            put("error", buildJsonObject {
+                put("code", code)
+                put("message", message)
+            })
+        }
+        return if (correlationId != null) {
+            buildJsonObject {
+                put("type", "mcp_response")
+                put("correlationId", correlationId)
+                put("payload", rpcErr)
+            }.toString()
+        } else {
+            rpcErr.toString()
+        }
+    }
+
+    private fun isLinkLocalIpv4(host: String): Boolean {
+        val octets = host.split('.').mapNotNull { it.toIntOrNull() }
+        return octets.size == 4 && octets[0] == 169 && octets[1] == 254
+    }
+
+    internal fun isPrivateLanIpv4(host: String): Boolean {
+        val octets = host.split('.').mapNotNull { it.toIntOrNull() }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        return octets[0] == 10 ||
+            (octets[0] == 172 && octets[1] in 16..31) ||
+            (octets[0] == 192 && octets[1] == 168)
+    }
+}

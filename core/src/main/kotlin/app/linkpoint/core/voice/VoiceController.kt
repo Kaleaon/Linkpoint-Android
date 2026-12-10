@@ -2,6 +2,9 @@ package app.linkpoint.core.voice
 
 import app.linkpoint.core.net.Http
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -90,10 +93,28 @@ class VoiceController(
     @Volatile
     private var session: VoiceChannelSession? = null
     private var mirrorJobs = mutableListOf<Job>()
+    private var iceRetryJob: Job? = null
 
     @Volatile
-    var microphoneMuted: Boolean = false
-        private set
+    private var cachedIceServers: List<IceServerConfig> = emptyList()
+
+    @Volatile
+    private var activeSpec: VoiceChannelSpec? = null
+
+    @Volatile
+    private var activeChannelUri: String? = null
+
+    @Volatile
+    private var spatialJoinDesired: Boolean = false
+
+    @Volatile
+    private var pendingParcelForRejoin: ParcelVoiceInfo? = null
+
+    private val regionGeneration = AtomicLong(0L)
+
+    private val _microphoneMuted = MutableStateFlow(false)
+    /** Whether the local microphone is muted; updated by user toggles and inbound moderator mutes. */
+    val microphoneMuted: StateFlow<Boolean> = _microphoneMuted
 
     // ------------------------------------------------------------------
     // Region lifecycle (driven by ViewerSession)
@@ -101,32 +122,51 @@ class VoiceController(
 
     /**
      * Fetch SimulatorFeatures from the region's seed capability and
-     * apply the gate. Called on every region entry; entering a region
-     * first leaves the previous region's session and resets the gate to
-     * Unknown until the new region answers.
+     * apply the gate. Called on every region entry: active [VoiceChannelSpec.Multiagent]
+     * calls are preserved across crossings/teleports, while spatial [VoiceChannelSpec.Local]
+     * sessions disconnect cleanly while keeping rejoin intent until SimulatorFeatures
+     * and ParcelProperties arrive for the new region.
      */
     suspend fun onRegionEntered(seedUrl: String) {
-        leave()
+        val gen = regionGeneration.incrementAndGet()
+        pendingParcelForRejoin = null
+        if (activeSpec !is VoiceChannelSpec.Multiagent) {
+            leaveInternal(clearSpatialIntent = false)
+        }
         _availability.value = VoiceAvailability.Unknown
         _parcelVoice.value = null
         if (seedUrl.isBlank()) return
         val features = try {
             signaling.simulatorFeatures(seedUrl)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         }
+        if (regionGeneration.get() != gen) return
         if (features != null) {
             _availability.value = VoiceAvailability.fromFeatures(features)
+            val pendingInfo = pendingParcelForRejoin
+            pendingParcelForRejoin = null
+            if (pendingInfo != null &&
+                spatialJoinDesired &&
+                activeSpec !is VoiceChannelSpec.Multiagent &&
+                _availability.value is VoiceAvailability.WebRtc
+            ) {
+                applyParcelVoiceForSpatial(pendingInfo, gen)
+            }
         }
     }
 
     /** The session is going away entirely (logout / disconnect). Fire-and-forget teardown. */
     fun onDisconnected() {
+        regionGeneration.incrementAndGet()
+        spatialJoinDesired = false
+        pendingParcelForRejoin = null
+        cachedIceServers = emptyList()
         scope.launch {
             try {
-                leave()
+                leaveInternal(clearSpatialIntent = true)
             } catch (e: Exception) { /* already tearing down */ }
         }
         _availability.value = VoiceAvailability.Unknown
@@ -137,11 +177,32 @@ class VoiceController(
     // App-facing API
     // ------------------------------------------------------------------
 
-    /** Ask the current parcel about its voice channel without joining. Null when the cap is absent or does not answer. */
+    /**
+     * Ask the current parcel about its voice channel. When spatial voice is desired
+     * (and no Multiagent call is active), automatically rejoins after region entry,
+     * switches channels when `channelUri` changes, or disconnects cleanly when parcel
+     * voice is disabled while keeping rejoin intent.
+     */
     suspend fun refreshParcelVoice(): ParcelVoiceInfo? {
+        val gen = regionGeneration.get()
         val cap = capabilities()["ParcelVoiceInfoRequest"] ?: return null
-        val info = signaling.parcelVoiceInfo(cap)
-        if (info != null) _parcelVoice.value = info
+        val info = signaling.parcelVoiceInfo(cap) ?: return null
+        if (regionGeneration.get() != gen) return info
+        _parcelVoice.value = info
+        if (activeSpec is VoiceChannelSpec.Multiagent || !spatialJoinDesired) return info
+        when (_availability.value) {
+            VoiceAvailability.Unknown -> {
+                pendingParcelForRejoin = info
+            }
+            VoiceAvailability.WebRtc -> {
+                applyParcelVoiceForSpatial(info, gen)
+            }
+            is VoiceAvailability.Unavailable -> {
+                if (activeSpec is VoiceChannelSpec.Local) {
+                    leaveInternal(clearSpatialIntent = false)
+                }
+            }
+        }
         return info
     }
 
@@ -154,8 +215,46 @@ class VoiceController(
         join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true)
 
     suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true) {
+        spatialJoinDesired = spec is VoiceChannelSpec.Local
+        pendingParcelForRejoin = null
+        joinInternal(spec, primary, isIceRetry = false)
+    }
+
+    private suspend fun applyParcelVoiceForSpatial(info: ParcelVoiceInfo, gen: Long) {
+        if (regionGeneration.get() != gen || !spatialJoinDesired || activeSpec is VoiceChannelSpec.Multiagent) return
+        val voiceDisabled = info.channelUri.isEmpty() ||
+            (info.voiceServerType.isNotEmpty() && info.voiceServerType != WEBRTC_VOICE_SERVER_TYPE)
+        if (voiceDisabled) {
+            if (activeSpec is VoiceChannelSpec.Local) {
+                leaveInternal(clearSpatialIntent = false)
+            }
+            return
+        }
+        val curSession = session
+        val alreadyOnChannel = activeSpec is VoiceChannelSpec.Local &&
+            curSession != null &&
+            curSession.state.value == VoiceSessionState.CONNECTED &&
+            activeChannelUri == info.channelUri
+        if (alreadyOnChannel) return
+        try {
+            joinInternal(
+                spec = VoiceChannelSpec.Local(info.parcelLocalId.takeIf { it != 0 }),
+                primary = true,
+                isIceRetry = false,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Failure is reflected in state/failure flows; spatialJoinDesired stays true for future crossings.
+        }
+    }
+
+    private suspend fun joinInternal(spec: VoiceChannelSpec, primary: Boolean, isIceRetry: Boolean) {
         val eng = engine ?: throw VoiceException("No voice engine installed")
-        leave()
+        leaveInternal(clearSpatialIntent = false)
+        val startedWithCachedIceServers = cachedIceServers.isNotEmpty()
+        val retryTriggered = AtomicBoolean(false)
+        activeSpec = spec
         _isSpatialChannel.value = spec is VoiceChannelSpec.Local
         val s = VoiceChannelSession(
             signaling = signaling,
@@ -165,16 +264,56 @@ class VoiceController(
             gridKey = { gridKey },
             localAgentId = localAgentId,
             voiceProcessingSettings = voiceProcessingSettings,
+            initialIceServers = { cachedIceServers },
+            onIceServersProvisioned = { servers ->
+                if (servers.isNotEmpty()) cachedIceServers = servers
+            },
         )
         session = s
         mirrorJobs += scope.launch { s.state.collect { _state.value = it } }
         mirrorJobs += scope.launch { s.failure.collect { _failure.value = it } }
         mirrorJobs += scope.launch { s.participants.collect { _participants.value = it } }
-        mirrorJobs += scope.launch { s.parcelVoice.collect { if (it != null) _parcelVoice.value = it } }
-        mirrorJobs += scope.launch { s.events.collect { _events.tryEmit(it) } }
-        s.setMicrophoneEnabled(!microphoneMuted)
+        mirrorJobs += scope.launch {
+            s.parcelVoice.collect { info ->
+                if (info != null) {
+                    _parcelVoice.value = info
+                    activeChannelUri = info.channelUri.ifEmpty { null }
+                }
+            }
+        }
+        mirrorJobs += scope.launch {
+            s.events.collect { event ->
+                if (event is VoiceEvent.SelfModeratorMuted && event.muted) {
+                    _microphoneMuted.value = true
+                }
+                _events.tryEmit(event)
+                if (event is VoiceEvent.IceConnectionFailed &&
+                    !isIceRetry &&
+                    !startedWithCachedIceServers &&
+                    cachedIceServers.isNotEmpty() &&
+                    session === s &&
+                    retryTriggered.compareAndSet(false, true)
+                ) {
+                    iceRetryJob = scope.launch {
+                        try {
+                            joinInternal(spec, primary, isIceRetry = true)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Failure state is mirrored from the retried session.
+                        }
+                    }
+                }
+            }
+        }
+        s.setMicrophoneEnabled(!_microphoneMuted.value)
         try {
             s.join(spec, primary, _availability.value)
+            _state.value = s.state.value
+            s.parcelVoice.value?.let { info ->
+                _parcelVoice.value = info
+                activeChannelUri = info.channelUri.ifEmpty { null }
+            }
         } catch (e: Exception) {
             // The session object stays reachable through the flows so the
             // app can read the failure; a later join replaces it.
@@ -182,16 +321,30 @@ class VoiceController(
         }
     }
 
-    /** Leave the active channel, if any. Idempotent. */
+    /** Leave the active channel, if any, and clear spatial auto-rejoin intent. Idempotent. */
     suspend fun leave() {
-        val s = session ?: return
+        leaveInternal(clearSpatialIntent = true)
+    }
+
+    private suspend fun leaveInternal(clearSpatialIntent: Boolean) {
+        if (clearSpatialIntent) {
+            spatialJoinDesired = false
+            pendingParcelForRejoin = null
+        }
+        iceRetryJob?.cancel()
+        iceRetryJob = null
+        val s = session
         session = null
+        activeSpec = null
+        activeChannelUri = null
         _isSpatialChannel.value = false
         mirrorJobs.forEach { it.cancel() }
         mirrorJobs.clear()
-        s.leave()
-        _state.value = VoiceSessionState.IDLE
-        _participants.value = emptyMap()
+        if (s != null) {
+            s.leave()
+            _state.value = VoiceSessionState.IDLE
+            _participants.value = emptyMap()
+        }
     }
 
     /** Swap which channel is primary (region crossings): a frame, not a renegotiation. */
@@ -200,7 +353,7 @@ class VoiceController(
     }
 
     fun setMicrophoneMuted(muted: Boolean) {
-        microphoneMuted = muted
+        _microphoneMuted.value = muted
         session?.setMicrophoneEnabled(!muted)
     }
 
