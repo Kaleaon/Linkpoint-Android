@@ -175,4 +175,53 @@ class InventoryActionLogicTest {
         assertFalse("Move destination picker excludes Trash", trashId in targetsForBuilds)
         assertFalse("Move destination picker excludes subfolders inside Trash", trashedSubfolderId in targetsForBuilds)
     }
+
+    @Test
+    fun linkItemsResolveTypeLabelsWearabilityAndPrimaryTapTargets() {
+        val state = sampleState()
+        val loadedNotecardLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Builder Notes Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val unloadedClothLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000005"),
+            parentId = customFolderId,
+            name = "BoM Tattoo Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000005"),
+            flags = 14,
+        )
+        val unloadedTextureLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000006"),
+            parentId = customFolderId,
+            name = "Unloaded Texture Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000006"),
+        )
+
+        assertEquals("Link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK_FOLDER))
+        assertEquals("Material", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_MATERIAL))
+        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabel(state, loadedNotecardLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedClothLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedClothLink))
+        assertFalse(InventoryActionLogic.isWearableOrAttachable(state, loadedNotecardLink))
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_NOTECARD_READER,
+            InventoryActionLogic.primaryTapDecision(state, loadedNotecardLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
+            InventoryActionLogic.primaryTapDecision(state, unloadedTextureLink),
+        )
+    }
 }

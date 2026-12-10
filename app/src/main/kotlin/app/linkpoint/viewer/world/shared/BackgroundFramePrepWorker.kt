@@ -77,7 +77,7 @@ class BackgroundFramePrepWorker(
         isJellyDolledSnapshot: Set<Long>,
     ) {
         if (closed || !busy.compareAndSet(false, true)) return
-        val versionAtStart = scene.version
+        val versionAtStart = scene.structuralVersion
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
         runCatching {
             executor.execute {

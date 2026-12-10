@@ -4,6 +4,9 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
@@ -342,6 +345,13 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
         assertTrue(filamentSource.contains("AdaptiveFrameGovernor("))
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
+        assertTrue(filamentSource.contains("session.scene.structuralVersion"))
+        assertTrue(filamentSource.contains("drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)"))
+        assertTrue(filamentSource.contains("patchMovedDrawnTransforms("))
+        assertTrue(filamentSource.contains("posesAlreadyUpdated"))
+        assertTrue(glesSource.contains("session.scene.structuralVersion"))
+        assertTrue(glesSource.contains("drainMotionDirty(SceneStore.MotionConsumer.GLES)"))
+        assertTrue(glesSource.contains("patchMovedDrawnTransforms("))
 
         val preloaderSource = readCoreSource("src/main/kotlin/app/linkpoint/core/scene/PredictiveTexturePreloader.kt")
         assertFalse("PredictiveTexturePreloader must not call scene.snapshot()", preloaderSource.contains(".snapshot()"))
@@ -557,6 +567,118 @@ class AdaptiveOptimizationPipelineTest {
             assertFalse(gpuTextures.isResidentFull(finalId))
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `background frame prep worker and retained gles draw cache hit across 200 pure opaque motion packets`() {
+        val scene = SceneStore()
+        val primId = 42L
+        scene.putForTest(
+            SimObject(
+                localId = primId,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 130f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val cam = Vec3(128f, 120f, 25f)
+        val filter = RenderDebugFilter()
+        val culler = FrustumCuller.fromCamera(
+            CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
+            aspect = 1.5f,
+            near = 0.1f,
+            far = 64f,
+        )
+        val worker = BackgroundFramePrepWorker("test-motion-prep")
+        val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val sharedTx = FloatArray(16)
+        val opaqueItem = GlesDrawItem(
+            localId = primId,
+            mesh = "prim_mesh",
+            modelMatrix = sharedTx,
+            textureGlId = 7,
+            colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f,
+            isTransparent = false,
+            distSq = 100f,
+        )
+
+        try {
+            // Prime RetainedGlesDrawCache once on initial structuralVersion.
+            val initialBuckets = drawCache.getOrRebuild(
+                sceneVersion = scene.structuralVersion,
+                glowOn = true,
+                camX = cam.x, camY = cam.y, camZ = cam.z,
+                hasPendingTextures = false,
+            ) { listOf(opaqueItem) }
+            assertEquals(1L, drawCache.rebuildCount)
+
+            // Prime BackgroundFramePrepWorker once on initial structuralVersion.
+            worker.schedule(
+                scene = scene,
+                camPos = cam,
+                drawDistanceMeters = 64f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+            )
+            // Wait for background job to publish its PreparedScene.
+            Thread.sleep(60L)
+
+            fun tersePacket(localId: Long, pos: Vec3): ByteArray {
+                val d = WireWriter().u32(localId).u8(0).u8(0)
+                d.vec3(pos.x, pos.y, pos.z).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768)
+                d.u16(32768).u16(32768).u16(32768).u16(65535)
+                d.u16(32768).u16(32768).u16(32768)
+                return WireWriter().u64(0).u16(0).u8(1).bin1(d.toByteArray()).bin2(ByteArray(0)).toByteArray()
+            }
+
+            val initialStructural = scene.structuralVersion
+            val initialVersion = scene.version
+            for (step in 1..200) {
+                scene.process(
+                    Received(
+                        Msg.ImprovedTerseObjectUpdate,
+                        tersePacket(primId, Vec3(128f + step * 0.01f, 130f, 25f)),
+                    ),
+                )
+                assertEquals(initialStructural, scene.structuralVersion)
+                val buckets = drawCache.getOrRebuild(
+                    sceneVersion = scene.structuralVersion,
+                    glowOn = true,
+                    camX = cam.x, camY = cam.y, camZ = cam.z,
+                    hasPendingTextures = false,
+                ) { error("RetainedGlesDrawCache should not rebuild on pure opaque motion") }
+                assertSame(initialBuckets, buckets)
+            }
+
+            assertEquals(initialVersion + 200L, scene.version)
+            assertEquals(200L, drawCache.reuseHits)
+            assertEquals(1L, drawCache.rebuildCount)
+
+            // Prepared culling snapshot from before the 200 pure motion packets is still fresh!
+            var consumed = null as app.linkpoint.viewer.world.shared.SceneCullingResult?
+            val deadline = System.currentTimeMillis() + 3000L
+            while (consumed == null && System.currentTimeMillis() < deadline) {
+                consumed = worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = cam,
+                    drawDistanceMeters = 64f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                )
+                if (consumed == null) Thread.sleep(10L)
+            }
+            assertNotNull("BackgroundFramePrepWorker must hit after 200 pure motion packets", consumed)
+            assertEquals(listOf(primId), consumed!!.candidates.map { it.obj.localId })
+        } finally {
+            worker.shutdown()
         }
     }
 }
