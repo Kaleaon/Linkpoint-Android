@@ -95,13 +95,17 @@ class WaterCausticsMaterialTest {
     }
 
     @Test fun primRendererSetsCausticsFromResolvedParams() {
-        // The prim water instance sets uCaustics from the resolved
-        // description value, absent = 0. Resolved from the materials dir's
-        // parent (the repo root) in both the sandbox and Gradle layouts.
+        // WaterMaterialDriver sets uCaustics from params.caustics, and
+        // WaterPrimRenderer forwards the resolved description value (absent = 0).
+        val driver = File(materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt")
+        assertTrue("WaterMaterialDriver.kt found under ${materialsDir().parentFile}", driver.isFile)
+        assertTrue("shared driver sets uCaustics from params",
+            driver.readText().contains("waterMi.setParameter(\"uCaustics\", params.caustics)"))
         val renderer = File(materialsDir().parentFile,
             "app/src/main/kotlin/app/linkpoint/viewer/world/WaterPrimRenderer.kt")
         assertTrue("WaterPrimRenderer.kt found under ${materialsDir().parentFile}", renderer.isFile)
-        assertTrue("prim renderer sets uCaustics from p.caustics",
-            renderer.readText().contains("mi.setParameter(\"uCaustics\", p.caustics ?: 0f)"))
+        assertTrue("prim renderer forwards p.caustics to WaterMaterialDriver",
+            renderer.readText().contains("caustics = p.caustics ?: 0f"))
     }
 }

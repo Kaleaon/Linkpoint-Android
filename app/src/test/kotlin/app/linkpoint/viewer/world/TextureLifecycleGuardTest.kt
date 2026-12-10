@@ -70,15 +70,17 @@ class TextureLifecycleGuardTest {
         assertTrue("WorldRenderer forwards to terrain.onBeforeDestroyTexture", src.contains("terrain.onBeforeDestroyTexture(oldTexture, replacement)"))
 
         // Reflections uninstall must happen AFTER water renderers unbind uEnvironmentMap.
+        assertTrue("bindWaterEnvironmentMap forwards to environmentRenderer",
+            src.contains("environmentRenderer.bindEnvironmentMap(texture)"))
+        assertTrue("bindWaterEnvironmentMap forwards to waterPrimRenderer",
+            src.contains("waterPrimRenderer.bindEnvironmentMap(texture)"))
         val syncEnvStart = src.indexOf("private fun syncEnvironment(")
         val syncEnvEnd = src.indexOf("private fun syncSunShadows(")
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         val syncEnv = src.substring(syncEnvStart, syncEnvEnd)
-        val unbindEnvAt = syncEnv.indexOf("environmentRenderer.bindEnvironmentMap(null)")
-        val unbindWaterEnvAt = syncEnv.indexOf("waterPrimRenderer.bindEnvironmentMap(null)")
+        val unbindEnvAt = syncEnv.indexOf("bindWaterEnvironmentMap(null)")
         val uninstallReflAt = syncEnv.indexOf("reflections.uninstall(engine, scene, lighting.sky)")
-        assertTrue("environmentRenderer unbinds before reflections.uninstall", unbindEnvAt in 0 until uninstallReflAt)
-        assertTrue("waterPrimRenderer unbinds before reflections.uninstall", unbindWaterEnvAt in 0 until uninstallReflAt)
+        assertTrue("water renderers unbind cubemap before reflections.uninstall", unbindEnvAt in 0 until uninstallReflAt)
 
         // Engine teardown must destroy all MaterialInstances BEFORE gpuTextures.destroy().
         val destroyStart = src.indexOf("fun destroy()")
