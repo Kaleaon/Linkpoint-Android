@@ -218,7 +218,7 @@ internal class GlesTextureCache(
         }
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val uploaded = upload(entry.data)
+        val uploaded = upload(id, entry.data)
         if (uploaded.glId == 0) return false
         textures[id] = uploaded
         lastUsed[id] = frame
@@ -241,14 +241,16 @@ internal class GlesTextureCache(
         if (!uploadBudget.canPreload(b)) return false
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val uploaded = upload(mip)
+        val uploaded = upload(id, mip)
         if (uploaded.glId == 0) return false
         textures[id] = uploaded
         lastUsed[id] = frame
         bytes[id] = b
         bytesUsed += b
         if (pooled == null) {
-            sharedPool?.putTexture(id, mip)
+            if (sharedPool?.isBackendSwapPinned == true) {
+                sharedPool.putTexture(id, mip)
+            }
             if (mip.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
         }
         return true
@@ -279,7 +281,9 @@ internal class GlesTextureCache(
             }
             val fullData = fetcher.peek(id)
             if (fullData != null) {
-                sharedPool?.putTexture(id, fullData)
+                if (sharedPool?.isBackendSwapPinned == true) {
+                    sharedPool.putTexture(id, fullData)
+                }
                 val upgraded = promoteFromPreview(id, existing, fullData)
                 if (upgraded !== existing) fetcher.release(id)
                 return upgraded
@@ -305,9 +309,11 @@ internal class GlesTextureCache(
                     }
                     uploadBudget.recordUpload(fullBytes)
                     evictFor(fullBytes)
-                    val uploadedFull = upload(fullData)
+                    val uploadedFull = upload(id, fullData)
                     if (uploadedFull.glId != 0) {
-                        sharedPool.putTexture(id, fullData)
+                        if (sharedPool.isBackendSwapPinned) {
+                            sharedPool.putTexture(id, fullData)
+                        }
                         textures[id] = uploadedFull
                         lastUsed[id] = frame
                         usedThisFrame += id
@@ -325,7 +331,7 @@ internal class GlesTextureCache(
             }
             uploadBudget.recordUpload(b)
             evictFor(b)
-            val uploaded = upload(data)
+            val uploaded = upload(id, data)
             if (uploaded.glId == 0) return null
             textures[id] = uploaded
             lastUsed[id] = frame
@@ -349,9 +355,11 @@ internal class GlesTextureCache(
         }
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val uploaded = upload(data)
+        val uploaded = upload(id, data)
         if (uploaded.glId == 0) return null
-        sharedPool?.putTexture(id, data)
+        if (sharedPool?.isBackendSwapPinned == true) {
+            sharedPool.putTexture(id, data)
+        }
         textures[id] = uploaded
         lastUsed[id] = frame
         usedThisFrame += id
@@ -379,7 +387,7 @@ internal class GlesTextureCache(
         uploadBudget.recordUpload(newBytes)
         val oldBytes = bytes[id] ?: 0L
         evictFor((newBytes - oldBytes).coerceAtLeast(0L))
-        val upgraded = upload(fullData)
+        val upgraded = upload(id, fullData)
         if (upgraded.glId == 0) return existing
         deleteGlTexture(existing.glId)
         textures[id] = upgraded
@@ -465,7 +473,7 @@ internal class GlesTextureCache(
         return GlesTexture(texId, hasAlpha = true, width = width, height = height)
     }
 
-    private fun upload(d: TextureData): GlesTexture {
+    private fun upload(id: UUID, d: TextureData): GlesTexture {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
@@ -506,6 +514,9 @@ internal class GlesTextureCache(
             } else {
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
             }
+        }
+        if (!d.isPreviewMip) {
+            sharedPool?.consumeAfterGpuUpload(id)
         }
         return GlesTexture(
             glId = texId,

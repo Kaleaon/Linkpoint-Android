@@ -1607,6 +1607,7 @@ class WorldRenderer(
                         mirrorIfNeeded(PrimVolume.build(o.params).faces, mask)
                     } ?: continue
                     val uploaded = baseFaces.map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
+                    sharedPool.consumeGeometryAfterGpuUpload(primKey, keepCpuFacesForSkinning = false)
                     d = buildDrawn(
                         o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces, castShadows = castShadows,
                         isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
@@ -2532,15 +2533,23 @@ class WorldRenderer(
             val existingPacked = entry.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                return existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
+                return uploaded
             }
             val packed = entry.faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
-            sharedPool.attachFilamentPacked(sharedKey, entry.faces, packed)
-            return packed.map { Geometry.uploadPacked(engine, it) }
+            if (sharedPool.isBackendSwapPinned) {
+                sharedPool.attachFilamentPacked(sharedKey, entry.faces, packed)
+            }
+            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
+            sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
+            return uploaded
         }
         val faces = cpuFacesProvider() ?: return null
         val packed = faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
-        sharedPool.putGeometry(sharedKey, faces, filamentPacked = packed)
+        if (sharedPool.isBackendSwapPinned) {
+            sharedPool.putGeometry(sharedKey, faces, filamentPacked = packed)
+        }
         return packed.map { Geometry.uploadPacked(engine, it) }
     }
 
