@@ -511,8 +511,12 @@ object WorldRenderOptimization {
         if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
 
     /**
-     * Whether a single rigged mesh face requires CPU skinning because `prim_lit_skinned.mat`
-     * is opaque-only and cannot represent fullbright, alpha-blended/cutout, or `IMG_INVISIBLE` faces.
+     * Whether a single rigged mesh face requires CPU skinning.
+     *
+     * With `prim_lit_skinned`, `prim_lit_skinned_mask`, and `prim_unlit_skinned` available,
+     * opaque, hidden, Bakes on Mesh, alpha-cutout, alpha-blended, PBR MASK/BLEND, and fullbright
+     * faces all stay on GPU skinning. A face only falls back to CPU skinning when the specific
+     * skinned shader variant it needs failed to compile or is unavailable.
      */
     fun faceRequiresCpuSkinning(
         fullbright: Boolean,
@@ -521,13 +525,33 @@ object WorldRenderOptimization {
         isBom: Boolean,
         textureHasAlpha: Boolean,
         textureFullyTransparent: Boolean,
-        alphaMode: AlphaMode = AlphaMode.OPAQUE,
-    ): Boolean =
-        fullbright ||
-            alpha < 0.99f ||
-            isInvisible ||
-            alphaMode != AlphaMode.OPAQUE ||
-            (textureHasAlpha && (!isBom || !textureFullyTransparent))
+        alphaMode: AlphaMode? = null,
+        glow: Float = 0f,
+        hasMaskedSkinnedShader: Boolean = true,
+        hasUnlitSkinnedShader: Boolean = true,
+    ): Boolean {
+        val hidden = shouldHideTransparentFace(
+            hud = false,
+            isInvisibleTexture = isInvisible,
+            alpha = alpha,
+            isBom = isBom,
+            pbrAlphaMode = alphaMode,
+            textureFullyTransparent = textureFullyTransparent,
+        )
+        if (hidden) return !hasMaskedSkinnedShader
+        if (isBom) {
+            val pbrOpaque = alphaMode == AlphaMode.OPAQUE
+            if (!pbrOpaque && alpha < 0.99f) return !hasUnlitSkinnedShader
+            if (textureHasAlpha && !textureFullyTransparent) return !hasMaskedSkinnedShader
+            return false
+        }
+        if (fullbright) return !hasUnlitSkinnedShader
+        return when (alphaMode ?: AlphaMode.OPAQUE) {
+            AlphaMode.MASK -> if (glow > 0f) !hasUnlitSkinnedShader else !hasMaskedSkinnedShader
+            AlphaMode.BLEND -> !hasUnlitSkinnedShader
+            AlphaMode.OPAQUE -> if (alpha < 0.99f || textureHasAlpha) !hasUnlitSkinnedShader else false
+        }
+    }
 
     /**
      * Whether a non-HUD prim or attachment face should be completely hidden (discarded via

@@ -719,4 +719,140 @@ class AvatarSystemTest {
         val chestDelta = (overriddenPose.jointPosition("mChest") - basePose.jointPosition("mChest")).length()
         assertEquals(0f, chestDelta, 1e-5f)
     }
+
+    @Test
+    fun bentoFaceJointCompactionReducesToMaxBonesAndMatchesCpuSkinning() {
+        val totalJoints = 90
+        val jointNames = List(totalJoints) { idx ->
+            AvatarRig.JOINTS[idx % AvatarRig.JOINTS.size].name
+        }
+        val idMat = FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f }
+        val skin = LlMesh.MeshSkin(
+            jointNames = jointNames,
+            bindShape = idMat,
+            inverseBind = List(totalJoints) { idMat },
+            altInverseBind = emptyList(),
+            pelvisOffset = 0f,
+        )
+
+        // Face 0 references 28 distinct joints spread across the 90-joint Bento rig.
+        val vCount = 28
+        val pos = FloatArray(vCount * 3) { i -> (i % 3) * 0.1f + (i / 3) * 0.02f }
+        val nrm = FloatArray(vCount * 3) { i -> if (i % 3 == 2) 1f else 0f }
+        val uvs = FloatArray(vCount * 2) { 0.5f }
+        val indices = IntArray(vCount) { it }
+        val joints = IntArray(vCount * 4)
+        val weights = FloatArray(vCount * 4)
+        for (v in 0 until vCount) {
+            val j0 = (v * 3) % totalJoints
+            val j1 = ((v * 3) + 1) % totalJoints
+            joints[v * 4] = j0
+            joints[v * 4 + 1] = j1
+            weights[v * 4] = 0.65f
+            weights[v * 4 + 1] = 0.35f
+        }
+        val face = MeshFace(0, pos, nrm, uvs, indices, joints, weights)
+
+        val compacted = MeshSkinner.compactFaceJoints(face, totalJoints, maxBones = 56)
+        assertNotNull("28-bone face in 90-joint Bento rig must compact <= 56", compacted)
+        val comp = compacted!!
+        assertTrue("Active joint count must be <= 56", comp.activeJointIndices.size <= 56)
+        assertTrue("Active joint count must be >= 28", comp.activeJointIndices.size >= 28)
+
+        val pose = AvatarRig.computePose(1.8f, 0f, AvatarMotionPose.WALK, 0.35f)
+        val fullPalette = MeshSkinner.palette(skin, pose)
+        val cpuSkinned = MeshSkinner.skinFace(face, skin, pose, fullPalette)
+        val flatCompacted = MeshSkinner.flattenCompactedPalette(fullPalette, comp.activeJointIndices)
+
+        val remappedJoints = comp.face.skinJoints!!
+        val remappedWeights = comp.face.skinWeights!!
+        for (v in 0 until vCount) {
+            val px = pos[v * 3]; val py = pos[v * 3 + 1]; val pz = pos[v * 3 + 2]
+            var sx = 0f; var sy = 0f; var sz = 0f
+            for (k in 0 until 4) {
+                val w = remappedWeights[v * 4 + k]
+                if (w <= 0f) continue
+                val b = remappedJoints[v * 4 + k]
+                assertTrue("Remapped joint $b out of compacted palette", b in comp.activeJointIndices.indices)
+                val o = b * 16
+                sx += w * (flatCompacted[o] * px + flatCompacted[o + 4] * py + flatCompacted[o + 8] * pz + flatCompacted[o + 12])
+                sy += w * (flatCompacted[o + 1] * px + flatCompacted[o + 5] * py + flatCompacted[o + 9] * pz + flatCompacted[o + 13])
+                sz += w * (flatCompacted[o + 2] * px + flatCompacted[o + 6] * py + flatCompacted[o + 10] * pz + flatCompacted[o + 14])
+            }
+            assertEquals("vertex $v X parity", cpuSkinned.positions[v * 3], sx, 1e-4f)
+            assertEquals("vertex $v Y parity", cpuSkinned.positions[v * 3 + 1], sy, 1e-4f)
+            assertEquals("vertex $v Z parity", cpuSkinned.positions[v * 3 + 2], sz, 1e-4f)
+        }
+
+        // Face referencing 60 distinct joints exceeds ES 3.0 cap (56) -> returns null for per-face CPU fallback.
+        val wideJoints = IntArray(60 * 4) { idx -> if (idx % 4 == 0) idx / 4 else 0 }
+        val wideWeights = FloatArray(60 * 4) { idx -> if (idx % 4 == 0) 1f else 0f }
+        val wideFace = MeshFace(
+            faceIndex = 1,
+            positions = FloatArray(60 * 3),
+            normals = FloatArray(60 * 3) { i -> if (i % 3 == 2) 1f else 0f },
+            uvs = FloatArray(60 * 2),
+            indices = IntArray(60) { it },
+            skinJoints = wideJoints,
+            skinWeights = wideWeights,
+        )
+        assertNull("60-bone face must return null when maxBones = 56", MeshSkinner.compactFaceJoints(wideFace, totalJoints, maxBones = 56))
+        assertNotNull("60-bone face must compact when maxBones = 64", MeshSkinner.compactFaceJoints(wideFace, totalJoints, maxBones = 64))
+    }
+
+    @Test
+    fun avatarBodyMeshFacesCompactForGlesEs3AndEs2AndMatchCpuSkinning() {
+        val skin = AvatarBodyMesh.SKIN
+        val pose = AvatarRig.computePose(1.8f, 0f, AvatarMotionPose.WALK, 0.45f)
+        val fullPalette = MeshSkinner.palette(skin, pose)
+        val cpuFaces = AvatarBodyMesh.skinFor(pose)
+
+        for (limit in listOf(56, 24)) {
+            for (fIdx in AvatarBodyMesh.FACES.indices) {
+                val raw = AvatarBodyMesh.FACES[fIdx]
+                val compacted = MeshSkinner.compactFaceJoints(raw, skin.jointNames.size, maxBones = limit)
+                assertNotNull("AvatarBodyMesh face $fIdx must compact for maxBones=$limit", compacted)
+                val comp = compacted!!
+                assertTrue(comp.activeJointIndices.size <= limit)
+                val flat = MeshSkinner.flattenCompactedPalette(fullPalette, comp.activeJointIndices)
+                val remappedJoints = comp.face.skinJoints!!
+                val remappedWeights = comp.face.skinWeights!!
+                val cpu = cpuFaces[fIdx]
+                for (v in 0 until raw.vertexCount) {
+                    val px = raw.positions[v * 3]; val py = raw.positions[v * 3 + 1]; val pz = raw.positions[v * 3 + 2]
+                    var sx = 0f; var sy = 0f; var sz = 0f
+                    for (k in 0 until 4) {
+                        val w = remappedWeights[v * 4 + k]
+                        if (w <= 0f) continue
+                        val o = remappedJoints[v * 4 + k] * 16
+                        sx += w * (flat[o] * px + flat[o + 4] * py + flat[o + 8] * pz + flat[o + 12])
+                        sy += w * (flat[o + 1] * px + flat[o + 5] * py + flat[o + 9] * pz + flat[o + 13])
+                        sz += w * (flat[o + 2] * px + flat[o + 6] * py + flat[o + 10] * pz + flat[o + 14])
+                    }
+                    assertEquals("face $fIdx v$v X", cpu.positions[v * 3], sx, 1e-4f)
+                    assertEquals("face $fIdx v$v Y", cpu.positions[v * 3 + 1], sy, 1e-4f)
+                    assertEquals("face $fIdx v$v Z", cpu.positions[v * 3 + 2], sz, 1e-4f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun fiveAvatarSixtyBoneCompactedPaletteUpdateReusesScratchBuffers() {
+        val jointNames = List(60) { idx -> AvatarRig.JOINTS[idx % AvatarRig.JOINTS.size].name }
+        val idMat = FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f }
+        val skin = LlMesh.MeshSkin(jointNames, idMat, List(60) { idMat }, emptyList(), 0f)
+        val activeJoints = IntArray(32) { it * 2 % 60 }
+        val scratchPerAvatar = Array(5) { FloatArray(activeJoints.size * 16) }
+        val poses = Array(5) { idx -> AvatarRig.computePose(1.75f + idx * 0.02f, 0f, AvatarMotionPose.WALK, idx * 0.1f) }
+
+        // Warmup + verify scratch array identity is preserved (zero steady-state array allocations).
+        repeat(20) {
+            for (a in 0 until 5) {
+                val pal = MeshSkinner.palette(skin, poses[a])
+                val out = MeshSkinner.flattenCompactedPalette(pal, activeJoints, scratchPerAvatar[a])
+                assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
+            }
+        }
+    }
 }

@@ -1,0 +1,72 @@
+material {
+    name : prim_lit_skinned_mask,
+    shadingModel : lit,
+    blending : masked,
+    maskThreshold : 0.5,
+    doubleSided : false,
+    vertexDomain : object,
+    requires : [
+        uv0,
+        tangents,
+        boneIndices,
+        boneWeights
+    ],
+    parameters : [
+        { type : sampler2d, name : baseColorMap },
+        { type : float4,    name : baseColorFactor },
+        { type : float,     name : useBaseColorMap },
+        { type : float,     name : metallicFactor },
+        { type : float,     name : roughnessFactor },
+        { type : float3,    name : emissiveFactor },
+        { type : float,     name : glowStrength },
+        { type : float4,    name : uvTransform },
+        { type : float,     name : uvRotation },
+        { type : float,     name : useNormalMap },
+        { type : sampler2d, name : normalMap },
+        { type : float,     name : useMrMap },
+        { type : sampler2d, name : mrMap },
+        { type : float,     name : useEmissiveMap },
+        { type : sampler2d, name : emissiveMap }
+    ]
+}
+
+fragment {
+    vec3 srgbToLinear(vec3 c) {
+        vec3 low = c / vec3(12.92);
+        vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
+        return mix(high, low, lessThanEqual(c, vec3(0.04045)));
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        // Texture-entry transform after Filament's flipUV: rotate around center, repeat, offset.
+        vec2 uv = getUV0() - vec2(0.5);
+        float cs = cos(materialParams.uvRotation);
+        float sn = sin(materialParams.uvRotation);
+        uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uvTransform.xy + vec2(0.5) + materialParams.uvTransform.zw;
+        vec4 tex = texture(materialParams_baseColorMap, uv);
+        tex.rgb = srgbToLinear(tex.rgb);
+        vec4 base = materialParams.useBaseColorMap > 0.5 ? tex : vec4(1.0);
+        vec4 c = base * materialParams.baseColorFactor;
+        material.baseColor = vec4(c.rgb, c.a);
+        if (materialParams.useMrMap > 0.5) {
+            vec4 mr = texture(materialParams_mrMap, uv);
+            material.roughness = mr.g * materialParams.roughnessFactor;
+            material.metallic = mr.b * materialParams.metallicFactor;
+            material.ambientOcclusion = mr.r;
+        } else {
+            material.metallic = materialParams.metallicFactor;
+            material.roughness = materialParams.roughnessFactor;
+            material.ambientOcclusion = 1.0;
+        }
+        vec3 emissive = materialParams.emissiveFactor;
+        if (materialParams.useEmissiveMap > 0.5) {
+            emissive *= srgbToLinear(texture(materialParams_emissiveMap, uv).rgb);
+        }
+        emissive += c.rgb * materialParams.glowStrength;
+        material.emissive = vec4(emissive, 1.0);
+        if (materialParams.useNormalMap > 0.5) {
+            material.normal = normalize(texture(materialParams_normalMap, uv).rgb * 2.0 - 1.0);
+        }
+    }
+}

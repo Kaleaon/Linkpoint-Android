@@ -9,6 +9,9 @@ import com.google.android.filament.SurfaceOrientation
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** GPU buffers for one face. Positions are in unit space; the entity transform scales and places them. */
 class GpuFace(
@@ -20,12 +23,42 @@ class GpuFace(
     val vertexCount: Int = 0,
     val isGpuSkinned: Boolean = false,
 ) {
-    fun destroy(engine: Engine) { engine.destroyVertexBuffer(vb); engine.destroyIndexBuffer(ib) }
+    private var dynamicVertexBuffers: Array<ByteBuffer>? = null
+    private var nextDynamicBufferIndex: Int = 0
+
+    /**
+     * Alternates between two persistent native-order direct vertex buffers so Filament's
+     * asynchronous `setBufferAt` uploads never race with the next frame's CPU write and
+     * steady-state updates perform zero `ByteBuffer.allocateDirect` allocations.
+     */
+    internal fun nextDynamicVertexBuffer(byteCount: Int): ByteBuffer {
+        var pair = dynamicVertexBuffers
+        if (pair == null || pair[0].capacity() < byteCount) {
+            pair = arrayOf(
+                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
+                ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder()),
+            )
+            dynamicVertexBuffers = pair
+            nextDynamicBufferIndex = 0
+        }
+        val buf = pair[nextDynamicBufferIndex]
+        nextDynamicBufferIndex = nextDynamicBufferIndex xor 1
+        buf.clear()
+        buf.limit(byteCount)
+        return buf
+    }
+
+    fun destroy(engine: Engine) {
+        dynamicVertexBuffers = null
+        engine.destroyVertexBuffer(vb)
+        engine.destroyIndexBuffer(ib)
+    }
 }
 
 object Geometry {
-    private const val STRIDE = 12 + 8 + 8 // position, tangent frame quaternion (4 x int16), uv
+    internal const val STRIDE = 12 + 8 + 8 // position, tangent frame quaternion (4 x int16), uv
     private const val SKIN_STRIDE = 4 + 16 // BONE_INDICES (4 x ubyte) + BONE_WEIGHTS (4 x float32)
+    private const val QUAT_SHORT_SCALE = 32767f
 
     /** Bitmask of negative object scale axes: bit 0 = X, bit 1 = Y, bit 2 = Z. */
     fun mirrorMask(sx: Float, sy: Float, sz: Float): Int =
@@ -280,16 +313,165 @@ object Geometry {
         scratchPool: NativeBufferPool = defaultScratchPool,
     ): GpuFace = uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
 
-    /** Re-upload skinned vertex positions and normals into an existing [GpuFace] without recreating buffers. */
+    /**
+     * Encode a unit surface normal `(nx, ny, nz)` into a Filament-compatible right-handed TBN
+     * quaternion packed as 4 signed normalized 16-bit integers (`SHORT4`) in pure Kotlin,
+     * eliminating JNI `SurfaceOrientation` allocations on dynamic CPU-skinned / flex updates.
+     */
+    internal fun packNormalToTangentQuatShort4(
+        nxIn: Float,
+        nyIn: Float,
+        nzIn: Float,
+        out: ByteBuffer,
+    ) {
+        val lenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
+        val nx: Float
+        val ny: Float
+        val nz: Float
+        if (lenSq > 1e-12f) {
+            val inv = 1f / sqrt(lenSq)
+            nx = nxIn * inv; ny = nyIn * inv; nz = nzIn * inv
+        } else {
+            nx = 0f; ny = 0f; nz = 1f
+        }
+
+        // Build orthonormal right-handed basis [T, B, N] from N.
+        var tx: Float
+        var ty: Float
+        var tz: Float
+        if (abs(nz) < 0.999f) {
+            // cross((0, 0, 1), N) = (-ny, nx, 0)
+            tx = -ny; ty = nx; tz = 0f
+        } else {
+            // cross((1, 0, 0), N) = (0, -nz, ny)
+            tx = 0f; ty = -nz; tz = ny
+        }
+        val tLen = sqrt(tx * tx + ty * ty + tz * tz)
+        if (tLen > 1e-6f) {
+            val invT = 1f / tLen
+            tx *= invT; ty *= invT; tz *= invT
+        } else {
+            tx = 1f; ty = 0f; tz = 0f
+        }
+        // B = cross(N, T)
+        val bx = ny * tz - nz * ty
+        val by = nz * tx - nx * tz
+        val bz = nx * ty - ny * tx
+
+        // Convert 3x3 rotation matrix with columns (T, B, N) to unit quaternion (qx, qy, qz, qw).
+        val m00 = tx; val m01 = bx; val m02 = nx
+        val m10 = ty; val m11 = by; val m12 = ny
+        val m20 = tz; val m21 = bz; val m22 = nz
+        val trace = m00 + m11 + m22
+        var qx: Float
+        var qy: Float
+        var qz: Float
+        var qw: Float
+        if (trace > 0f) {
+            val s = sqrt(trace + 1f) * 2f
+            qw = 0.25f * s
+            qx = (m21 - m12) / s
+            qy = (m02 - m20) / s
+            qz = (m10 - m01) / s
+        } else if (m00 > m11 && m00 > m22) {
+            val s = sqrt(1f + m00 - m11 - m22) * 2f
+            qw = (m21 - m12) / s
+            qx = 0.25f * s
+            qy = (m01 + m10) / s
+            qz = (m02 + m20) / s
+        } else if (m11 > m22) {
+            val s = sqrt(1f + m11 - m00 - m22) * 2f
+            qw = (m02 - m20) / s
+            qx = (m01 + m10) / s
+            qy = 0.25f * s
+            qz = (m12 + m21) / s
+        } else {
+            val s = sqrt(1f + m22 - m00 - m11) * 2f
+            qw = (m10 - m01) / s
+            qx = (m02 + m20) / s
+            qy = (m12 + m21) / s
+            qz = 0.25f * s
+        }
+
+        // Normalize and enforce positive qw (Filament encodes handedness in the sign of qw).
+        val qLen = sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        if (qLen > 1e-6f) {
+            val invQ = 1f / qLen
+            qx *= invQ; qy *= invQ; qz *= invQ; qw *= invQ
+        } else {
+            qx = 0f; qy = 0f; qz = 0f; qw = 1f
+        }
+        if (qw < 0f) {
+            qx = -qx; qy = -qy; qz = -qz; qw = -qw
+        }
+        // Keep qw strictly positive after int16 quantization so Filament's sign(q.w) stays +1.
+        val minBias = 1f / QUAT_SHORT_SCALE
+        if (qw < minBias) {
+            qw = minBias
+            val scale = sqrt((1f - minBias * minBias).coerceAtLeast(0f))
+            val xyzLen = sqrt(qx * qx + qy * qy + qz * qz)
+            if (xyzLen > 1e-6f) {
+                val k = scale / xyzLen
+                qx *= k; qy *= k; qz *= k
+            }
+        }
+        out.putShort((qx * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
+        out.putShort((qy * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
+        out.putShort((qz * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
+        out.putShort((qw * QUAT_SHORT_SCALE).roundToInt().coerceIn(1, 32767).toShort())
+    }
+
+    /**
+     * Pack dynamic (CPU-skinned or flex) vertex positions, pure-Kotlin tangent-frame quaternions,
+     * and UVs directly into [out] without JNI `SurfaceOrientation` or direct buffer allocations.
+     */
+    internal fun packDynamicVerticesInto(
+        f: MeshFace,
+        out: ByteBuffer,
+    ): Pair<FloatArray, FloatArray> {
+        val n = f.vertexCount
+        out.clear()
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        val pos = f.positions
+        val nrm = f.normals
+        val uvs = f.uvs
+        for (i in 0 until n) {
+            val p3 = i * 3
+            val x = pos[p3]; val y = pos[p3 + 1]; val z = pos[p3 + 2]
+            out.putFloat(x).putFloat(y).putFloat(z)
+            val nx = if (p3 + 2 < nrm.size) nrm[p3] else 0f
+            val ny = if (p3 + 2 < nrm.size) nrm[p3 + 1] else 0f
+            val nz = if (p3 + 2 < nrm.size) nrm[p3 + 2] else 1f
+            packNormalToTangentQuatShort4(nx, ny, nz, out)
+            val u2 = i * 2
+            val u = if (u2 + 1 < uvs.size) uvs[u2] else 0f
+            val v = if (u2 + 1 < uvs.size) uvs[u2 + 1] else 0f
+            out.putFloat(u).putFloat(v)
+            if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
+            if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+        }
+        out.flip()
+        val c = floatArrayOf((minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f)
+        val h = floatArrayOf(
+            ((maxX - minX) / 2f).coerceAtLeast(1e-4f),
+            ((maxY - minY) / 2f).coerceAtLeast(1e-4f),
+            ((maxZ - minZ) / 2f).coerceAtLeast(1e-4f),
+        )
+        return c to h
+    }
+
+    /** Re-upload skinned or flex vertex positions and normals into an existing [GpuFace] with zero steady-state allocations or JNI tangent builds. */
     fun updateVertices(
         engine: Engine,
         gpuFace: GpuFace,
         f: MeshFace,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
     ): Box? {
         if (f.vertexCount != gpuFace.vertexCount || f.vertexCount <= 0) return null
-        val (data, c, h) = packVertices(f, scratchPool)
-        gpuFace.vb.setBufferAt(engine, 0, data)
+        val data = gpuFace.nextDynamicVertexBuffer(f.vertexCount * STRIDE)
+        val (c, h) = packDynamicVerticesInto(f, data)
+        gpuFace.vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
         return Box(c[0], c[1], c[2], h[0], h[1], h[2])
     }
 

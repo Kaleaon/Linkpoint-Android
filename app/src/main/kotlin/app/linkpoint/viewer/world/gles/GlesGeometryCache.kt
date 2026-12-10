@@ -42,6 +42,16 @@ internal object GlesGeometryBuilder {
     const val STATIC_STRIDE: Int = 32 // 3f pos + 3f normal + 2f uv
     const val RIGGED_STRIDE: Int = 64 // 3f pos + 3f normal + 2f uv + 4f joints + 4f weights
 
+    private val defaultScratchPool = NativeBufferPool(
+        minSlabBytes = 4 * 1024,
+        maxRetainedSlabBytes = 2 * 1024 * 1024,
+        maxTotalRetainedBytes = 4L * 1024L * 1024L,
+    )
+
+    fun releaseScratchBuffers() {
+        defaultScratchPool.clear()
+    }
+
     fun packStatic(face: MeshFace, isEs3: Boolean = true): PackedGlesMeshFace? {
         val n = face.vertexCount
         if (n <= 0 || face.indices.isEmpty()) return null
@@ -183,7 +193,7 @@ internal object GlesGeometryBuilder {
         val vertBuf = scratchPool.acquire(vertBytes)
         val idxBuf = scratchPool.acquire(idxBytes)
         return try {
-            val (center, half) = fillStaticVertices(face, vertBuf)
+            val (center, half) = packStaticVerticesInto(face, vertBuf)
             fillIndexBuffer(face, useUint, idxBuf)
             val usage = if (dynamicUsage) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
             val vbo = createBuffer(GLES20.GL_ARRAY_BUFFER, vertBuf, usage)
@@ -257,31 +267,23 @@ internal object GlesGeometryBuilder {
         }
     }
 
-    /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place. */
+    /** Re-upload CPU-skinned or flex vertex positions/normals into an existing static VBO in place using a pooled staging slab. */
     fun updateStaticVertices(
         buffer: GlesMeshBuffer,
         face: MeshFace,
-        scratchPool: NativeBufferPool? = null,
+        scratchPool: NativeBufferPool? = defaultScratchPool,
     ): Boolean {
         if (buffer.isRigged || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
-        if (scratchPool != null) {
-            return scratchPool.withScratch(face.vertexCount * STATIC_STRIDE) { vertBuf ->
-                val (center, half) = fillStaticVertices(face, vertBuf)
-                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-                GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
-                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-                buffer.boundsCenter = center
-                buffer.boundsHalfExtents = half
-                true
-            }
+        val pool = scratchPool ?: defaultScratchPool
+        return pool.withScratch(face.vertexCount * STATIC_STRIDE) { vertBuf ->
+            val (center, half) = packStaticVerticesInto(face, vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            buffer.boundsCenter = center
+            buffer.boundsHalfExtents = half
+            true
         }
-        val (vertBuf, center, half) = packStaticVertices(face)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        buffer.boundsCenter = center
-        buffer.boundsHalfExtents = half
-        return true
     }
 
     /** Bind [buffer]'s VAO (ES 3.0) or VBO/IBO (ES 2.0 fallback) and issue `glDrawElements`. */
@@ -366,8 +368,9 @@ internal object GlesGeometryBuilder {
         return vao
     }
 
-    private fun fillStaticVertices(face: MeshFace, data: ByteBuffer): Pair<Vec3, Vec3> {
+    internal fun packStaticVerticesInto(face: MeshFace, out: ByteBuffer): Pair<Vec3, Vec3> {
         val n = face.vertexCount
+        out.clear()
         var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
         for (i in 0 until n) {
@@ -379,13 +382,13 @@ internal object GlesGeometryBuilder {
             val nz = face.normals.getOrElse(i * 3 + 2) { 1f }
             val u = face.uvs.getOrElse(i * 2) { 0f }
             val v = face.uvs.getOrElse(i * 2 + 1) { 0f }
-            data.putFloat(px).putFloat(py).putFloat(pz)
-            data.putFloat(nx).putFloat(ny).putFloat(nz)
-            data.putFloat(u).putFloat(v)
+            out.putFloat(px).putFloat(py).putFloat(pz)
+            out.putFloat(nx).putFloat(ny).putFloat(nz)
+            out.putFloat(u).putFloat(v)
             if (px < minX) minX = px; if (py < minY) minY = py; if (pz < minZ) minZ = pz
             if (px > maxX) maxX = px; if (py > maxY) maxY = py; if (pz > maxZ) maxZ = pz
         }
-        data.flip()
+        out.flip()
         val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
         val half = Vec3(
             ((maxX - minX) * 0.5f).coerceAtLeast(1e-4f),
@@ -393,6 +396,13 @@ internal object GlesGeometryBuilder {
             ((maxZ - minZ) * 0.5f).coerceAtLeast(1e-4f),
         )
         return center to half
+    }
+
+    private fun packStaticVertices(face: MeshFace): Triple<ByteBuffer, Vec3, Vec3> {
+        val n = face.vertexCount
+        val data = ByteBuffer.allocateDirect(n * STATIC_STRIDE).order(ByteOrder.nativeOrder())
+        val (center, half) = packStaticVerticesInto(face, data)
+        return Triple(data, center, half)
     }
 
     private fun fillRiggedVertices(face: MeshFace, maxBoneIndex: Int, data: ByteBuffer): Pair<Vec3, Vec3> {
@@ -456,13 +466,6 @@ internal object GlesGeometryBuilder {
             for (idx in face.indices) buf.putShort(idx.coerceIn(0, 65535).toShort())
         }
         buf.flip()
-    }
-
-    private fun packStaticVertices(face: MeshFace): Triple<ByteBuffer, Vec3, Vec3> {
-        val n = face.vertexCount
-        val data = ByteBuffer.allocateDirect(n * STATIC_STRIDE).order(ByteOrder.nativeOrder())
-        val (center, half) = fillStaticVertices(face, data)
-        return Triple(data, center, half)
     }
 
     private fun packIndexBuffer(face: MeshFace, isEs3: Boolean): Pair<ByteBuffer, Boolean> {

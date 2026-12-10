@@ -206,4 +206,26 @@ class GlesEngineTest {
         assertTrue("Filament WorldRenderer must evaluate AuroraAtmosphere", filamentRenderer.contains("AuroraAtmosphere.evaluate("))
         assertTrue("GLES GlesWorldRenderer must evaluate AuroraAtmosphere", glesRenderer.contains("AuroraAtmosphere.evaluate("))
     }
+
+    @Test
+    fun riggedMeshSupportsFullbrightAndSharedPoolKeysCompactedBoneLimits() {
+        assertEquals(56, GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        for (useEs3 in listOf(true, false)) {
+            val rigged = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = useEs3)
+            val label = if (useEs3) "ES3" else "ES2"
+            assertTrue("$label RIGGED_MESH fragment shader must declare uFullbright", rigged.fragmentSource.contains("uniform float uFullbright;"))
+            assertTrue("$label RIGGED_MESH fragment shader must blend lit vs fullbright", rigged.fragmentSource.contains("mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0))"))
+        }
+        assertTrue(
+            "RIGGED_MESH requiredUniforms must include uFullbright",
+            "uFullbright" in GlesShaderCatalog.requiredUniforms(GlesShaderProgramId.RIGGED_MESH),
+        )
+
+        val assetId = java.util.UUID.randomUUID()
+        val keyFilament = app.linkpoint.viewer.world.shared.SharedGeometryKey.RiggedMesh(assetId, "high_lod", 63, maxBonesLimit = 255)
+        val keyEs3 = app.linkpoint.viewer.world.shared.SharedGeometryKey.RiggedMesh(assetId, "high_lod", 31, maxBonesLimit = 56)
+        val keyEs2 = app.linkpoint.viewer.world.shared.SharedGeometryKey.RiggedMesh(assetId, "high_lod", 19, maxBonesLimit = 24)
+        assertFalse(keyFilament == keyEs3)
+        assertFalse(keyEs3 == keyEs2)
+    }
 }

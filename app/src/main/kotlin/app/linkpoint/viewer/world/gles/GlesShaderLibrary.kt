@@ -95,9 +95,9 @@ object GlesShaderCatalog {
     fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
         GlesShaderProgramId.SKY -> listOf("uViewProj", "uHorizonColor", "uZenithColor", "uSunDir", "uSunColor", "uMoonDir", "uCloudTint", "uStarIntensity", "uTime", "uAuroraStrength", "uAuroraPhase", "uAuroraPrimary", "uAuroraSecondary")
         GlesShaderProgramId.TERRAIN -> listOf("uViewProj", "uComposition", "uDetail0", "uDetail1", "uDetail2", "uDetail3", "uDetailUse", "uTileScale", "uLightDir", "uLightColor", "uAmbientColor", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uWaterHeight", "uCameraPos")
-        GlesShaderProgramId.PRIM_LIT -> listOf("uViewProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
+        GlesShaderProgramId.PRIM_LIT -> listOf("uViewProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFullbright", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
         GlesShaderProgramId.PRIM_UNLIT -> listOf("uViewProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
-        GlesShaderProgramId.RIGGED_MESH -> listOf("uViewProj", "uModel", "uBones", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
+        GlesShaderProgramId.RIGGED_MESH -> listOf("uViewProj", "uModel", "uBones", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff", "uGlow", "uFullbright", "uLightDir", "uLightColor", "uAmbientColor", "uLightCount", "uFogColor", "uFogDensity", "uFogHeightFalloff", "uFogInscatterColor", "uBloomStrength", "uToneMapEnabled", "uWaterHeight", "uCameraPos")
         GlesShaderProgramId.WATER -> listOf("uViewProj", "uModel", "uNormalMap", "uUseNormalMap", "uTime", "uCameraPos", "uWaterHeight", "uFogColor", "uFogDensity", "uSkyColor", "uLightDir", "uLightColor", "uFresnelParams", "uWaveDirs")
         GlesShaderProgramId.PARTICLE -> listOf("uViewProj", "uTex")
         GlesShaderProgramId.HUD -> listOf("uOrthoProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
@@ -1158,6 +1158,7 @@ object GlesShaderCatalog {
             uniform vec4 uColor;
             uniform float uAlphaCutoff;
             uniform float uGlow;
+            uniform float uFullbright;
             $outDecl
             vec3 acesFilm(vec3 x) {
                 return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -1190,7 +1191,8 @@ object GlesShaderCatalog {
                         accum += uLightColorInt[i].rgb * (uLightColorInt[i].a * att * (0.25 + 0.75 * pNdl));
                     }
                 }
-                vec3 lit = base.rgb * accum + uLightColor * spec + uFogColor * rim + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
+                vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 bool under = uCameraPos.z < uWaterHeight || vWorldPos.z < uWaterHeight;
                 float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
                 float fogFactor = under
