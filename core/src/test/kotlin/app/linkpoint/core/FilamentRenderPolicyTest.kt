@@ -6,8 +6,10 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaterAabb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -394,6 +396,189 @@ class FilamentRenderPolicyTest {
                 shadowDetail = 2,
                 batterySaver = false,
                 gpuOverloaded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `isWaterVisibleInFrustum culls skybox, elevated club, and upward pitch poses`() {
+        val aspect = 16f / 9f
+        val fov = 60f
+        val waterHeight = 20f
+
+        // Skybox at z = 1000 m looking horizontally (and even straight down) with drawDistance = 128 m.
+        val skyboxHorizontal = CameraPose(
+            eye = Vec3(128f, 128f, 1000f),
+            center = Vec3(138f, 128f, 1000f),
+            fovYDegrees = fov,
+        )
+        assertFalse(
+            "Skybox horizontal view at z=1000m must cull z=20m region water",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = skyboxHorizontal,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+            ),
+        )
+        val skyboxDownward = CameraPose(
+            eye = Vec3(128f, 128f, 1000f),
+            center = Vec3(128f, 129f, 990f),
+            fovYDegrees = fov,
+        )
+        assertFalse(
+            "Skybox downward view at z=1000m with drawDistance=128m must cull z=20m region water",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = skyboxDownward,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // Elevated club at z = 80 m, horizontal view, drawDistance = 64 m (bottom frustum edge reaches z ~= 43 m > 20 m).
+        val elevatedClub = CameraPose(
+            eye = Vec3(128f, 128f, 80f),
+            center = Vec3(138f, 128f, 80f),
+            fovYDegrees = fov,
+        )
+        assertFalse(
+            "Elevated club horizontal view at z=80m with drawDistance=64m must cull z=20m water",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = elevatedClub,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 64f,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // Upward pitch pose above water (z = 30 m pitched +45° up, bottom frustum ray is +15° above horizontal).
+        val upwardPitch = CameraPose(
+            eye = Vec3(128f, 128f, 30f),
+            center = Vec3(138f, 128f, 40f),
+            fovYDegrees = fov,
+        )
+        assertFalse(
+            "Upward pitch pose above water must cull region water below frustum",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = upwardPitch,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+            ),
+        )
+    }
+
+    @Test
+    fun `isWaterVisibleInFrustum keeps shoreline downward, underwater, and visible elevated water prim views`() {
+        val aspect = 16f / 9f
+        val fov = 60f
+        val waterHeight = 20f
+
+        // Shoreline downward view looking toward region water.
+        val shorelineDown = CameraPose(
+            eye = Vec3(128f, 128f, 28f),
+            center = Vec3(144f, 128f, 20f),
+            fovYDegrees = fov,
+        )
+        assertTrue(
+            "Shoreline downward view must keep water visible",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = shorelineDown,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // Underwater and surface-skimming views (eye.z <= waterHeight + 1.0f) always stay visible even looking up.
+        val underwaterUp = CameraPose(
+            eye = Vec3(128f, 128f, 17f),
+            center = Vec3(128f, 129f, 27f),
+            fovYDegrees = fov,
+        )
+        assertTrue(
+            "Underwater upward view must always treat water as visible",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = underwaterUp,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+            ),
+        )
+        val surfaceGuardUp = CameraPose(
+            eye = Vec3(128f, 128f, 20.8f),
+            center = Vec3(128f, 129f, 30.8f),
+            fovYDegrees = fov,
+        )
+        assertTrue(
+            "Eye within 1.0m above water surface must treat water as visible",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = surfaceGuardUp,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // Skybox at z = 1000 m with an elevated water prim pool directly ahead vs behind.
+        val skyboxPose = CameraPose(
+            eye = Vec3(100f, 128f, 1000f),
+            center = Vec3(120f, 128f, 1000f),
+            fovYDegrees = fov,
+        )
+        val visiblePool = listOf(
+            WaterAabb(minX = 115f, minY = 122f, minZ = 998f, maxX = 135f, maxY = 134f, maxZ = 1000.5f),
+        )
+        assertTrue(
+            "Elevated water prim inside frustum must keep water visible in skybox",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = skyboxPose,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+                waterPrimBounds = visiblePool,
+            ),
+        )
+        val behindPool = listOf(
+            WaterAabb(minX = 40f, minY = 122f, minZ = 998f, maxX = 60f, maxY = 134f, maxZ = 1000.5f),
+        )
+        assertFalse(
+            "Elevated water prim behind camera must be culled in skybox",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = skyboxPose,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+                waterPrimBounds = behindPool,
+            ),
+        )
+
+        // Eye inside a water prim volume at skybox altitude always stays visible even looking straight up.
+        val skyboxStraightUp = CameraPose(
+            eye = Vec3(100f, 128f, 1000f),
+            center = Vec3(100f, 129f, 1020f),
+            fovYDegrees = fov,
+        )
+        assertTrue(
+            "Eye inside any water prim volume must always treat water as visible",
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = skyboxStraightUp,
+                aspect = aspect,
+                fovDegrees = fov,
+                drawDistanceMeters = 128f,
+                waterHeight = waterHeight,
+                waterPrimBounds = behindPool,
+                eyeInsideWaterPrim = true,
             ),
         )
     }
