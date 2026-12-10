@@ -100,17 +100,20 @@ class WaterVolumetricMaterialTest {
     }
 
     @Test fun primRendererSetsVolumetricFromResolvedParams() {
-        // The prim underwater instance sets uVolumetric from the resolved
-        // description value (absent = 0) and the sun direction beside it,
-        // every sync. Resolved from the materials dir's parent (the repo
-        // root) in both the sandbox and Gradle layouts.
+        // WaterMaterialDriver sets uVolumetric and uLightDir on underwaterMi
+        // every sync, and WaterPrimRenderer forwards p.volumetricLighting == true.
+        val driver = File(materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt")
+        assertTrue("WaterMaterialDriver.kt found under ${materialsDir().parentFile}", driver.isFile)
+        val driverText = driver.readText()
+        assertTrue("shared driver sets uVolumetric from params.volumetricLighting",
+            driverText.contains("underwaterMi.setParameter(\"uVolumetric\", if (params.volumetricLighting) 1f else 0f)"))
+        assertTrue("shared driver sets uLightDir on the underwater instance",
+            driverText.contains("underwaterMi.setParameter(\"uLightDir\""))
         val renderer = File(materialsDir().parentFile,
             "app/src/main/kotlin/app/linkpoint/viewer/world/WaterPrimRenderer.kt")
         assertTrue("WaterPrimRenderer.kt found under ${materialsDir().parentFile}", renderer.isFile)
-        val text = renderer.readText()
-        assertTrue("prim renderer sets uVolumetric from p.volumetricLighting",
-            text.contains("uwMi.setParameter(\"uVolumetric\", if (p.volumetricLighting == true) 1f else 0f)"))
-        assertTrue("prim renderer sets uLightDir on the underwater instance",
-            text.contains("uwMi.setParameter(\"uLightDir\""))
+        assertTrue("prim renderer forwards p.volumetricLighting to WaterMaterialDriver",
+            renderer.readText().contains("volumetricLighting = p.volumetricLighting == true"))
     }
 }

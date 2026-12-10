@@ -200,6 +200,7 @@ object Msg {
     val GroupProfileReply = low(352)
     val ActivateGroup = low(368)
     val AgentWearablesRequest = low(381)
+    val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
     val AgentCachedTexture = low(384)
     val AgentDataUpdateRequest = low(386)

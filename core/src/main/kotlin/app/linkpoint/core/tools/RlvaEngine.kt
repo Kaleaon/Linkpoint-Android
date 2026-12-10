@@ -194,7 +194,11 @@ class RlvaEngine(
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canDetach(attachPointName: String = ""): Boolean =
         !isRestricted("detach") && (attachPointName.isEmpty() || !isRestricted("detach", attachPointName))
-    fun canModifyOutfit(): Boolean = !isRestricted("addoutfit") && !isRestricted("remoutfit")
+    fun canAddOutfit(layerName: String = ""): Boolean =
+        !isRestricted("addoutfit") && (layerName.isEmpty() || !isRestricted("addoutfit", layerName))
+    fun canRemoveOutfit(layerName: String = ""): Boolean =
+        !isRestricted("remoutfit") && (layerName.isEmpty() || !isRestricted("remoutfit", layerName))
+    fun canModifyOutfit(): Boolean = canAddOutfit() && canRemoveOutfit()
 
     /** Maximum allowed camera distance in meters (`@camdistmax:<dist>` / `@camzoommax`), or null if unrestricted. */
     fun maxCameraDistanceMeters(): Float? {

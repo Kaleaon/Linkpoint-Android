@@ -1,17 +1,13 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.env.DynamicCubemap
-import app.linkpoint.core.env.EnvironmentMapBind
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
-import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.WaterAabb
-import app.linkpoint.core.scene.WaterPrimRefraction
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterPrimWind
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -117,16 +113,9 @@ class WaterPrimRenderer(
         val entity: Int,
         var vb: VertexBuffer?,
         var ib: IndexBuffer?,
-        val mi: MaterialInstance,
-        /** The underwater variant (underwater.mat, the prim's own fog) — swapped in while the eye is inside this prim's water. */
-        val underwaterMi: MaterialInstance,
+        val water: WaterMaterialDriver,
         var positions: FloatArray,
-        var appliedNormalMap: UUID?,
-        var appliedNormalMapTex: Texture?,
-        var normalMapEnabled: Boolean,
         var wall: WallWater?,
-        /** Whether the entity currently shows the underwater variant. */
-        var underwater: Boolean,
         /** Cached world-space AABB for frustum visibility culling of the refraction pass. */
         var worldBounds: WaterAabb,
         /** Raw ray-parity eye-inside-volume flag (independent of `U0` underwaterEffect). */
@@ -200,16 +189,11 @@ class WaterPrimRenderer(
      * bound state — see [create].
      */
     fun bindRefractionMap(texture: Texture?) {
-        if (texture === appliedRefractionMap) return
-        for (pw in prims.values) applyRefractionMapBind(pw.mi, texture)
+        val bind = resolveEnvironmentMapBind(texture, appliedRefractionMap)
+        if (bind.changed) {
+            for (pw in prims.values) pw.water.bindRefractionMap(texture)
+        }
         appliedRefractionMap = texture
-    }
-
-    /** Apply one refraction bind to a single water material instance. */
-    private fun applyRefractionMapBind(mi: MaterialInstance, texture: Texture?) {
-        if (texture != null) mi.setParameter("uRefractionMap", texture, materials.clampLinearSampler)
-        else mi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
-        mi.setParameter("uUseRefraction", if (texture != null) 1f else 0f)
     }
 
     /**
@@ -227,16 +211,9 @@ class WaterPrimRenderer(
     fun bindEnvironmentMap(texture: Texture?) {
         val bind = resolveEnvironmentMapBind(texture, appliedEnvironmentMap)
         if (bind.changed) {
-            for (pw in prims.values) applyEnvironmentMapBind(pw.mi, bind)
+            for (pw in prims.values) pw.water.bindEnvironmentMap(texture)
         }
         appliedEnvironmentMap = texture
-    }
-
-    /** Apply one resolved cubemap bind to a single water material instance. */
-    private fun applyEnvironmentMapBind(mi: MaterialInstance, bind: EnvironmentMapBind<Texture>) {
-        if (bind.texture != null) mi.setParameter("uEnvironmentMap", bind.texture, materials.sampler)
-        else mi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
-        mi.setParameter("uUseEnvironmentMap", if (bind.useEnvironmentMap) 1f else 0f)
     }
 
     /**
@@ -394,53 +371,18 @@ class WaterPrimRenderer(
     }
 
     private fun create(id: UUID, entry: Entry): PrimWater {
-        val mi = materials.water.createInstance()
-        val underwaterMi = materials.underwater.createInstance()
-        // Wave tables from the web renderer (WATER_WAVES in sky.ts) — the
-        // same constants EnvironmentRenderer sets on the region water
-        // instance; the analytic fallback path needs them.
-        mi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
-        mi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
-        mi.setParameter("uAmplitude", 0.5f, 0.5f, 0.3f, 0.4f)
-        mi.setParameter("uDirection01", 1f, 0.3f, 0.4f, 0.75f)
-        mi.setParameter("uDirection23", -0.5f, 0.7f, 0.63f, -0.3f)
-        mi.setParameter("uNormalScale", 0.06f)
-        // Normal-map path: bound white until the fetch lands; uUseNormalMap
-        // flips to 1 in updateUniforms() once the resolved map has uploaded.
-        mi.setParameter("uNormalMap", materials.white, materials.sampler)
-        mi.setParameter("uNormalMap2", materials.white, materials.sampler)
-        mi.setParameter("uUseNormalMap", 0f)
-        mi.setParameter("uWaterBlend", 0f)
-        // Reflection env: white placeholder + analytic atmosphereColor
-        // until the cubemap binds — unless it already has: a prim created
-        // after the cubemap landed resolves against the current applied
-        // state and starts in the bound state, so it never shows the
-        // analytic path until a rebind that may never come. See
-        // bindEnvironmentMap() for the bind policy.
-        mi.setParameter("uEnvironmentMap", materials.whiteCubemap, materials.sampler)
-        mi.setParameter("uUseEnvironmentMap", 0f)
-        val initialEnvBind = resolveEnvironmentMapBind(appliedEnvironmentMap, null)
-        if (initialEnvBind.changed) applyEnvironmentMapBind(mi, initialEnvBind)
-        mi.setParameter("uDynamicWaves", 1f)
-        mi.setParameter("uTurbulence", 0f)
-        mi.setParameter("uCaustics", 0f)
-        mi.setParameter("uDisplacerCount", 0f)
-        mi.setParameter("uRefractionOffset", 0f)
-        mi.setParameter("uRefractionEta", 0f)
-        mi.setParameter("uRefractionDispersion", 0f)
-        mi.setParameter("uRefractionDepth", 1f)
-        underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
-        underwaterMi.setParameter("uVolumetric", 0f)
-        // Refraction texture: a prim created after the pass produced its
-        // first texture starts in the bound state; before that the white
-        // placeholder + flag 0 keep the analytic path. See
-        // bindRefractionMap() for the bind policy.
-        applyRefractionMapBind(mi, appliedRefractionMap)
+        val water = WaterMaterialDriver(
+            engine = engine,
+            materials = materials,
+            gpuTextures = gpuTextures,
+            initialEnvironmentMap = appliedEnvironmentMap,
+            initialRefractionMap = appliedRefractionMap,
+        )
         val (vb, ib) = buildBuffers(entry.geometry)
         val entity = EntityManager.get().create()
         val bounds = footprintBounds(entry.geometry.positions, entry.plan.waterLevel)
         RenderableManager.Builder(1).boundingBox(bounds)
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, mi)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, entry.geometry.indexCount).material(0, water.waterMi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // surface never appears in the behind-water target (see WaterRenderLayers).
@@ -448,10 +390,7 @@ class WaterPrimRenderer(
             .build(engine, entity)
         scene.addEntity(entity)
         val worldBounds = computeWorldAabb(entry.geometry.positions, entry.plan.waterLevel, entry.walls.positions)
-        return PrimWater(
-            id, entity, vb, ib, mi, underwaterMi, entry.geometry.positions,
-            null, null, false, null, false, worldBounds, entry.underwater,
-        )
+        return PrimWater(id, entity, vb, ib, water, entry.geometry.positions, null, worldBounds, entry.underwater)
     }
 
     private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
@@ -533,146 +472,51 @@ class WaterPrimRenderer(
         timeSeconds: Float,
         pixelAngle: Float,
     ) {
-        val mi = pw.mi
         val p = entry.plan.params
-        val sky = sample.sky; val st = sample.state
-        setAtmosphereUniforms(mi, sample)
-        // Face-0 colour is the water's fog tint (spec §2); the fog density
-        // is the clarity-derived one — the same uFogColor/uFogDensity pair
-        // the region water takes from its EEP water.
         val c = p.colour
-        mi.setParameter("uFogColor", c.r, c.g, c.b)
-        mi.setParameter("uFogDensity", p.fogDensity)
-        mi.setParameter("uFresnelScale", p.fresnelScale)
-        mi.setParameter("uFresnelOffset", p.fresnelOffset)
-        mi.setParameter("uLightDir", st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
-        mi.setParameter("uLightColor", st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
-        // Water ambient (design §6, E-6, session 259): the RAISED sunAmbient —
-        // the trunk's flat analogue of the viewer's raised amblit for water.
-        val am = if (st.sunUp) st.sunAmbient else st.moonAmbient
-        mi.setParameter("uSurfaceAmbient", am[0].toFloat(), am[1].toFloat(), am[2].toFloat())
-        mi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
-        // Wind + time scale (spec §3 S/W/O, :core WaterPrimWind): the
-        // description's wave directions are prim-local (rotate with prim
-        // yaw); the resolver turns them into world frame, rotates them by
-        // the wind rotation O, and scales their scroll rate by the wind
-        // speed W. The time scale S scales uTime, so it moves every
-        // time-driven term in water.mat at once (normal-map scroll,
-        // analytic phase, displacer wake). With no keys the resolved
-        // values are today's values.
         val wind = WaterPrimWind.resolve(
             p.largeWaveDirection, p.smallWaveDirection, entry.rotation,
             p.windSpeed, p.windRotation, p.timeScale,
         )
-        mi.setParameter("uTime", WaterPrimWind.scaledTime(timeSeconds, p.timeScale))
-        mi.setParameter("uPixelAngle", pixelAngle)
-        mi.setParameter("uWaterHeight", entry.plan.waterLevel)
-        mi.setParameter("uWaveDir1", wind.largeDirection[0], wind.largeDirection[1])
-        mi.setParameter("uWaveDir2", wind.smallDirection[0], wind.smallDirection[1])
         val ns = p.waveletNormalScale
-        mi.setParameter("uNormalScaleMap", ns[0], ns[1], ns[2])
-        // Turbulence (spec §3 `T`, 0-1): the small-wave boost, applied in
-        // water.mat in both the normal-mapped and the analytic paths (see
-        // the .mat comment). Absent = 0 = today's surface exactly; the
-        // region water never sets it and stays at the .mat default 0.
-        mi.setParameter("uTurbulence", p.turbulence ?: 0f)
-        // Dynamic waves (spec §3 `Y`, 0/1): the wave-time gate, applied
-        // in water.mat in both paths (see the .mat comment). Y = 0 freezes
-        // the wave field at its t = 0 shape; absent = 1 = today's
-        // animated surface. The region water never sets it and stays at
-        // the .mat default 1; underwater.mat has no wave terms and does
-        // not consume Y.
-        mi.setParameter("uDynamicWaves", if (p.dynamicWaves == false) 0f else 1f)
-        // Caustics (spec §3 `C`, 0-10): the surface-caustic shimmer on
-        // the refracted colour, applied in water.mat from the wave-field
-        // normal (see the .mat comment). Absent = 0 = today's colour
-        // exactly; the region water never sets it and stays at the .mat
-        // default 0. Underwater.mat and the finite-box walls have no wave
-        // terms and do not consume C.
-        mi.setParameter("uCaustics", p.caustics ?: 0f)
-        // Screen-space refraction (spec §3 R/D/P): the resolved plan for
-        // this prim — the eye side (camera below the prim's level) picks
-        // the active a/b scale and inverts the IOR eta under the surface.
-        // Set unconditionally every sync like the other water uniforms;
-        // the shader only reads them while uUseRefraction is 1 (see
-        // bindRefractionMap). The underwater variant (underwater.mat) has
-        // no surface to refract through and does not consume R/D/P.
-        val refraction = WaterPrimRefraction.resolve(
-            p.refractionAbove, p.refractionBelow, p.refractionMode,
-            p.refractionDepth, p.dispersion, camera[2] < entry.plan.waterLevel,
+        pw.water.update(
+            entity = pw.entity,
+            sample = sample,
+            camera = camera,
+            params = WaterSurfaceParams(
+                fogColorR = c.r,
+                fogColorG = c.g,
+                fogColorB = c.b,
+                fogDensity = p.fogDensity,
+                fogModifier = p.fogModifier.toDouble(),
+                fresnelScale = p.fresnelScale,
+                fresnelOffset = p.fresnelOffset,
+                timeSeconds = WaterPrimWind.scaledTime(timeSeconds, p.timeScale),
+                pixelAngle = pixelAngle,
+                waterHeight = entry.plan.waterLevel,
+                waveDir1X = wind.largeDirection[0],
+                waveDir1Y = wind.largeDirection[1],
+                waveDir2X = wind.smallDirection[0],
+                waveDir2Y = wind.smallDirection[1],
+                normalScaleMapX = ns[0],
+                normalScaleMapY = ns[1],
+                normalScaleMapZ = ns[2],
+                normalMapCurrent = p.normalMapId,
+                blurMultiplier = p.blurMultiplier.toDouble(),
+                refractionAbove = p.refractionAbove,
+                refractionBelow = p.refractionBelow,
+                refractionMode = p.refractionMode,
+                refractionDepth = p.refractionDepth,
+                dispersion = p.dispersion,
+                turbulence = p.turbulence ?: 0f,
+                dynamicWaves = p.dynamicWaves != false,
+                caustics = p.caustics ?: 0f,
+                volumetricLighting = p.volumetricLighting == true,
+                displacers = displacers,
+                displacerTarget = DisplacerCut.PRIMS,
+            ),
+            wantUnderwater = isUnderwaterEffect(entry),
         )
-        mi.setParameter("uRefractionOffset", refraction.offsetScale)
-        mi.setParameter("uRefractionEta", refraction.eta ?: 0f)
-        mi.setParameter("uRefractionDispersion", refraction.dispersion)
-        mi.setParameter("uRefractionDepth", refraction.depthMeters)
-        mi.setParameter("uWaterBlend", 0f)
-        // Normal-map path (design §6, water normal maps): the description's
-        // single normal map in both slots — no cross-fade, so the blend
-        // stays 0. A map that has not landed yet keeps the analytic waves.
-        val tex = gpuTextures.get(p.normalMapId)
-        if (tex != null) {
-            if (pw.appliedNormalMap != p.normalMapId || pw.appliedNormalMapTex !== tex.texture) {
-                mi.setParameter("uNormalMap", tex.texture, materials.sampler)
-                mi.setParameter("uNormalMap2", tex.texture, materials.sampler)
-                pw.appliedNormalMap = p.normalMapId
-                pw.appliedNormalMapTex = tex.texture
-            }
-            if (!pw.normalMapEnabled) { mi.setParameter("uUseNormalMap", 1f); pw.normalMapEnabled = true }
-        } else if (pw.normalMapEnabled) {
-            mi.setParameter("uNormalMap", materials.white, materials.sampler)
-            mi.setParameter("uNormalMap2", materials.white, materials.sampler)
-            mi.setParameter("uUseNormalMap", 0f)
-            pw.normalMapEnabled = false; pw.appliedNormalMap = null; pw.appliedNormalMapTex = null
-        }
-        // PBR glint (design §6, water bullet; session 249, E-4): the
-        // effective roughness (2x the blurMultiplier setting), the probe mip
-        // level and the WATER_SPECULAR colour — see WaterGlint.kt.
-        val rough = WaterGlint.glintRoughness(p.blurMultiplier.toDouble())
-        mi.setParameter("uRoughness", rough.toFloat())
-        mi.setParameter("uReflectionLod", WaterGlint.probeLod(rough, DynamicCubemap.levelsFor()).toFloat())
-        val spec = WaterGlint.waterSpecular(st.lightDiffuse, st.lightDirection)
-        mi.setParameter("uSpecular", spec[0].toFloat(), spec[1].toFloat(), spec[2].toFloat())
-        // Displacer cuts (spec §3 d/x/k): the displacers whose Z range
-        // straddles this prim's own water level and whose `x` cuts prims —
-        // set unconditionally every sync like the other water uniforms, so
-        // a displacer that moves or leaves takes effect on the next sync.
-        materials.applyDisplacers(mi, WaterPrimRender.cutsForLevel(displacers, entry.plan.waterLevel, DisplacerCut.PRIMS))
-        // Underwater variant (spec §4 "camera inside", `U` key): the
-        // prim's own underwater material instance rides every sync with
-        // the prim's fog — face-0 colour, clarity density modified by
-        // the `u` fog modifier (WaterFog.getModifiedWaterFogDensity,
-        // always the underwater branch: this instance is only bound
-        // while the eye is inside) — at the prim's level, so the swap
-        // never shows stale values. The entity swaps material instances
-        // when the eye crosses into/out of the prim's water — the region
-        // water's swap in EnvironmentRenderer, per prim.
-        val uwMi = pw.underwaterMi
-        uwMi.setParameter("uFogColor", c.r, c.g, c.b)
-        uwMi.setParameter("uFogDensity", WaterFog.modifiedWaterFogDensity(p.fogDensity.toDouble(), p.fogModifier.toDouble(), true).toFloat())
-        uwMi.setParameter("uFogKS", WaterFog.waterFogKS(st.lightDirection[2]).toFloat())
-        uwMi.setParameter("uWaterHeight", entry.plan.waterLevel)
-        uwMi.setParameter("uCameraPos", camera[0], camera[1], camera[2])
-        uwMi.setParameter("uSurfaceAmbient", am[0].toFloat(), am[1].toFloat(), am[2].toFloat())
-        uwMi.setParameter("uLightColor", st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
-        // Volumetric lighting (spec §3 `V`, 0/1): the sun-direction
-        // brightening of the underwater fog, applied in underwater.mat
-        // (see the .mat comment for the trunk choice). V = 1 brightens
-        // the fog where the eye looks toward the sun; absent = 0 =
-        // today's fog exactly. The sun direction rides beside it every
-        // sync, so the shader's normalize only ever runs on a real
-        // direction. The region water never sets either and stays at the
-        // .mat defaults. water.mat (the surface) and the finite-box
-        // walls have no fog term of their own and do not consume V.
-        uwMi.setParameter("uLightDir", st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
-        uwMi.setParameter("uVolumetric", if (p.volumetricLighting == true) 1f else 0f)
-        val wantUnderwater = isUnderwaterEffect(entry)
-        if (wantUnderwater != pw.underwater) {
-            val inst = engine.renderableManager.getInstance(pw.entity)
-            if (inst != 0) {
-                engine.renderableManager.setMaterialInstanceAt(inst, 0, if (wantUnderwater) uwMi else mi)
-            }
-            pw.underwater = wantUnderwater
-        }
     }
 
     private fun destroyPrim(pw: PrimWater) {
@@ -682,26 +526,13 @@ class WaterPrimRenderer(
         EntityManager.get().destroy(pw.entity)
         pw.vb?.let { engine.destroyVertexBuffer(it) }
         pw.ib?.let { engine.destroyIndexBuffer(it) }
-        engine.destroyMaterialInstance(pw.mi)
-        engine.destroyMaterialInstance(pw.underwaterMi)
+        pw.water.destroy()
     }
 
     /** Rebind or unbind any prim-water normal-map sampler referencing [oldTexture] before destruction. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
-        val target = replacement ?: materials.white
         for (pw in prims.values) {
-            if (pw.appliedNormalMapTex === oldTexture) {
-                pw.mi.setParameter("uNormalMap", target, materials.sampler)
-                pw.mi.setParameter("uNormalMap2", target, materials.sampler)
-                pw.appliedNormalMapTex = replacement
-                if (replacement == null) {
-                    pw.appliedNormalMap = null
-                    if (pw.normalMapEnabled) {
-                        pw.mi.setParameter("uUseNormalMap", 0f)
-                        pw.normalMapEnabled = false
-                    }
-                }
-            }
+            pw.water.onBeforeDestroyTexture(oldTexture, replacement)
         }
     }
 

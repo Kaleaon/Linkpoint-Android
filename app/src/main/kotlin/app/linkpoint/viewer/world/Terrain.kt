@@ -152,7 +152,7 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
             buf.put(bytes, j * n, n)
         }
         buf.flip()
-        tex.setImage(engine, 0, Texture.PixelBufferDescriptor(buf, Texture.Format.R, Texture.Type.UBYTE))
+        tex.uploadImage(engine, 0, buf, Texture.Format.R, Texture.Type.UBYTE)
         composition = tex
         instance.setParameter("uComposition", tex, clampSampler)
         oldComposition?.let { engine.destroyTexture(it) }
