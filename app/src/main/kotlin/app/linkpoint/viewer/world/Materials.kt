@@ -170,7 +170,7 @@ class Materials(private val engine: Engine, private val context: Context) {
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
         .format(Texture.InternalFormat.RGBA8).build(engine).also {
             val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
-            it.setImage(engine, 0, Texture.PixelBufferDescriptor(px, Texture.Format.RGBA, Texture.Type.UBYTE))
+            it.uploadImage(engine, 0, px, Texture.Format.RGBA, Texture.Type.UBYTE)
         }
     /**
      * The cubemap twin of [white] (design §6, W-3, session 209): a 1x1 white
@@ -183,7 +183,7 @@ class Materials(private val engine: Engine, private val context: Context) {
         .format(Texture.InternalFormat.RGBA8).build(engine).also { tex ->
             for (face in 0 until 6) {
                 val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
-                tex.setImage(engine, 0, 0, 0, face, 1, 1, 1, Texture.PixelBufferDescriptor(px, Texture.Format.RGBA, Texture.Type.UBYTE))
+                tex.uploadImage(engine, 0, 0, 0, face, 1, 1, 1, px, Texture.Format.RGBA, Texture.Type.UBYTE)
             }
         }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
