@@ -84,6 +84,7 @@ interface WorldRenderEngine {
     var activeBeacon: WorldBeacon?
     var cubemapPoseOverride: CameraPose?
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
+    var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?

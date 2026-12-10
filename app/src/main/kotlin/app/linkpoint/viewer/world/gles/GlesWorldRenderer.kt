@@ -162,6 +162,7 @@ class GlesWorldRenderer(
     @Volatile override var activeBeacon: WorldBeacon? = null
     @Volatile override var cubemapPoseOverride: CameraPose? = null
     override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
+    override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
@@ -526,10 +527,12 @@ class GlesWorldRenderer(
                 targetX = pos.x; targetY = pos.y; targetZ = pos.z + 0.6f
             }
         }
-        val pose = cameraRig.resolveMono(Vec3(targetX, targetY, targetZ))
+        val avatarPos = Vec3(targetX, targetY, targetZ)
+        val pose = cameraRig.resolveMono(avatarPos)
         lastCameraPose = pose
         camPos[0] = pose.eye.x; camPos[1] = pose.eye.y; camPos[2] = pose.eye.z
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
+        onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
 
         frustumCuller = FrustumCuller.fromCamera(
             pose = pose.copy(fovYDegrees = fovDegrees),

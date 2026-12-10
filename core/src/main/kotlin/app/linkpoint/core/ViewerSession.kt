@@ -1224,7 +1224,18 @@ class ViewerSession(
                     // A new parcel (or a new environment version on this one)
                     // means a new environment — the viewer's parcel-change
                     // re-request (design §6, W-4).
-                    if (info.localId >= 0) requestEnvironment(info.localId, envVersion)
+                    if (info.localId >= 0) {
+                        requestEnvironment(info.localId, envVersion)
+                        scope.launch {
+                            try {
+                                voice.refreshParcelVoice()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // Best-effort: parcel voice refresh must not crash the event queue.
+                            }
+                        }
+                    }
                 }
             }
             "EnableSimulator" -> {

@@ -47,6 +47,7 @@ class VoiceSessionTest {
         val channel = FakeDataChannel()
         var localSdp: String? = null
         var remoteSdp: String? = null
+        var updatedIceServers: List<IceServerConfig>? = null
         var micEnabled: Boolean? = null
         var closed = false
         /** Hook fired inside createOffer, to gather ICE before the answer exists. */
@@ -67,6 +68,10 @@ class VoiceSessionTest {
         override suspend fun setLocalDescription(sdp: String) {
             calls += "setLocalDescription"
             localSdp = sdp
+        }
+        override fun updateIceServers(iceServers: List<IceServerConfig>) {
+            calls += "updateIceServers"
+            updatedIceServers = iceServers
         }
         override suspend fun setRemoteDescription(sdp: String) {
             calls += "setRemoteDescription"
@@ -165,9 +170,9 @@ class VoiceSessionTest {
 
         assertEquals(VoiceSessionState.CONNECTED, s.state.value)
         val peer = engine.peers.single()
-        // SLData exists before the offer; the mic track too.
+        // SLData exists before the offer; the mic track too; provisioned ICE servers apply before remote SDP.
         assertEquals(
-            listOf("createDataChannel:SLData", "addMicrophoneTrack", "createOffer", "setLocalDescription", "setRemoteDescription"),
+            listOf("createDataChannel:SLData", "addMicrophoneTrack", "createOffer", "setLocalDescription", "updateIceServers", "setRemoteDescription"),
             peer.calls,
         )
         // The offer was munged before it was applied locally and before it was provisioned.
@@ -188,7 +193,7 @@ class VoiceSessionTest {
         // The parcel was asked before provisioning.
         assertEquals("https://sim/parcelvoice", http.requests.first().first)
         assertEquals(42, s.parcelVoice.value!!.parcelLocalId)
-        assertEquals(listOf("stun:server.example:3478"), s.provisionedIceServers.value.single().urls)
+        assertEquals(listOf("stun:server.example:3478"), peer.updatedIceServers!!.single().urls)
         // Grid STUN defaults configured the peer connection.
         assertEquals(3, engine.lastIceServers!!.size)
         s.leave(); sc.cancel()
@@ -564,6 +569,272 @@ class VoiceSessionTest {
         s.applyVoiceProcessing(custom)
         assertEquals(listOf(VoiceProcessingSettings.DEFAULT, custom), engine.appliedProcessing)
         s.leave(); sc.cancel()
+    }
+
+    // ---- WebRTC voice parity: TURN caching/retry, spatial frames, auto-rejoin, multiagent, reactive mute ----
+
+    private val turnAnswerReply = mapOf(
+        "viewer_session" to "vs-turn-1",
+        "jsep" to mapOf("type" to "answer", "sdp" to ANSWER_SDP),
+        "ice_servers" to listOf(
+            mapOf(
+                "urls" to listOf("turn:relay.secondlife.io:3478?transport=udp"),
+                "username" to "turn-user",
+                "credential" to "turn-pass",
+            ),
+        ),
+    )
+
+    private fun parcelReplyFor(localId: Int, channelUri: String, serverType: String = "webrtc"): Map<String, Any?> = mapOf(
+        "parcel_local_id" to localId,
+        "region_name" to "Test Region",
+        "voice_credentials" to mapOf(
+            "channel_uri" to channelUri,
+            "channel_credentials" to "cred-$localId",
+            "voice_server_type" to serverType,
+        ),
+    )
+
+    @Test fun turnServersAreAppliedAndCachedForSubsequentJoins() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc) { caps }.apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+        controller.onRegionEntered("https://sim/seed")
+
+        // First join: starts with grid STUN defaults, then applies TURN via updateIceServers.
+        controller.joinLocal()
+        val firstPeer = engine.peers[0]
+        assertEquals(3, engine.lastIceServers!!.size)
+        assertEquals("turn:relay.secondlife.io:3478?transport=udp", firstPeer.updatedIceServers!!.single().urls.single())
+        assertEquals("turn-user", firstPeer.updatedIceServers!!.single().username)
+        assertEquals("turn-pass", firstPeer.updatedIceServers!!.single().credential)
+
+        // Second join: reuses cached TURN servers directly in createPeerConnection.
+        controller.leave()
+        controller.joinLocal()
+        assertEquals(2, engine.peers.size)
+        assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
+        controller.leave(); sc.cancel()
+    }
+
+    @Test fun iceFailureWithoutCachedTurnRetriesOnceWithProvisionedServers() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc) { caps }.apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinLocal()
+        assertEquals(1, engine.peers.size)
+        assertEquals(3, engine.lastIceServers!!.size)
+
+        // First ICE failure triggers a single automatic retry using the cached TURN servers.
+        engine.peers[0].iceFailed()
+        eventually { if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) Unit else null }
+        assertEquals("turn:relay.secondlife.io:3478?transport=udp", engine.lastIceServers!!.single().urls.single())
+
+        // A second ICE failure does NOT loop infinitely; the session ends FAILED.
+        engine.peers[1].iceFailed()
+        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        delay(100)
+        assertEquals(2, engine.peers.size)
+        controller.leave(); sc.cancel()
+    }
+
+    @Test fun spatialFramesSkipUnchangedAndEncodeRegionHandleAndHeadings() = runBlocking {
+        val handle = (256_000L shl 32) or 512_000L
+        val globalPos = SlData.GlobalPos.fromRegionHandle(handle, 128.5f, 64.25f, 22.0f)
+        assertEquals(SlData.GlobalPos(25_612_850, 51_206_425, 2_200), globalPos)
+
+        val east = SlData.Heading.fromYaw(0f)
+        assertEquals(SlData.Heading(0, 0, 0, 100), east)
+        val north = SlData.Heading.fromYaw((Math.PI / 2.0).toFloat())
+        assertEquals(SlData.Heading(0, 0, 71, 71), north)
+        val camEast = SlData.Heading.fromForward(1f, 0f, 0f)
+        assertEquals(SlData.Heading(0, 0, 0, 100), camEast)
+
+        val http = http(); val engine = FakeEngine(); val sc = scope()
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val channel = engine.peers.single().channel
+        channel.open()
+
+        s.updateSpatial(globalPos, east, globalPos, camEast)
+        eventually { channel.sent.firstOrNull { it.startsWith("{\"sp\":") } }
+        val sentAfterFirst = channel.sent.count { it.startsWith("{\"sp\":") }
+        // Re-offering identical coordinates must not send duplicate spatial frames.
+        s.updateSpatial(globalPos, east, globalPos, camEast)
+        delay(80)
+        assertEquals(sentAfterFirst, channel.sent.count { it.startsWith("{\"sp\":") })
+
+        // Changing listener position sends a new spatial frame.
+        val movedCam = SlData.GlobalPos.fromRegionHandle(handle, 130.0f, 64.25f, 24.0f)
+        s.updateSpatial(globalPos, east, movedCam, north)
+        eventually { if (channel.sent.count { it.startsWith("{\"sp\":") } > sentAfterFirst) Unit else null }
+        s.leave(); sc.cancel()
+    }
+
+    @Test fun regionCrossingAutoRejoinsSpatialVoiceAndPreservesMultiagent() = runBlocking {
+        var currentParcel = parcelReplyFor(10, "sip:regionA-parcel10")
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seedA" || url == "https://sim/seedB" ->
+                    ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(currentParcel)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(answerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc) { caps }.apply { this.engine = engine }
+
+        // Join spatial voice in region A.
+        controller.onRegionEntered("https://sim/seedA")
+        controller.joinLocal()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertEquals(1, engine.peers.size)
+
+        // Cross into region B: old spatial peer closes, then ParcelProperties triggers auto-rejoin.
+        currentParcel = parcelReplyFor(20, "sip:regionB-parcel20")
+        controller.onRegionEntered("https://sim/seedB")
+        assertTrue(engine.peers[0].closed)
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+
+        controller.refreshParcelVoice()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertEquals(2, engine.peers.size)
+        assertEquals(20, controller.parcelVoice.value!!.parcelLocalId)
+
+        // Now switch to a Multiagent call and cross regions: the Multiagent peer stays untouched!
+        controller.joinMultiagent("group-chan", "group-cred")
+        val multiPeer = engine.peers.last()
+        assertFalse(multiPeer.closed)
+
+        currentParcel = parcelReplyFor(30, "sip:regionC-parcel30")
+        controller.onRegionEntered("https://sim/seedA")
+        controller.refreshParcelVoice()
+        assertFalse(multiPeer.closed)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertEquals(3, engine.peers.size)
+        controller.leave(); sc.cancel()
+    }
+
+    @Test fun parcelChangeSwitchesChannelAndDisabledParcelPausesWhileKeepingRejoinIntent() = runBlocking {
+        var currentParcel = parcelReplyFor(1, "sip:parcel-1")
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(currentParcel)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(answerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc) { caps }.apply { this.engine = engine }
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinLocal()
+        assertEquals(1, engine.peers.size)
+
+        // Same channelUri is a no-op (no reconnect).
+        controller.refreshParcelVoice()
+        assertEquals(1, engine.peers.size)
+
+        // Different channelUri reconnects to the new parcel channel.
+        currentParcel = parcelReplyFor(2, "sip:parcel-2")
+        controller.refreshParcelVoice()
+        assertEquals(2, engine.peers.size)
+        assertTrue(engine.peers[0].closed)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+
+        // Entering a voice-disabled parcel disconnects cleanly while preserving rejoin intent.
+        currentParcel = parcelReplyFor(3, "")
+        controller.refreshParcelVoice()
+        assertTrue(engine.peers[1].closed)
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+
+        // Returning to a voice-enabled parcel automatically rejoins.
+        currentParcel = parcelReplyFor(4, "sip:parcel-4")
+        controller.refreshParcelVoice()
+        assertEquals(3, engine.peers.size)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+
+        // Explicit user leave() clears rejoin intent so subsequent parcel changes do not auto-join.
+        controller.leave()
+        currentParcel = parcelReplyFor(5, "sip:parcel-5")
+        controller.refreshParcelVoice()
+        assertEquals(3, engine.peers.size)
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+        sc.cancel()
+    }
+
+    @Test fun reactiveMicrophoneMutedSyncsUserTogglesAndSelfModeratorMute() = runBlocking {
+        val http = modHttp()
+        val engine = FakeEngine()
+        val sc = scope()
+        val self = UUID(71, 72)
+        val controller = VoiceController(http, sc) { modCaps }.apply {
+            this.engine = engine
+            this.localAgentId = self
+        }
+        assertFalse(controller.microphoneMuted.value)
+
+        controller.joinLocal()
+        val peer = engine.peers.single()
+        peer.channel.open()
+
+        // User mute toggle updates StateFlow and peer.
+        controller.setMicrophoneMuted(true)
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, peer.micEnabled)
+
+        controller.setMicrophoneMuted(false)
+        assertFalse(controller.microphoneMuted.value)
+        assertEquals(true, peer.micEnabled)
+
+        // Inbound moderator mute sets microphoneMuted StateFlow to true and cuts mic.
+        peer.channel.incoming("{\"$self\":{\"j\":{\"p\":true}}}")
+        eventually { controller.participants.value[self] }
+        peer.channel.incoming("{\"m\":{\"$self\":true}}")
+        eventually { if (controller.microphoneMuted.value) Unit else null }
+        assertEquals(false, peer.micEnabled)
+
+        // Inbound moderator unmute NEVER unmutes the local mic.
+        peer.channel.incoming("{\"m\":{\"$self\":false}}")
+        delay(100)
+        assertTrue(controller.microphoneMuted.value)
+        assertEquals(false, peer.micEnabled)
+
+        controller.leave(); sc.cancel()
     }
 
     companion object {
