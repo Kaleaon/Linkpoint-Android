@@ -116,6 +116,103 @@ object LitMaterial {
         litVariant(app, blend) != LitVariant.UNLIT
 }
 
+/**
+ * Return the native Filament pointer for [mi], or `0L` if it has already been destroyed.
+ *
+ * Filament's `RenderableManager.getMaterialInstanceAt(ri, i)` allocates a fresh Java
+ * `MaterialInstance` wrapper around the same native handle on every call, so active-set
+ * membership must compare native pointers (`Long`) rather than Java object identity (`===`).
+ */
+internal fun safeMaterialNativeObject(mi: MaterialInstance?): Long {
+    if (mi == null) return 0L
+    return try {
+        mi.nativeObject
+    } catch (_: IllegalStateException) {
+        0L
+    }
+}
+
+/** Return the native Filament pointer for [texture], or `0L` if null or already destroyed. */
+internal fun safeTextureNativeObject(texture: Texture?): Long {
+    if (texture == null) return 0L
+    return try {
+        texture.nativeObject
+    } catch (_: IllegalStateException) {
+        0L
+    }
+}
+
+/**
+ * Pure-Kotlin reclamation policy for retired [MaterialInstance]s, matching against active
+ * renderable bindings by native handle (`Long`) rather than Java wrapper reference identity.
+ */
+internal object MaterialRetirementLogic {
+    fun <T> reclaimUnused(
+        retired: MutableCollection<T>,
+        activeNativeObjects: Set<Long>,
+        nativeObjectOf: (T) -> Long,
+        onRemoveRetired: (T) -> Unit = {},
+        onBatchDestroy: (List<T>) -> Unit,
+    ): Int {
+        if (retired.isEmpty()) return 0
+        val toDestroy = ArrayList<T>()
+        val staleDestroyed = ArrayList<T>()
+        val it = retired.iterator()
+        while (it.hasNext()) {
+            val item = it.next()
+            val handle = nativeObjectOf(item)
+            when {
+                handle == 0L -> {
+                    // Already destroyed natively: purge from tracking without double-destroying.
+                    it.remove()
+                    onRemoveRetired(item)
+                    staleDestroyed.add(item)
+                }
+                handle !in activeNativeObjects -> {
+                    it.remove()
+                    onRemoveRetired(item)
+                    toDestroy.add(item)
+                }
+                // Still bound to at least one live renderable primitive: keep retired until detached.
+            }
+        }
+        if (toDestroy.isNotEmpty() || staleDestroyed.isNotEmpty()) {
+            onBatchDestroy(toDestroy)
+        }
+        return toDestroy.size
+    }
+}
+
+/**
+ * Pure-Kotlin texture-rebind policy executed before `engine.destroyTexture(oldTexture)` so no live
+ * or retired [MaterialInstance] ever retains a destroyed texture handle at `commit()` time.
+ */
+internal object TextureRebindLogic {
+    fun <MI, SLOT> rebindSlots(
+        slots: List<SLOT>?,
+        hasReplacement: Boolean,
+        instanceOf: (SLOT) -> MI,
+        isInstanceAlive: (MI) -> Boolean,
+        rebindSlot: (SLOT) -> Unit,
+        trackReplacement: (SLOT) -> Unit,
+        retireSlot: (SLOT) -> Unit,
+    ): Int {
+        if (slots.isNullOrEmpty()) return 0
+        var rebound = 0
+        for (slot in slots) {
+            val mi = instanceOf(slot)
+            if (!isInstanceAlive(mi)) continue
+            rebindSlot(slot)
+            if (hasReplacement) {
+                trackReplacement(slot)
+            }
+            retireSlot(slot)
+            rebound++
+        }
+        return rebound
+    }
+}
+
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
 class Materials(private val engine: Engine, private val context: Context) {
     private fun load(name: String): Material {
@@ -280,40 +377,41 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     /**
      * Safely destroy retired [MaterialInstance] objects that are no longer referenced by any live
-     * renderable entity in [activeInstances], preventing native heap growth across long sessions
-     * with texture eviction or preview-mip promotion.
+     * renderable primitive in [activeNativeObjects] (matched by Filament native pointer `Long`,
+     * because `RenderableManager.getMaterialInstanceAt` returns fresh Java wrapper objects),
+     * preventing native heap growth across long sessions with texture eviction or preview-mip
+     * promotion.
      */
-    fun reclaimUnusedRetired(activeInstances: Set<MaterialInstance>): Int {
+    fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int {
         if (retiredInstances.isEmpty()) return 0
-        var reclaimed = 0
-        val toDestroy = ArrayList<MaterialInstance>()
-        val it = retiredInstances.iterator()
-        while (it.hasNext()) {
-            val mi = it.next()
-            if (mi !in activeInstances) {
-                it.remove()
+        val purged = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
+        return MaterialRetirementLogic.reclaimUnused(
+            retired = retiredInstances,
+            activeNativeObjects = activeNativeObjects,
+            nativeObjectOf = ::safeMaterialNativeObject,
+            onRemoveRetired = { mi ->
                 retiredLitInstances.remove(mi)
                 retiredLitMaskedInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
                 retiredUnlitBlendInstances.remove(mi)
-                toDestroy.add(mi)
-                reclaimed++
-            }
-        }
-        if (toDestroy.isNotEmpty()) {
-            val deadSet = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
-            deadSet.addAll(toDestroy)
-            val tbIt = textureBindings.entries.iterator()
-            while (tbIt.hasNext()) {
-                val entry = tbIt.next()
-                entry.value.removeAll { it.instance in deadSet }
-                if (entry.value.isEmpty()) tbIt.remove()
-            }
-            for (mi in toDestroy) {
-                engine.destroyMaterialInstance(mi)
-            }
-        }
-        return reclaimed
+                purged.add(mi)
+            },
+            onBatchDestroy = { toDestroy ->
+                if (purged.isNotEmpty()) {
+                    val tbIt = textureBindings.entries.iterator()
+                    while (tbIt.hasNext()) {
+                        val entry = tbIt.next()
+                        entry.value.removeAll { it.instance in purged }
+                        if (entry.value.isEmpty()) tbIt.remove()
+                    }
+                }
+                for (mi in toDestroy) {
+                    if (safeMaterialNativeObject(mi) != 0L) {
+                        engine.destroyMaterialInstance(mi)
+                    }
+                }
+            },
+        )
     }
 
     /**
@@ -324,28 +422,39 @@ class Materials(private val engine: Engine, private val context: Context) {
      * instances and aborts with `SIGABRT` if any sampler holds a destroyed texture handle.
      */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
+        val validReplacement = replacement?.takeIf { safeTextureNativeObject(it) != 0L }
+        val target = validReplacement ?: white
         val slots = textureBindings.remove(oldTexture)
-        if (slots != null) {
-            val target = replacement ?: white
-            for (slot in slots) {
+        TextureRebindLogic.rebindSlots(
+            slots = slots,
+            hasReplacement = validReplacement != null && validReplacement !== white && validReplacement !== whiteCubemap,
+            instanceOf = { it.instance },
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            rebindSlot = { slot ->
                 slot.instance.setParameter(slot.textureParam, target, sampler)
-                if (replacement == null && slot.useFlagParam != null) {
+                if (validReplacement == null && slot.useFlagParam != null) {
                     slot.instance.setParameter(slot.useFlagParam, 0f)
                 }
-                if (replacement != null && replacement !== white && replacement !== whiteCubemap) {
-                    trackTextureBinding(replacement, slot.instance, slot.cacheKind, slot.cacheKey, slot.textureParam, slot.useFlagParam)
-                }
+            },
+            trackReplacement = { slot ->
+                trackTextureBinding(validReplacement, slot.instance, slot.cacheKind, slot.cacheKey, slot.textureParam, slot.useFlagParam)
+            },
+            retireSlot = { slot ->
                 // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
                 retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
-            }
-        }
+            },
+        )
         if (currentProjectorTexture === oldTexture) {
-            val target = replacement ?: white
             forEachLitAndMaskedInstance { mi ->
-                mi.setParameter("uProjMap", target, sampler)
-                if (replacement == null) mi.setParameter("uUseProjector", 0f)
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    mi.setParameter("uProjMap", target, sampler)
+                    if (validReplacement == null) mi.setParameter("uUseProjector", 0f)
+                }
             }
-            currentProjectorTexture = replacement
+            currentProjectorTexture = validReplacement
+            if (validReplacement == null) {
+                lastAppliedProjector = null
+            }
         }
     }
 
@@ -358,17 +467,18 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
     fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
-        val key = UnlitMaterialKey.of(app, texture?.nativeObject ?: 0L, blend)
+        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend)
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (app.fullbright) 1f else 0f)
-                mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
+                mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
-                mi.setParameter("uTexture", texture ?: white, sampler)
-                trackTextureBinding(texture, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
+                mi.setParameter("uTexture", validTex ?: white, sampler)
+                trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
                 applyLight(mi, light)
                 if (blend && lastFogReady) {
                     applyPrimWaterFog(mi, lastFogColor, lastFogDensity, lastFogKS, lastFogWaterHeight, lastFogEye)
@@ -422,25 +532,29 @@ class Materials(private val engine: Engine, private val context: Context) {
         emissiveTexture: Texture? = null, emissiveKhr: TextureTransform? = null,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val key = LitMaterialKey.ofOpaque(
             app = app,
-            textureNative = texture?.nativeObject ?: 0L,
+            textureNative = safeTextureNativeObject(validTex),
             resolved = resolved,
             khrBase = k,
-            normalNative = normalTexture?.nativeObject ?: 0L,
+            normalNative = safeTextureNativeObject(validNormal),
             khrNormal = kn,
-            mrNative = mrTexture?.nativeObject ?: 0L,
+            mrNative = safeTextureNativeObject(validMr),
             khrMr = km,
-            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+            emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT, key, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
+                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = false)
             }
@@ -466,26 +580,30 @@ class Materials(private val engine: Engine, private val context: Context) {
         cutoff: Float = 0.5f,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val key = LitMaterialKey.ofMasked(
             app = app,
-            textureNative = texture?.nativeObject ?: 0L,
+            textureNative = safeTextureNativeObject(validTex),
             resolved = resolved,
             khrBase = k,
-            normalNative = normalTexture?.nativeObject ?: 0L,
+            normalNative = safeTextureNativeObject(validNormal),
             khrNormal = kn,
-            mrNative = mrTexture?.nativeObject ?: 0L,
+            mrNative = safeTextureNativeObject(validMr),
             khrMr = km,
-            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+            emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             cutoff = cutoff,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, texture, resolved, k, kn, km, ke, normalTexture, mrTexture, emissiveTexture)
+                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive)
                 mi.setMaskThreshold(cutoff)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -675,9 +793,10 @@ class Materials(private val engine: Engine, private val context: Context) {
      * excluded from the spot shadow slots, so no shadow map exists for it yet.
      */
     fun reproject(projector: SpotProjector?, texture: Texture?) {
-        val active = projector != null && texture != null
+        val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val active = projector != null && validTexture != null
         val effectiveProjector = if (active) projector else null
-        val effectiveTexture = if (active) texture else null
+        val effectiveTexture = if (active) validTexture else null
         if (hasAppliedProjector && lastAppliedProjector == effectiveProjector && currentProjectorTexture === effectiveTexture) {
             return
         }
@@ -751,19 +870,23 @@ class Materials(private val engine: Engine, private val context: Context) {
     ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val key = LitSkinnedMaterialKey.of(
             app = app,
-            textureNative = texture?.nativeObject ?: 0L,
+            textureNative = safeTextureNativeObject(validTex),
             resolved = resolved,
-            normalNative = normalTexture?.nativeObject ?: 0L,
-            mrNative = mrTexture?.nativeObject ?: 0L,
-            emissiveNative = emissiveTexture?.nativeObject ?: 0L,
+            normalNative = safeTextureNativeObject(validNormal),
+            mrNative = safeTextureNativeObject(validMr),
+            emissiveNative = safeTextureNativeObject(validEmissive),
         )
         return litSkinnedInstances.getOrPut(key) {
             mat.createInstance().also { mi ->
-                mi.setParameter("baseColorMap", texture ?: white, sampler)
-                mi.setParameter("useBaseColorMap", if (texture != null) 1f else 0f)
-                trackTextureBinding(texture, mi, CacheKind.LIT_SKINNED, key, "baseColorMap", "useBaseColorMap")
+                mi.setParameter("baseColorMap", validTex ?: white, sampler)
+                mi.setParameter("useBaseColorMap", if (validTex != null) 1f else 0f)
+                trackTextureBinding(validTex, mi, CacheKind.LIT_SKINNED, key, "baseColorMap", "useBaseColorMap")
                 mi.setParameter(
                     "baseColorFactor",
                     app.color[0] * resolved.baseColor[0],
@@ -777,15 +900,15 @@ class Materials(private val engine: Engine, private val context: Context) {
                 mi.setParameter("glowStrength", app.glow)
                 mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uvRotation", app.rotation)
-                mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
-                mi.setParameter("normalMap", normalTexture ?: white, sampler)
-                trackTextureBinding(normalTexture, mi, CacheKind.LIT_SKINNED, key, "normalMap", "useNormalMap")
-                mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
-                mi.setParameter("mrMap", mrTexture ?: white, sampler)
-                trackTextureBinding(mrTexture, mi, CacheKind.LIT_SKINNED, key, "mrMap", "useMrMap")
-                mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
-                mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
-                trackTextureBinding(emissiveTexture, mi, CacheKind.LIT_SKINNED, key, "emissiveMap", "useEmissiveMap")
+                mi.setParameter("useNormalMap", if (validNormal != null) 1f else 0f)
+                mi.setParameter("normalMap", validNormal ?: white, sampler)
+                trackTextureBinding(validNormal, mi, CacheKind.LIT_SKINNED, key, "normalMap", "useNormalMap")
+                mi.setParameter("useMrMap", if (validMr != null) 1f else 0f)
+                mi.setParameter("mrMap", validMr ?: white, sampler)
+                trackTextureBinding(validMr, mi, CacheKind.LIT_SKINNED, key, "mrMap", "useMrMap")
+                mi.setParameter("useEmissiveMap", if (validEmissive != null) 1f else 0f)
+                mi.setParameter("emissiveMap", validEmissive ?: white, sampler)
+                trackTextureBinding(validEmissive, mi, CacheKind.LIT_SKINNED, key, "emissiveMap", "useEmissiveMap")
                 mi.setDoubleSided(resolved.doubleSided)
             }
         }
@@ -809,7 +932,11 @@ class Materials(private val engine: Engine, private val context: Context) {
         allInstances.addAll(litMaskedInstances.values)
         allInstances.addAll(litSkinnedInstances.values)
         allInstances.addAll(retiredInstances)
-        for (mi in allInstances) engine.destroyMaterialInstance(mi)
+        for (mi in allInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) {
+                engine.destroyMaterialInstance(mi)
+            }
+        }
         instances.clear()
         litInstances.clear()
         litMaskedInstances.clear()
