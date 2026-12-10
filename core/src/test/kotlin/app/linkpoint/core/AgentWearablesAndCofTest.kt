@@ -1,0 +1,603 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AgentWearablesAndCofTest {
+
+    private class WearableFakeSim : AutoCloseable {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
+        val agent: UUID = UUID.randomUUID()
+        val receivedIds = CopyOnWriteArrayList<Int>()
+        val wearablesUpdates = CopyOnWriteArrayList<Incoming.AgentWearablesUpdate>()
+        val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
+        val rezzedAttachments = CopyOnWriteArrayList<UUID>()
+        val detachedAttachments = CopyOnWriteArrayList<UUID>()
+        val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>() // folderId, targetId, assetType
+        val removedItems = CopyOnWriteArrayList<UUID>()
+        val appearanceUpdates = CopyOnWriteArrayList<Long>()
+        @Volatile var running = true
+        private var seq = 0
+        private var client: java.net.SocketAddress? = null
+
+        private val thread = Thread {
+            val buf = ByteArray(4096)
+            while (running) {
+                val dp = DatagramPacket(buf, buf.size)
+                try {
+                    socket.receive(dp)
+                } catch (_: java.net.SocketTimeoutException) {
+                    continue
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                client = dp.socketAddress
+                val p = PacketCodec.decode(buf, dp.length)
+                receivedIds += p.messageId
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                when (p.messageId) {
+                    Msg.CompleteAgentMovement -> {
+                        send(
+                            Outgoing(
+                                Msg.AgentMovementComplete,
+                                WireWriter()
+                                    .uuid(agent).uuid(UUID.randomUUID())
+                                    .vec3(128f, 128f, 25f).vec3(1f, 0f, 0f)
+                                    .u64((1000L * 256L shl 32) or (1000L * 256L))
+                                    .u32(0).u16(0)
+                                    .toByteArray(),
+                                true,
+                            ),
+                            zero = true,
+                        )
+                    }
+                    Msg.AgentWearablesUpdate -> {
+                        val parsed = Messages.parse(Msg.AgentWearablesUpdate, p.body) as Incoming.AgentWearablesUpdate
+                        wearablesUpdates += parsed
+                    }
+                    Msg.AgentIsNowWearing -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val n = r.u8()
+                        nowWearing += List(n) { r.uuid() to r.u8() }
+                    }
+                    Msg.RezSingleAttachmentFromInv -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        rezzedAttachments += r.uuid()
+                    }
+                    Msg.DetachAttachmentIntoInv -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        detachedAttachments += r.uuid()
+                    }
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        r.u32() // CallbackID
+                        val folderId = r.uuid()
+                        r.uuid() // TransactionID
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        linkedItems += Triple(folderId, oldItemId, assetType)
+                    }
+                    Msg.RemoveInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        removedItems += r.uuid()
+                    }
+                    Msg.AgentSetAppearance -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        appearanceUpdates += r.u32()
+                    }
+                    Msg.LogoutRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        fun inject(m: Outgoing) = send(m)
+
+        private fun send(m: Outgoing, zero: Boolean = false) {
+            val c = client ?: return
+            val s = ++seq
+            val flags = if (m.reliable) PacketFlags.RELIABLE else 0
+            val bytes = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+            socket.send(DatagramPacket(bytes, bytes.size, c))
+        }
+
+        override fun close() {
+            running = false
+            socket.close()
+        }
+    }
+
+    private fun loginResult(
+        sim: WearableFakeSim,
+        rootId: UUID,
+        cofId: UUID,
+        myOutfitsId: UUID,
+        outfitFolderId: UUID,
+        seedCap: String = "",
+    ): LoginResult {
+        val skeleton = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+            InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+            InventoryFolder(outfitFolderId, myOutfitsId, "Evening Suit", -1, 1),
+        )
+        return LoginResult(
+            agentId = sim.agent.toString(),
+            sessionId = UUID.randomUUID().toString(),
+            secureSessionId = "",
+            circuitCode = 42,
+            simIp = "127.0.0.1",
+            simPort = sim.socket.localPort,
+            seedCapability = seedCap,
+            firstName = "Ava",
+            lastName = "Tester",
+            regionX = 256000,
+            regionY = 256000,
+            message = "",
+            buddies = emptyList(),
+            inventoryRootId = rootId.toString(),
+            mfaHash = null,
+            raw = emptyMap(),
+            inventorySkeleton = skeleton,
+        )
+    }
+
+    private fun setInventoryItems(session: ViewerSession, folderItems: Map<UUID, List<InventoryItem>>) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>
+        val cur = flow.value
+        flow.value = cur.copy(
+            items = cur.items + folderItems,
+            loaded = cur.loaded + folderItems.keys,
+        )
+    }
+
+    private suspend fun waitUntil(timeoutMs: Long = 2_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!predicate() && System.currentTimeMillis() < deadline) {
+            delay(20)
+        }
+    }
+
+    private fun noopHttp(): Http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+
+    @Test
+    fun agentWearablesUpdateRoundTripsWireCodec() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val shapeItem = UUID.randomUUID()
+        val shapeAsset = UUID.randomUUID()
+        val jacketItem = UUID.randomUUID()
+        val jacketAsset = UUID.randomUUID()
+
+        val outgoing = Messages.agentWearablesUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            serialNum = 7L,
+            wearables = listOf(
+                WornWearable(WearableType.SHAPE, shapeItem, shapeAsset),
+                WornWearable(WearableType.JACKET, jacketItem, jacketAsset),
+            ),
+        )
+        assertEquals(Msg.AgentWearablesUpdate, outgoing.id)
+
+        val decoded = Messages.parse(Msg.AgentWearablesUpdate, outgoing.body)
+        assertTrue(decoded is Incoming.AgentWearablesUpdate)
+        val msg = decoded as Incoming.AgentWearablesUpdate
+        assertEquals(agentId, msg.agentId)
+        assertEquals(sessionId, msg.sessionId)
+        assertEquals(7L, msg.serialNum)
+        assertEquals(2, msg.wearables.size)
+        assertEquals(WearableType.SHAPE, msg.wearables[0].wearableType)
+        assertEquals(shapeItem, msg.wearables[0].itemId)
+        assertEquals(shapeAsset, msg.wearables[0].assetId)
+        assertEquals(WearableType.JACKET, msg.wearables[1].wearableType)
+        assertEquals(jacketItem, msg.wearables[1].itemId)
+        assertEquals(jacketAsset, msg.wearables[1].assetId)
+    }
+
+    @Test
+    fun sessionRequestsAndDecodesIncomingAgentWearablesUpdate() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
+                assertTrue("Expected AgentWearablesRequest on login", Msg.AgentWearablesRequest in sim.receivedIds)
+
+                val shapeId = UUID.randomUUID()
+                val shirtId = UUID.randomUUID()
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(
+                            InventoryItem(shapeId, rootId, "Default Shape", 13, 18, "", UUID.randomUUID(), flags = WearableType.SHAPE.code),
+                            InventoryItem(shirtId, rootId, "Blue Tee", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                        ),
+                    ),
+                )
+
+                sim.inject(
+                    Messages.agentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 3L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID()),
+                            WornWearable(WearableType.SHIRT, shirtId, UUID.randomUUID()),
+                            WornWearable(WearableType.PANTS, Messages.NULL_UUID, Messages.NULL_UUID),
+                        ),
+                    ),
+                )
+
+                waitUntil { session.wornWearables.value.size == 2 }
+                val worn = session.wornWearables.value
+                assertEquals(2, worn.size)
+                assertEquals("Default Shape", worn[WearableType.SHAPE]?.name)
+                assertEquals("Blue Tee", worn[WearableType.SHIRT]?.name)
+                assertNull("NULL_UUID slot must not appear as worn", worn[WearableType.PANTS])
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearItemRoutesClothingAndBodyPartsToAgentWearablesUpdateAndSyncsCof() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val jacket = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = rootId,
+                    name = "Leather Jacket",
+                    assetType = 5,
+                    invType = 18,
+                    description = "Classic jacket",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.JACKET.code,
+                )
+                val hudObject = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = rootId,
+                    name = "Mesh Watch",
+                    assetType = 6,
+                    invType = 6,
+                    description = "Wrist attachment",
+                    assetId = UUID.randomUUID(),
+                    flags = 0,
+                )
+
+                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentWearablesUpdate).
+                assertTrue(session.attachInventoryItem(jacket, 0))
+                waitUntil {
+                    sim.wearablesUpdates.isNotEmpty() &&
+                        sim.linkedItems.any { it.first == cofId && it.second == jacket.id } &&
+                        sim.appearanceUpdates.isNotEmpty()
+                }
+
+                assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
+                assertTrue("Clothing must send AgentWearablesUpdate", sim.wearablesUpdates.isNotEmpty())
+                assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
+                assertEquals(WearableType.JACKET.code, sim.nowWearing.last().single().second)
+                assertTrue(
+                    "Clothing must link into COF with AT_LINK (24)",
+                    sim.linkedItems.any { it.first == cofId && it.second == jacket.id && it.third == ViewerSession.AT_LINK },
+                )
+                assertTrue("Wearing clothing must trigger AgentSetAppearance", sim.appearanceUpdates.isNotEmpty())
+
+                // Object attachments stay on RezSingleAttachmentFromInv.
+                assertTrue(session.attachInventoryItem(hudObject, 0))
+                waitUntil { hudObject.id in sim.rezzedAttachments }
+                assertTrue(hudObject.id in sim.rezzedAttachments)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun takeOffWearableRemovesClothingAndProtectsMandatoryBodyParts() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val shape = InventoryItem(UUID.randomUUID(), rootId, "Base Shape", 13, 18, "", UUID.randomUUID(), flags = WearableType.SHAPE.code)
+                val skin = InventoryItem(UUID.randomUUID(), rootId, "Base Skin", 13, 18, "", UUID.randomUUID(), flags = WearableType.SKIN.code)
+                val hair = InventoryItem(UUID.randomUUID(), rootId, "Base Hair", 13, 18, "", UUID.randomUUID(), flags = WearableType.HAIR.code)
+                val eyes = InventoryItem(UUID.randomUUID(), rootId, "Base Eyes", 13, 18, "", UUID.randomUUID(), flags = WearableType.EYES.code)
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "Red Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+
+                for (item in listOf(shape, skin, hair, eyes, shirt)) {
+                    assertTrue(session.wearItem(item))
+                }
+                waitUntil { sim.linkedItems.size >= 5 }
+
+                // Mandatory body parts must NEVER be removed without a replacement.
+                assertFalse(session.takeOffWearable(WearableType.SHAPE))
+                assertFalse(session.takeOffWearable(WearableType.SKIN))
+                assertFalse(session.takeOffWearable(WearableType.HAIR))
+                assertFalse(session.takeOffWearable(WearableType.EYES))
+                assertNotNull(session.wornWearables.value[WearableType.SHAPE])
+                assertNotNull(session.wornWearables.value[WearableType.SKIN])
+                assertNotNull(session.wornWearables.value[WearableType.HAIR])
+                assertNotNull(session.wornWearables.value[WearableType.EYES])
+
+                // Clothing can be removed, sending updated AgentWearablesUpdate & removing COF link.
+                val prevUpdates = sim.wearablesUpdates.size
+                assertTrue(session.takeOffWearable(WearableType.SHIRT))
+                assertNull(session.wornWearables.value[WearableType.SHIRT])
+                waitUntil { sim.wearablesUpdates.size > prevUpdates && sim.removedItems.isNotEmpty() }
+                assertTrue(sim.wearablesUpdates.last().wearables.none { it.wearableType == WearableType.SHIRT })
+                assertTrue(sim.removedItems.isNotEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaRestrictionsBlockWearAndTakeOffAndOutfitChanges() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "Locked Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+                val jacket = InventoryItem(UUID.randomUUID(), rootId, "Locked Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+
+                assertTrue(session.wearItem(shirt))
+                waitUntil { sim.wearablesUpdates.size == 1 }
+
+                // Enable RLVa and lock @remoutfit:shirt=n and @addoutfit:jacket=n
+                session.setRlvaEnabled(true)
+                val lockerId = UUID.randomUUID()
+                session.rlva.processCommand(lockerId, "Collar", "@remoutfit:shirt=n,addoutfit:jacket=n")
+
+                assertFalse("RLVa @remoutfit:shirt=n must block takeOffWearable", session.takeOffWearable(WearableType.SHIRT))
+                assertNotNull(session.wornWearables.value[WearableType.SHIRT])
+
+                assertFalse("RLVa @addoutfit:jacket=n must block wearItem", session.wearItem(jacket))
+                assertNull(session.wornWearables.value[WearableType.JACKET])
+                assertEquals("No extra AgentWearablesUpdate should be sent while RLVa-blocked", 1, sim.wearablesUpdates.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderEquipsWearablesAndAttachmentsUpdatesCofAndTriggersAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+
+                val baseShape = InventoryItem(UUID.randomUUID(), rootId, "Base Shape", 13, 18, "", UUID.randomUUID(), flags = WearableType.SHAPE.code)
+                val oldShirt = InventoryItem(UUID.randomUUID(), rootId, "Old Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+                val oldHat = InventoryItem(UUID.randomUUID(), rootId, "Old Hat", 6, 6, "", UUID.randomUUID())
+
+                val newJacket = InventoryItem(UUID.randomUUID(), outfitId, "Tuxedo Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+                val newPants = InventoryItem(UUID.randomUUID(), outfitId, "Tuxedo Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+                val newBowtie = InventoryItem(UUID.randomUUID(), outfitId, "Mesh Bowtie", 6, 6, "", UUID.randomUUID())
+
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        cofId to listOf(oldShirt, oldHat),
+                        outfitId to listOf(newJacket, newPants, newBowtie),
+                    ),
+                )
+
+                assertTrue(session.wearItem(baseShape))
+                assertTrue(session.wearItem(oldShirt))
+                waitUntil { sim.wearablesUpdates.size >= 2 }
+
+                sim.rezzedAttachments.clear()
+                sim.linkedItems.clear()
+                sim.appearanceUpdates.clear()
+
+                assertTrue(session.wearOutfitFolder(outfitId, replace = true))
+                waitUntil {
+                    newBowtie.id in sim.rezzedAttachments &&
+                        sim.appearanceUpdates.isNotEmpty() &&
+                        sim.linkedItems.any { it.second == outfitId && it.third == ViewerSession.AT_LINK_FOLDER }
+                }
+
+                // Mandatory base shape preserved; old shirt removed; new jacket & pants worn.
+                val worn = session.wornWearables.value
+                assertEquals(baseShape.id, worn[WearableType.SHAPE]?.itemId)
+                assertNull(worn[WearableType.SHIRT])
+                assertEquals(newJacket.id, worn[WearableType.JACKET]?.itemId)
+                assertEquals(newPants.id, worn[WearableType.PANTS]?.itemId)
+
+                // Only the mesh bowtie attachment used RezSingleAttachmentFromInv; wearables did not.
+                assertEquals(listOf(newBowtie.id), sim.rezzedAttachments.toList())
+                assertTrue(oldHat.id in sim.detachedAttachments)
+
+                // COF links updated with AT_LINK for items and AT_LINK_FOLDER for outfit folder.
+                assertTrue(sim.linkedItems.any { it.first == cofId && it.second == newJacket.id && it.third == ViewerSession.AT_LINK })
+                assertTrue(sim.linkedItems.any { it.first == cofId && it.second == newPants.id && it.third == ViewerSession.AT_LINK })
+                assertTrue(sim.linkedItems.any { it.first == cofId && it.second == newBowtie.id && it.third == ViewerSession.AT_LINK })
+                assertTrue(sim.linkedItems.any { it.first == cofId && it.second == outfitId && it.third == ViewerSession.AT_LINK_FOLDER })
+                assertTrue(sim.appearanceUpdates.isNotEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearFolderOutfitItemsSplitsWearablesFromAttachments() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val socks = InventoryItem(UUID.randomUUID(), outfitId, "Wool Socks", 5, 18, "", UUID.randomUUID(), flags = WearableType.SOCKS.code)
+                val ring = InventoryItem(UUID.randomUUID(), outfitId, "Gold Ring", 6, 6, "", UUID.randomUUID())
+                setInventoryItems(session, mapOf(cofId to emptyList(), outfitId to listOf(socks, ring)))
+
+                val count = session.wearFolderOutfitItems(outfitId)
+                assertEquals(2, count)
+                waitUntil { sim.wearablesUpdates.isNotEmpty() && ring.id in sim.rezzedAttachments }
+
+                assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
+                assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun cofLinkSyncUsesAisV3WhenInventoryAPIv3CapabilityIsAvailable() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val aisPosts = CopyOnWriteArrayList<Pair<String, String>>()
+        val fakeAisBase = "https://sim.example.test/ais"
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+            ): HttpResponse {
+                if (url.startsWith(fakeAisBase)) {
+                    aisPosts += url to body.decodeToString()
+                    val createdId = UUID.randomUUID().toString()
+                    return HttpResponse(200, """{"item_id":"$createdId"}""".toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(fakeHttp, scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                // Inject InventoryAPIv3 capability directly.
+                val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
+                capsField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val capsFlow = capsField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>
+                capsFlow.value = mapOf("InventoryAPIv3" to fakeAisBase)
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val gloves = InventoryItem(UUID.randomUUID(), rootId, "Silk Gloves", 5, 18, "", UUID.randomUUID(), flags = WearableType.GLOVES.code)
+                assertTrue(session.wearItem(gloves))
+
+                waitUntil { aisPosts.isNotEmpty() }
+                assertEquals(1, aisPosts.size)
+                assertEquals("$fakeAisBase/category/$cofId", aisPosts[0].first)
+                assertTrue(aisPosts[0].second.contains(gloves.id.toString()))
+                assertTrue("UDP LinkInventoryItem should not be sent when AISv3 succeeded", sim.linkedItems.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+}

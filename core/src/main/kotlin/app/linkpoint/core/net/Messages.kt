@@ -16,6 +16,8 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
@@ -102,6 +104,13 @@ sealed class Incoming {
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
+    ) : Incoming()
+    /** AgentWearablesUpdate (Low 382): active wearable slots (body parts & clothing) reported by the simulator. */
+    data class AgentWearablesUpdate(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val serialNum: Long,
+        val wearables: List<WornWearable>,
     ) : Incoming()
     data class AgentMovementComplete(val position: FloatArray, val lookAt: FloatArray, val regionHandle: Long) : Incoming()
     data class OnlineStatus(val ids: List<UUID>, val online: Boolean) : Incoming()
@@ -1539,6 +1548,25 @@ object Messages {
         true,
     )
 
+    /** Outbound `AgentWearablesUpdate` (Low 382, NotTrusted, Zerocoded): report active wearable slots to the simulator. */
+    fun agentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId)
+            .u32(serialNum)
+            .u8(list.size)
+        for (entry in list) {
+            w.uuid(entry.itemId)
+                .uuid(entry.assetId)
+                .u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
     fun agentCachedTexture(
         agentId: UUID,
         sessionId: UUID,
@@ -2369,6 +2397,23 @@ object Messages {
                 val n = r.u8()
                 val list = List(n) { r.uuid() to r.s32() }
                 Incoming.ChangeUserRights(aid, list)
+            }
+            Msg.AgentWearablesUpdate -> {
+                val aid = r.uuid()
+                val sid = r.uuid()
+                val serial = r.u32()
+                val count = r.u8()
+                val wearables = ArrayList<WornWearable>(count)
+                repeat(count) {
+                    val itemId = r.uuid()
+                    val assetId = r.uuid()
+                    val typeCode = r.u8()
+                    val wType = WearableType.fromCode(typeCode)
+                    if (wType != null) {
+                        wearables.add(WornWearable(wearableType = wType, itemId = itemId, assetId = assetId))
+                    }
+                }
+                Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
             Msg.LogoutReply -> Incoming.LogoutReply
             else -> Incoming.Unhandled(id)

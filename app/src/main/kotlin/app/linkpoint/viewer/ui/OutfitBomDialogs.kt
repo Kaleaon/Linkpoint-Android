@@ -34,6 +34,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.viewer.ViewerHost
 
@@ -122,6 +124,7 @@ fun BomWearablesStatusCard(
     wornItems: List<InventoryItem>,
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
+    wornWearables: Map<WearableType, WornWearable> = emptyMap(),
 ) {
     val cs = MaterialTheme.colorScheme
     val selfId = host.session.selfId
@@ -132,8 +135,21 @@ fun BomWearablesStatusCard(
     val hiddenClassicSlots = remember(selfAttachments) {
         AvatarAppearanceResolver.hiddenClassicSlots(selfAttachments)
     }
-    val wearables = remember(wornItems) { wornItems.filter { it.assetType == 5 || it.assetType == 13 } }
-    val bomCount = remember(wearables) { wearables.count { it.wearableType?.isBomLayer == true } }
+    val wearableDisplayEntries = remember(wornWearables, wornItems) {
+        if (wornWearables.isNotEmpty()) {
+            wornWearables.values
+                .sortedBy { it.wearableType.code }
+                .map { Triple(it.wearableType.label, it.name.ifBlank { it.wearableType.label }, it.wearableType.isBomLayer) }
+        } else {
+            wornItems
+                .filter { it.assetType == 5 || it.assetType == 13 }
+                .map { w ->
+                    val slotLabel = w.wearableType?.label ?: if (w.assetType == 13) "Body Part" else "Clothing"
+                    Triple(slotLabel, w.name, w.wearableType?.isBomLayer == true)
+                }
+        }
+    }
+    val bomCount = remember(wearableDisplayEntries) { wearableDisplayEntries.count { it.third } }
 
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -155,7 +171,7 @@ fun BomWearablesStatusCard(
                         Text("Wearables & Bakes on Mesh", style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        "${wearables.size} wearables ($bomCount BoM layers) · ${hiddenClassicSlots.size} classic slot(s) BoM-active",
+                        "${wearableDisplayEntries.size} wearables ($bomCount BoM layers) · ${hiddenClassicSlots.size} classic slot(s) BoM-active",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -169,16 +185,15 @@ fun BomWearablesStatusCard(
                     Text("Rebake")
                 }
             }
-            if (wearables.isNotEmpty()) {
+            if (wearableDisplayEntries.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    for (w in wearables) {
-                        val slotLabel = w.wearableType?.label ?: if (w.assetType == 13) "Body Part" else "Clothing"
+                    for ((slotLabel, itemName, _) in wearableDisplayEntries) {
                         AssistChip(
                             onClick = {},
-                            label = { Text("$slotLabel: ${w.name}", maxLines = 1) },
+                            label = { Text("$slotLabel: $itemName", maxLines = 1) },
                         )
                     }
                 }
