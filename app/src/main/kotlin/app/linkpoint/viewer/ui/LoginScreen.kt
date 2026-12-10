@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +46,7 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
@@ -91,6 +93,37 @@ internal object LoginCrashPromptLogic {
         if (!isCrashSeverity) return false
         if (crash.reviewed) return false
         if (crash.status == BugReportStatus.DISMISSED || crash.status == BugReportStatus.SENT) return false
+        return true
+    }
+}
+
+/**
+ * Pure decision helper for MFA field visibility, input filtering, and login submit gating
+ * on [LoginScreen].
+ */
+internal object LoginMfaUiLogic {
+    fun shouldShowMfaField(ui: LoginUi, gridKey: String, currentMfaInput: String): Boolean =
+        ui is LoginUi.NeedsMfa ||
+            gridKey == Grid.AGNI.key ||
+            gridKey == Grid.ADITI.key ||
+            currentMfaInput.isNotEmpty()
+
+    fun filterMfaInput(raw: String): String =
+        raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
+
+    fun canSubmitLogin(
+        ui: LoginUi,
+        name: String,
+        password: String,
+        tosAccepted: Boolean,
+        customStartMode: Boolean,
+        hasSelectedDestination: Boolean,
+        mfaInput: String,
+    ): Boolean {
+        if (ui is LoginUi.Working) return false
+        if (name.isBlank() || password.isEmpty() || !tosAccepted) return false
+        if (customStartMode && !hasSelectedDestination) return false
+        if (ui is LoginUi.NeedsMfa && LoginClient.sanitizeMfaToken(mfaInput).isEmpty()) return false
         return true
     }
 }
@@ -144,7 +177,8 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
-    var mfa by remember { mutableStateOf("") }
+    var mfa by rememberSaveable { mutableStateOf("") }
+    var lastAccountKey by rememberSaveable { mutableStateOf("$gridKey|$name") }
     // TPV compliance: the grid's Terms of Service must be presented and explicitly
     // accepted before login may assert agree_to_tos. Acceptance is per grid and persisted.
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
@@ -173,6 +207,9 @@ fun LoginScreen(host: ViewerHost) {
     }
 
     LaunchedEffect(gridKey, name) {
+        val currentAccountKey = "$gridKey|$name"
+        val accountChanged = lastAccountKey != currentAccountKey
+        lastAccountKey = currentAccountKey
         val stored = prefs.savedPassword(gridKey, name)
         hasSavedPasswordForAccount = stored.isNotEmpty()
         if (stored.isNotEmpty()) {
@@ -181,7 +218,10 @@ fun LoginScreen(host: ViewerHost) {
         } else if (!passwordEditedManually) {
             password = ""
         }
-        mfa = ""
+        if (accountChanged) {
+            mfa = ""
+            host.clearLoginPrompt()
+        }
     }
 
     LaunchedEffect(ui) {
@@ -729,7 +769,19 @@ fun LoginScreen(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
             )
             val needsMfa = ui as? LoginUi.NeedsMfa
-            val showMfaField = needsMfa != null || grid.key == Grid.AGNI.key || grid.key == Grid.ADITI.key || mfa.isNotEmpty()
+            val showMfaField = LoginMfaUiLogic.shouldShowMfaField(ui, grid.key, mfa)
+            val canSubmit = LoginMfaUiLogic.canSubmitLogin(
+                ui = ui,
+                name = name,
+                password = password,
+                tosAccepted = tosAccepted,
+                customStartMode = customStartMode,
+                hasSelectedDestination = selectedDest != null,
+                mfaInput = mfa,
+            )
+            val submitLogin = {
+                host.login(grid, name, password, rememberMe, start, mfa, savePassword, tosAccepted)
+            }
             if (needsMfa != null) {
                 Text(
                     text = needsMfa.message,
@@ -745,7 +797,7 @@ fun LoginScreen(host: ViewerHost) {
                     value = mfa,
                     onValueChange = { raw ->
                         // Accept digits and optional backup-code characters; strip spaces/dashes cleanly.
-                        mfa = raw.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.take(32)
+                        mfa = LoginMfaUiLogic.filterMfaInput(raw)
                     },
                     label = {
                         Text(
@@ -768,11 +820,16 @@ fun LoginScreen(host: ViewerHost) {
                     },
                     singleLine = true,
                     enabled = !working,
-                    isError = needsMfa?.rejectedCode == true && mfa.isBlank(),
+                    isError = needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (canSubmit) submitLogin()
+                        },
                     ),
                     modifier = Modifier.fillMaxWidth().testTag("login_mfa_input"),
                 )
@@ -945,8 +1002,8 @@ fun LoginScreen(host: ViewerHost) {
                 else -> Unit
             }
             Button(
-                onClick = { host.login(grid, name, password, rememberMe, start, mfa, savePassword, tosAccepted) },
-                enabled = !working && name.isNotBlank() && password.isNotEmpty() && tosAccepted && (!customStartMode || selectedDest != null),
+                onClick = submitLogin,
+                enabled = canSubmit,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -956,7 +1013,13 @@ fun LoginScreen(host: ViewerHost) {
                 if (working) {
                     CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
                 } else {
-                    Text(if (layout.uppercaseHeaders) "LOG IN" else "Log in")
+                    val submitLabel = when {
+                        needsMfa != null && layout.uppercaseHeaders -> "VERIFY & LOG IN"
+                        needsMfa != null -> "Verify & Log in"
+                        layout.uppercaseHeaders -> "LOG IN"
+                        else -> "Log in"
+                    }
+                    Text(submitLabel)
                 }
             }
             Text(
