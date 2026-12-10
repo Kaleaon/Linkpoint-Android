@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AvatarClassifiedDetail
+import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -40,12 +44,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun GridSearchScreen(host: ViewerHost) {
     val searchState by host.session.gridSearch.collectAsState()
+    val myGroups by host.session.groups.collectAsState()
     var query by rememberSaveable { mutableStateOf(searchState.query) }
     var tab by rememberSaveable { mutableStateOf(searchState.tab) }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var selectedPlace by remember { mutableStateOf<ParcelDirectoryInfo?>(null) }
+    var selectedEvent by remember { mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null) }
+    var selectedGroup by remember { mutableStateOf<GroupProfile?>(null) }
+    var confirmJoinFeeGroupId by remember { mutableStateOf<UUID?>(null) }
+    var joiningGroup by remember { mutableStateOf(false) }
     var selectedClassified by remember { mutableStateOf<AvatarClassifiedDetail?>(null) }
-    var loadingClassified by remember { mutableStateOf(false) }
+    var loadingLabel by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
@@ -97,6 +108,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 Button(
                     onClick = {
                         statusMessage = null
+                        statusIsError = true
                         runCatching { host.session.searchDirectory(tab, query) }
                             .onFailure { statusMessage = it.message ?: "Search failed" }
                     },
@@ -109,13 +121,14 @@ fun GridSearchScreen(host: ViewerHost) {
                 }
             }
 
-            if (searchState.searching || loadingClassified) {
+            if (searchState.searching || loadingLabel != null || joiningGroup) {
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(
-                            if (loadingClassified) "Loading classified details…"
-                            else "Searching ${tab.label.lowercase()}…",
+                            loadingLabel
+                                ?: if (joiningGroup) "Joining group…"
+                                else "Searching ${tab.label.lowercase()}…",
                         ),
                 )
             }
@@ -123,7 +136,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
@@ -138,6 +151,25 @@ fun GridSearchScreen(host: ViewerHost) {
                             item { EmptySearchHint("Enter a keyword and tap Find to search grid places.") }
                         }
                         items(searchState.places, key = { it.parcelId }) { p ->
+                            val openPlaceInspector: () -> Unit = {
+                                scope.launch {
+                                    loadingLabel = "Loading parcel details…"
+                                    statusMessage = null
+                                    statusIsError = true
+                                    runCatching { host.session.requestParcelInfo(p.parcelId) }
+                                        .onSuccess { info ->
+                                            if (info != null) {
+                                                selectedPlace = info
+                                            } else {
+                                                statusMessage = "Parcel details unavailable for ${p.name}"
+                                            }
+                                        }
+                                        .onFailure {
+                                            statusMessage = it.message ?: "Failed to load details for ${p.name}"
+                                        }
+                                    loadingLabel = null
+                                }
+                            }
                             SearchResultCard(
                                 title = p.name,
                                 subtitle = buildString {
@@ -145,13 +177,8 @@ fun GridSearchScreen(host: ViewerHost) {
                                     if (p.forSale) append(" · For Sale")
                                     if (p.auction) append(" · Auction")
                                 },
-                                actionLabel = "Teleport",
-                                onAction = {
-                                    scope.launch {
-                                        runCatching { host.session.teleport(p.name) }
-                                            .onFailure { statusMessage = it.message ?: "Could not teleport to ${p.name}" }
-                                    }
-                                },
+                                actionLabel = "Inspect",
+                                onAction = openPlaceInspector,
                             )
                         }
                     }
@@ -173,11 +200,30 @@ fun GridSearchScreen(host: ViewerHost) {
                             item { EmptySearchHint("Search live & upcoming grid events.") }
                         }
                         items(searchState.events, key = { it.eventId }) { ev ->
+                            val openEventInspector: () -> Unit = {
+                                scope.launch {
+                                    loadingLabel = "Loading event details…"
+                                    statusMessage = null
+                                    statusIsError = true
+                                    runCatching { host.session.requestEventInfo(ev.eventId) }
+                                        .onSuccess { info ->
+                                            if (info != null) {
+                                                selectedEvent = info to ev.ownerId
+                                            } else {
+                                                statusMessage = "Event details unavailable for ${ev.name}"
+                                            }
+                                        }
+                                        .onFailure {
+                                            statusMessage = it.message ?: "Failed to load details for ${ev.name}"
+                                        }
+                                    loadingLabel = null
+                                }
+                            }
                             SearchResultCard(
                                 title = ev.name,
                                 subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
-                                actionLabel = "Host",
-                                onAction = { profileTarget = ev.ownerId to ev.name },
+                                actionLabel = "Details",
+                                onAction = openEventInspector,
                             )
                         }
                     }
@@ -186,11 +232,35 @@ fun GridSearchScreen(host: ViewerHost) {
                             item { EmptySearchHint("Search communities and groups across the grid.") }
                         }
                         items(searchState.groups, key = { it.groupId }) { g ->
+                            val isMember = myGroups.any { it.id == g.groupId }
+                            val openGroupInspector: () -> Unit = {
+                                scope.launch {
+                                    loadingLabel = "Loading group profile…"
+                                    statusMessage = null
+                                    statusIsError = true
+                                    confirmJoinFeeGroupId = null
+                                    runCatching { host.session.requestGroupProfileAsync(g.groupId) }
+                                        .onSuccess { profile ->
+                                            if (profile != null) {
+                                                selectedGroup = profile
+                                            } else {
+                                                statusMessage = "Group profile unavailable for ${g.groupName}"
+                                            }
+                                        }
+                                        .onFailure {
+                                            statusMessage = it.message ?: "Failed to load profile for ${g.groupName}"
+                                        }
+                                    loadingLabel = null
+                                }
+                            }
                             SearchResultCard(
                                 title = g.groupName,
-                                subtitle = "${g.members} members",
-                                actionLabel = null,
-                                onAction = {},
+                                subtitle = buildString {
+                                    append("${g.members} members")
+                                    if (isMember) append(" · Member")
+                                },
+                                actionLabel = "Details",
+                                onAction = openGroupInspector,
                             )
                         }
                     }
@@ -205,8 +275,9 @@ fun GridSearchScreen(host: ViewerHost) {
                                 actionLabel = "Details",
                                 onAction = {
                                     scope.launch {
-                                        loadingClassified = true
+                                        loadingLabel = "Loading classified details…"
                                         statusMessage = null
+                                        statusIsError = true
                                         runCatching { host.session.requestClassifiedDetail(c.classifiedId) }
                                             .onSuccess { detail ->
                                                 if (detail != null) {
@@ -218,10 +289,357 @@ fun GridSearchScreen(host: ViewerHost) {
                                             .onFailure {
                                                 statusMessage = it.message ?: "Failed to load classified details"
                                             }
-                                        loadingClassified = false
+                                        loadingLabel = null
                                     }
                                 },
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Place Inspector Sheet (resolved via ParcelInfoRequest -> ParcelInfoReply)
+    selectedPlace?.let { info ->
+        Dialog(
+            onDismissRequest = { selectedPlace = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ThemedToolPanel(
+                title = info.name.ifBlank { "Parcel" },
+                subtitle = buildString {
+                    append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                    append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                    append(" · ${info.maturityLabel}")
+                    append(" · Traffic: %.0f".format(info.dwell))
+                },
+                onClose = { selectedPlace = null },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(16.dp)
+                    .testTag("grid_search_place_dialog"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = info.description.ifBlank { "No description." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val meta = buildList {
+                        if (info.actualArea > 0) add("Area: ${info.actualArea} m²")
+                        if (info.salePrice > 0) add("For Sale: L$${info.salePrice}")
+                        if (info.auctionId > 0) add("Auction #${info.auctionId}")
+                    }
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            text = meta.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (info.ownerId != Messages.NULL_UUID) {
+                        OutlinedButton(
+                            onClick = {
+                                val ownerId = info.ownerId
+                                val ownerName = host.session.knownName(ownerId) ?: "Resident"
+                                selectedPlace = null
+                                profileTarget = ownerId to ownerName
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_place_owner_profile"),
+                        ) {
+                            Text("Owner Profile")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
+                            val handle = info.regionHandle
+                            selectedPlace = null
+                            if (handle != 0L) {
+                                runCatching {
+                                    host.session.teleportByRegionHandle(
+                                        regionHandle = handle,
+                                        x = info.localX,
+                                        y = info.localY,
+                                        z = info.localZ,
+                                        destinationLabel = label,
+                                    )
+                                }.onFailure { err ->
+                                    statusIsError = true
+                                    statusMessage = err.message ?: "Could not teleport to ${info.name}"
+                                }
+                            } else if (info.simName.isNotBlank()) {
+                                host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                            } else {
+                                statusIsError = true
+                                statusMessage = "Destination coordinates unavailable for ${info.name}"
+                            }
+                        },
+                        enabled = info.regionHandle != 0L || info.simName.isNotBlank(),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_place_teleport"),
+                    ) {
+                        Text("Teleport")
+                    }
+                }
+            }
+        }
+    }
+
+    // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
+    selectedEvent?.let { (info, ownerId) ->
+        Dialog(
+            onDismissRequest = { selectedEvent = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ThemedToolPanel(
+                title = info.name.ifBlank { "Event #${info.eventId}" },
+                subtitle = buildList {
+                    info.category.takeIf { it.isNotBlank() }?.let { add(it) }
+                    info.date.takeIf { it.isNotBlank() }?.let { add(it) }
+                    if (info.durationMinutes > 0L) add("${info.durationMinutes} min")
+                    add(info.maturityLabel)
+                }.joinToString(" · "),
+                onClose = { selectedEvent = null },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(16.dp)
+                    .testTag("grid_search_event_dialog"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = info.description.ifBlank { "No description." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val locationLabel = buildString {
+                        append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                        append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                        if (info.cover > 0L) append(" · Cover: L$${info.amount}")
+                        if (info.creator.isNotBlank()) append(" · Host: ${info.creator}")
+                    }
+                    Text(
+                        text = locationLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (ownerId != Messages.NULL_UUID) {
+                        OutlinedButton(
+                            onClick = {
+                                val hostName = info.creator.ifBlank { host.session.knownName(ownerId) ?: "Host" }
+                                selectedEvent = null
+                                profileTarget = ownerId to hostName
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_event_host_profile"),
+                        ) {
+                            Text("Host Profile")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
+                            val handle = info.regionHandle
+                            selectedEvent = null
+                            if (handle != 0L) {
+                                runCatching {
+                                    host.session.teleportByRegionHandle(
+                                        regionHandle = handle,
+                                        x = info.localX,
+                                        y = info.localY,
+                                        z = info.localZ,
+                                        destinationLabel = label,
+                                    )
+                                }.onFailure { err ->
+                                    statusIsError = true
+                                    statusMessage = err.message ?: "Could not teleport to ${info.name}"
+                                }
+                            } else if (info.simName.isNotBlank()) {
+                                host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
+                            } else {
+                                statusIsError = true
+                                statusMessage = "Destination coordinates unavailable for ${info.name}"
+                            }
+                        },
+                        enabled = info.regionHandle != 0L || info.simName.isNotBlank(),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_event_teleport"),
+                    ) {
+                        Text("Teleport")
+                    }
+                }
+            }
+        }
+    }
+
+    // Group Inspector Sheet (resolved via GroupProfileRequest -> GroupProfileReply)
+    selectedGroup?.let { profile ->
+        val isMember = myGroups.any { it.id == profile.groupId }
+        val needsFeeConfirmation = !isMember && profile.openEnrollment && profile.membershipFee > 0 && confirmJoinFeeGroupId == profile.groupId
+        Dialog(
+            onDismissRequest = {
+                selectedGroup = null
+                confirmJoinFeeGroupId = null
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ThemedToolPanel(
+                title = profile.name.ifBlank { "Group" },
+                subtitle = buildString {
+                    append("${profile.memberCount} members · ${profile.roleCount} roles · ")
+                    append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
+                    append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
+                },
+                onClose = {
+                    selectedGroup = null
+                    confirmJoinFeeGroupId = null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(16.dp)
+                    .testTag("grid_search_group_dialog"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = profile.charter.ifBlank { "No group charter provided." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (needsFeeConfirmation) {
+                        Text(
+                            text = "Joining ${profile.name} has a membership fee of L$${profile.membershipFee}. Tap Confirm Join to proceed.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (isMember) {
+                        OutlinedButton(
+                            onClick = {
+                                host.session.activateGroup(profile.groupId)
+                                statusIsError = false
+                                statusMessage = "Activated tag for ${profile.name}"
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_group_activate"),
+                        ) {
+                            Text("Activate Tag")
+                        }
+                        Button(
+                            onClick = {
+                                host.session.startGroupSession(profile.groupId)
+                                statusIsError = false
+                                statusMessage = "Group chat started for ${profile.name}"
+                                selectedGroup = null
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_group_chat"),
+                        ) {
+                            Text("Group Chat")
+                        }
+                    } else if (profile.openEnrollment) {
+                        if (needsFeeConfirmation) {
+                            OutlinedButton(
+                                onClick = { confirmJoinFeeGroupId = null },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text("Cancel")
+                            }
+                            Button(
+                                enabled = !joiningGroup,
+                                onClick = {
+                                    scope.launch {
+                                        joiningGroup = true
+                                        confirmJoinFeeGroupId = null
+                                        val ok = runCatching { host.session.joinGroup(profile.groupId) }.getOrDefault(false)
+                                        joiningGroup = false
+                                        statusIsError = !ok
+                                        statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                        if (ok) selectedGroup = null
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_group_join_confirm"),
+                            ) {
+                                Text("Confirm Join (L$${profile.membershipFee})")
+                            }
+                        } else {
+                            Button(
+                                enabled = !joiningGroup,
+                                onClick = {
+                                    if (profile.membershipFee > 0) {
+                                        confirmJoinFeeGroupId = profile.groupId
+                                    } else {
+                                        scope.launch {
+                                            joiningGroup = true
+                                            val ok = runCatching { host.session.joinGroup(profile.groupId) }.getOrDefault(false)
+                                            joiningGroup = false
+                                            statusIsError = !ok
+                                            statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                            if (ok) selectedGroup = null
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_group_join"),
+                            ) {
+                                Text(if (profile.membershipFee > 0) "Join (L$${profile.membershipFee})" else "Join Group")
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_group_invite_only"),
+                        ) {
+                            Text("Invite Only")
                         }
                     }
                 }
@@ -317,7 +735,9 @@ private fun SearchResultCard(
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (actionLabel != null) Modifier.clickable(onClick = onAction) else Modifier),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),

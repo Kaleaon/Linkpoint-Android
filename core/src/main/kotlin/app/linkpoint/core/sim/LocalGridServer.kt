@@ -11,6 +11,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.terrain.BitWriter
 import app.linkpoint.core.terrain.TerrainDecoder
+import app.linkpoint.core.tools.MapTiles
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -80,6 +81,7 @@ class LocalGridServer(
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val sequence = AtomicInteger()
+    private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
     private val workers: ExecutorService = Executors.newCachedThreadPool()
     @Volatile private var running = false
     private var http: ServerSocket? = null
@@ -216,6 +218,9 @@ class LocalGridServer(
                     .toByteArray(Charsets.UTF_8),
             )
         }
+        if (request.method == "GET" && request.path.startsWith("/map/")) {
+            return serveMapTile(request.path.removePrefix("/map/"))
+        }
         if (request.method != "POST") return HttpResponse(405, "text/plain", ByteArray(0))
         if (request.path == "/login") return login(request.body, remoteAddress)
         val token = request.path.substringAfterLast('/')
@@ -287,6 +292,7 @@ class LocalGridServer(
             "last_name" to last,
             "region_x" to REGION_X * 256,
             "region_y" to REGION_Y * 256,
+            "map-server-url" to "http://$advertisedHost:${endpoint.httpPort}/map",
             "message" to "Welcome to Linkpoint Local Region",
             "inventory-root" to listOf(mapOf("folder_id" to user.root.toString())),
             "inventory-skeleton" to inventorySkeleton(user.root),
@@ -453,6 +459,20 @@ class LocalGridServer(
                 peerByAgent.values.forEach { send(it, message) }
             }
             Msg.AgentUpdate -> movePeer(peer, body)
+            Msg.MapBlockRequest -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid(); val flags = r.u32(); r.u32(); r.bool()
+                val minX = r.u16(); val maxX = r.u16(); val minY = r.u16(); val maxY = r.u16()
+                val includeLocal = REGION_X in minX..maxX && REGION_Y in minY..maxY
+                sendMapBlockReply(peer, flags, includeLocal)
+            }
+            Msg.MapNameRequest -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid(); val flags = r.u32(); r.u32(); r.bool()
+                val query = r.str1().trim()
+                val matches = query.isNotEmpty() && REGION_NAME.contains(query, ignoreCase = true)
+                sendMapBlockReply(peer, flags, matches, sendNotFoundSentinel = !matches)
+            }
             Msg.LogoutRequest -> {
                 send(peer, Outgoing(Msg.LogoutReply, WireWriter().uuid(peer.account.id).uuid(peer.session).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
                 peerByAgent.remove(peer.account.id)
@@ -581,6 +601,69 @@ class LocalGridServer(
         }
     }
 
+    private fun sendMapBlockReply(
+        peer: Peer,
+        flags: Long,
+        includeLocal: Boolean,
+        sendNotFoundSentinel: Boolean = false,
+    ) {
+        val w = WireWriter().uuid(peer.account.id).u32(flags)
+        when {
+            includeLocal -> {
+                w.u8(1)
+                    .u16(REGION_X)
+                    .u16(REGION_Y)
+                    .str1(REGION_NAME)
+                    .u8(13) // General
+                    .u32(0)
+                    .u8(WATER_HEIGHT.toInt())
+                    .u8(peerByAgent.size.coerceAtMost(255))
+                    .uuid(UUID(0, 0))
+            }
+            sendNotFoundSentinel -> {
+                w.u8(1)
+                    .u16(0)
+                    .u16(0)
+                    .str1("")
+                    .u8(255)
+                    .u32(0)
+                    .u8(0)
+                    .u8(0)
+                    .uuid(UUID(0, 0))
+            }
+            else -> w.u8(0)
+        }
+        send(peer, Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
+    }
+
+    private fun serveMapTile(filename: String): HttpResponse {
+        val match = MAP_TILE_REGEX.matchEntire(filename) ?: return HttpResponse(404, "text/plain", ByteArray(0))
+        val zoom = match.groupValues[1].toIntOrNull()?.coerceIn(1, 8) ?: return HttpResponse(404, "text/plain", ByteArray(0))
+        val tileX = match.groupValues[2].toIntOrNull() ?: return HttpResponse(404, "text/plain", ByteArray(0))
+        val tileY = match.groupValues[3].toIntOrNull() ?: return HttpResponse(404, "text/plain", ByteArray(0))
+        val span = 1 shl (zoom - 1)
+        val coversLocal = REGION_X in tileX until (tileX + span) && REGION_Y in tileY until (tileY + span)
+        return if (coversLocal) {
+            HttpResponse(200, "image/png", localMapTilePng)
+        } else {
+            HttpResponse(404, "text/plain", ByteArray(0))
+        }
+    }
+
+    private fun generateTerrainMapTilePng(size: Int = 128): ByteArray {
+        val heights = FloatArray(256 * 256) { TERRAIN_HEIGHT }
+        val footprints = SCENE_OBJECTS.map { obj ->
+            Triple(obj.x, obj.y, maxOf(obj.sx, obj.sy) * 1.5f)
+        }
+        val pixels = MapTiles.renderTerrainTileArgb(
+            heights = heights,
+            waterHeight = WATER_HEIGHT,
+            size = size,
+            objectFootprints = footprints,
+        )
+        return MapTiles.encodePng(size, size, pixels)
+    }
+
     override fun close() {
         synchronized(this) {
             if (!running) return
@@ -676,6 +759,7 @@ class LocalGridServer(
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_BODY_BYTES = 1 * 1024 * 1024
         private const val EVENT_QUEUE_POLL_MS = 8_000L
+        private val MAP_TILE_REGEX = Regex("""map-(\d+)-(\d+)-(\d+)-objects\.jpg""")
         private val REGION_ID = UUID.nameUUIDFromBytes("linkpoint-local-region".toByteArray(Charsets.UTF_8))
         private val SCENE_OBJECTS = listOf(
             SceneObject(1, 128f, 128f, TERRAIN_HEIGHT + 1f, 2f, 2f, 2f),

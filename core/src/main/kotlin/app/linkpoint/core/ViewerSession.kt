@@ -318,6 +318,15 @@ class ViewerSession(
     val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
     private val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
     val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant
+    private val _mapServerUrl = MutableStateFlow<String?>(null)
+    /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
+    val mapServerUrl: StateFlow<String?> = _mapServerUrl
+    private val _mapBlocks = MutableStateFlow<Map<Pair<Int, Int>, MapBlockInfo>>(emptyMap())
+    /** World map simulator metadata keyed by `(gridX, gridY)` from `MapBlockReply` and current region handshakes. */
+    val mapBlocks: StateFlow<Map<Pair<Int, Int>, MapBlockInfo>> = _mapBlocks
+    private val _terrainVersion = MutableStateFlow(0)
+    /** Monotonic terrain version updated whenever `LayerData` heightmap patches arrive or reset. */
+    val terrainVersion: StateFlow<Int> = _terrainVersion
 
     private class PendingTaskInvXfer(
         val xferId: Long,
@@ -339,6 +348,10 @@ class ViewerSession(
     private val classifiedsWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<List<AvatarClassifiedSummary>>>()
     private val classifiedDetailWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<AvatarClassifiedDetail>>()
     private val notesWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<String>>()
+    private val parcelInfoWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<ParcelDirectoryInfo>>()
+    private val eventInfoWaits = java.util.concurrent.ConcurrentHashMap<Long, CompletableDeferred<EventDirectoryInfo>>()
+    private val joinGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
+    private val groupProfileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<GroupProfile>>()
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
     val environment: StateFlow<RegionEnvironment> = _environment
@@ -774,6 +787,8 @@ class ViewerSession(
     private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
     private var mapReply: CompletableDeferred<List<MapBlockInfo>>? = null
+    @Volatile private var pendingMapNameTarget: String? = null
+    @Volatile private var mapBlockRequestActiveUntilMs: Long = 0L
     private var coarse: Incoming.CoarseLocations? = null
 
     val selfId: UUID? get() = if (::agentId.isInitialized) agentId else null
@@ -783,7 +798,7 @@ class ViewerSession(
     suspend fun connect(result: LoginResult) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
-        _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear()
+        _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
@@ -801,11 +816,19 @@ class ViewerSession(
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
         _taskInventories.value = emptyMap(); _scriptRunningStates.value = emptyMap(); _estateCovenant.value = null
+        _mapServerUrl.value = result.mapServerUrl
+        _mapBlocks.value = emptyMap()
+        pendingMapNameTarget = null
+        mapBlockRequestActiveUntilMs = 0L
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
         pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
         classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
         classifiedDetailWaits.values.forEach { it.cancel() }; classifiedDetailWaits.clear()
         notesWaits.values.forEach { it.cancel() }; notesWaits.clear()
+        parcelInfoWaits.values.forEach { it.cancel() }; parcelInfoWaits.clear()
+        eventInfoWaits.values.forEach { it.cancel() }; eventInfoWaits.clear()
+        joinGroupWaits.values.forEach { it.cancel() }; joinGroupWaits.clear()
+        groupProfileWaits.values.forEach { it.cancel() }; groupProfileWaits.clear()
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
@@ -1129,7 +1152,7 @@ class ViewerSession(
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
-        scene.clear(); heightmap.clear(); _nearby.value = emptyList()
+        scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version; _nearby.value = emptyList()
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -1589,9 +1612,11 @@ class ViewerSession(
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, it?.position, m.waterHeight, t)
                 }
+                seedCurrentRegionMapBlock()
             }
             is Incoming.AgentMovementComplete -> {
                 _region.update { RegionInfo(it?.name, it?.access, m.regionHandle, m.position, it?.waterHeight, it?.terrain) }
+                seedCurrentRegionMapBlock()
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
@@ -1805,14 +1830,40 @@ class ViewerSession(
                     }
                 }
             }
-            is Incoming.MapBlocks -> mapReply?.complete(m.blocks)
+            is Incoming.MapBlocks -> {
+                if (m.blocks.isNotEmpty()) {
+                    _mapBlocks.update { current ->
+                        val next = HashMap(current)
+                        for (b in m.blocks) {
+                            if (b.x > 0 || b.y > 0) {
+                                next[b.x to b.y] = b
+                            }
+                        }
+                        next
+                    }
+                }
+                val target = pendingMapNameTarget
+                val waiter = mapReply
+                if (waiter != null) {
+                    val matched = target != null && m.blocks.any { it.name.equals(target, ignoreCase = true) }
+                    val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
+                    val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && clock() >= mapBlockRequestActiveUntilMs
+                    if (target == null || matched || canonicalSentinel || emptyReplyWithoutMapBlocks) {
+                        waiter.complete(m.blocks)
+                    }
+                }
+            }
             is Incoming.KickUser -> {
                 _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { "You were disconnected by the simulator" }))
                 scope.launch { teardown() }
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
             is Incoming.TerrainLayer -> try {
-                TerrainDecoder.decode(m.data).patches.forEach(heightmap::put)
+                val patches = TerrainDecoder.decode(m.data).patches
+                if (patches.isNotEmpty()) {
+                    patches.forEach(heightmap::put)
+                    _terrainVersion.value = heightmap.version
+                }
             } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
             is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
             is Incoming.AvatarAppearance -> {
@@ -1942,9 +1993,28 @@ class ViewerSession(
                 if (m.profile.groupId != UUID(0, 0) && m.profile.name.isNotBlank()) {
                     applyGroupNames(mapOf(m.profile.groupId to m.profile.name))
                 }
+                groupProfileWaits.remove(m.profile.groupId)?.complete(m.profile)
             }
             is Incoming.GroupNoticesListReply -> {
                 _groupNoticeSummaries.update { it + (m.groupId to m.notices.sortedByDescending { n -> n.timestamp }) }
+            }
+            is Incoming.JoinGroupReply -> {
+                joinGroupWaits.remove(m.groupId)?.complete(m.success)
+                if (m.success) {
+                    if (_state.value == ConnectionState.CONNECTED) {
+                        circuit?.send(Messages.agentDataUpdateRequest(agentId, sessionId))
+                    }
+                    val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
+                    system("Joined $label")
+                } else {
+                    _notices.tryEmit(ViewerNotice.Error("Could not join group"))
+                }
+            }
+            is Incoming.ParcelInfoReply -> {
+                parcelInfoWaits.remove(m.info.parcelId)?.complete(m.info)
+            }
+            is Incoming.EventInfoReply -> {
+                eventInfoWaits.remove(m.info.eventId)?.complete(m.info)
             }
             is Incoming.LeaveGroupReply -> {
                 if (m.success) {
@@ -3729,7 +3799,6 @@ class ViewerSession(
             (it.itemId == item.id || it.itemId == targetId) && it.wearableType.isBodyPart
         }
     }
-
     /** Request the simulator's authoritative worn wearables list (`AgentWearablesRequest`, Low 381). */
     fun requestAgentWearables() {
         requireConnected()
@@ -4214,6 +4283,33 @@ class ViewerSession(
     fun requestGroupProfile(groupId: UUID) {
         requireConnected()
         circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
+    }
+
+    /** Request and await a group's profile (`GroupProfileRequest` -> `GroupProfileReply`). */
+    suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? {
+        requireConnected()
+        _groupProfiles.value[groupId]?.let { return it }
+        val wait = CompletableDeferred<GroupProfile>()
+        groupProfileWaits.put(groupId, wait)?.cancel()
+        circuit!!.send(Messages.groupProfileRequest(agentId, sessionId, groupId))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() }
+        } finally {
+            groupProfileWaits.remove(groupId, wait)
+        }
+    }
+
+    /** Request to join an open-enrollment group (`JoinGroupRequest` -> `JoinGroupReply`). */
+    suspend fun joinGroup(groupId: UUID): Boolean {
+        requireConnected()
+        val wait = CompletableDeferred<Boolean>()
+        joinGroupWaits.put(groupId, wait)?.cancel()
+        circuit!!.send(Messages.joinGroupRequest(agentId, sessionId, groupId))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() } ?: false
+        } finally {
+            joinGroupWaits.remove(groupId, wait)
+        }
     }
 
     fun requestGroupNotices(groupId: UUID) {
@@ -5439,6 +5535,65 @@ class ViewerSession(
         }
     }
 
+    /** Resolve a directory parcel UUID to its simulator name and global coordinates (`ParcelInfoRequest` -> `ParcelInfoReply`). */
+    suspend fun requestParcelInfo(parcelId: UUID): ParcelDirectoryInfo? {
+        requireConnected()
+        val wait = CompletableDeferred<ParcelDirectoryInfo>()
+        parcelInfoWaits.put(parcelId, wait)?.cancel()
+        circuit!!.send(Messages.parcelInfoRequest(agentId, sessionId, parcelId))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() }
+        } finally {
+            parcelInfoWaits.remove(parcelId, wait)
+        }
+    }
+
+    /** Resolve a directory event ID to its simulator name, description, and global coordinates (`EventInfoRequest` -> `EventInfoReply`). */
+    suspend fun requestEventInfo(eventId: Long): EventDirectoryInfo? {
+        requireConnected()
+        val wait = CompletableDeferred<EventDirectoryInfo>()
+        eventInfoWaits.put(eventId, wait)?.cancel()
+        circuit!!.send(Messages.eventInfoRequest(agentId, sessionId, eventId))
+        return try {
+            withTimeoutOrNull(8_000) { wait.await() }
+        } finally {
+            eventInfoWaits.remove(eventId, wait)
+        }
+    }
+
+    /** Query simulator map blocks in the grid rectangle `[minX..maxX] x [minY..maxY]` (`MapBlockRequest` -> `MapBlockReply`). */
+    fun requestMapBlocks(minX: Int, maxX: Int, minY: Int, maxY: Int) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (pendingMapNameTarget != null) return
+        mapBlockRequestActiveUntilMs = clock() + 3_000L
+        val loX = minOf(minX, maxX).coerceIn(0, 65535)
+        val hiX = maxOf(minX, maxX).coerceIn(0, 65535)
+        val loY = minOf(minY, maxY).coerceIn(0, 65535)
+        val hiY = maxOf(minY, maxY).coerceIn(0, 65535)
+        circuit?.send(Messages.mapBlockRequest(agentId, sessionId, loX, hiX, loY, hiY))
+    }
+
+    private fun seedCurrentRegionMapBlock() {
+        val r = _region.value ?: return
+        if (r.handle == 0L) return
+        val name = r.name?.takeIf { it.isNotBlank() } ?: return
+        val key = r.gridX to r.gridY
+        _mapBlocks.update { current ->
+            val existing = current[key]
+            if (existing != null && existing.name == name) current
+            else current + (key to MapBlockInfo(
+                x = r.gridX,
+                y = r.gridY,
+                name = name,
+                access = r.access ?: 13,
+                regionFlags = 0L,
+                waterHeight = (r.waterHeight ?: 20f).toInt().coerceIn(0, 255),
+                agents = (_nearby.value.size + 1).coerceAtMost(255),
+                mapImageId = Messages.NULL_UUID,
+            ))
+        }
+    }
+
     fun saveClassified(
         name: String,
         description: String,
@@ -6471,6 +6626,7 @@ class ViewerSession(
         // Session 236: capture this attempt's epoch — the lookup failures below must not
         // clobber a newer retry's session if one started while this lookup was in flight.
         val attempt = startTeleportSession(trimmed, TeleportPresentationMode.BANNER_REMOTE).attemptId
+        pendingMapNameTarget = trimmed
         val wait = CompletableDeferred<List<MapBlockInfo>>().also { mapReply = it }
         circuit!!.send(Messages.mapNameRequest(agentId, sessionId, trimmed))
         val blocks = try {
@@ -6478,6 +6634,11 @@ class ViewerSession(
         } catch (e: Exception) {
             failTeleportSession(e.message ?: "The grid did not answer the region lookup", attemptId = attempt)
             throw e
+        } finally {
+            if (mapReply === wait) {
+                mapReply = null
+                pendingMapNameTarget = null
+            }
         }
         val block = blocks.firstOrNull { it.name.equals(trimmed, true) }
         if (block == null) {
@@ -6756,11 +6917,20 @@ class ViewerSession(
         _taskInventories.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
+        _mapServerUrl.value = null
+        _mapBlocks.value = emptyMap()
+        _terrainVersion.value = 0
+        pendingMapNameTarget = null
+        mapBlockRequestActiveUntilMs = 0L
         picksWaits.values.forEach { it.cancel() }; picksWaits.clear()
         pickDetailWaits.values.forEach { it.cancel() }; pickDetailWaits.clear()
         classifiedsWaits.values.forEach { it.cancel() }; classifiedsWaits.clear()
         classifiedDetailWaits.values.forEach { it.cancel() }; classifiedDetailWaits.clear()
         notesWaits.values.forEach { it.cancel() }; notesWaits.clear()
+        parcelInfoWaits.values.forEach { it.cancel() }; parcelInfoWaits.clear()
+        eventInfoWaits.values.forEach { it.cancel() }; eventInfoWaits.clear()
+        joinGroupWaits.values.forEach { it.cancel() }; joinGroupWaits.clear()
+        groupProfileWaits.values.forEach { it.cancel() }; groupProfileWaits.clear()
         activeSearchQueryId = null
         activeMuteXfers.clear()
         activeTaskInvXfers.clear()
@@ -6943,6 +7113,12 @@ class ViewerSession(
                 }
             }
         }
+    }
+
+    /** Append a user-visible local system message to the chat transcript (e.g. slash command errors). */
+    fun appendSystemMessage(text: String) {
+        val clean = text.trim()
+        if (clean.isNotEmpty()) system(clean)
     }
 
     private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }

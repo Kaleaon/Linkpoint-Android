@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -498,6 +501,8 @@ fun RadarScreen(host: ViewerHost) {
     val selfFill = cs.onBackground
     val selfHalo = cs.background
     val me = region?.position
+    val mapServerUrl by host.session.mapServerUrl.collectAsState()
+    val terrainVersion by host.session.terrainVersion.collectAsState()
 
     var selectedAvatarId by remember { mutableStateOf<UUID?>(null) }
     var showMapBackdrop by rememberSaveable { mutableStateOf(true) }
@@ -586,12 +591,41 @@ fun RadarScreen(host: ViewerHost) {
                 Box(Modifier.fillMaxSize().padding(6.dp)) {
                     val r = region
                     if (showMapBackdrop && r != null && r.handle != 0L) {
-                        AsyncImage(
-                            model = MapTiles.tileUrl(r.gridX, r.gridY),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        val backdropUrl = remember(r.gridX, r.gridY, mapServerUrl) {
+                            MapTiles.tileUrl(r.gridX, r.gridY, mapServerUrl)
+                        }
+                        if (backdropUrl != null) {
+                            AsyncImage(
+                                model = backdropUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            val localTerrainBitmap = remember(r.handle, terrainVersion, r.waterHeight) {
+                                if (host.session.heightmap.patchCount > 0) {
+                                    val size = 128
+                                    val pixels = MapTiles.renderTerrainTileArgb(
+                                        heights = host.session.heightmap.heights,
+                                        waterHeight = r.waterHeight ?: 20f,
+                                        size = size,
+                                    )
+                                    Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+                                } else {
+                                    null
+                                }
+                            }
+                            if (localTerrainBitmap != null) {
+                                Image(
+                                    bitmap = localTerrainBitmap,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize().background(Color(MapTiles.WATER_COLOR)))
+                            }
+                        }
                         Box(
                             Modifier
                                 .fillMaxSize()

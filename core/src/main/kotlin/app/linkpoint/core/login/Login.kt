@@ -187,6 +187,8 @@ data class LoginResult(
     val activeGestures: List<Pair<java.util.UUID, java.util.UUID>> = emptyList(),
     /** Returned after an MFA login so this device is not challenged again. */
     val mfaHash: String?,
+    /** HTTP base URL for world map tiles advertised by the grid at login (`map-server-url`), or null when none. */
+    val mapServerUrl: String? = null,
     val raw: Map<String, Any?>,
 ) {
     val fullName: String get() = "$firstName $lastName"
@@ -381,6 +383,12 @@ object LoginClient {
             val assetId = runCatching { java.util.UUID.fromString(gm["asset_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
             itemId to assetId
         }
+        val rawMapServerUrl = when (val v = m["map-server-url"]) {
+            is String -> v
+            is List<*> -> v.firstOrNull()?.toString().orEmpty()
+            else -> v?.toString().orEmpty()
+        }
+        val mapServerUrl = sanitizeOptionalHttpUrl(rawMapServerUrl).trimEnd('/').takeIf { it.isNotEmpty() }
         require(str("agent_id").isNotEmpty() && str("session_id").isNotEmpty()) { "The login response is missing the agent or session id" }
         return LoginResult(
             agentId = str("agent_id"), sessionId = str("session_id"), secureSessionId = str("secure_session_id"),
@@ -390,7 +398,9 @@ object LoginClient {
             regionX = int("region_x"), regionY = int("region_y"),
             message = str("message"), buddies = buddies, inventoryRootId = root, inventorySkeleton = skeleton,
             activeGestures = gestures,
-            mfaHash = m["mfa_hash"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }, raw = m,
+            mfaHash = m["mfa_hash"]?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+            mapServerUrl = mapServerUrl,
+            raw = m,
         )
     }
 
