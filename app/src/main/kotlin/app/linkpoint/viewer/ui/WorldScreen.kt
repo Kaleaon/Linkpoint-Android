@@ -321,12 +321,19 @@ fun WorldScreen(
         )
     }
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
+    var stereoHeadTrackingPaused by remember { mutableStateOf(false) }
+    LaunchedEffect(stereoEnabled) {
+        if (!stereoEnabled) stereoHeadTrackingPaused = false
+    }
+    LaunchedEffect(renderer, stereoHeadTrackingPaused) {
+        renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused
+    }
     val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
-    DisposableEffect(xrManager, renderer, isActive, stereoEnabled, xrHeadTracking) {
+    DisposableEffect(xrManager, renderer, isActive, stereoEnabled, xrHeadTracking, stereoHeadTrackingPaused) {
         xrManager.onHeadPose = { q ->
             renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
         }
-        if (isActive && stereoEnabled && xrHeadTracking) {
+        if (isActive && stereoEnabled && xrHeadTracking && !stereoHeadTrackingPaused) {
             xrManager.startTracking()
         } else {
             xrManager.stopTracking()
@@ -381,6 +388,7 @@ fun WorldScreen(
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
+    var hudPanExpanded by remember { mutableStateOf(false) }
     var hudScalePercent by remember { mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt()) }
     val localHoverHeight by host.localHoverHeight.collectAsState()
     val movementControlStyle by host.movementControlStyle.collectAsState()
@@ -398,6 +406,7 @@ fun WorldScreen(
             hudMenuOpen = false
             selectedPick = null
             hudEditLayoutMode = false
+            hudPanExpanded = false
             diagnosticPickMode = false
             quickTouchBanner = null
         }
@@ -435,7 +444,6 @@ fun WorldScreen(
         hudEditLayoutMode ||
         showHoverPopover ||
         capturing360 ||
-        diagnosticPickMode ||
         pendingTeleportPrompt != null ||
         activeTeleport != null ||
         activeError != null
@@ -667,6 +675,7 @@ fun WorldScreen(
     LaunchedEffect(displayedHud) {
         if (displayedHud == null) {
             hudEditLayoutMode = false
+            hudPanExpanded = false
         }
     }
 
@@ -679,6 +688,8 @@ fun WorldScreen(
     val downInteraction = remember { MutableInteractionSource() }
     val zoomInInteraction = remember { MutableInteractionSource() }
     val zoomOutInteraction = remember { MutableInteractionSource() }
+    val pitchUpInteraction = remember { MutableInteractionSource() }
+    val pitchDownInteraction = remember { MutableInteractionSource() }
 
     val fwdPressed by fwdInteraction.collectIsPressedAsState()
     val backPressed by backInteraction.collectIsPressedAsState()
@@ -688,11 +699,15 @@ fun WorldScreen(
     val downPressed by downInteraction.collectIsPressedAsState()
     val zoomInPressed by zoomInInteraction.collectIsPressedAsState()
     val zoomOutPressed by zoomOutInteraction.collectIsPressedAsState()
+    val pitchUpPressed by pitchUpInteraction.collectIsPressedAsState()
+    val pitchDownPressed by pitchDownInteraction.collectIsPressedAsState()
 
     LaunchedEffect(upPressed) { if (upPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(downPressed) { if (downPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomInPressed) { if (zoomInPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomOutPressed) { if (zoomOutPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
+    LaunchedEffect(pitchUpPressed) { if (pitchUpPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
+    LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
     var stepFwd by remember { mutableIntStateOf(0) }
     var stepStrafe by remember { mutableIntStateOf(0) }
@@ -800,11 +815,15 @@ fun WorldScreen(
                     camModeLabel = renderer.cameraRig.mode.label
                 }
                 WorldAction.INTERACT_RETICLE -> {
-                    renderer.pickCenter()?.let { hit ->
-                        val targetId = hit.fullId ?: hit.obj.fullId
-                        if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
-                        selectedPick = hit
-                        activeTool = ActiveWorldTool.NONE
+                    if (diagnosticPickMode) {
+                        renderer.pickDiagnosticCenter()
+                    } else if (!renderer.activateFocusedHudPrim()) {
+                        renderer.pickCenter()?.let { hit ->
+                            val targetId = hit.fullId ?: hit.obj.fullId
+                            if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            selectedPick = hit
+                            activeTool = ActiveWorldTool.NONE
+                        }
                     }
                 }
                 WorldAction.SIT_OR_STAND -> {
@@ -819,7 +838,9 @@ fun WorldScreen(
                     host.session.voice.setMicrophoneMuted(!host.session.voice.microphoneMuted.value)
                 }
                 WorldAction.FOCUS_CHAT -> {
-                    if (!zenMode && selectedPick == null) {
+                    if (diagnosticPickMode) {
+                        renderer.pickDiagnosticCenter()
+                    } else if (!zenMode && selectedPick == null) {
                         runCatching { worldChatFocusRequester.requestFocus() }
                             .onFailure { onFocusChat() }
                     } else {
@@ -877,6 +898,11 @@ fun WorldScreen(
                 zoomOutPressed && !zoomInPressed -> -1f
                 else -> 0f
             }
+            val uiPitch = when {
+                pitchUpPressed && !pitchDownPressed -> 1f
+                pitchDownPressed && !pitchUpPressed -> -1f
+                else -> 0f
+            }
 
             // Continuous camera orbit / mouselook / zoom from keyboard chords, analog sticks, or held UI buttons.
             if (abs(curAxes.lookYaw) > 0.01f || abs(curAxes.lookPitch) > 0.01f) {
@@ -884,6 +910,9 @@ fun WorldScreen(
                     deltaYaw = -curAxes.lookYaw * 2.2f * dt,
                     deltaPitch = curAxes.lookPitch * 1.8f * dt,
                 )
+            }
+            if (abs(uiPitch) > 0.01f) {
+                renderer.nudgeCameraPitch(uiPitch * 1.4f * dt)
             }
             val stick = touchJoystickState
             val activeTurnRate = when {
@@ -1399,6 +1428,21 @@ fun WorldScreen(
                                     .testTag("world_xr_recenter_chip"),
                             )
                             ThemedHudChip(
+                                label = stringResource(
+                                    if (stereoHeadTrackingPaused) R.string.world_xr_head_track_off
+                                    else R.string.world_xr_head_track_on,
+                                ),
+                                active = stereoHeadTrackingPaused,
+                                accent = cs.primary,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    stereoHeadTrackingPaused = !stereoHeadTrackingPaused
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_xr_head_tracking_toggle"),
+                            )
+                            ThemedHudChip(
                                 label = "Exit Stereo",
                                 active = false,
                                 onClick = { host.setStereoPreviewEnabled(false) },
@@ -1610,6 +1654,15 @@ fun WorldScreen(
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        FilledTonalButton(
+                            onClick = { renderer.pickDiagnosticCenter() },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_diagnostic_pick_reticle"),
+                        ) {
+                            Text(stringResource(R.string.world_diagnostic_inspect_reticle))
+                        }
                         TextButton(
                             onClick = { diagnosticPickMode = false },
                             modifier = Modifier
@@ -1724,6 +1777,95 @@ fun WorldScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (displayedHud != null) {
+                        AnimatedVisibility(
+                            visible = hudPanExpanded || hudEditLayoutMode,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.testTag("world_hud_pan_cluster"),
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        performHaptic(HapticEffect.SLIDER_STEP)
+                                        renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
+                                    },
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = cs.surface.copy(alpha = 0.86f),
+                                        contentColor = cs.onSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_pan_up"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowUp,
+                                        contentDescription = stringResource(R.string.world_hud_pan_up_cd),
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            performHaptic(HapticEffect.SLIDER_STEP)
+                                            renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
+                                        },
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = cs.surface.copy(alpha = 0.86f),
+                                            contentColor = cs.onSurface,
+                                        ),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_hud_pan_left"),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                            contentDescription = stringResource(R.string.world_hud_pan_left_cd),
+                                        )
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            performHaptic(HapticEffect.SLIDER_STEP)
+                                            renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
+                                        },
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = cs.surface.copy(alpha = 0.86f),
+                                            contentColor = cs.onSurface,
+                                        ),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_hud_pan_down"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.KeyboardArrowDown,
+                                            contentDescription = stringResource(R.string.world_hud_pan_down_cd),
+                                        )
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            performHaptic(HapticEffect.SLIDER_STEP)
+                                            renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
+                                        },
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = cs.surface.copy(alpha = 0.86f),
+                                            contentColor = cs.onSurface,
+                                        ),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_hud_pan_right"),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = stringResource(R.string.world_hud_pan_right_cd),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1743,6 +1885,24 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("world_hud_adjust_toggle"),
                             )
+                            FilledTonalIconButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    hudPanExpanded = !hudPanExpanded
+                                },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.surface.copy(alpha = 0.82f),
+                                    contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
+                                ),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("world_hud_pan_toggle"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.ControlCamera,
+                                    contentDescription = stringResource(R.string.world_hud_pan_toggle_cd),
+                                )
+                            }
                             FilledTonalIconButton(
                                 onClick = {
                                     renderer.adjustHudScale(-HUD_SCALE_STEP)
@@ -2002,6 +2162,42 @@ fun WorldScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_hover_chip"),
                                 )
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS)
+                                    },
+                                    interactionSource = pitchUpInteraction,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = cs.surface.copy(alpha = 0.82f),
+                                        contentColor = cs.onSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_pitch_up"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowUp,
+                                        contentDescription = stringResource(R.string.world_cam_pitch_up_cd),
+                                    )
+                                }
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS)
+                                    },
+                                    interactionSource = pitchDownInteraction,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = cs.surface.copy(alpha = 0.82f),
+                                        contentColor = cs.onSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_pitch_down"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.world_cam_pitch_down_cd),
+                                    )
+                                }
                                 FilledTonalIconButton(
                                     onClick = {
                                         renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
@@ -2931,4 +3127,6 @@ private const val KEY_TAP_PULSE_MS = 160L
 private const val KEY_TAP_TURN_RAD = 0.08f
 private const val DPAD_HOLD_THRESHOLD_MS = 220L
 private const val CAMERA_ZOOM_STEP_METERS = 1.4f
+private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
+private const val HUD_PAN_STEP = 0.12f

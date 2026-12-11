@@ -262,6 +262,17 @@ data class CameraPose(
     val fovYDegrees: Float = 60f,
 )
 
+/** Resolved eye pose and normalized local viewport coordinates for mono or split side-by-side stereo rendering. */
+data class EyeViewportMapping(
+    val pose: CameraPose,
+    val normX: Float,
+    val normY: Float,
+    val aspect: Float,
+    val viewportOffsetX: Int,
+    val viewportWidth: Int,
+    val isRightEye: Boolean,
+)
+
 /**
  * Unified multi-mode, stereo-ready, and 360°-cubemap-ready camera rig.
  *
@@ -602,10 +613,18 @@ class CameraRig {
      * Resolve stereo Left & Right eye poses for OpenXR / side-by-side stereo rendering,
      * offsetting each eye by `±ipd/2` along the camera's local right vector.
      */
-    fun resolveStereoEyes(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): Pair<CameraPose, CameraPose> {
+    fun resolveStereoEyes(
+        avatarPos: Vec3,
+        avatarEyeHeight: Float = 1.62f,
+        headTrackingPaused: Boolean = false,
+    ): Pair<CameraPose, CameraPose> {
         val mono = resolveMono(avatarPos, avatarEyeHeight)
         val fwd = (mono.center - mono.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val rotatedFwd = if (stereo.headRotation != Quat.IDENTITY) stereo.headRotation.rotate(fwd) else fwd
+        val rotatedFwd = if (!headTrackingPaused && stereo.headRotation != Quat.IDENTITY) {
+            stereo.headRotation.rotate(fwd)
+        } else {
+            fwd
+        }
         val right = rotatedFwd.cross(mono.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val halfIpd = stereo.ipdMeters * 0.5f
         val leftEye = Vec3(mono.eye.x - right.x * halfIpd, mono.eye.y - right.y * halfIpd, mono.eye.z - right.z * halfIpd)
@@ -615,6 +634,60 @@ class CameraRig {
         val rightCenter = rightEye + rotatedFwd * convergence
         return CameraPose(leftEye, leftCenter, mono.up, mono.fovYDegrees) to
             CameraPose(rightEye, rightCenter, mono.up, mono.fovYDegrees)
+    }
+
+    /**
+     * Map a screen-space tap `(xPx, yPx)` onto either the mono viewport or the active left/right
+     * stereo eye viewport when side-by-side stereo preview is active.
+     */
+    fun resolveEyeViewport(
+        xPx: Float,
+        yPx: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        stereoEnabled: Boolean,
+        monoPose: CameraPose,
+        stereoEyes: Pair<CameraPose, CameraPose>?,
+    ): EyeViewportMapping {
+        val safeW = viewWidth.coerceAtLeast(1)
+        val safeH = viewHeight.coerceAtLeast(1)
+        val normY = (yPx / safeH.toFloat()).coerceIn(0f, 1f)
+        if (!stereoEnabled || stereoEyes == null || viewWidth < 2) {
+            return EyeViewportMapping(
+                pose = monoPose,
+                normX = (xPx / safeW.toFloat()).coerceIn(0f, 1f),
+                normY = normY,
+                aspect = safeW.toFloat() / safeH.toFloat(),
+                viewportOffsetX = 0,
+                viewportWidth = safeW,
+                isRightEye = false,
+            )
+        }
+        val halfW = viewWidth / 2
+        val isRight = xPx >= halfW.toFloat()
+        return if (isRight) {
+            val rightW = (viewWidth - halfW).coerceAtLeast(1)
+            EyeViewportMapping(
+                pose = stereoEyes.second,
+                normX = ((xPx - halfW.toFloat()) / rightW.toFloat()).coerceIn(0f, 1f),
+                normY = normY,
+                aspect = rightW.toFloat() / safeH.toFloat(),
+                viewportOffsetX = halfW,
+                viewportWidth = rightW,
+                isRightEye = true,
+            )
+        } else {
+            val leftW = halfW.coerceAtLeast(1)
+            EyeViewportMapping(
+                pose = stereoEyes.first,
+                normX = (xPx / leftW.toFloat()).coerceIn(0f, 1f),
+                normY = normY,
+                aspect = leftW.toFloat() / safeH.toFloat(),
+                viewportOffsetX = 0,
+                viewportWidth = leftW,
+                isRightEye = false,
+            )
+        }
     }
 
     /**
