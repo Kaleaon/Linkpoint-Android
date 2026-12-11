@@ -122,7 +122,7 @@ class OutfitWearablesAndAttachmentTest {
         InventoryFolder(clothingFolderId, rootId, "Clothing", 5, 1),
     )
 
-    private fun testHttp(): Http = object : Http {
+    private fun testHttp(sim: FakeSim): Http = object : Http {
         private var cofFetchCount = 0
 
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
@@ -181,6 +181,30 @@ class OutfitWearablesAndAttachmentTest {
                                 ),
                             )
                         } else {
+                            val baseLink = if (cofFetchCount >= 3) {
+                                eventually {
+                                    sim.packets
+                                        .filter { it.first == Msg.LinkInventoryItem }
+                                        .mapNotNull { (_, payload) ->
+                                            val r = WireReader(payload)
+                                            r.uuid(); r.uuid(); r.u32()
+                                            val targetFolder = r.uuid()
+                                            r.uuid()
+                                            val oldItem = r.uuid()
+                                            val aType = r.s8()
+                                            r.s8()
+                                            val linkName = r.str1()
+                                            if (targetFolder == cofId && aType == 25 && oldItem != casualOutfitId) {
+                                                oldItem to linkName
+                                            } else {
+                                                null
+                                            }
+                                        }
+                                        .lastOrNull()
+                                }
+                            } else {
+                                null
+                            }
                             listOf(
                                 mapOf(
                                     "item_id" to cofShapeLinkId,
@@ -210,13 +234,13 @@ class OutfitWearablesAndAttachmentTest {
                                     "asset_id" to newRingTargetId,
                                 ),
                                 mapOf(
-                                    "item_id" to cofBaseOutfitLinkId,
+                                    "item_id" to if (baseLink == null) cofBaseOutfitLinkId else UUID.randomUUID(),
                                     "parent_id" to cofId,
-                                    "name" to "Casual Outfit",
+                                    "name" to (baseLink?.second ?: "Casual Outfit"),
                                     "type" to 25,
                                     "inv_type" to 8,
                                     "flags" to 0,
-                                    "asset_id" to casualOutfitId,
+                                    "asset_id" to (baseLink?.first ?: casualOutfitId),
                                 ),
                             )
                         }
@@ -330,7 +354,7 @@ class OutfitWearablesAndAttachmentTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(testHttp(), scope)
+                val session = ViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
@@ -380,13 +404,15 @@ class OutfitWearablesAndAttachmentTest {
                     sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
+                val wearingMap = wearingPayload.associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, wearingMap.size)
                 assertEquals(
                     mapOf(
                         WearableType.SHAPE.code to shapeTargetId,
                         WearableType.SKIN.code to skinTargetId,
                         WearableType.TATTOO.code to tattooTargetId,
                     ),
-                    wearingPayload.associate { (id, code) -> code to id },
+                    wearingMap.filterValues { it != Messages.NULL_UUID },
                 )
 
                 // Taking off a linked bodypart must be blocked cleanly; taking off linked Tattoo routes via AgentIsNowWearing.
@@ -406,25 +432,45 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertEquals(
                     setOf(WearableType.SHAPE.code, WearableType.SKIN.code),
-                    afterTakeOff.map { it.second }.toSet(),
+                    afterTakeOff.filter { it.first != Messages.NULL_UUID }.map { it.second }.toSet(),
                 )
 
-                // Saving current outfit unwraps AT_LINKs so new LinkInventoryItem never creates link-to-link chains.
+                // Saving current outfit creates an FT_OUTFIT (47) folder, unwraps AT_LINKs so new
+                // LinkInventoryItem never creates link-to-link chains, and updates the COF AT_LINK_FOLDER link.
                 val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
                 val savedId = session.saveCurrentOutfitAs("Clean Saved Outfit")
                 assertNotNull(savedId)
-                val createdLinkTargets = eventually {
+                assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
+                val createdLinks = eventually {
                     sim.packets.filter { it.first == Msg.LinkInventoryItem }
                         .drop(linkCountBeforeSave)
-                        .takeIf { it.size >= 3 }
+                        .takeIf { it.size >= 4 }
                         ?.map {
                             val r = WireReader(it.second)
-                            r.uuid(); r.uuid(); r.u32(); r.uuid(); r.uuid()
-                            r.uuid() // OldItemID
+                            r.uuid(); r.uuid(); r.u32()
+                            val folderId = r.uuid()
+                            r.uuid()
+                            val oldItemId = r.uuid()
+                            val assetType = r.s8()
+                            Triple(folderId, oldItemId, assetType)
                         }
                 }
-                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in createdLinkTargets)
-                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in createdLinkTargets)
+                val outfitItemTargets = createdLinks.filter { it.first == savedId }.map { it.second }
+                assertTrue("Save outfit must link target IDs rather than COF link IDs", shapeTargetId in outfitItemTargets)
+                assertFalse("COF link ID must be unwrapped before linking", cofShapeLinkId in outfitItemTargets)
+                assertEquals(
+                    "Save outfit must not emit duplicate item links",
+                    outfitItemTargets.toSet().size,
+                    outfitItemTargets.size,
+                )
+                assertTrue(
+                    "Save outfit must link the new outfit folder into COF as AT_LINK_FOLDER (25)",
+                    Triple(cofId, savedId!!, 25) in createdLinks,
+                )
+                val cofFolderLinks = session.inventory.value.items[cofId].orEmpty().filter { it.assetType == 25 }
+                assertEquals(1, cofFolderLinks.size)
+                assertEquals(savedId, cofFolderLinks.single().assetId)
+                assertEquals("Clean Saved Outfit", cofFolderLinks.single().name)
             } finally {
                 scope.cancel()
             }
