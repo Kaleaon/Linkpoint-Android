@@ -77,6 +77,7 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WornWearable
@@ -178,6 +179,7 @@ fun InventoryScreen(host: ViewerHost) {
             message = "Inventory is locked by an active RLVa restriction (@showinv).",
             onEmergencyClear = { host.session.clearRlvaRestrictions() },
             onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("inventory_rlva_locked"),
         )
         return
     }
@@ -505,7 +507,7 @@ fun InventoryScreen(host: ViewerHost) {
                 FilterChip(
                     selected = selectedAssetFilter == null,
                     onClick = { selectedAssetFilter = null },
-                    label = { Text("All") },
+                    label = { Text(stringResource(R.string.social_info_filter_all)) },
                     modifier = Modifier.testTag("inventory_filter_all"),
                 )
                 InventoryAssetFilter.entries.forEach { filter ->
@@ -521,7 +523,7 @@ fun InventoryScreen(host: ViewerHost) {
                 FilterChip(
                     selected = includeTrashInSearch,
                     onClick = { includeTrashInSearch = !includeTrashInSearch },
-                    label = { Text("Include Trash") },
+                    label = { Text(stringResource(R.string.social_info_include_trash)) },
                     modifier = Modifier.testTag("inventory_filter_include_trash"),
                 )
             }
@@ -866,7 +868,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -952,7 +954,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -1014,7 +1016,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { linkingTarget = null },
-            title = { Text("Create Link for \"${item.name}\"") },
+            title = { Text(stringResource(R.string.social_info_create_link_for, item.name)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -1023,8 +1025,8 @@ fun InventoryScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = linkSearchQuery,
                         onValueChange = { linkSearchQuery = it },
-                        label = { Text("Filter destination folders") },
-                        placeholder = { Text("Filter destination folders…") },
+                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1033,7 +1035,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.social_info_no_matching_destination_folders),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -1078,7 +1080,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { linkingTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { linkingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -1789,7 +1791,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canCreateLink && target is InventoryTarget.Item) {
                 SafeListItem(
-                    headlineContent = { Text("Create Link…") },
+                    headlineContent = { Text(stringResource(R.string.social_info_create_link)) },
                     leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
                     modifier = Modifier
                         .clickable(role = Role.Button) { onCreateLink(target.item) }
@@ -1799,7 +1801,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canRestoreFromTrash) {
                 SafeListItem(
-                    headlineContent = { Text("Restore from Trash") },
+                    headlineContent = { Text(stringResource(R.string.social_info_restore_from_trash)) },
                     leadingContent = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) },
                     modifier = Modifier
                         .clickable(role = Role.Button) { onRestoreFromTrash(target) }
@@ -1928,6 +1930,7 @@ fun GroupsScreen(host: ViewerHost) {
         val isActive = current.id == activeGroupId
 
         LaunchedEffect(current.id) {
+            host.session.markGroupNoticesRead(current.id)
             runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupNotices(current.id)
@@ -2632,11 +2635,12 @@ fun OffersBanner(host: ViewerHost) {
                 if (blockableSenderId != null) {
                     TextButton(
                         onClick = {
+                            val blockType = offerBlockMuteType(first)
                             host.session.declineOffer(first)
                             host.session.muteEntity(
                                 blockableSenderId,
                                 if (showNames) first.fromName else "",
-                                isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
+                                muteType = blockType,
                             )
                         },
                         modifier = Modifier
@@ -2649,4 +2653,11 @@ fun OffersBanner(host: ViewerHost) {
             }
         }
     }
+}
+
+internal fun offerBlockMuteType(offer: PendingOffer): MuteType = when {
+    offer is PendingOffer.InventoryOffer && offer.isTaskOffer ->
+        if (offer.fromGroup) MuteType.GROUP else MuteType.AGENT
+    offer is PendingOffer.GroupInvitation -> MuteType.GROUP
+    else -> MuteType.AGENT
 }
