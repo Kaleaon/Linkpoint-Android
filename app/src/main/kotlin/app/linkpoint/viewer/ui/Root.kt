@@ -59,10 +59,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.components.BadgedTabIcon
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -79,11 +82,12 @@ enum class Tab(
 ) {
     CHAT("Chat", R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
     PEOPLE("People", R.string.tab_people, Icons.Filled.People),
-    RADAR("Radar", R.string.tab_radar, Icons.Filled.Radar),
     MAP("Map", R.string.tab_map, Icons.Filled.Map),
     WORLD("World", R.string.tab_world, Icons.Filled.ViewInAr),
     MORE("More", R.string.tab_more, Icons.Filled.MoreHoriz),
 }
+
+internal val LocalTabBadges = compositionLocalOf<Map<Tab, Int>> { emptyMap() }
 
 @Composable
 fun LinkpointApp(host: ViewerHost) {
@@ -227,6 +231,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
             NavDestination.fromRouteName(name)?.let { target ->
+                if (target == NavDestination.RADAR) {
+                    host.peopleHubTab.value = PeopleHubTab.NEARBY
+                }
                 destination = target
                 if (target != NavDestination.WORLD) zenMode = false
             }
@@ -236,6 +243,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     LaunchedEffect(mcpTabReq) {
         val req = mcpTabReq ?: return@LaunchedEffect
         NavDestination.fromRouteName(req.second)?.let { target ->
+            if (target == NavDestination.RADAR) {
+                host.peopleHubTab.value = PeopleHubTab.NEARBY
+            }
             destination = target
             if (target != NavDestination.WORLD) zenMode = false
         }
@@ -334,7 +344,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         if (!doNotDisturb) {
                             OffersBanner(host)
                         }
-                        if (currentDestination != NavDestination.RADAR) {
+                        if (currentDestination != NavDestination.RADAR && currentDestination != NavDestination.FRIENDS) {
                             AutoPilotStatusBanner(
                                 autoPilot = autoPilot,
                                 onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -373,7 +383,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                 }
                                 when (currentDestination) {
                                     NavDestination.CHAT -> ChatScreen(host)
-                                    NavDestination.FRIENDS -> FriendsScreen(host)
+                                    NavDestination.FRIENDS -> PeopleHubScreen(host)
                                     NavDestination.RADAR -> RadarScreen(host)
                                     NavDestination.MAP -> MapScreen(host)
                                     NavDestination.WORLD -> {
@@ -401,7 +411,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                         host = host,
                                         returnTab = returnTab,
                                         onReturnTab = {
-                                            destination = NavDestination.fromCompatTab(returnTab ?: Tab.WORLD)
+                                            returnTab?.let { destination = NavDestination.fromCompatTab(it) }
                                             returnTab = null
                                         },
                                     )
@@ -446,6 +456,18 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 session.refreshBalance()
                 showBalanceDialog = true
             }
+            val unreadLocal by session.unreadLocalChat.collectAsState()
+            val unreadIms by session.unreadImCounts.collectAsState()
+            val unreadGroups by session.unreadGroupCounts.collectAsState()
+            val unreadNotices by session.unreadNoticeCount.collectAsState()
+            val pendingOffers by session.offers.collectAsState()
+            val tabBadges = remember(unreadLocal, unreadIms, unreadGroups, unreadNotices, pendingOffers.size) {
+                mapOf(
+                    Tab.CHAT to (unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum()),
+                    Tab.PEOPLE to (unreadNotices + pendingOffers.size),
+                )
+            }
+            CompositionLocalProvider(LocalTabBadges provides tabBadges) {
             when (layout.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
                     title = formattedTitle,
@@ -735,6 +757,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     activeContent(destination, false) { zenMode = !zenMode }
                 }
             }
+            }
         }
     }
 
@@ -839,6 +862,7 @@ internal fun HeaderActionIcons(
     host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -846,8 +870,8 @@ internal fun HeaderActionIcons(
     // Anchor 1: Compact L$ Balance pill
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = cs.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        color = lp.hudScrim,
+        border = BorderStroke(1.dp, cs.primary),
         modifier = Modifier
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
@@ -1310,10 +1334,18 @@ private fun PolishedGlassShell(
                 ) {
                     Spacer(Modifier.height(8.dp))
                     for (d in NavDestination.ALL_ITEMS) {
+                        val badgeCount = d.badgeCount(LocalTabBadges.current)
                         NavigationRailItem(
                             selected = selectedDestination == d,
                             onClick = { onSelectDestination(d) },
-                            icon = { Icon(d.icon, contentDescription = null) },
+                            icon = {
+                                BadgedTabIcon(
+                                    badgeCount = badgeCount,
+                                    tag = "nav_badge_${d.testTagKey}",
+                                ) {
+                                    Icon(d.icon, contentDescription = null)
+                                }
+                            },
                             label = { Text(stringResource(d.railLabelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("nav_tab_${d.testTagKey}"),
                         )
@@ -1383,6 +1415,7 @@ private fun PolishedGlassShell(
                             ) {
                                 for (d in NavDestination.COMPACT_ITEMS) {
                                     val active = selectedDestination.compactSelection() == d
+                                    val badgeCount = d.badgeCount(LocalTabBadges.current)
                                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
                                     val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                     Column(
@@ -1402,7 +1435,12 @@ private fun PolishedGlassShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(d.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        BadgedTabIcon(
+                                            badgeCount = badgeCount,
+                                            tag = "nav_badge_${d.testTagKey}",
+                                        ) {
+                                            Icon(d.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        }
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             stringResource(d.labelRes),
@@ -1471,6 +1509,7 @@ private fun TerminalWireframeShell(
                 ) {
                     for (d in NavDestination.ALL_ITEMS) {
                         val active = selectedDestination == d
+                        val badgeCount = d.badgeCount(LocalTabBadges.current)
                         val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                         Row(
                             modifier = Modifier
@@ -1500,6 +1539,11 @@ private fun TerminalWireframeShell(
                                 color = tabFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LinkpointBadge(
+                                count = badgeCount,
+                                tag = "nav_badge_${d.testTagKey}",
                             )
                         }
                     }
@@ -1569,6 +1613,7 @@ private fun TerminalWireframeShell(
                         ) {
                             for (d in NavDestination.COMPACT_ITEMS) {
                                 val active = selectedDestination.compactSelection() == d
+                                val badgeCount = d.badgeCount(LocalTabBadges.current)
                                 val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                 Column(
                                     modifier = Modifier
@@ -1587,12 +1632,17 @@ private fun TerminalWireframeShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        d.icon,
-                                        contentDescription = null,
-                                        tint = tabFg,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = badgeCount,
+                                        tag = "nav_badge_${d.testTagKey}",
+                                    ) {
+                                        Icon(
+                                            d.icon,
+                                            contentDescription = null,
+                                            tint = tabFg,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (active) {
                                             Text(
@@ -1847,7 +1897,12 @@ private fun LcarsSplitFrameShell(
                                     color = fg.copy(alpha = 0.8f),
                                     maxLines = 1,
                                 )
-                                Icon(d.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                                BadgedTabIcon(
+                                    badgeCount = d.badgeCount(LocalTabBadges.current),
+                                    tag = "nav_badge_${d.testTagKey}",
+                                ) {
+                                    Icon(d.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                                }
                             }
                             Text(
                                 text = stringResource(d.railLabelRes).uppercase(),
@@ -1977,6 +2032,7 @@ private fun MetroPivotShell(
                 ) {
                     for (d in NavDestination.ALL_ITEMS) {
                         val active = selectedDestination == d
+                        val badgeCount = d.badgeCount(LocalTabBadges.current)
                         Column(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -1990,16 +2046,25 @@ private fun MetroPivotShell(
                                 .testTag("nav_tab_${d.testTagKey}"),
                             verticalArrangement = Arrangement.Bottom,
                         ) {
-                            Text(
-                                text = stringResource(d.labelRes).lowercase(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontSize = 30.sp,
-                                lineHeight = 34.sp,
-                                fontWeight = FontWeight.Light,
-                                letterSpacing = (-0.5).sp,
-                                color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
-                                maxLines = 1,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(d.labelRes).lowercase(),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontSize = 30.sp,
+                                    lineHeight = 34.sp,
+                                    fontWeight = FontWeight.Light,
+                                    letterSpacing = (-0.5).sp,
+                                    color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
+                                    maxLines = 1,
+                                )
+                                LinkpointBadge(
+                                    count = badgeCount,
+                                    tag = "nav_badge_${d.testTagKey}",
+                                )
+                            }
                             Spacer(Modifier.height(3.dp))
                             Box(
                                 modifier = Modifier
@@ -2119,12 +2184,17 @@ private fun RuleAndRailShell(
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                d.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = d.badgeCount(LocalTabBadges.current),
+                                tag = "nav_badge_${d.testTagKey}",
+                            ) {
+                                Icon(
+                                    d.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = stringResource(d.railLabelRes).uppercase(),
@@ -2250,6 +2320,11 @@ private fun PressEditorialShell(
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LinkpointBadge(
+                                count = d.badgeCount(LocalTabBadges.current),
+                                tag = "nav_badge_${d.testTagKey}",
                             )
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
@@ -2334,12 +2409,17 @@ private fun PressEditorialShell(
                                             .background(if (active) cs.primary else Color.Transparent),
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    Icon(
-                                        d.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.onSurface else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = d.badgeCount(LocalTabBadges.current),
+                                        tag = "nav_badge_${d.testTagKey}",
+                                    ) {
+                                        Icon(
+                                            d.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = stringResource(d.labelRes),
@@ -2433,12 +2513,17 @@ private fun OrbitalHudShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                d.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = d.badgeCount(LocalTabBadges.current),
+                                tag = "nav_badge_${d.testTagKey}",
+                            ) {
+                                Icon(
+                                    d.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = stringResource(d.railLabelRes).uppercase(),
@@ -2548,12 +2633,17 @@ private fun OrbitalHudShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(
-                                            d.icon,
-                                            contentDescription = null,
-                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        BadgedTabIcon(
+                                            badgeCount = d.badgeCount(LocalTabBadges.current),
+                                            tag = "nav_badge_${d.testTagKey}",
+                                        ) {
+                                            Icon(
+                                                d.icon,
+                                                contentDescription = null,
+                                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                         Text(
                                             text = stringResource(d.labelRes).uppercase(),
                                             style = MaterialTheme.typography.labelSmall,
@@ -2630,12 +2720,17 @@ private fun CompactDockShell(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            d.icon,
-                            contentDescription = null,
-                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        BadgedTabIcon(
+                            badgeCount = d.badgeCount(LocalTabBadges.current),
+                            tag = "nav_badge_${d.testTagKey}",
+                        ) {
+                            Icon(
+                                d.icon,
+                                contentDescription = null,
+                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         Text(
                             text = stringResource(d.railLabelRes),
                             style = MaterialTheme.typography.labelSmall,
@@ -2720,12 +2815,17 @@ private fun CompactDockShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        d.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = d.badgeCount(LocalTabBadges.current),
+                                        tag = "nav_badge_${d.testTagKey}",
+                                    ) {
+                                        Icon(
+                                            d.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Text(
                                         text = stringResource(d.labelRes),
                                         style = MaterialTheme.typography.labelSmall,

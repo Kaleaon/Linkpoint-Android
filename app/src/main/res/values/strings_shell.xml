@@ -59,8 +59,6 @@
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
-    <string name="more_groups_label">Groups</string>
-    <string name="more_groups_subtitle">Notices, roles &amp; tags</string>
     <string name="more_grid_search_label">Grid search</string>
     <string name="more_grid_search_short">Grid Search</string>
     <string name="more_grid_search_subtitle">Places, people &amp; events</string>
@@ -76,8 +74,6 @@
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
     <string name="more_sound_subtitle">Audio mix, parcel stream &amp; WebRTC</string>
-    <string name="more_contacts_label">Contacts</string>
-    <string name="more_contacts_subtitle">Saved resident notes &amp; links</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>

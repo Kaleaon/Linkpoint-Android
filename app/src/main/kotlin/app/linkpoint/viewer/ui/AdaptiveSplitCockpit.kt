@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
@@ -43,7 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 /** Switchable docked supporting pane tabs for Tablets & Foldables (>= 840dp). */
 enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     CHAT("Chat", Icons.AutoMirrored.Filled.Chat),
-    RADAR("Radar", Icons.Filled.Radar),
+    PEOPLE("People", Icons.Filled.People),
     SEARCH("Search", Icons.Filled.Search),
     OUTFITS("Outfits", Icons.Filled.Checkroom),
     VOICE("Voice", Icons.Filled.RecordVoiceOver),
@@ -51,7 +50,6 @@ enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     OBJECTS("Objects", Icons.Filled.ViewInAr),
     PARCEL("Parcel", Icons.Filled.Landscape),
     MAP("Map", Icons.Filled.Map),
-    PEOPLE("People", Icons.Filled.People),
 }
 
 /**
@@ -125,7 +123,7 @@ fun AdaptiveSplitCockpitPane(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selected) {
                 SplitCockpitPane.CHAT -> ChatScreen(host)
-                SplitCockpitPane.RADAR -> RadarScreen(host)
+                SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
                 SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
@@ -133,7 +131,6 @@ fun AdaptiveSplitCockpitPane(
                 SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
                 SplitCockpitPane.MAP -> MapScreen(host)
-                SplitCockpitPane.PEOPLE -> FriendsScreen(host)
             }
         }
     }

@@ -2,12 +2,23 @@ package app.linkpoint.core
 
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.Wire
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -196,6 +207,123 @@ class AvatarSystemTest {
         assertTrue(AvatarTextureSlots.UPPER_BAKED in hidden)
         assertTrue(AvatarTextureSlots.LOWER_BAKED in hidden)
         assertFalse(AvatarTextureSlots.HEAD_BAKED in hidden)
+    }
+
+    @Test
+    fun avatarTextureSlotsMatchOfficialETextureIndexAndResolveExtendedBomSlots() {
+        // Verify all 11 baked BoM slot indices match Second Life's LLAvatarAppearanceDefines::ETextureIndex.
+        assertEquals(8, AvatarTextureSlots.HEAD_BAKED)
+        assertEquals(9, AvatarTextureSlots.UPPER_BAKED)
+        assertEquals(10, AvatarTextureSlots.LOWER_BAKED)
+        assertEquals(11, AvatarTextureSlots.EYES_BAKED)
+        assertEquals(19, AvatarTextureSlots.SKIRT_BAKED)
+        assertEquals(20, AvatarTextureSlots.HAIR_BAKED)
+        assertEquals(40, AvatarTextureSlots.LEFTARM_BAKED)
+        assertEquals(41, AvatarTextureSlots.LEFTLEG_BAKED)
+        assertEquals(42, AvatarTextureSlots.AUX1_BAKED)
+        assertEquals(43, AvatarTextureSlots.AUX2_BAKED)
+        assertEquals(44, AvatarTextureSlots.AUX3_BAKED)
+
+        // Verify classic fallback slot indices (including the 4 clothing/bodypaint slots).
+        assertEquals(0, AvatarTextureSlots.HEAD_BODYPAINT)
+        assertEquals(1, AvatarTextureSlots.UPPER_SHIRT)
+        assertEquals(2, AvatarTextureSlots.LOWER_PANTS)
+        assertEquals(3, AvatarTextureSlots.EYES_IRIS)
+        assertEquals(4, AvatarTextureSlots.HAIR)
+        assertEquals(5, AvatarTextureSlots.UPPER_BODYPAINT)
+        assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
+        assertEquals(18, AvatarTextureSlots.SKIRT)
+
+        // Verify AvatarAppearanceResolver resolves extended baked slots 19, 20, and 40..44.
+        val avatarId = UUID.randomUUID()
+        val extendedBomCases = listOf(
+            Triple(AvatarTextureSlots.BOM_SKIRT, AvatarTextureSlots.SKIRT_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_HAIR, AvatarTextureSlots.HAIR_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_LEFTARM, AvatarTextureSlots.LEFTARM_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_LEFTLEG, AvatarTextureSlots.LEFTLEG_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX1, AvatarTextureSlots.AUX1_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX2, AvatarTextureSlots.AUX2_BAKED, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_AUX3, AvatarTextureSlots.AUX3_BAKED, UUID.randomUUID()),
+        )
+        val extendedTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            extendedBomCases.associate { (_, slot, texId) -> slot to face(texId) },
+        )
+        val state = AvatarAppearanceState(avatarId, textures = extendedTe)
+        for ((bomUuid, expectedSlot, expectedTex) in extendedBomCases) {
+            assertEquals(expectedTex, AvatarAppearanceResolver.bakedTextureFor(expectedSlot, state, null))
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, state, null)
+            assertTrue("Expected isBom for slot $expectedSlot", resolved.isBom)
+            assertFalse("Expected visible for slot $expectedSlot", resolved.isInvisible)
+            assertEquals(expectedSlot, resolved.bomSlot)
+            assertEquals(expectedTex, resolved.textureId)
+        }
+
+        // Verify classic fallback checks clothing (UPPER_SHIRT=1, LOWER_PANTS=2) before bodypaint (5, 6).
+        val shirtTex = UUID.randomUUID()
+        val upperPaintTex = UUID.randomUUID()
+        val pantsTex = UUID.randomUUID()
+        val lowerPaintTex = UUID.randomUUID()
+        val bothLayersState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(
+                    1 to face(shirtTex),
+                    5 to face(upperPaintTex),
+                    2 to face(pantsTex),
+                    6 to face(lowerPaintTex),
+                ),
+            ),
+        )
+        assertEquals(shirtTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, bothLayersState, null))
+        assertEquals(pantsTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, bothLayersState, null))
+
+        val bodypaintOnlyState = AvatarAppearanceState(
+            avatarId,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(
+                    5 to face(upperPaintTex),
+                    6 to face(lowerPaintTex),
+                ),
+            ),
+        )
+        assertEquals(upperPaintTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, bodypaintOnlyState, null))
+        assertEquals(lowerPaintTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, bodypaintOnlyState, null))
+    }
+
+    @Test
+    fun textureEntryRoundTripsExtendedBakedSlotsAndClamps64BitFaceMask() {
+        val defaultTex = FaceAppearance.BLANK_ID
+        val validFaces = mapOf(
+            AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
+            63 to UUID.randomUUID(),
+        )
+        val withOutOfRange = validFaces.mapValues { (_, id) -> face(id) } + mapOf(
+            -1 to face(UUID.randomUUID()),
+            64 to face(UUID.randomUUID()),
+        )
+        val original = TextureEntry(face(defaultTex), withOutOfRange)
+        val encoded = original.serialize()
+        val parsed = TextureEntry.parse(encoded)
+        assertNotNull(parsed)
+
+        for ((slot, expectedId) in validFaces) {
+            assertTrue("Expected slot $slot in explicitFaces after round-trip", slot in parsed!!.explicitFaces)
+            assertEquals("Slot $slot texture mismatch after round-trip", expectedId, parsed.face(slot).textureId)
+        }
+        // Bit 63 must not wrap `1L shl 64` onto face 0, and out-of-range faces must be dropped.
+        assertFalse("Bit 63 must not wrap into face 0", 0 in parsed!!.explicitFaces)
+        assertEquals(defaultTex, parsed.face(0).textureId)
+        assertFalse(-1 in parsed.explicitFaces)
+        assertFalse(64 in parsed.explicitFaces)
     }
 
     @Test
@@ -852,6 +980,179 @@ class AvatarSystemTest {
                 val pal = MeshSkinner.palette(skin, poses[a])
                 val out = MeshSkinner.flattenCompactedPalette(pal, activeJoints, scratchPerAvatar[a])
                 assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
+            }
+        }
+    }
+
+    @Test
+    fun avatarRigAppliesHeightScaleAndUnifiesHoverWithoutDoubleCounting() {
+        val neutralBytes = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
+        val tallBytes = neutralBytes.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
+        val shortBytes = neutralBytes.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 0.toByte() }
+
+        val basePose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f)
+        val neutralMorph = VisualParams.decode(neutralBytes)
+        val neutralHeightPose = AvatarRig.computePose(
+            avatarScaleZ = 1.80f,
+            hoverZ = 0f,
+            shapeMorph = AvatarShapeMorph(heightScale = neutralMorph.heightScale),
+        )
+        val neutralPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = neutralMorph)
+        val tallPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(tallBytes))
+        val shortPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(shortBytes))
+
+        fun headToAnkle(pose: AvatarPose): Float =
+            pose.jointPosition("mHead").z - pose.jointPosition("mAnkleLeft").z
+
+        assertEquals(1.0f, neutralMorph.heightScale, 1e-5f)
+        assertEquals(headToAnkle(basePose), headToAnkle(neutralHeightPose), 1e-4f)
+        assertTrue("Tall IDX_HEIGHT must scale rig taller", headToAnkle(tallPose) > headToAnkle(neutralPose) * 1.15f)
+        assertTrue("Short IDX_HEIGHT must scale rig shorter", headToAnkle(shortPose) < headToAnkle(neutralPose) * 0.85f)
+
+        // Extreme or non-finite heightScale values stay bounded within 0.6..4.0m.
+        val maxClamped = AvatarRig.computePose(avatarScaleZ = 1.80f, shapeMorph = AvatarShapeMorph(heightScale = 100f))
+        val minClamped = AvatarRig.computePose(avatarScaleZ = 1.80f, shapeMorph = AvatarShapeMorph(heightScale = 0.01f))
+        val nanHeight = AvatarRig.computePose(avatarScaleZ = 1.80f, shapeMorph = AvatarShapeMorph(heightScale = Float.NaN))
+        val exactMax = AvatarRig.computePose(avatarScaleZ = 4.0f)
+        val exactMin = AvatarRig.computePose(avatarScaleZ = 0.6f)
+        assertEquals(headToAnkle(exactMax), headToAnkle(maxClamped), 1e-4f)
+        assertEquals(headToAnkle(exactMin), headToAnkle(minClamped), 1e-4f)
+        assertEquals(headToAnkle(basePose), headToAnkle(nanHeight), 1e-4f)
+
+        // Unified hover: when both hoverZ and extraHoverZ are non-zero, hoverZ wins once (never summed).
+        val basePelvisZ = basePose.jointPosition("mPelvis").z
+        val bothHoverPose = AvatarRig.computePose(
+            avatarScaleZ = 1.80f,
+            hoverZ = 0.30f,
+            shapeMorph = AvatarShapeMorph(extraHoverZ = 0.30f),
+        )
+        assertEquals(0.30f, bothHoverPose.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+
+        // When hoverZ is zero or non-finite, fall back to shapeMorph.extraHoverZ.
+        val fallbackZeroPose = AvatarRig.computePose(
+            avatarScaleZ = 1.80f,
+            hoverZ = 0f,
+            shapeMorph = AvatarShapeMorph(extraHoverZ = 0.45f),
+        )
+        assertEquals(0.45f, fallbackZeroPose.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+
+        val fallbackNanPose = AvatarRig.computePose(
+            avatarScaleZ = 1.80f,
+            hoverZ = Float.NaN,
+            shapeMorph = AvatarShapeMorph(extraHoverZ = -0.40f),
+        )
+        assertEquals(-0.40f, fallbackNanPose.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+
+        // Hover is clamped to [-2.0, +2.0] meters.
+        val clampedHighHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 5.0f)
+        val clampedLowHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = AvatarShapeMorph(extraHoverZ = -5.0f))
+        assertEquals(2.0f, clampedHighHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+        assertEquals(-2.0f, clampedLowHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, f: () -> T?): T {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadline) {
+            f()?.let { return it }
+            delay(20)
+        }
+        throw AssertionError("Condition not met within ${timeoutMs}ms")
+    }
+
+    @Test
+    fun setLocalHoverHeightEncodesFullTwoMeterRangeAndPreservesShortVisualParams(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val fakeHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(fakeHttp, scope)
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 77,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "http://sim.test/seed",
+                    firstName = "Hover",
+                    lastName = "Tester",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    inventorySkeleton = emptyList(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                )
+                session.connect(login)
+                eventually { sim.received.firstOrNull { it == Msg.CompleteAgentMovement } }
+
+                // Seed a legacy 218-byte visualParams payload with sentinel values.
+                val legacyParams = ByteArray(218) { 128.toByte() }.apply {
+                    this[VisualParams.IDX_HEIGHT] = 200.toByte()
+                    this[VisualParams.IDX_BREAST_SIZE] = 220.toByte()
+                    this[217] = 77.toByte()
+                }
+                session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = legacyParams,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                fun extractVisualParams(body: ByteArray): ByteArray {
+                    val r = WireReader(body)
+                    r.uuid() // agentId
+                    r.uuid() // sessionId
+                    r.u32() // serialNum
+                    r.vec3() // size
+                    val wearableCount = r.u8()
+                    repeat(wearableCount) { r.uuid(); r.u8() }
+                    val teLen = r.u16()
+                    r.bytes(teLen)
+                    val vpCount = r.u8()
+                    return r.bytes(vpCount)
+                }
+
+                val beforeCount = sim.receivedPackets.count { it.first == Msg.AgentSetAppearance }
+                session.setLocalHoverHeight(0.5f, syncToGrid = true)
+                val plusHalfBody = eventually {
+                    sim.receivedPackets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeCount)?.second
+                }
+                val plusHalfVp = extractVisualParams(plusHalfBody)
+                assertEquals(VisualParams.STANDARD_PARAM_COUNT, plusHalfVp.size)
+                assertEquals(159, plusHalfVp[VisualParams.IDX_HOVER].toInt() and 0xFF)
+                assertEquals(0.5f, VisualParams.decode(plusHalfVp).extraHoverZ, 0.01f)
+                // Existing bytes from the short 218-byte payload must be preserved.
+                assertEquals(200, plusHalfVp[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+                assertEquals(220, plusHalfVp[VisualParams.IDX_BREAST_SIZE].toInt() and 0xFF)
+                assertEquals(77, plusHalfVp[217].toInt() and 0xFF)
+
+                session.setLocalHoverHeight(-0.5f, syncToGrid = true)
+                val minusHalfBody = eventually {
+                    sim.receivedPackets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeCount + 1)?.second
+                }
+                val minusHalfVp = extractVisualParams(minusHalfBody)
+                assertEquals(96, minusHalfVp[VisualParams.IDX_HOVER].toInt() and 0xFF)
+                assertEquals(-0.5f, VisualParams.decode(minusHalfVp).extraHoverZ, 0.01f)
+            } finally {
+                session.logout()
+                scope.cancel()
             }
         }
     }

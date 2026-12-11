@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,12 +47,12 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -472,7 +473,8 @@ fun GridConsoleScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsState()
     var filterQuery by remember { mutableStateOf("") }
 
@@ -526,7 +528,11 @@ fun GridConsoleScreen(
                         val text = filtered.joinToString("\n") { log ->
                             "[${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
                         }
-                        clipboard.setText(AnnotatedString(text))
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("Grid Console Logs", text).toClipEntry(),
+                            )
+                        }
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

@@ -130,14 +130,23 @@ enum class NavDestination(
     ),
     ;
 
-    /** Maps this destination to the legacy 6-item [Tab] enum for telemetry & back-stack compat. */
+    /** Maps this destination to the legacy 5-item [Tab] enum for telemetry & back-stack compat. */
     fun toCompatTab(): Tab = when (this) {
         CHAT -> Tab.CHAT
-        FRIENDS -> Tab.PEOPLE
-        RADAR -> Tab.RADAR
+        FRIENDS, RADAR -> Tab.PEOPLE
         MAP -> Tab.MAP
         WORLD -> Tab.WORLD
         INVENTORY, OUTFITS, OBJECTS, PARCEL, TRANSACTIONS, MUTE_LIST, MORE -> Tab.MORE
+    }
+
+    /** Returns the unread badge count for this destination from [LocalTabBadges]. */
+    fun badgeCount(badges: Map<Tab, Int>): Int = when (this) {
+        CHAT -> badges[Tab.CHAT] ?: 0
+        FRIENDS -> badges[Tab.PEOPLE] ?: 0
+        MAP -> badges[Tab.MAP] ?: 0
+        WORLD -> badges[Tab.WORLD] ?: 0
+        MORE -> badges[Tab.MORE] ?: 0
+        else -> 0
     }
 
     /** Maps wide-rail secondary destinations to their `MoreScreen` telemetry identifier. */
@@ -164,7 +173,6 @@ enum class NavDestination(
         fun fromCompatTab(tab: Tab): NavDestination = when (tab) {
             Tab.CHAT -> CHAT
             Tab.PEOPLE -> FRIENDS
-            Tab.RADAR -> RADAR
             Tab.MAP -> MAP
             Tab.WORLD -> WORLD
             Tab.MORE -> MORE
