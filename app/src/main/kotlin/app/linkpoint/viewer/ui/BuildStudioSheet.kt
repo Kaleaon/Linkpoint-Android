@@ -39,21 +39,15 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -105,6 +99,12 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 enum class BuildStudioTab(val label: String) {
     CREATE("Create"),
@@ -230,7 +230,7 @@ fun BuildStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
+                        ThemedButton(
                             enabled = canLink,
                             onClick = {
                                 onLinkSelected()
@@ -240,7 +240,7 @@ fun BuildStudioSheet(
                         ) {
                             Text(stringResource(R.string.world_build_studio_link))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             enabled = selectedObject != null,
                             onClick = {
                                 val ids = if (effectiveSelectedIds.isNotEmpty()) effectiveSelectedIds else listOfNotNull(selectedObject?.localId)
@@ -250,6 +250,7 @@ fun BuildStudioSheet(
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.world_build_studio_delink))
                         }
@@ -422,26 +423,27 @@ fun BuildStudioSheet(
                     var saleType by remember(selectedObject.localId, inspectInfo?.saleType) { mutableIntStateOf(inspectInfo?.saleType ?: 0) }
                     var salePrice by remember(selectedObject.localId, inspectInfo?.salePrice) { mutableStateOf((inspectInfo?.salePrice ?: 0).toString()) }
 
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = name,
                         onValueChange = { name = it.take(63) },
                         label = { Text(stringResource(R.string.world_build_studio_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = desc,
                         onValueChange = { desc = it.take(127) },
                         label = { Text(stringResource(R.string.world_build_studio_description)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             session.renameObject(selectedObject.localId, name, desc)
                             statusMsg = "Saved object info"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 
                     ThemedSectionTitle(stringResource(R.string.world_build_studio_position_section))
@@ -486,7 +488,7 @@ fun BuildStudioSheet(
                         secondTag = "build_rot_y",
                         thirdTag = "build_rot_z",
                     )
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val targetRot = Quat.fromEulerDegrees(
                                 xDeg = rx.toFloatOrNull() ?: initialEuler.x,
@@ -548,30 +550,31 @@ fun BuildStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        FilterChip(
+                        ThemedChip(
                             selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
                             enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
                             onClick = { quickToggle(ObjectPermissionsLogic.PERM_MODIFY) },
                             label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_mod"),
                         )
-                        FilterChip(
+                        ThemedChip(
                             selected = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
                             enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
                             onClick = { quickToggle(ObjectPermissionsLogic.PERM_COPY) },
                             label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_copy"),
                         )
-                        FilterChip(
+                        ThemedChip(
                             selected = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
                             enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
                             onClick = { quickToggle(ObjectPermissionsLogic.PERM_TRANSFER) },
                             label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
                         )
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { activeTab = BuildStudioTab.PERMISSIONS },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.world_build_studio_open_full_perms))
                         }
@@ -589,11 +592,11 @@ fun BuildStudioSheet(
                     ThemedSectionTitle("For Sale")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "Not for sale", 1 to "Original", 2 to "Copy", 3 to "Contents").forEach { (code, lbl) ->
-                            FilterChip(selected = saleType == code, onClick = { saleType = code }, label = { Text(lbl) })
+                            ThemedChip(selected = saleType == code, onClick = { saleType = code }, label = { Text(lbl) })
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = salePrice,
                             onValueChange = { salePrice = it.filter(Char::isDigit).take(7) },
                             label = { Text(stringResource(R.string.world_build_studio_price_l)) },
@@ -602,12 +605,13 @@ fun BuildStudioSheet(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                         )
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 session.updateObjectSale(selectedObject.localId, saleType, salePrice.toIntOrNull() ?: 0)
                                 statusMsg = "Updated sale settings"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_build_studio_set_sale)) }
                     }
                 }
@@ -735,7 +739,7 @@ fun BuildStudioSheet(
                     ThemedSectionTitle("Prim Type Preset")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (preset in PrimPreset.entries) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = params.pathCurve == preset.pathCurve && (params.profileCurve and 0x0F) == preset.profileCurve,
                                 onClick = {
                                     params = params.copy(
@@ -762,7 +766,7 @@ fun BuildStudioSheet(
                     ShapeSlider("Taper Y", params.taperY, -1f..1f) { params = params.copy(taperY = it) }
                     ShapeSlider("Top Shear X", params.shearX, -0.5f..0.5f) { params = params.copy(shearX = it) }
                     ShapeSlider("Top Shear Y", params.shearY, -0.5f..0.5f) { params = params.copy(shearY = it) }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             session.updateObjectShape(selectedObject.localId, params)
                             statusMsg = "Sent shape update"
@@ -814,14 +818,14 @@ fun BuildStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        FilterChip(
+                        ThemedChip(
                             selected = faceIdx < 0,
                             onClick = { faceIdx = -1 },
                             label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
                         )
                         for (f in 0..7) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = faceIdx == f,
                                 onClick = { faceIdx = f },
                                 label = { Text(stringResource(R.string.world_build_studio_f, f)) },
@@ -837,7 +841,7 @@ fun BuildStudioSheet(
 
                     when (textureMode) {
                         TextureEditMode.LEGACY -> {
-                            OutlinedTextField(
+                            ThemedTextField(
                                 value = texUuidStr,
                                 onValueChange = { texUuidStr = it.trim() },
                                 label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
@@ -845,9 +849,9 @@ fun BuildStudioSheet(
                                 modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
-                                OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
-                                OutlinedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.world_build_studio_blank)) }
+                                ThemedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                                ThemedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                                ThemedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp), variant = ThemedButtonVariant.OUTLINED) { Text(stringResource(R.string.world_build_studio_blank)) }
                             }
                             ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
                             ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
@@ -865,7 +869,7 @@ fun BuildStudioSheet(
                             ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
                             ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
                             FlagToggle("Fullbright", fullbright) { fullbright = it }
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     val parsedTex = runCatching { UUID.fromString(texUuidStr) }.getOrDefault(curFace.textureId)
                                     val updatedFace = curFace.copy(
@@ -922,19 +926,21 @@ fun BuildStudioSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 session.createTaskScript(selectedObject.localId)
                                 statusMsg = "Created New Script in prim"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                             Text(stringResource(R.string.world_build_studio_new_script))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = { showAddItemDialog = true },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                             Text(stringResource(R.string.world_build_studio_add_item))
@@ -946,7 +952,7 @@ fun BuildStudioSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(
+                            ThemedButton(
                                 enabled = !copyingContents,
                                 onClick = {
                                     scope.launch {
@@ -971,10 +977,11 @@ fun BuildStudioSheet(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("contents_copy_to_inventory"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_build_studio_copy_to_inventory))
                             }
-                            Button(
+                            ThemedButton(
                                 enabled = !copyingContents,
                                 onClick = {
                                     scope.launch {
@@ -1045,12 +1052,13 @@ fun BuildStudioSheet(
                                         Text("${item.typeLabel}$runSuffix", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                     }
                                     if (item.isScript) {
-                                        OutlinedButton(
+                                        ThemedButton(
                                             onClick = { editingScript = item },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_edit_script"),
+                                            variant = ThemedButtonVariant.OUTLINED,
                                         ) { Text(stringResource(R.string.world_build_studio_edit)) }
                                     } else if (item.isNotecard && item.assetId != null) {
-                                        OutlinedButton(
+                                        ThemedButton(
                                             onClick = {
                                                 scope.launch {
                                                     runCatching { session.fetchAssetText(item.assetId!!, assetType = 7) }
@@ -1059,6 +1067,7 @@ fun BuildStudioSheet(
                                                 }
                                             },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_read_notecard"),
+                                            variant = ThemedButtonVariant.OUTLINED,
                                         ) { Text(stringResource(R.string.world_build_studio_read)) }
                                     }
                                     IconButton(
@@ -1106,15 +1115,16 @@ fun BuildStudioSheet(
             title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
             text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
             dismissButton = {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { pendingDeleteItem = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.world_build_studio_close))
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
                         statusMsg = "Removed ${deleteTarget.name}"
@@ -1150,7 +1160,7 @@ fun BuildStudioSheet(
                 )
             },
             confirmButton = {
-                Button(onClick = { viewingNotecard = null }) { Text(stringResource(R.string.world_build_studio_close)) }
+                ThemedButton(onClick = { viewingNotecard = null }) { Text(stringResource(R.string.world_build_studio_close)) }
             },
         )
     }
@@ -1174,7 +1184,7 @@ fun BuildStudioSheet(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = filter,
                         onValueChange = { filter = it },
                         label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
@@ -1223,7 +1233,10 @@ fun BuildStudioSheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAddItemDialog = false }) {
+                ThemedButton(
+                    onClick = { showAddItemDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
                     Text(stringResource(R.string.world_build_studio_close))
                 }
             },
@@ -1250,7 +1263,7 @@ private fun PermissionSwitchRow(
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        ThemedSwitch(
             checked = checked,
             enabled = enabled,
             onCheckedChange = onCheckedChange,
@@ -1281,17 +1294,17 @@ private fun ResponsiveAxisTripleRow(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= 360.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier))
-                OutlinedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier))
-                OutlinedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(thirdTagModifier))
+                ThemedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier))
+                ThemedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier))
+                ThemedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(thirdTagModifier))
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier))
-                    OutlinedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier))
+                    ThemedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier))
+                    ThemedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier))
                 }
-                OutlinedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).then(thirdTagModifier))
+                ThemedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).then(thirdTagModifier))
             }
         }
     }
@@ -1300,7 +1313,7 @@ private fun ResponsiveAxisTripleRow(
 @Composable
 private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        ThemedSwitch(checked = checked, onCheckedChange = onCheckedChange)
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -1571,7 +1584,7 @@ private fun BuildStudioPbrSection(
                 )
             }
 
-            OutlinedTextField(
+            ThemedTextField(
                 value = baseMatUuidStr,
                 onValueChange = { baseMatUuidStr = it.trim() },
                 label = { Text(stringResource(R.string.world_build_studio_pbr_base_material_uuid)) },
@@ -1583,22 +1596,22 @@ private fun BuildStudioPbrSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                ThemedButton(
                     enabled = !pbrCommitInFlight,
                     onClick = {
                         if (!hasModifyCap) {
                             onStatus(capabilityUnavailableMsg)
-                            return@Button
+                            return@ThemedButton
                         }
                         val objectId = liveObject.fullId
                         if (objectId == null) {
                             onStatus("Object UUID unavailable")
-                            return@Button
+                            return@ThemedButton
                         }
                         val parsed = BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr)
                         if (parsed == null) {
                             onStatus("Enter a valid Base Material UUID")
-                            return@Button
+                            return@ThemedButton
                         }
                         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx)
                         val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx)
@@ -1629,17 +1642,18 @@ private fun BuildStudioPbrSection(
                     Text(stringResource(R.string.world_build_studio_pbr_apply_material))
                 }
 
-                OutlinedButton(
+                ThemedButton(
                     enabled = !pbrCommitInFlight,
+                    variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
                         if (!hasModifyCap) {
                             onStatus(capabilityUnavailableMsg)
-                            return@OutlinedButton
+                            return@ThemedButton
                         }
                         val objectId = liveObject.fullId
                         if (objectId == null) {
                             onStatus("Object UUID unavailable")
-                            return@OutlinedButton
+                            return@ThemedButton
                         }
                         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx)
                         val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx)
@@ -1760,7 +1774,7 @@ private fun BuildStudioPbrSection(
             AlphaMode.BLEND to R.string.world_build_studio_pbr_alpha_blend,
         )
         alphaModes.forEach { (mode, labelRes) ->
-            FilterChip(
+            ThemedChip(
                 selected = editorState.material.alphaMode == mode,
                 enabled = controlsEnabled,
                 onClick = { commitPbrEdit(MaterialEdit.AlphaMode(mode)) },
@@ -1792,7 +1806,7 @@ private fun BuildStudioPbrSection(
             style = MaterialTheme.typography.bodyMedium,
             color = if (controlsEnabled) cs.onSurface else cs.onSurfaceVariant,
         )
-        Switch(
+        ThemedSwitch(
             checked = editorState.material.doubleSided,
             enabled = controlsEnabled,
             onCheckedChange = { commitPbrEdit(MaterialEdit.DoubleSided(it)) },
@@ -1974,7 +1988,7 @@ private fun PbrTextureSlotRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        OutlinedTextField(
+        ThemedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
@@ -1989,15 +2003,17 @@ private fun PbrTextureSlotRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(
+            ThemedButton(
                 enabled = enabled,
+                variant = ThemedButtonVariant.OUTLINED,
                 onClick = onApply,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("${testTagPrefix}_apply"),
             ) {
                 Text(stringResource(R.string.world_build_studio_pbr_apply))
             }
-            OutlinedButton(
+            ThemedButton(
                 enabled = enabled,
+                variant = ThemedButtonVariant.OUTLINED,
                 onClick = onClear,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("${testTagPrefix}_clear"),
             ) {
