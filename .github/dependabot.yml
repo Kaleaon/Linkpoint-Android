@@ -66,3 +66,13 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+    # Compose BOM 2026.12.00 and Coil 3.7.0 require compileSdk 37.1; the
+    # project compiles against android-37.0, so those bumps red every
+    # workflow at checkDebugAarMetadata (Publish 218). Hold them until
+    # compileSdk moves to 37.1+, then drop these ignores.
+    ignore:
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">2025.06.01"]
+      - dependency-name: "io.coil-kt.coil3:*"
+        versions: [">3.2.0"]
