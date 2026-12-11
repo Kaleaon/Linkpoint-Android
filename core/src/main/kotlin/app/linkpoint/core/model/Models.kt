@@ -305,7 +305,7 @@ data class InventoryState(
             10 -> 10
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true && (resolved.flags and 0xFF) != 0) 13 else 5
+                if (wt?.isBodyPart == true) 13 else 5
             }
             19 -> 20
             20 -> 21
@@ -319,12 +319,17 @@ data class InventoryState(
     /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
     fun resolveWearableType(item: InventoryItem): WearableType? {
         val resolved = resolveItem(item)
-        resolved.wearableType?.let { return it }
-        if (resolved.assetType == 24 && resolved.invType == 18) {
-            val code = resolved.flags and 0xFF
-            if (code in 1..16) return WearableType.fromCode(code)
+        return when (resolved.assetType) {
+            13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
+            5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
+            24 -> if (resolved.invType == 18) {
+                val code = resolved.flags and 0xFF
+                if (code in 0..16) WearableType.fromCode(code) else null
+            } else {
+                null
+            }
+            else -> null
         }
-        return null
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
