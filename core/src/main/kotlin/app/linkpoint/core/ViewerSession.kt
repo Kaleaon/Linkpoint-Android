@@ -27,6 +27,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -301,6 +302,12 @@ class ViewerSession(
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
+    private val _isFlying = MutableStateFlow(false)
+    /** Authoritative avatar flight state reconciled with simulator `AvatarAnimation` packets. */
+    val isFlying: StateFlow<Boolean> = _isFlying
+    private val _parcelAllowsFly = MutableStateFlow(true)
+    /** Advisory flag from the current parcel's `ParcelFlags.ALLOW_FLY` bit (`true` when unknown or allowed). */
+    val parcelAllowsFly: StateFlow<Boolean> = _parcelAllowsFly
     private val _locomotion = MutableStateFlow(AoLocomotionState())
     /** Live avatar locomotion snapshot (Walk/Run/Fly/Hover/Sit/Crouch/Turn) used by the client-side AO. */
     val locomotion: StateFlow<AoLocomotionState> = _locomotion
@@ -1031,6 +1038,7 @@ class ViewerSession(
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
         }
+        clearFlightState(clearPending = true)
         setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg; teleportRetriesLeft = 1
@@ -1288,6 +1296,7 @@ class ViewerSession(
         timeoutMs: Long = handshakeTimeoutMs,
         initialPosition: FloatArray? = null,
         circuitCode: Int = login!!.circuitCode,
+        clearFlight: Boolean = true,
     ) = switchLock.withLock {
         val code = circuitCode
         val previous = circuit
@@ -1298,9 +1307,12 @@ class ViewerSession(
         scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version; _nearby.value = emptyList()
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
-        _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+        _parcel.value = null; _parcelMedia.value = null; _parcelAllowsFly.value = true; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         mediaImpls.clear(); mediaFrameQueue.clear()
         startedGroupSessions.clear()
+        if (clearFlight) {
+            clearFlightState(clearPending = true)
+        }
 
         if (initialPosition != null && initialPosition.size >= 3) {
             _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
@@ -1836,6 +1848,7 @@ class ViewerSession(
                     passHours = floatVal("PassHours"),
                     landingType = int("LandingType") ?: 0,
                 ).also { info ->
+                    _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
                     val old = _parcelMedia.value
                     _parcelMedia.value = info.media
                     if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
@@ -2280,6 +2293,7 @@ class ViewerSession(
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
+                clearFlightState(clearPending = true)
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -2289,7 +2303,7 @@ class ViewerSession(
             }
             is Incoming.CrossedRegion -> {
                 scope.launch {
-                    try { enterSimulator(m.ip, m.port, m.seedCap, initialPosition = m.position) } catch (ex: Exception) {
+                    try { enterSimulator(m.ip, m.port, m.seedCap, initialPosition = m.position, clearFlight = false) } catch (ex: Exception) {
                         _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
                     }
                 }
@@ -2345,7 +2359,12 @@ class ViewerSession(
                     hoverHeight = effectiveHover,
                 )
             }
-            is Incoming.AvatarAnimation -> scene.applyAvatarAnimation(m.avatarId, m.animations)
+            is Incoming.AvatarAnimation -> {
+                scene.applyAvatarAnimation(m.avatarId, m.animations)
+                if (m.avatarId == agentId) {
+                    reconcileOwnAvatarAnimations(m.animations)
+                }
+            }
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
                     val nextSerial = m.serialNum + 1L
@@ -3938,6 +3957,7 @@ class ViewerSession(
                     pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
                     standUpLatchUntilMs = 0L
                     _isSeated.value = true
+                    clearFlightState(clearPending = true)
                 }
                 RlvaEffect.ForceUnsit -> {
                     pendingSitState = false
@@ -4086,6 +4106,7 @@ class ViewerSession(
         pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = 0L
         _isSeated.value = true
+        clearFlightState(clearPending = true)
         return true
     }
 
@@ -8719,6 +8740,8 @@ class ViewerSession(
         pendingSitState = null
         pendingSitUntilMs = 0L
         standUpLatchUntilMs = 0L
+        pendingFlyState = null
+        pendingFlyUntilMs = 0L
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
@@ -8748,6 +8771,10 @@ class ViewerSession(
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
         _isSeated.value = false
+        _isFlying.value = false
+        _alwaysRun.value = false
+        _parcelAllowsFly.value = true
+        _locomotion.value = AoLocomotionState()
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
         _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
@@ -8765,8 +8792,102 @@ class ViewerSession(
     @Volatile private var pendingSitState: Boolean? = null
     @Volatile private var pendingSitUntilMs = 0L
     @Volatile private var standUpLatchUntilMs = 0L
+    @Volatile private var pendingFlyState: Boolean? = null
+    @Volatile private var pendingFlyUntilMs = 0L
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
+
+    /**
+     * Explicitly enable or disable avatar flight, arming a short transition grace window so
+     * in-flight `AvatarAnimation` packets do not prematurely flip the HUD toggle before the
+     * simulator confirms the transition.
+     */
+    fun setFlying(enabled: Boolean) {
+        if (enabled && !rlva.canFly()) {
+            _notices.tryEmit(ViewerNotice.Error("Flying is restricted by RLVa"))
+            return
+        }
+        pendingFlyState = enabled
+        pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
+        _isFlying.value = enabled
+        controlFlags = if (enabled) {
+            controlFlags or AgentControl.FLY
+        } else {
+            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        }
+        _locomotion.update { cur ->
+            cur.copy(
+                isFlying = enabled,
+                up = if (enabled) cur.up else 0,
+            )
+        }
+        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+    }
+
+    /**
+     * Zeroes all directional and turning movement inputs while preserving active flight
+     * (`AgentControl.FLY` and [isFlying]) so tab switches, app pauses, and view disposal
+     * do not drop a flying avatar.
+     */
+    fun haltMovement() {
+        val flying = _isFlying.value
+        val f = if (flying) AgentControl.FLY else 0L
+        controlFlags = f
+        _locomotion.value = AoLocomotionState(
+            forward = 0,
+            strafe = 0,
+            up = 0,
+            turn = 0,
+            isFlying = flying,
+            isRunning = false,
+            isSeated = _isSeated.value,
+            isGroundSitting = false,
+        )
+        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+    }
+
+    private fun clearFlightState(clearPending: Boolean = true) {
+        if (clearPending) {
+            pendingFlyState = null
+            pendingFlyUntilMs = 0L
+        }
+        _isFlying.value = false
+        controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        if (_locomotion.value.isFlying || _locomotion.value.isSeated != _isSeated.value) {
+            _locomotion.update { it.copy(isFlying = false, isSeated = _isSeated.value) }
+        }
+    }
+
+    private fun applyReconciledFlightState(flying: Boolean) {
+        val flagSet = (controlFlags and AgentControl.FLY) != 0L
+        if (_isFlying.value == flying && _locomotion.value.isFlying == flying && flagSet == flying) return
+        _isFlying.value = flying
+        controlFlags = if (flying) {
+            controlFlags or AgentControl.FLY
+        } else {
+            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+        }
+        _locomotion.update { it.copy(isFlying = flying) }
+    }
+
+    private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
+        val simFlying = AvatarAnimations.inferFlightState(animations) ?: return
+        val now = clock()
+        val pending = pendingFlyState
+        if (pending != null) {
+            if (simFlying == pending) {
+                pendingFlyState = null
+                pendingFlyUntilMs = 0L
+                applyReconciledFlightState(simFlying)
+            } else if (now >= pendingFlyUntilMs) {
+                pendingFlyState = null
+                pendingFlyUntilMs = 0L
+                applyReconciledFlightState(simFlying)
+            }
+            return
+        }
+        applyReconciledFlightState(simFlying)
+    }
 
     /**
      * Walk the avatar. [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
@@ -8786,6 +8907,12 @@ class ViewerSession(
     ) {
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0) && _autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
+        }
+        val prevFlying = _isFlying.value
+        if (fly != prevFlying) {
+            pendingFlyState = fly
+            pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
+            _isFlying.value = fly
         }
         var f = 0L
         if (forward > 0) f = f or AgentControl.AT_POS else if (forward < 0) f = f or AgentControl.AT_NEG
@@ -8846,6 +8973,11 @@ class ViewerSession(
         } else {
             _isSeated.value = parented
         }
+        if (_isSeated.value) {
+            if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
+                clearFlightState(clearPending = true)
+            }
+        }
         if (_locomotion.value.isSeated != _isSeated.value) {
             _locomotion.update { it.copy(isSeated = _isSeated.value) }
         }
@@ -8861,6 +8993,7 @@ class ViewerSession(
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
+        private const val FLY_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
         private const val MAX_CAP_REFRESHES = 4
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
