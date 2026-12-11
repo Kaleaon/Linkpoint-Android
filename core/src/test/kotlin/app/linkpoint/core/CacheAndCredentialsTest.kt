@@ -462,6 +462,72 @@ class CacheAndCredentialsTest {
         }
     }
 
+    @Test
+    fun backgroundEnginePrefetchesExtendedBomBakedSlotsAfterTextureEntryRoundTrip() = runBlocking {
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "bg-bom-slots"),
+            initialTotalLimitBytes = 16L * 1024L * 1024L,
+            freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+        )
+        try {
+            val store = SceneStore()
+            val selfId = UUID.randomUUID()
+            val extendedBySlot = mapOf(
+                AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
+            )
+            val te = TextureEntry.parse(
+                TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = extendedBySlot.mapValues { (_, id) ->
+                        FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+                    },
+                ).serialize(),
+            )!!
+
+            store.putForTest(
+                SimObject(
+                    localId = 7L,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(10f, 10f, 20f),
+                    textures = te,
+                ),
+            )
+
+            val requestedTextures = mutableSetOf<UUID>()
+            engine.prefetchAvatarAssets(
+                scene = store,
+                selfId = selfId,
+                hooks = AvatarPrefetchHooks(
+                    requestMesh = {},
+                    requestMaterial = {},
+                    peekMaterial = { null },
+                    requestTexture = { requestedTextures += it },
+                    requestSculpt = {},
+                ),
+            )
+
+            for ((slot, texId) in extendedBySlot) {
+                assertTrue("Expected extended baked slot $slot to be prefetched", texId in requestedTextures)
+            }
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
     private fun minimalOggVorbisBytes(): ByteArray {
         // Minimal Ogg page wrapping a Vorbis identification header packet (channels=1, rate=44100).
         val vorbisId = ByteArray(30)

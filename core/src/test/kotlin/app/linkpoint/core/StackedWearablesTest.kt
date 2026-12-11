@@ -109,18 +109,57 @@ class StackedWearablesTest {
                         val r = WireReader(pkt.body)
                         r.uuid()
                         r.uuid()
-                        r.u32()
+                        val callbackId = r.u32()
                         val folderId = r.uuid()
-                        r.uuid()
+                        val transactionId = r.uuid()
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
                         linkedItems += Triple(folderId, oldItemId, assetType)
+                        val linkId = UUID.randomUUID()
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(linkId)
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
                     }
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(pkt.body)
                         r.uuid()
                         r.uuid()
-                        removedItems += r.uuid()
+                        val count = r.u8()
+                        repeat(count) { removedItems += r.uuid() }
                     }
                     Msg.LogoutRequest -> {
                         send(
@@ -277,18 +316,13 @@ class StackedWearablesTest {
                 assertEquals(listOf(alpha1.id, alpha2.id), worn[WearableType.ALPHA]?.map { it.itemId })
 
                 waitUntil {
-                    sim.wearablesUpdates.size >= 5 &&
-                        sim.nowWearing.size >= 5 &&
+                    sim.nowWearing.size >= 5 &&
                         sim.linkedItems.count { it.first == cofId } == 4
                 }
 
-                // Latest AgentWearablesUpdate & AgentIsNowWearing must contain all 4 items sorted by WearableType.code (ALPHA=13, TATTOO=14)
-                val lastUpdate = sim.wearablesUpdates.last().wearables
-                assertEquals(
-                    listOf(alpha1.id, alpha2.id, tattoo1.id, tattoo2.id),
-                    lastUpdate.map { it.itemId },
-                )
-                val lastNowWearing = sim.nowWearing.last()
+                // Client must never send server-only AgentWearablesUpdate; AgentIsNowWearing must contain all 4 items sorted by WearableType.code (ALPHA=13, TATTOO=14)
+                assertTrue("Client must not send outbound AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                val lastNowWearing = sim.nowWearing.last().filter { it.first != Messages.NULL_UUID }
                 assertEquals(
                     listOf(
                         alpha1.id to WearableType.ALPHA.code,
@@ -468,16 +502,17 @@ class StackedWearablesTest {
                 assertEquals(listOf(shape.id), session.wornWearables.value[WearableType.SHAPE]?.map { it.itemId })
 
                 // Remove tattoo1 via takeOffWearableItem -> tattoo2 & tattoo3 remain.
-                val beforeUpdateCount = sim.wearablesUpdates.size
+                val beforeUpdateCount = sim.nowWearing.size
                 assertTrue(session.takeOffWearableItem(tattoo1.id))
                 assertEquals(listOf(tattoo2.id, tattoo3.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
                 waitUntil {
-                    sim.wearablesUpdates.size > beforeUpdateCount &&
+                    sim.nowWearing.size > beforeUpdateCount &&
                         session.inventory.value.items[cofId].orEmpty().size == 3
                 }
+                assertTrue("Client must not send outbound AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertEquals(
                     listOf(shape.id, tattoo2.id, tattoo3.id),
-                    sim.wearablesUpdates.last().wearables.map { it.itemId },
+                    sim.nowWearing.last().filter { it.first != Messages.NULL_UUID }.map { it.first },
                 )
                 assertEquals(
                     setOf(shape.id, tattoo2.id, tattoo3.id),
