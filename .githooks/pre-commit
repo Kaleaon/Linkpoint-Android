@@ -33,8 +33,14 @@ check_exec_file() {
 }
 
 check_exec_file "gradlew"
-check_exec_file ".githooks/pre-commit"
-check_exec_file "tools/ci/check_pinned_actions.sh"
+for hook_file in .githooks/*; do
+    [ -f "$hook_file" ] || continue
+    check_exec_file "$hook_file"
+done
+while IFS= read -r script_file; do
+    [ -z "$script_file" ] && continue
+    check_exec_file "$script_file"
+done < <(find tools -type f -name '*.sh' | sort)
 
 # 2. Enforce 40-character SHA pinning on all external GitHub Actions references.
 ./tools/ci/check_pinned_actions.sh
@@ -82,8 +88,9 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running unit tests, compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running Kotlin style check, unit tests, compilation, AAR metadata, and Android Lint guardrails..."
 ./gradlew \
+    spotlessCheck \
     :core:test \
     :app:testDebugUnitTest \
     :mockgrid:classes \
