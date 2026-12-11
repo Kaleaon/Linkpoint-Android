@@ -157,7 +157,10 @@ def main():
     env = {"OPENSIM_LOGIN_URL": f"http://127.0.0.1:{LOGIN_PORT}/", "OPENSIM_USER": USER, "OPENSIM_PASSWORD": PASSWORD, "OPENSIM_REGION": REGION, "OPENSIM_NEIGHBOUR": NEIGHBOUR, "OPENSIM_PROFILES": "1", "OPENSIM_HOME": "1", "OPENSIM_USER2": USER2, "OPENSIM_PASSWORD2": PASSWORD2}
     try:
         sim.boot(); sim.load_oar(gen, merge=True)
-        rc = 0 if a.no_tests else gradle(":core:test", *[x for t in (a.tests or ["*OpenSimLive*"]) for x in ("--tests", t)], "--rerun-tasks", "-i", env=env)  # prints LIVE lines
+        # Default to the three OpenSimLive* protocol suites; MaterialIdsOpenSimLiveTest is an
+        # experimental 0x80 UDP echo probe (OpenSim 0.9.3.0 r04ca1d9 does not echo 0x80 via
+        # ObjectExtraParams) and can still be run explicitly with --tests '*MaterialIdsOpenSimLiveTest*'.
+        rc = 0 if a.no_tests else gradle(":core:test", *[x for t in (a.tests or ["app.linkpoint.core.OpenSimLive*"]) for x in ("--tests", t)], "--rerun-tasks", "-i", env=env)  # prints LIVE lines
         big = a.oar
         if a.big and not big: big = download(BIG_OAR, os.path.join(CACHE, "OAR-Furniture_Vault(1X1).tgz"))
         if big and rc == 0:
