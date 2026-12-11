@@ -47,13 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -120,6 +124,7 @@ fun ObjectBuySheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val scope = rememberCoroutineScope()
@@ -182,7 +187,7 @@ fun ObjectBuySheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Sale type: ${props.saleTypeLabel} · ",
+                            text = stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                         )
@@ -202,7 +207,7 @@ fun ObjectBuySheet(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close purchase preview",
+                        contentDescription = stringResource(R.string.commerce_object_buy_close_preview),
                         tint = cs.onSurfaceVariant,
                     )
                 }
@@ -222,7 +227,7 @@ fun ObjectBuySheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Your balance: ",
+                        text = stringResource(R.string.commerce_object_buy_your_balance),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -235,7 +240,7 @@ fun ObjectBuySheet(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Remaining: ",
+                        text = stringResource(R.string.commerce_object_buy_remaining),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -255,10 +260,10 @@ fun ObjectBuySheet(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                val countLabel = when {
-                    contents == null -> "Contents (loading…)"
-                    contents.size == 1 -> "Contents (1 item)"
-                    else -> "Contents (${contents.size} items)"
+                val countLabel = if (contents == null) {
+                    stringResource(R.string.commerce_object_buy_contents_loading)
+                } else {
+                    pluralStringResource(R.plurals.commerce_object_buy_contents_count, contents.size, contents.size)
                 }
                 Text(
                     text = countLabel,
@@ -278,16 +283,16 @@ fun ObjectBuySheet(
                             LinkpointLoadingState(
                                 layout = LinkpointLoadingLayout.Inline,
                                 size = 18.dp,
-                                label = "Loading object contents…",
+                                label = stringResource(R.string.commerce_object_buy_loading_contents),
                             )
                         }
                     }
                     contents.isEmpty() -> {
                         Text(
                             text = if (props.saleType == 3) {
-                                "No contained items reported for this object."
+                                stringResource(R.string.commerce_object_buy_no_contained_items)
                             } else {
-                                "No extra items inside; purchases the object itself."
+                                stringResource(R.string.commerce_object_buy_no_extra_items)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
@@ -364,8 +369,14 @@ fun ObjectBuySheet(
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
+                    val deliveryFolderName = props.name.ifBlank { displayName }
+                        .ifBlank { stringResource(R.string.commerce_object_buy_purchased_contents_folder) }
                     Text(
-                        text = ObjectBuySheetLogic.deliverySummary(props.saleType, props.name.ifBlank { displayName }),
+                        text = when (props.saleType) {
+                            1 -> stringResource(R.string.commerce_object_buy_delivery_original)
+                            3 -> stringResource(R.string.commerce_object_buy_delivery_contents, deliveryFolderName)
+                            else -> stringResource(R.string.commerce_object_buy_delivery_received_items)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -383,7 +394,11 @@ fun ObjectBuySheet(
                             .testTag("object_buy_insufficient_balance"),
                     ) {
                         Text(
-                            text = "Insufficient balance: you need $priceFormatted but have $balanceFormatted.",
+                            text = stringResource(
+                                R.string.commerce_object_buy_insufficient_balance,
+                                priceFormatted,
+                                balanceFormatted,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onErrorContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -419,7 +434,7 @@ fun ObjectBuySheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("object_buy_cancel"),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.commerce_object_buy_cancel))
                 }
                 Button(
                     onClick = {
@@ -438,23 +453,33 @@ fun ObjectBuySheet(
                                     )
                                 ) {
                                     is BuyObjectResult.Sent -> {
-                                        onPurchased("Purchased ${props.name.ifBlank { displayName }} ($priceFormatted)")
+                                        onPurchased(
+                                            context.getString(
+                                                R.string.commerce_object_buy_purchased,
+                                                props.name.ifBlank { displayName },
+                                                priceFormatted,
+                                            ),
+                                        )
                                         onDismiss()
                                     }
                                     is BuyObjectResult.InsufficientBalance -> {
-                                        feedbackError = "Insufficient balance (have L$${result.balance}, need L$${result.price})."
+                                        feedbackError = context.getString(
+                                            R.string.commerce_object_buy_insufficient_balance_short,
+                                            result.balance,
+                                            result.price,
+                                        )
                                     }
                                     is BuyObjectResult.InvalidSale -> {
                                         feedbackError = result.reason
                                     }
                                     BuyObjectResult.Disconnected -> {
-                                        feedbackError = "Not connected to simulator."
+                                        feedbackError = context.getString(R.string.commerce_object_buy_disconnected)
                                     }
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                feedbackError = e.message ?: "Purchase failed."
+                                feedbackError = e.message ?: context.getString(R.string.commerce_object_buy_failed)
                             } finally {
                                 submitting = false
                             }
@@ -470,7 +495,13 @@ fun ObjectBuySheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("object_buy_confirm"),
                 ) {
-                    Text(if (submitting) "Processing…" else "Confirm Buy $priceFormatted")
+                    Text(
+                        if (submitting) {
+                            stringResource(R.string.commerce_object_buy_processing)
+                        } else {
+                            stringResource(R.string.commerce_object_buy_confirm, priceFormatted)
+                        },
+                    )
                 }
             }
         }
