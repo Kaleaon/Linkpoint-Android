@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -108,7 +109,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     onValueChange = { query = it; statusMessage = null },
                     label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("grid_search_input"),
+                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
                 )
                 Button(
                     onClick = {
@@ -591,6 +592,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         Button(
                             onClick = {
                                 host.session.startGroupSession(profile.groupId)
+                                host.groupTarget.value = profile.groupId to profile.name
                                 statusIsError = false
                                 statusMessage = "Group chat started for ${profile.name}"
                                 selectedGroup = null

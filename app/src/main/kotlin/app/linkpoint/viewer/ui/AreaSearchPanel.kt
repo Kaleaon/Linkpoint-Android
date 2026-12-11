@@ -77,6 +77,7 @@ fun AreaSearchPanel(
     val knownNames by session.knownNames.collectAsState()
     val isSeated by session.isSeated.collectAsState()
     var resolvingCount by remember { mutableIntStateOf(0) }
+    var sitStandStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
 
     // Prefetch missing object names so rows resolve from placeholders to real names.
@@ -218,6 +219,15 @@ fun AreaSearchPanel(
             )
         }
 
+        sitStandStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
         if (results.isEmpty()) {
             Text(
                 text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
@@ -260,9 +270,15 @@ fun AreaSearchPanel(
                         },
                         isSeated = isSeated,
                         onSit = {
-                            item.fullId?.let { session.sitOn(it) }
+                            item.fullId?.let { id ->
+                                val ok = session.sitOn(id)
+                                sitStandStatus = if (ok) null else "Sit blocked by RLVa"
+                            }
                         },
-                        onStand = { session.standUp() },
+                        onStand = {
+                            val ok = session.standUp()
+                            sitStandStatus = if (ok) null else "Stand blocked by RLVa"
+                        },
                         onInspect = {
                             session.scene.get(item.localId)?.let { obj ->
                                 detailsHit = PickHit(

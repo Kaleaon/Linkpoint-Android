@@ -106,11 +106,15 @@ data class BugReportEndpointPayload(
  */
 object BugReportSanitizer {
     private const val SECRET_KEYS =
-        """[A-Za-z0-9_.\-]*(?:password|passwd|pwd|passphrase|token|secret|api_?key|access_?key|private_?key|signing_?key|session_?id|circuit_?code|seed_?capability|cap_?url|mfa_?hash)|pass|authorization|bearer|cookie|set-cookie|id0"""
+        """[A-Za-z0-9_.\-]*(?:password|passwd|pwd|passphrase|token|secret|api_?key|access_?key|private_?key|signing_?key|session_?id|viewer_?session|circuit_?code|seed_?capability|cap_?url|mfa_?hash|channel_?credentials|credentials?)|pass|authorization|bearer|cookie|set-cookie|id0"""
 
-    /** Second Life & OpenSimulator capability URLs (`/cap/<token>`, `/caps/<token>`, `/CAPS/<token>`). */
+    /**
+     * Second Life & OpenSimulator capability URLs:
+     * - `/cap/<token>`, `/caps/<token>`, `/CAPS/<token>` (including percent-encoded slashes/letters)
+     * - AISv3 inventory capability URLs (`/agent/<uuid>`, `/category/<uuid>`)
+     */
     private val capabilityUrlRegex = Regex(
-        pattern = """(?i)https?://[^\s"'<>)\],;]+/(?:caps|cap)(?:/[^\s"'<>)\],;]*)?(?=[?#\s"'<>)\],;]|$)""",
+        pattern = """(?i)https?(?:://|%3a%2f%2f)[^\s"'<>)\],;?&]+(?:/|%2f)(?:(?:c|%63|%43)(?:a|%61|%41)(?:p|%70|%50)(?:s|%73|%53)?|(?:agent|category)(?:/|%2f)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:(?:/|%2f)[^\s"'<>)\],;?&]*)?(?=[?#\s"'<>)\],;&]|$)""",
     )
 
     /** Sensitive URL query parameters (`?token=...`, `&session_id=...`, `&password=...`, etc.). */
@@ -118,14 +122,24 @@ object BugReportSanitizer {
         pattern = """(?i)([?&](?:$SECRET_KEYS)=)(?!\[REDACTED)[^&\s"'<>)\],;]+""",
     )
 
-    /** XML-RPC / LLSD secret elements (`<name>passwd</name><value><string>...</string></value>` or `<key>session_id</key><uuid>...</uuid>`). */
+    /** XML-RPC / LLSD secret elements (`<name>passwd</name><value><string>...</string></value>`, `<key>session_id</key><uuid>...</uuid>`, or CDATA payloads). */
     private val xmlLlsdSecretRegex = Regex(
-        pattern = """(?is)(<(?:name|key)>\s*(?:$SECRET_KEYS)\s*</(?:name|key)>\s*(?:<value>\s*)?<(?:string|uuid|uri|binary)>)(?!\[REDACTED)[^<]*(</(?:string|uuid|uri|binary)>)""",
+        pattern = """(?is)(<(?:name|key)>\s*(?:$SECRET_KEYS)\s*</(?:name|key)>\s*(?:<value>\s*)?<(?:string|uuid|uri|binary)>)\s*(?!\[REDACTED)(?:<!\[CDATA\[.*?\]\]>|[^<]*)\s*(</(?:string|uuid|uri|binary)>)""",
+    )
+
+    /** XML-RPC bare `<value>...</value>` text or CDATA secret elements without a `<string>` child tag. */
+    private val xmlLlsdBareValueSecretRegex = Regex(
+        pattern = """(?is)(<(?:name|key)>\s*(?:$SECRET_KEYS)\s*</(?:name|key)>\s*<value>)\s*(?!\[REDACTED)(?:<!\[CDATA\[.*?\]\]>|[^<]+?)\s*(</value>)""",
     )
 
     /** Unquoted or JSON/quoted key-value secret assignments (`password=foo`, `"sessionId": "bar"`). */
     private val secretParamRegex = Regex(
         pattern = """(?i)(?:(["'])($SECRET_KEYS)\1|\b($SECRET_KEYS)\b)\s*[:=]\s*(?!\[REDACTED|"\[REDACTED|'\[REDACTED)("[^"]*"|'[^']*'|[^\s,;&}<>)\]]+)""",
+    )
+
+    /** Standalone Second Life XML-RPC `$1$<32-hex>` MD5 password digests. */
+    private val md5PasswdHashRegex = Regex(
+        pattern = """(?i)(?<![A-Za-z0-9_])\$1\$[0-9a-f]{32}(?![0-9a-f])""",
     )
     private val standaloneTokenRegex = Regex(
         """\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_\-]{30,}|xox[baprs]-[A-Za-z0-9\-]{10,}|sk-[A-Za-z0-9]{20,})\b""",
@@ -146,6 +160,7 @@ object BugReportSanitizer {
         out = capabilityUrlRegex.replace(out, "[REDACTED_CAP_URL]")
         out = urlQuerySecretRegex.replace(out, "$1[REDACTED]")
         out = xmlLlsdSecretRegex.replace(out, "$1[REDACTED]$2")
+        out = xmlLlsdBareValueSecretRegex.replace(out, "$1[REDACTED]$2")
         out = secretParamRegex.replace(out) { m ->
             val quote = m.groupValues[1]
             val keyName = m.groupValues[2].ifEmpty { m.groupValues[3] }.ifEmpty { "secret" }
@@ -155,6 +170,7 @@ object BugReportSanitizer {
                 "$keyName=[REDACTED]"
             }
         }
+        out = md5PasswdHashRegex.replace(out, "[REDACTED]")
         out = bearerBasicRegex.replace(out) { m -> "${m.groupValues[1]} [REDACTED]" }
         out = standaloneTokenRegex.replace(out, "[REDACTED_TOKEN]")
         out = emailRegex.replace(out, "[REDACTED_EMAIL]")
