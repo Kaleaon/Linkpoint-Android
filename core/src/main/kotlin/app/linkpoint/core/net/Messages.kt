@@ -30,6 +30,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
@@ -134,6 +135,23 @@ sealed class Incoming {
         val sessionId: UUID,
         val serialNum: Long,
         val wearables: List<WornWearable>,
+    ) : Incoming()
+    /** RebakeAvatarTextures (Low 87): simulator request to rebake a specific baked texture UUID on legacy grids. */
+    data class RebakeAvatarTextures(
+        val textureId: UUID,
+    ) : Incoming()
+    /** Single cached bake slot returned in `AgentCachedTextureResponse` (Low 385). */
+    data class CachedTextureEntry(
+        val textureIndex: Int,
+        val textureId: UUID,
+        val hostName: String = "",
+    )
+    /** AgentCachedTextureResponse (Low 385): simulator reply mapping bake indices to cached texture UUIDs. */
+    data class AgentCachedTextureResponse(
+        val agentId: UUID,
+        val sessionId: UUID,
+        val serialNum: Int,
+        val wearables: List<CachedTextureEntry>,
     ) : Incoming()
     data class AgentMovementComplete(val position: FloatArray, val lookAt: FloatArray, val regionHandle: Long) : Incoming()
     data class OnlineStatus(val ids: List<UUID>, val online: Boolean) : Incoming()
@@ -1679,22 +1697,35 @@ object Messages {
         agentId: UUID,
         sessionId: UUID,
         serialNum: Long,
-        size: Vec3 = Vec3(0.45f, 0.6f, 1.75f),
+        size: Vec3? = null,
         visualParams: ByteArray,
         textureEntry: ByteArray = ByteArray(0),
+        wearableData: List<Pair<Int, UUID>> = emptyList(),
     ): Outgoing {
+        val resolvedSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
             .u32(serialNum)
-            .vec3(size.x, size.y, size.z)
-            .u8(0) // WearableData
-            .bin2(textureEntry)
+            .vec3(resolvedSize.x, resolvedSize.y, resolvedSize.z)
+            .u8(wearableList.size)
+        for ((textureIndex, cacheId) in wearableList) {
+            w.uuid(cacheId).u8(textureIndex and 0xFF)
+        }
+        w.bin2(textureEntry)
             .u8(count)
         for (i in 0 until count) {
             w.u8(visualParams[i].toInt() and 0xFF)
         }
         return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true)
     }
+
+    /** `RebakeAvatarTextures` (Low 87, Trusted, Unencoded): server-to-client request to rebake a texture UUID (also used in tests). */
+    fun rebakeAvatarTextures(textureId: UUID): Outgoing = Outgoing(
+        Msg.RebakeAvatarTextures,
+        WireWriter().uuid(textureId).toByteArray(),
+        true,
+    )
 
     fun agentIsNowWearing(
         agentId: UUID,
@@ -1787,6 +1818,23 @@ object Messages {
             w.uuid(textureId).u8(wearableIdx and 0xFF)
         }
         return Outgoing(Msg.AgentCachedTexture, w.toByteArray(), true)
+    }
+
+    /** `AgentCachedTextureResponse` (Low 385, Trusted, Zerocoded): server-to-client reply with cached bake UUIDs (also used in tests). */
+    fun agentCachedTextureResponse(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Int,
+        wearables: List<Incoming.CachedTextureEntry>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId).s32(serialNum).u8(list.size)
+        for (entry in list) {
+            w.uuid(entry.textureId)
+                .u8(entry.textureIndex and 0xFF)
+                .str1(entry.hostName.take(254))
+        }
+        return Outgoing(Msg.AgentCachedTextureResponse, w.toByteArray(), true)
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions ----
@@ -3076,6 +3124,24 @@ object Messages {
                     }
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
+            }
+            Msg.RebakeAvatarTextures -> {
+                Incoming.RebakeAvatarTextures(textureId = r.uuid())
+            }
+            Msg.AgentCachedTextureResponse -> {
+                val aid = r.uuid()
+                val sid = r.uuid()
+                val serial = r.s32()
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val entries = ArrayList<Incoming.CachedTextureEntry>(count)
+                for (i in 0 until count) {
+                    if (r.remaining < 18) break
+                    val textureId = r.uuid()
+                    val textureIndex = r.u8()
+                    val hostName = r.str1()
+                    entries.add(Incoming.CachedTextureEntry(textureIndex = textureIndex, textureId = textureId, hostName = hostName))
+                }
+                Incoming.AgentCachedTextureResponse(aid, sid, serial, entries)
             }
             Msg.AlertMessage -> {
                 val message = r.str1()
