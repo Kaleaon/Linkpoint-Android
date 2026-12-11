@@ -52,14 +52,15 @@ fun CrtScanlineOverlay(
 ) {
     if (!enabled) return
     val cs = MaterialTheme.colorScheme
-    val isLight = LocalLinkpoint.current.isLight
+    val lp = LocalLinkpoint.current
+    val isLight = lp.isLight
     val lineColor = if (isLight) {
         cs.primary.copy(alpha = 0.045f)
     } else {
-        Color.Black.copy(alpha = 0.14f)
+        lp.overlayScrim.copy(alpha = 0.14f)
     }
     val glowColor = cs.primary.copy(alpha = if (isLight) 0.03f else 0.045f)
-    val vignetteEdge = if (isLight) cs.onSurface.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.22f)
+    val vignetteEdge = if (isLight) cs.onSurface.copy(alpha = 0.06f) else lp.overlayScrim.copy(alpha = 0.22f)
 
     Canvas(
         modifier = modifier
