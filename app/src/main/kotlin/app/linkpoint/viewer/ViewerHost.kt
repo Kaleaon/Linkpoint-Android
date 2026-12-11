@@ -870,6 +870,7 @@ class ViewerHost(
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
                     pendingWebLinkModal.value = null
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
@@ -887,8 +888,8 @@ class ViewerHost(
                 }
             }
         }
-        // Clear any minimap waypoint beacon whenever session autopilot returns to Idle
-        // (arrival, manual override, teleport, or disconnect teardown).
+        // Clear any floating Mini-Map waypoint beacon whenever session autopilot returns to Idle
+        // (arrival, manual movement, sit, teleport, disconnect, or /stop).
         scope.launch {
             session.autoPilot.collect { ap ->
                 if (ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null) {

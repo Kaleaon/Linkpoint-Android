@@ -4,6 +4,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -283,8 +286,16 @@ data class EyeViewportMapping(
  * - Dual-eye stereo left/right poses for OpenXR preparation
  */
 class CameraRig {
+    private val _yawFlow = MutableStateFlow(0f)
+    /** Reactive stream of the current camera [yaw] in radians for HUD overlays. */
+    val yawFlow: StateFlow<Float> = _yawFlow.asStateFlow()
+
     var mode: CameraMode = CameraMode.ORBIT
     var yaw: Float = 0f
+        set(value) {
+            field = value
+            _yawFlow.value = value
+        }
     var pitch: Float = DEFAULT_PITCH
     var distance: Float = DEFAULT_DISTANCE
     var fovDegrees: Float = 60f
