@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +14,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,6 +55,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +83,16 @@ enum class SliderValueUnit {
     MULTIPLIER,
     INTEGER,
 }
+
+/**
+ * Contrast-verified container, icon, and border colors for [MasterAudioMuteButton].
+ */
+data class MasterAudioMuteColors(
+    val containerColor: Color,
+    val effectiveBackground: Color,
+    val iconTint: Color,
+    val borderColor: Color,
+)
 
 /**
  * Contrast-verified foreground, icon, and border colors for a teleport milestone card.
@@ -263,6 +282,66 @@ object AccessibleControlsDefaults {
     fun chatAuthorshipPrefix(entry: ChatEntry): String =
         if (entry.outgoing) "You" else "Incoming"
 
+    const val MASTER_AUDIO_MUTE_LABEL: String = "Mute all audio"
+
+    fun masterAudioMuteStateDescription(muted: Boolean): String =
+        if (muted) "Muted" else "Unmuted"
+
+    fun buildMasterAudioMuteSemantics(muted: Boolean): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = MASTER_AUDIO_MUTE_LABEL
+        stateDescription = masterAudioMuteStateDescription(muted)
+        role = Role.Switch
+    }
+
+    /**
+     * Resolves contrast-safe container, icon, and border colors for [MasterAudioMuteButton]
+     * across all Linkpoint palettes and layout packs with zero hardcoded colors.
+     */
+    fun resolveMasterAudioMuteColors(
+        muted: Boolean,
+        surface: Color,
+        surfaceContainer: Color,
+        primary: Color,
+        primaryContainer: Color,
+        onPrimaryContainer: Color,
+        onSurfaceVariant: Color,
+        error: Color,
+        outlineVariant: Color,
+        tonalFloating: Boolean = false,
+    ): MasterAudioMuteColors {
+        val rawContainer = when {
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = 0.88f)
+            !muted -> primaryContainer.copy(alpha = 0.25f)
+            tonalFloating -> surface.copy(alpha = 0.82f)
+            else -> surfaceContainer
+        }
+        val effectiveBg = if (rawContainer.alpha < 0.999f) {
+            ColorContrast.blend(surface, rawContainer.copy(alpha = 1f), rawContainer.alpha)
+        } else {
+            rawContainer
+        }
+        val rawIcon = if (muted) error else primary
+        val rawBorder = if (muted) outlineVariant else primary
+
+        val safeIcon = ColorContrast.ensureMinContrast(
+            fg = rawIcon,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawBorder,
+            bg1 = surface,
+            bg2 = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        return MasterAudioMuteColors(
+            containerColor = rawContainer,
+            effectiveBackground = effectiveBg,
+            iconTint = safeIcon,
+            borderColor = safeBorder,
+        )
+    }
+
     fun formatChatSenderHeader(entry: ChatEntry): String {
         val prefix = chatAuthorshipPrefix(entry)
         val sender = entry.fromName.trim()
@@ -416,6 +495,68 @@ fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = c
     onFocusChanged { focusState ->
         isFieldFocused = focusState.isFocused
         worldInput.textInputFocused = focusState.isFocused
+    }
+}
+
+/**
+ * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute all audio"`,
+ * `"Muted"` / `"Unmuted"` `stateDescription`) used on `LoginScreen`, all `NavChrome` top bars,
+ * and `WorldScreen` Zen mode (WCAG 2.2 SC 1.4.2 / Technique G170 / SC 4.1.2).
+ */
+@Composable
+fun MasterAudioMuteButton(
+    muted: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    tonalFloating: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+        muted = muted,
+        surface = cs.surface,
+        surfaceContainer = cs.surfaceContainerHigh,
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        onPrimaryContainer = cs.onPrimaryContainer,
+        onSurfaceVariant = cs.onSurfaceVariant,
+        error = cs.error,
+        outlineVariant = cs.outlineVariant,
+        tonalFloating = tonalFloating,
+    )
+    val shape = if (tonalFloating) CircleShape else RoundedCornerShape(14.dp)
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            )
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .background(colors.containerColor, shape)
+            .border(BorderStroke(1.dp, colors.borderColor), shape)
+            .toggleable(
+                value = muted,
+                role = Role.Switch,
+                onValueChange = { nextMuted ->
+                    LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
+                    onToggle()
+                },
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL
+                stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            contentDescription = null,
+            tint = colors.iconTint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
