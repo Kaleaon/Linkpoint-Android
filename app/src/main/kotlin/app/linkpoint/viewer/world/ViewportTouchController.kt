@@ -71,17 +71,8 @@ class ViewportTouchController(
             MotionEvent.ACTION_POINTER_UP -> {
                 syncOwnedPointerCoords(e)
                 val idx = e.actionIndex
-                val pid = e.getPointerId(idx)
-                val x = e.getX(idx)
-                val y = e.getY(idx)
-                val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
-                if (handlePointerUp(pid, x, y, upTimeMs)) {
-                    worldSv?.recordTapPosition(x, y)
+                finishPointerUp(v, e.getPointerId(idx), e.getX(idx), e.getY(idx), e.eventTime) {
                     v.performClick()
-                    if (worldSv == null) {
-                        onFallbackTap(v, x, y)
-                    }
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -89,17 +80,8 @@ class ViewportTouchController(
             }
             MotionEvent.ACTION_UP -> {
                 val idx = e.actionIndex
-                val pid = e.getPointerId(idx)
-                val x = e.getX(idx)
-                val y = e.getY(idx)
-                val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
-                if (handlePointerUp(pid, x, y, upTimeMs)) {
-                    worldSv?.recordTapPosition(x, y)
+                finishPointerUp(v, e.getPointerId(idx), e.getX(idx), e.getY(idx), e.eventTime) {
                     v.performClick()
-                    if (worldSv == null) {
-                        onFallbackTap(v, x, y)
-                    }
                 }
             }
         }
@@ -187,6 +169,32 @@ class ViewportTouchController(
                 tapDetector.updateOwnedPointer(pid, e.getX(idx), e.getY(idx))
             }
         }
+    }
+
+    /**
+     * Complete a pointer-up event against [v], invoking [View.performClick] (via [invokePerformClick])
+     * iff [tapDetector] recognizes a single-finger tap.
+     */
+    internal fun finishPointerUp(
+        v: View,
+        pointerId: Int,
+        x: Float,
+        y: Float,
+        eventTimeMs: Long,
+        invokePerformClick: () -> Unit = { v.performClick() },
+    ): Boolean {
+        val worldSv = v as? WorldSurfaceView
+        val touchExploration = worldSv?.isTouchExplorationEnabled() == true
+        val upTimeMs = if (touchExploration) lastDownTimeMs else eventTimeMs
+        if (!handlePointerUp(pointerId, x, y, upTimeMs)) {
+            return false
+        }
+        worldSv?.recordTapPosition(x, y)
+        invokePerformClick()
+        if (worldSv == null) {
+            onFallbackTap(v, x, y)
+        }
+        return true
     }
 
     companion object {
