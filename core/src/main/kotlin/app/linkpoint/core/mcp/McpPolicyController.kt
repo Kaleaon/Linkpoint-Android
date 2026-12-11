@@ -331,9 +331,9 @@ class McpPolicyController(
     private fun summarizeArguments(args: JsonObject): String {
         if (args.isEmpty()) return "(no arguments)"
         return args.entries.joinToString(", ") { (k, v) ->
-            // Redact password fields from audit logs
+            // Redact password/token fields from audit logs ([REDACTED] is the house form, cf. BugReportModels sanitizer)
             val valueStr = if (k.contains("password", ignoreCase = true) || k.contains("token", ignoreCase = true)) {
-                "***"
+                "[REDACTED]"
             } else {
                 v.toString().take(48)
             }

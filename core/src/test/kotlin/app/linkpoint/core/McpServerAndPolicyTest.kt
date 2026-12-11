@@ -433,7 +433,7 @@ class McpServerAndPolicyTest {
             )
             val entry = policy.auditLog.value.first { it.action == "manage_session" }
             assertFalse("Password leaked in audit log!", entry.summary.contains("SuperSecretPassword123"))
-            assertTrue(entry.summary.contains("password=***"))
+            assertTrue(entry.summary.contains("password=[REDACTED]"))
         }
 
         // Verify McpExecutionResult image attachment serializes as MCP image content block
