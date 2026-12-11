@@ -378,6 +378,7 @@ fun dispatchChatOrSlashCommand(
         host.session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget = { host.focusCameraTarget.value = it },
+    onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) },
 )
 
 internal fun dispatchChatOrSlashCommand(
@@ -389,6 +390,7 @@ internal fun dispatchChatOrSlashCommand(
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget: (Vec3) -> Unit = {},
+    onStopAutoPilot: (reason: String) -> Unit = { reason -> session.stopAutoPilot(reason) },
 ): Boolean = dispatchChatOrSlashCommandResult(
     session = session,
     raw = raw,
@@ -396,6 +398,7 @@ internal fun dispatchChatOrSlashCommand(
     scope = scope,
     onSendChat = onSendChat,
     onFocusCameraTarget = onFocusCameraTarget,
+    onStopAutoPilot = onStopAutoPilot,
 ).clearInput
 
 internal fun dispatchChatOrSlashCommandResult(
@@ -407,6 +410,7 @@ internal fun dispatchChatOrSlashCommandResult(
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget: (Vec3) -> Unit = {},
+    onStopAutoPilot: (reason: String) -> Unit = { reason -> session.stopAutoPilot(reason) },
 ): SlashCommandDispatchResult {
     val action = parseViewerSlashCommand(raw, range) ?: return SlashCommandDispatchResult.Ignored
     if (session.state.value != ConnectionState.CONNECTED) return SlashCommandDispatchResult.Ignored
@@ -471,8 +475,7 @@ internal fun dispatchChatOrSlashCommandResult(
                     if (label != null) "Landmark \"$label\" created" else "Landmark created",
                 )
             }
-            SlashCommandAction.StopAutoPilot -> {
-                session.stopAutoPilot("Auto-Pilot stopped")
+            SlashCommandAction.StopAutoPilot -> onStopAutoPilot("Auto-Pilot stopped").let {
                 SlashCommandDispatchResult.Status("Auto-Pilot stopped")
             }
             is SlashCommandAction.FollowResident -> {

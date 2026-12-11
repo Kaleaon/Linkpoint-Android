@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
@@ -154,6 +153,10 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
+    var editingNotecardItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingNotecardLoading by remember { mutableStateOf(false) }
+    var editingNotecardError by remember { mutableStateOf<String?>(null) }
+    var editingNotecardReloadNonce by remember { mutableIntStateOf(0) }
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
@@ -267,6 +270,24 @@ fun InventoryScreen(host: ViewerHost) {
             notecardError = e.message ?: "Could not load notecard."
         } finally {
             notecardLoading = false
+        }
+    }
+
+    // Fetch existing notecard text before opening the editor so failures never overwrite with blank text.
+    LaunchedEffect(editingNotecardItem?.id, editingNotecardReloadNonce) {
+        val card = editingNotecardItem ?: return@LaunchedEffect
+        editingNotecardLoading = true
+        editingNotecardError = null
+        try {
+            val existing = host.session.fetchNotecardText(card)
+            editingNotecardItem = null
+            notecardEditorMode = NotecardEditMode.Edit(card, existing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            editingNotecardLoading = false
         }
     }
 
@@ -677,10 +698,9 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onEditNotecard = { item ->
                 activeSheetTarget = null
-                uiScope.launch {
-                    val existing = runCatching { host.session.fetchNotecardText(item) }.getOrDefault("")
-                    notecardEditorMode = NotecardEditMode.Edit(item, existing)
-                }
+                editingNotecardReloadNonce = 0
+                editingNotecardError = null
+                editingNotecardItem = item
             },
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
@@ -1327,6 +1347,83 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Loading / Error gate before opening NotecardEditorDialog for existing notecards
+    editingNotecardItem?.let { card ->
+        AlertDialog(
+            onDismissRequest = {
+                editingNotecardItem = null
+                editingNotecardError = null
+            },
+            modifier = Modifier.testTag("inventory_notecard_edit_load_modal"),
+            icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+            title = {
+                Text(
+                    text = card.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 100.dp, max = 260.dp),
+                ) {
+                    when {
+                        editingNotecardLoading -> {
+                            LinkpointLoadingState(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                layout = LinkpointLoadingLayout.Block,
+                                label = "Loading notecard…",
+                            )
+                        }
+                        editingNotecardError != null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("inventory_notecard_edit_load_error"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = editingNotecardError!!,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (editingNotecardError != null && !editingNotecardLoading) {
+                    ThemedButton(
+                        onClick = { editingNotecardReloadNonce++ },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_notecard_edit_retry"),
+                    ) {
+                        Text(stringResource(R.string.action_retry))
+                    }
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = {
+                        editingNotecardItem = null
+                        editingNotecardError = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.social_info_close))
+                }
+            },
+        )
+    }
+
     // Create / Edit Notecard Modal
     notecardEditorMode?.let { mode ->
         NotecardEditorDialog(
@@ -1726,19 +1823,6 @@ private fun InventoryActionBottomSheet(
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
-                        if (wt != null && !wt.isBodyPart) {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                                modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        host.session.wearItem(item)
-                                    }
-                                    .testTag("inventory_sheet_add_layer"),
-                            )
-                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(

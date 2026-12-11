@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 
 /**
  * Pure, JVM-testable announcement formatting helpers for MCP HUD overlays and approval cards
