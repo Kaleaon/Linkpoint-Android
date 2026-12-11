@@ -14,6 +14,8 @@ import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
@@ -275,6 +277,20 @@ sealed class Incoming {
     data class EstateCovenantReply(val info: EstateCovenantInfo) : Incoming()
     data class TerminateFriendship(val agentId: UUID, val exFriendId: UUID) : Incoming()
     data class ChangeUserRights(val agentId: UUID, val rights: List<Pair<UUID, Int>>) : Incoming()
+    /** UpdateCreateInventoryItem (Low 267): live simulator inventory item creation or update. */
+    data class UpdateCreateInventoryItem(
+        val agentId: UUID,
+        val simApproved: Boolean,
+        val transactionId: UUID,
+        val items: List<InventoryItem>,
+    ) : Incoming()
+    /** BulkUpdateInventory (Low 281): live simulator bulk delivery of folders and/or items. */
+    data class BulkUpdateInventory(
+        val agentId: UUID,
+        val transactionId: UUID,
+        val folders: List<InventoryFolder>,
+        val items: List<InventoryItem>,
+    ) : Incoming()
     data class Unhandled(val id: Int) : Incoming()
 }
 
@@ -792,48 +808,90 @@ object Messages {
         name: String,
         description: String = "",
         groupId: UUID = NULL_UUID,
-    ): Outgoing = Outgoing(
-        Msg.RezObject,
-        agentData(agentId, sessionId)
-            .uuid(groupId)
-            // RezData
-            .uuid(NULL_UUID) // FromTaskID
-            .u8(1) // BypassRaycast
-            .vec3(rayStart.x, rayStart.y, rayStart.z)
-            .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
-            .uuid(NULL_UUID) // RayTargetID
-            .u8(0) // RayEndIsIntersection
-            .u8(1) // RezSelected
-            .u8(0) // RemoveItem
-            .u32(0) // ItemFlags
-            .u32(0) // GroupMask
-            .u32(0) // EveryoneMask
-            .u32(0) // NextOwnerMask
-            // InventoryData
-            .uuid(itemId)
-            .uuid(folderId)
-            .uuid(agentId) // CreatorID
-            .uuid(agentId) // OwnerID
-            .uuid(groupId) // GroupID
-            .u32(0x7FFFFFFFL) // BaseMask
-            .u32(0x7FFFFFFFL) // OwnerMask
-            .u32(0) // GroupMask
-            .u32(0) // EveryoneMask
-            .u32(0x7FFFFFFFL) // NextOwnerMask
-            .bool(false) // GroupOwned
-            .uuid(assetId) // TransactionID
-            .u8(assetType) // Type
-            .u8(invType) // InvType
-            .u32(0) // Flags
-            .u8(0) // SaleType
-            .s32(0) // SalePrice
-            .str1(name.take(254))
-            .str1(description.take(254))
-            .s32(0) // CreationDate
-            .u32(0) // CRC
-            .toByteArray(),
-        true,
-    )
+        creatorId: UUID = agentId,
+        ownerId: UUID = agentId,
+        lastOwnerId: UUID = NULL_UUID,
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x7FFFFFFFL,
+        groupOwned: Boolean = false,
+        flags: Int = 0,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        creationDate: Int = 0,
+        crc32: Long = 0L,
+    ): Outgoing {
+        val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
+        val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
+        val effectiveCrc = if (crc32 != 0L) {
+            crc32 and 0xFFFFFFFFL
+        } else {
+            InventoryItem.computeCrc32(
+                itemId = itemId,
+                parentId = folderId,
+                creatorId = effectiveCreatorId,
+                ownerId = effectiveOwnerId,
+                lastOwnerId = lastOwnerId,
+                groupId = groupId,
+                baseMask = baseMask,
+                ownerMask = ownerMask,
+                everyoneMask = everyoneMask,
+                groupMask = groupMask,
+                nextOwnerMask = nextOwnerMask,
+                assetId = assetId,
+                assetType = assetType,
+                invType = invType,
+                flags = flags,
+                salePrice = salePrice,
+                saleType = saleType,
+                creationDate = creationDate,
+            )
+        }
+        return Outgoing(
+            Msg.RezObject,
+            agentData(agentId, sessionId)
+                .uuid(groupId)
+                // RezData
+                .uuid(NULL_UUID) // FromTaskID
+                .u8(1) // BypassRaycast
+                .vec3(rayStart.x, rayStart.y, rayStart.z)
+                .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
+                .uuid(NULL_UUID) // RayTargetID
+                .u8(0) // RayEndIsIntersection
+                .u8(1) // RezSelected
+                .u8(0) // RemoveItem
+                .u32(flags.toLong() and 0xFFFFFFFFL) // ItemFlags
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                // InventoryData
+                .uuid(itemId)
+                .uuid(folderId)
+                .uuid(effectiveCreatorId) // CreatorID
+                .uuid(effectiveOwnerId) // OwnerID
+                .uuid(groupId) // GroupID
+                .u32(baseMask and 0xFFFFFFFFL) // BaseMask
+                .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .bool(groupOwned) // GroupOwned
+                .uuid(assetId) // TransactionID
+                .u8(assetType and 0xFF) // Type
+                .u8(invType and 0xFF) // InvType
+                .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
+                .u8(saleType and 0xFF) // SaleType
+                .s32(salePrice) // SalePrice
+                .str1(name.take(254))
+                .str1(description.take(254))
+                .s32(creationDate) // CreationDate
+                .u32(effectiveCrc) // CRC
+                .toByteArray(),
+            true,
+        )
+    }
 
     /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 189). */
     fun scriptAnswerYes(
@@ -2431,6 +2489,137 @@ object Messages {
                 serial = r.s16(),
                 filename = r.str1(),
             )
+            Msg.UpdateCreateInventoryItem -> {
+                val agentId = r.uuid()
+                val simApproved = r.bool()
+                val transactionId = r.uuid()
+                val count = r.u8()
+                val items = List(count) {
+                    val itemId = r.uuid()
+                    val folderId = r.uuid()
+                    r.u32() // CallbackID
+                    val creatorId = r.uuid()
+                    val ownerId = r.uuid()
+                    val groupId = r.uuid()
+                    val baseMask = r.u32()
+                    val ownerMask = r.u32()
+                    val groupMask = r.u32()
+                    val everyoneMask = r.u32()
+                    val nextOwnerMask = r.u32()
+                    val groupOwned = r.bool()
+                    val assetId = r.uuid().takeIf { it != NULL_UUID }
+                    val assetType = r.s8()
+                    val invType = r.s8()
+                    val flags = r.u32().toInt()
+                    val saleType = r.u8()
+                    val salePrice = r.s32()
+                    val name = r.str1()
+                    val description = r.str1()
+                    val creationDate = r.s32()
+                    val crc = r.u32()
+                    InventoryItem(
+                        id = itemId,
+                        parentId = folderId,
+                        name = name,
+                        assetType = assetType,
+                        invType = invType,
+                        description = description,
+                        assetId = assetId,
+                        flags = flags,
+                        creatorId = creatorId,
+                        ownerId = ownerId,
+                        groupId = groupId,
+                        groupOwned = groupOwned,
+                        baseMask = baseMask,
+                        ownerMask = ownerMask,
+                        groupMask = groupMask,
+                        everyoneMask = everyoneMask,
+                        nextOwnerMask = nextOwnerMask,
+                        saleType = saleType,
+                        salePrice = salePrice,
+                        creationDate = creationDate,
+                        crc32 = crc,
+                    )
+                }
+                Incoming.UpdateCreateInventoryItem(
+                    agentId = agentId,
+                    simApproved = simApproved,
+                    transactionId = transactionId,
+                    items = items,
+                )
+            }
+            Msg.BulkUpdateInventory -> {
+                val agentId = r.uuid()
+                val transactionId = r.uuid()
+                val folderCount = r.u8()
+                val folders = List(folderCount) {
+                    val folderId = r.uuid()
+                    val parentId = r.uuid()
+                    val type = r.s8()
+                    val name = r.str1()
+                    InventoryFolder(
+                        id = folderId,
+                        parentId = parentId.takeIf { it != NULL_UUID },
+                        name = name,
+                        typeDefault = type,
+                        version = 0,
+                    )
+                }
+                val itemCount = r.u8()
+                val items = List(itemCount) {
+                    val itemId = r.uuid()
+                    r.u32() // CallbackID (precedes FolderID in BulkUpdateInventory.ItemData)
+                    val folderId = r.uuid()
+                    val creatorId = r.uuid()
+                    val ownerId = r.uuid()
+                    val groupId = r.uuid()
+                    val baseMask = r.u32()
+                    val ownerMask = r.u32()
+                    val groupMask = r.u32()
+                    val everyoneMask = r.u32()
+                    val nextOwnerMask = r.u32()
+                    val groupOwned = r.bool()
+                    val assetId = r.uuid().takeIf { it != NULL_UUID }
+                    val assetType = r.s8()
+                    val invType = r.s8()
+                    val flags = r.u32().toInt()
+                    val saleType = r.u8()
+                    val salePrice = r.s32()
+                    val name = r.str1()
+                    val description = r.str1()
+                    val creationDate = r.s32()
+                    val crc = r.u32()
+                    InventoryItem(
+                        id = itemId,
+                        parentId = folderId,
+                        name = name,
+                        assetType = assetType,
+                        invType = invType,
+                        description = description,
+                        assetId = assetId,
+                        flags = flags,
+                        creatorId = creatorId,
+                        ownerId = ownerId,
+                        groupId = groupId,
+                        groupOwned = groupOwned,
+                        baseMask = baseMask,
+                        ownerMask = ownerMask,
+                        groupMask = groupMask,
+                        everyoneMask = everyoneMask,
+                        nextOwnerMask = nextOwnerMask,
+                        saleType = saleType,
+                        salePrice = salePrice,
+                        creationDate = creationDate,
+                        crc32 = crc,
+                    )
+                }
+                Incoming.BulkUpdateInventory(
+                    agentId = agentId,
+                    transactionId = transactionId,
+                    folders = folders,
+                    items = items,
+                )
+            }
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),
