@@ -2045,31 +2045,6 @@ internal fun GroupNoticeCard(
 }
 
 @Composable
-fun ParcelScreen(host: ViewerHost) {
-    val parcel by host.session.parcel.collectAsState()
-    val region by host.session.region.collectAsState()
-    val p = parcel
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Region: ${region?.name ?: "—"}", style = MaterialTheme.typography.titleSmall)
-        if (p == null) {
-            Text(
-                "Waiting for parcel data from the region.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-            return@Column
-        }
-        Text(p.name.ifBlank { "Unnamed parcel" }, style = MaterialTheme.typography.titleLarge)
-        if (p.description.isNotBlank()) Text(p.description)
-        Text("Area: ${p.areaSqm} m²")
-        Text("Prims: ${p.totalPrims ?: "—"} of ${p.maxPrims ?: "—"}")
-        Text("Owner: ${p.ownerId ?: "—"}", style = MaterialTheme.typography.labelSmall)
-        if (p.musicUrl.isNotBlank()) Text("Music stream: ${p.musicUrl}")
-        if (p.mediaUrl.isNotBlank()) Text("Media: ${p.mediaUrl}")
-    }
-}
-
-@Composable
 fun ObjectsScreen(host: ViewerHost) {
     val session = host.session
     val isSeated by session.isSeated.collectAsState()
