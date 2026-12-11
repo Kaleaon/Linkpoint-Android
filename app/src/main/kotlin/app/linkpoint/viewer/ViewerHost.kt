@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.StatFs
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
@@ -431,6 +433,10 @@ class ViewerHost(
     val glowOn = MutableStateFlow(prefs.glowOn)
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
+    /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
+    val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
+    /** User-configured allowlist of trusted foreign owner UUIDs for [RlvaOwnerVerificationMode.TRUSTED_OWNERS]. */
+    val rlvaTrustedOwners = MutableStateFlow(prefs.loadRlvaTrustedOwners())
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
@@ -678,6 +684,8 @@ class ViewerHost(
         session.voice.engine = voiceEngine
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
+        session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
+        session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -1699,6 +1707,28 @@ class ViewerHost(
         prefs.rlvaEnabled = on
         rlvaEnabled.value = on
         session.setRlvaEnabled(on)
+    }
+
+    fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
+        prefs.rlvaOwnerVerificationMode = mode
+        rlvaOwnerVerificationMode.value = mode
+        session.setRlvaOwnerVerificationMode(mode)
+    }
+
+    fun addRlvaTrustedOwner(ownerId: UUID): Boolean {
+        if (ownerId == RlvaEngine.NULL_UUID) return false
+        val updated = rlvaTrustedOwners.value + ownerId
+        prefs.saveRlvaTrustedOwners(updated)
+        rlvaTrustedOwners.value = updated
+        session.setRlvaTrustedOwners(updated)
+        return true
+    }
+
+    fun removeRlvaTrustedOwner(ownerId: UUID) {
+        val updated = rlvaTrustedOwners.value - ownerId
+        prefs.saveRlvaTrustedOwners(updated)
+        rlvaTrustedOwners.value = updated
+        session.setRlvaTrustedOwners(updated)
     }
 
     fun setVramBudgetMb(mb: Int) {
