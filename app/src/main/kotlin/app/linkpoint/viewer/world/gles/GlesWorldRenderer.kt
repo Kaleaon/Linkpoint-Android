@@ -102,7 +102,7 @@ class GlesWorldRenderer(
         set(v) { cameraRig.distance = v }
     override var fovDegrees: Float
         get() = cameraRig.fovDegrees
-        set(v) { cameraRig.fovDegrees = v }
+        set(v) { cameraRig.fovDegrees = CameraRig.clampFovDegrees(v) }
 
     @Volatile override var dynamicSkyIbl: Boolean = true
     @Volatile override var backgroundWarmupEnabled: Boolean = true

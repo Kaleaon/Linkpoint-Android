@@ -757,6 +757,39 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
 
+    var cameraBookmarksJson: String
+        get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("phototools_camera_bookmarks_json", v) }
+
+    var cinematicLookJson: String
+        get() = sp.getString("phototools_cinematic_look_json", "") ?: ""
+        set(v) = sp.edit { putString("phototools_cinematic_look_json", v) }
+
+    var savedLookPresetsJson: String
+        get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
+
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
+        app.linkpoint.core.scene.CameraBookmarkCodec.decode(cameraBookmarksJson)
+
+    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
+        cameraBookmarksJson = app.linkpoint.core.scene.CameraBookmarkCodec.encode(bookmarks)
+    }
+
+    fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
+        app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
+
+    fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
+        cinematicLookJson = app.linkpoint.core.scene.CinematicLookCodec.encodeSettings(settings)
+    }
+
+    fun loadSavedLookPresets(): List<app.linkpoint.core.scene.SavedLookPreset> =
+        app.linkpoint.core.scene.CinematicLookCodec.decodePresets(savedLookPresetsJson)
+
+    fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
+        savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+    }
+
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */
     fun loadRecentTeleportLocations(gridKey: String): List<app.linkpoint.core.model.TeleportHistoryEntry> {
         val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
