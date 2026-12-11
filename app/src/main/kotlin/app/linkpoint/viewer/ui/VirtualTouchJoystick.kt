@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,12 @@ data class TouchJoystickState(
 object VirtualJoystickMath {
     const val DEFAULT_DEADZONE: Float = 0.18f
     const val DEFAULT_RUN_THRESHOLD: Float = 0.82f
+
+    /** Visual run-detent guide ring radius matching the physical run-detent trigger threshold. */
+    fun runRingRadiusPx(
+        maxRadiusPx: Float,
+        runThreshold: Float = DEFAULT_RUN_THRESHOLD,
+    ): Float = maxRadiusPx * runThreshold
 
     fun resolve(
         dxPx: Float,
@@ -123,6 +130,9 @@ fun VirtualTouchJoystick(
     val density = LocalDensity.current
     val performHaptic = rememberHapticPerformer()
     val maxRadiusPx = with(density) { (diameter * 0.34f).toPx() }
+    val currentHorizontalMode by rememberUpdatedState(horizontalMode)
+    val currentMaxRadiusPx by rememberUpdatedState(maxRadiusPx)
+    val currentOnStateChanged by rememberUpdatedState(onStateChanged)
 
     var knobNormX by remember { mutableFloatStateOf(0f) }
     var knobNormY by remember { mutableFloatStateOf(0f) }
@@ -130,7 +140,7 @@ fun VirtualTouchJoystick(
     var isRunDetent by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
-        onDispose { onStateChanged(TouchJoystickState.NEUTRAL) }
+        onDispose { currentOnStateChanged(TouchJoystickState.NEUTRAL) }
     }
 
     Box(
@@ -145,7 +155,7 @@ fun VirtualTouchJoystick(
                 }
             }
             .testTag("world_touch_joystick")
-            .pointerInput(horizontalMode, maxRadiusPx) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
@@ -157,8 +167,8 @@ fun VirtualTouchJoystick(
                         val (state, norm) = VirtualJoystickMath.resolve(
                             dxPx = pos.x - center.x,
                             dyPx = pos.y - center.y,
-                            maxRadiusPx = maxRadiusPx,
-                            horizontalMode = horizontalMode,
+                            maxRadiusPx = currentMaxRadiusPx,
+                            horizontalMode = currentHorizontalMode,
                         )
                         knobNormX = norm.first
                         knobNormY = norm.second
@@ -166,32 +176,34 @@ fun VirtualTouchJoystick(
                             performHaptic(HapticEffect.SELECTION_TICK)
                         }
                         isRunDetent = state.runDetent
-                        onStateChanged(state)
+                        currentOnStateChanged(state)
                     }
 
-                    emitForPosition(down.position)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                        if (change == null || !change.pressed) {
-                            break
+                    try {
+                        emitForPosition(down.position)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                break
+                            }
+                            change.consume()
+                            emitForPosition(change.position)
                         }
-                        change.consume()
-                        emitForPosition(change.position)
+                    } finally {
+                        knobNormX = 0f
+                        knobNormY = 0f
+                        isPressed = false
+                        isRunDetent = false
+                        currentOnStateChanged(TouchJoystickState.NEUTRAL)
                     }
-
-                    knobNormX = 0f
-                    knobNormY = 0f
-                    isPressed = false
-                    isRunDetent = false
-                    onStateChanged(TouchJoystickState.NEUTRAL)
                 }
             },
     ) {
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
-            val runRingRadius = outerRadius * VirtualJoystickMath.DEFAULT_RUN_THRESHOLD
+            val runRingRadius = VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)
             val strokePx = layout.borderWidth.coerceAtLeast(1.dp).toPx()
 
             // Translucent themed base ring
