@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,6 +44,8 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
@@ -81,13 +81,12 @@ fun WorldMinimapOverlay(
         MiniMapNavigation.buildAvatarPips(nearbyAvatars, selfId, selfPos.z)
     }
 
-    Surface(
-        color = cs.surfaceContainerHigh.copy(alpha = 0.88f),
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedHudSurface(
         modifier = modifier
-            .width(176.dp)
+            .width(196.dp)
             .testTag("world_minimap_overlay"),
+        accentColor = cs.primary,
+        showTopStrip = true,
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -108,10 +107,10 @@ fun WorldMinimapOverlay(
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier
-                        .size(32.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_close_button"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -240,40 +239,28 @@ fun WorldMinimapOverlay(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(
+                ThemedHudChip(
+                    label = state.zoom.label,
                     onClick = onCycleZoom,
-                    color = cs.surfaceContainerHighest,
-                    shape = MaterialTheme.shapes.small,
+                    accent = cs.primary,
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 36.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("minimap_zoom_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
-                        Text(state.zoom.label, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-                    }
-                }
-                Surface(
+                )
+                ThemedHudChip(
+                    label = if (state.rotateWithCamera) "Cam" else "N↑",
+                    icon = Icons.Filled.Explore,
+                    active = !state.rotateWithCamera,
+                    accent = cs.primary,
                     onClick = onToggleRotate,
-                    color = cs.surfaceContainerHighest,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 36.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("minimap_rotate_button"),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(4.dp),
-                    ) {
-                        Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text(if (state.rotateWithCamera) "Cam" else "N↑", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
+                )
             }
 
             Text(
@@ -305,14 +292,14 @@ fun WaypointAutopilotStrip(
         else -> "Autopilot Active"
     }
 
-    Surface(
-        color = cs.tertiaryContainer,
-        contentColor = cs.onTertiaryContainer,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, cs.tertiary),
+    ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_autopilot_strip"),
+        accentColor = cs.tertiary,
+        containerColorOverride = cs.tertiaryContainer,
+        contentColorOverride = cs.onTertiaryContainer,
+        borderOverride = BorderStroke(1.dp, cs.tertiary),
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -328,7 +315,7 @@ fun WaypointAutopilotStrip(
             IconButton(
                 onClick = onStop,
                 modifier = Modifier
-                    .size(36.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = "Stop Autopilot", modifier = Modifier.size(18.dp))

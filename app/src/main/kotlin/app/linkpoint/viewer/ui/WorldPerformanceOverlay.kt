@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,7 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.world.WorldStats
 import java.util.Locale
 
@@ -51,7 +49,6 @@ internal fun WorldPerformanceMonitorOverlay(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val layout = LocalLinkpointLayout.current
 
     val fpsColor = when {
         stats.fps <= 0 -> cs.onSurfaceVariant
@@ -71,17 +68,12 @@ internal fun WorldPerformanceMonitorOverlay(
         else -> "${stats.maxRenderScalePercent}%"
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-        contentColor = cs.onSurface,
-        border = BorderStroke(
-            width = layout.borderWidth.coerceAtLeast(1.dp),
-            color = cs.outlineVariant.copy(alpha = 0.85f),
-        ),
+    ThemedHudSurface(
         modifier = modifier
             .widthIn(min = 240.dp, max = 360.dp)
             .testTag("world_performance_monitor_overlay"),
+        accentColor = fpsColor,
+        showTopStrip = true,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
