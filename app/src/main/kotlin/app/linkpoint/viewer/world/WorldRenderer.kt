@@ -1396,11 +1396,10 @@ class WorldRenderer(
         if (ownPos != null) { targetX = ownPos.x; targetY = ownPos.y; targetZ = ownPos.z }
         else if (rp != null) { targetX = rp[0]; targetY = rp[1]; targetZ = rp[2] }
 
-        session.rlva.maxCameraDistanceMeters()?.let { maxCamDist ->
-            if (cameraRig.distance > maxCamDist) {
-                cameraRig.distance = maxCamDist
-            }
-        }
+        cameraRig.applyDistanceLimits(
+            minMeters = session.rlva.minCameraDistanceMeters(),
+            maxMeters = session.rlva.maxCameraDistanceMeters(),
+        )
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val pose = cameraRig.resolveMono(avatarPos)
         lastCameraPose = pose

@@ -1,21 +1,26 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -150,12 +155,23 @@ fun RlvaAuditSheet(
             val rlva = host.session.rlva
             val activeFlags = buildList {
                 if (!rlva.canFly()) add("Fly locked")
+                if (!rlva.canOpenInventory()) add("Inventory locked")
+                if (!rlva.canOpenWorldMap()) add("World Map locked")
                 if (!rlva.canShowMinimap()) add("Mini-Map hidden")
                 if (!rlva.canShowNames()) add("Names hidden")
                 if (!rlva.canShowLocation()) add("Location hidden")
+                if (!rlva.canAcceptTeleportLure()) add("TP lures blocked")
+                if (!rlva.canSetEnvironment()) add("Env locked")
+                rlva.maxTouchDistanceMeters()?.let { dist ->
+                    add("Touch ≤ ${"%.1f".format(dist)}m")
+                }
+                rlva.minCameraDistanceMeters()?.let { floor ->
+                    add("Cam ≥ ${"%.1f".format(floor)}m")
+                }
                 rlva.maxCameraDistanceMeters()?.let { cap ->
                     add("Cam ≤ ${"%.1f".format(cap)}m")
                 }
+                if (rlva.visionSphereState().active) add("Vision sphere")
             }
             if (activeFlags.isNotEmpty()) {
                 Text(
@@ -211,5 +227,68 @@ fun RlvaAuditSheet(
             },
             modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
         )
+    }
+}
+
+/**
+ * Full-screen locked state shown when an active RLVa restriction (such as `@showinv=n` or
+ * `@showworldmap=n`) blocks a viewer screen, always keeping emergency release actions reachable.
+ */
+@Composable
+fun RlvaLockedScreenPlaceholder(
+    title: String,
+    message: String,
+    onEmergencyClear: () -> Unit,
+    onDisableRlva: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ThemedToolPanel(
+            title = title,
+            subtitle = "RLVa Restriction Active",
+            accentColor = cs.tertiary,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = cs.tertiary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+            }
+            ThemedHudChip(
+                label = "Emergency Clear All Restrictions",
+                icon = Icons.Filled.LockOpen,
+                active = true,
+                accent = cs.error,
+                onClick = onEmergencyClear,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rlva_locked_emergency_clear"),
+            )
+            ThemedHudChip(
+                label = "Disable RLVa",
+                icon = Icons.Filled.Shield,
+                onClick = onDisableRlva,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rlva_locked_disable"),
+            )
+        }
     }
 }

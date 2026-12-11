@@ -109,6 +109,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -338,6 +340,7 @@ fun WorldScreen(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
@@ -479,17 +482,26 @@ fun WorldScreen(
                 host.session.requestAgentName(targetId)
             }
             if (!hit.isAvatar && host.quickTouchEnabled.value) {
-                LinkpointHaptics.perform(
-                    view = surfaceViewRef ?: hostWindowView,
-                    effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
-                    enabled = host.hapticFeedbackEnabled.value,
-                )
-                host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-                val label = props?.name?.takeIf { it.isNotBlank() }
-                    ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                    ?: "Object #${hit.obj.localId}"
-                quickTouchBanner = hit to "Touched $label · Face ${hit.faceIndex}"
+                val maxTouch = if (host.rlvaEnabled.value) host.session.rlva.maxTouchDistanceMeters() else null
+                if (maxTouch != null && hit.distance > maxTouch + 1e-3f) {
+                    quickTouchBanner = hit to "Too far to touch (RLVa limit: %.1f m)".format(maxTouch)
+                } else {
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    val touched = host.session.touchObject(hit.obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+                    val label = props?.name?.takeIf { it.isNotBlank() }
+                        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                        ?: "Object #${hit.obj.localId}"
+                    quickTouchBanner = hit to if (touched) {
+                        "Touched $label · Face ${hit.faceIndex}"
+                    } else {
+                        "Touch blocked by RLVa"
+                    }
+                }
             } else {
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
@@ -1104,6 +1116,35 @@ fun WorldScreen(
         }
 
         if (isActive) {
+            // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
+            if (rlvaEnabled && rlvaVisionSphere.active) {
+                val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
+                val tintColor = Color(
+                    red = rlvaVisionSphere.tintRed.coerceIn(0f, 1f),
+                    green = rlvaVisionSphere.tintGreen.coerceIn(0f, 1f),
+                    blue = rlvaVisionSphere.tintBlue.coerceIn(0f, 1f),
+                )
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("rlva_vision_sphere_overlay"),
+                ) {
+                    val maxRadius = maxOf(size.width, size.height) * 0.75f
+                    val centerAlpha = (sphereAlpha * 0.45f).coerceIn(0f, 0.85f)
+                    val edgeAlpha = maxOf(sphereAlpha, 0.25f).coerceIn(0f, 0.94f)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                tintColor.copy(alpha = centerAlpha),
+                                tintColor.copy(alpha = edgeAlpha),
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                            radius = maxRadius.coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            }
+
             // Subtle center reticle crosshair in Mouselook or when using a game controller.
             if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
                 Box(

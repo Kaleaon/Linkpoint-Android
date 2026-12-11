@@ -247,10 +247,19 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     }
 
-    val regionTitle = region?.name ?: when (state) {
-        ConnectionState.CONNECTED -> "—"
-        ConnectionState.RECONNECTING -> "Reconnecting…"
-        else -> "Connecting…"
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowLocation()
+    }
+    val regionTitle = if (hideLocation && state == ConnectionState.CONNECTED) {
+        "Location hidden (RLVa)"
+    } else {
+        region?.name ?: when (state) {
+            ConnectionState.CONNECTED -> "—"
+            ConnectionState.RECONNECTING -> "Reconnecting…"
+            else -> "Connecting…"
+        }
     }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()

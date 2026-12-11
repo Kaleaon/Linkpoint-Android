@@ -96,6 +96,21 @@ import kotlinx.coroutines.launch
 @Composable
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val inventoryBlocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
+    if (inventoryBlocked) {
+        RlvaLockedScreenPlaceholder(
+            title = "Inventory Locked by RLVa",
+            message = "An active attachment restriction (@showinv=n) is currently blocking Inventory access.",
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("inventory_rlva_locked"),
+        )
+        return
+    }
     val uiScope = rememberCoroutineScope()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by remember { mutableStateOf("") }
@@ -2222,23 +2237,46 @@ fun OffersBanner(host: ViewerHost) {
                 }
 
                 is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
+                    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+                    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+                    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+                        rlvaEnabled && !host.session.rlva.canShowNames()
+                    }
+                    val lureBlocked = remember(first, rlvaEnabled, rlvaRestrictions) {
+                        first is PendingOffer.Lure && rlvaEnabled && !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
+                    }
                     val what = when (first) {
                         is PendingOffer.Lure -> "teleport offer"
                         is PendingOffer.TeleportRequest -> "teleport request"
                         else -> "friend request"
                     }
+                    val senderDisplay = if (hideNames) "A resident" else first.fromName.ifBlank { "—" }
                     Text(
-                        text = "${first.fromName.ifBlank { "—" }}: $what" +
+                        text = "$senderDisplay: $what" +
                             if (first.text.isNotBlank()) " — ${first.text}" else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (lureBlocked) {
+                        Text(
+                            text = "Blocked by RLVa (@tplure=n)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("offer_lure_rlva_blocked"),
+                        )
+                    }
                 }
             }
 
-            val acceptLabel = when (first) {
-                is PendingOffer.GroupInvitation ->
+            val rlvaEnabledForOffer by host.rlvaEnabled.collectAsState()
+            val rlvaRestrictionsForOffer by host.session.rlvaRestrictions.collectAsState()
+            val acceptBlockedByRlva = remember(first, rlvaEnabledForOffer, rlvaRestrictionsForOffer) {
+                first is PendingOffer.Lure && rlvaEnabledForOffer && !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
+            }
+            val acceptLabel = when {
+                acceptBlockedByRlva -> "Locked by RLVa"
+                first is PendingOffer.GroupInvitation ->
                     if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
-                is PendingOffer.TeleportRequest -> "Send Teleport"
+                first is PendingOffer.TeleportRequest -> "Send Teleport"
                 else -> "Accept"
             }
 
@@ -2248,6 +2286,7 @@ fun OffersBanner(host: ViewerHost) {
             ) {
                 Button(
                     onClick = { host.session.acceptOffer(first) },
+                    enabled = !acceptBlockedByRlva,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_accept_button"),

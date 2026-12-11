@@ -167,6 +167,35 @@ class CameraRig {
     /** Relative yaw offset maintained while in coupled follow mode (0f = directly behind avatar head). */
     var lockedYawOffset: Float = 0f
     var stereo: StereoConfig = StereoConfig()
+    /** Optional RLVa `@camdistmin` lower orbit-distance limit in meters, or null when unrestricted. */
+    var minDistanceLimit: Float? = null
+    /** Optional RLVa `@camdistmax` upper orbit-distance limit in meters, or null when unrestricted. */
+    var maxDistanceLimit: Float? = null
+
+    /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
+    fun effectiveMinDistance(): Float {
+        val hi = effectiveMaxDistance()
+        val lo = minDistanceLimit?.coerceIn(0f, MAX_DISTANCE) ?: MIN_DISTANCE
+        return minOf(lo, hi)
+    }
+
+    /** Effective maximum orbit distance respecting optional [maxDistanceLimit]. */
+    fun effectiveMaxDistance(): Float =
+        maxDistanceLimit?.coerceIn(0f, MAX_DISTANCE) ?: MAX_DISTANCE
+
+    /** Update active RLVa camera distance bounds and immediately clamp [distance]. */
+    fun applyDistanceLimits(minMeters: Float?, maxMeters: Float?) {
+        minDistanceLimit = minMeters
+        maxDistanceLimit = maxMeters
+        clampDistance()
+    }
+
+    /** Clamp [distance] into `[effectiveMinDistance(), effectiveMaxDistance()]`. */
+    fun clampDistance() {
+        val lo = effectiveMinDistance()
+        val hi = effectiveMaxDistance()
+        distance = distance.coerceIn(lo, hi)
+    }
 
     /** Copy camera pose, mode, offsets, and stereo configuration from another rig (e.g. during backend swap). */
     fun copyFrom(other: CameraRig) {
@@ -179,6 +208,8 @@ class CameraRig {
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
         stereo = other.stereo
+        minDistanceLimit = other.minDistanceLimit
+        maxDistanceLimit = other.maxDistanceLimit
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
@@ -205,16 +236,19 @@ class CameraRig {
     }
 
     fun zoom(deltaMeters: Float) {
+        val lo = effectiveMinDistance()
+        val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
-            if (deltaMeters > 0.2f) {
+            if (deltaMeters > 0.2f && hi > 0.05f) {
                 mode = CameraMode.ORBIT
                 lockedYawOffset = 0f
-                distance = 2.5f
+                distance = 2.5f.coerceIn(lo, hi)
             }
             return
         }
-        distance = (distance + deltaMeters).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
-        if (distance <= MIN_DISTANCE + 0.05f && deltaMeters < 0f && mode == CameraMode.ORBIT) {
+        distance = (distance + deltaMeters).coerceIn(lo, hi)
+        val allowMouselook = minDistanceLimit == null || minDistanceLimit!! <= MIN_DISTANCE
+        if (allowMouselook && distance <= MIN_DISTANCE + 0.05f && deltaMeters < 0f && mode == CameraMode.ORBIT) {
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
         }
@@ -238,6 +272,7 @@ class CameraRig {
         mode = CameraMode.FOCUS
         focusTarget = target
         distance = focusDistance.coerceIn(1.2f, 48f)
+        clampDistance()
     }
 
     /** Switch to movement follow mode locked directly behind the avatar's head. */
@@ -328,6 +363,7 @@ class CameraRig {
         yaw = wrapAngle(avatarYaw + preset.yawOffsetRad)
         pitch = preset.pitchRad.coerceIn(-0.45f, 1.42f)
         distance = preset.distanceMeters.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        clampDistance()
     }
 
     /** Snap camera to a user-saved custom angle relative to [avatarYaw]. */
@@ -344,6 +380,7 @@ class CameraRig {
         yaw = wrapAngle(avatarYaw + angle.yawOffsetRad)
         pitch = angle.pitchRad.coerceIn(-0.45f, 1.42f)
         distance = angle.distanceMeters.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        clampDistance()
     }
 
     /** Capture the current camera angle relative to [avatarYaw] so the user can snap back to it later. */
@@ -368,6 +405,7 @@ class CameraRig {
         freeOffset = Vec3.ZERO
         lockedYawOffset = 0f
         distance = DEFAULT_DISTANCE
+        clampDistance()
         pitch = DEFAULT_PITCH
         if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
     }
@@ -380,11 +418,13 @@ class CameraRig {
         yaw = wrapAngle(b.yaw)
         pitch = b.pitch
         distance = b.distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        clampDistance()
         fovDegrees = b.fovDegrees.coerceIn(25f, 110f)
     }
 
     /** Resolve the primary mono camera pose in region space given the resident's avatar anchor. */
     fun resolveMono(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): CameraPose {
+        clampDistance()
         val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + avatarEyeHeight)
         return when (mode) {
             CameraMode.MOUSELOOK -> {

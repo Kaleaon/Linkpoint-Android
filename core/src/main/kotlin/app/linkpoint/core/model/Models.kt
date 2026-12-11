@@ -916,6 +916,8 @@ object AttachmentPoints {
     )
 
     fun nameOf(point: Int): String = ALL.firstOrNull { it.first == point }?.second ?: "Point $point"
+
+    fun isHud(point: Int): Boolean = point in 31..38
 }
 
 /** Category tabs for Grid Directory Search (Dir*Query / Dir*Reply). */

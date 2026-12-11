@@ -129,6 +129,14 @@ fun WorldActionSheet(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowNames()
+    }
+    val maxTouchDistance = remember(rlvaEnabled, rlvaRestrictions) {
+        if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
+    }
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
@@ -154,7 +162,11 @@ fun WorldActionSheet(
     }
 
     val displayName = if (hit.isAvatar) {
-        targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+        if (hideNames) {
+            "A resident"
+        } else {
+            targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+        }
     } else {
         resolveObjectDisplayName(obj, props, knownNames)
     }
@@ -329,8 +341,12 @@ fun WorldActionSheet(
                     icon = Icons.Filled.TouchApp,
                     active = true,
                     onClick = {
-                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                        statusMsg = "Touched face ${hit.faceIndex}"
+                        if (maxTouchDistance != null && hit.distance > maxTouchDistance + 1e-3f) {
+                            statusMsg = "Too far to touch (RLVa limit: %.1f m)".format(maxTouchDistance)
+                        } else {
+                            val ok = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            statusMsg = if (ok) "Touched face ${hit.faceIndex}" else "Touch blocked by RLVa"
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
                 )
@@ -767,8 +783,13 @@ fun ObjectDetailsDialog(
                 ) {
                     Button(
                         onClick = {
-                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                            feedback = "Touched $displayName"
+                            val limit = if (session.rlva.enabled) session.rlva.maxTouchDistanceMeters() else null
+                            if (limit != null && hit.distance > limit + 1e-3f) {
+                                feedback = "Too far to touch (RLVa limit: %.1f m)".format(limit)
+                            } else {
+                                val ok = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                                feedback = if (ok) "Touched $displayName" else "Touch blocked by RLVa"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
                     ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }

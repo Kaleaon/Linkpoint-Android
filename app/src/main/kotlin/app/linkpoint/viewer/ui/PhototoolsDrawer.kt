@@ -92,6 +92,11 @@ fun PhototoolsDrawer(
     val weatherSettings by host.weatherSettings.collectAsState()
     val cinematicLook by host.cinematicLook.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     val cs = MaterialTheme.colorScheme
 
     var activePreset by remember { mutableStateOf("Region") }
@@ -214,11 +219,19 @@ fun PhototoolsDrawer(
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
-                    label = "Full EEP Studio",
+                    label = if (envLockedByRlva) "Locked (RLVa)" else "Full EEP Studio",
                     icon = Icons.Filled.Tune,
-                    active = true,
-                    onClick = onOpenEepEditor,
+                    active = !envLockedByRlva,
+                    onClick = { if (!envLockedByRlva) onOpenEepEditor() },
                     modifier = Modifier.testTag("phototools_open_eep_studio"),
+                )
+            }
+            if (envLockedByRlva) {
+                Text(
+                    text = "Sky & environment edits locked by RLVa (@setenv=n)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.tertiary,
+                    modifier = Modifier.testTag("phototools_rlva_env_locked"),
                 )
             }
             Row(
@@ -231,7 +244,9 @@ fun PhototoolsDrawer(
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
                     FilterChip(
                         selected = activePreset == preset,
+                        enabled = !envLockedByRlva,
                         onClick = {
+                            if (envLockedByRlva) return@FilterChip
                             activePreset = preset
                             when (preset) {
                                 "Region" -> host.session.clearFixedEnvironment()
@@ -264,6 +279,7 @@ fun PhototoolsDrawer(
                     label = "Sun Azimuth",
                     value = sunAzimuthDeg,
                     onValueChange = {
+                        if (envLockedByRlva) return@ThemedLabeledSlider
                         sunAzimuthDeg = it
                         activePreset = "Custom"
                         applyCustomSun(sunAzimuthDeg, sunElevationDeg)
@@ -276,6 +292,7 @@ fun PhototoolsDrawer(
                     label = "Sun Elevation",
                     value = sunElevationDeg,
                     onValueChange = {
+                        if (envLockedByRlva) return@ThemedLabeledSlider
                         sunElevationDeg = it
                         activePreset = "Custom"
                         applyCustomSun(sunAzimuthDeg, sunElevationDeg)

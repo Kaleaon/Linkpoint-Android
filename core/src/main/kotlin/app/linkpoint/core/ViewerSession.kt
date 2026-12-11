@@ -60,6 +60,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.core.tools.SlurlDestination
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -297,16 +298,40 @@ class ViewerSession(
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
     private val _rlvaRestrictions = MutableStateFlow<List<RlvaRestriction>>(emptyList())
     val rlvaRestrictions: StateFlow<List<RlvaRestriction>> = _rlvaRestrictions
+    private val _rlvaVisionSphere = MutableStateFlow(RlvaVisionSphereState.INACTIVE)
+    val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
+    /** Tracks inventory item IDs attached during this session alongside COF & wearables for RLVa `@getinvworn`. */
+    private val attachedItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
 
     fun setRlvaEnabled(enabled: Boolean) {
         rlva.enabled = enabled
         if (!enabled) rlva.clearAll()
         _rlvaRestrictions.value = rlva.activeRestrictions()
+        _rlvaVisionSphere.value = rlva.visionSphereState()
     }
 
     fun clearRlvaRestrictions() {
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
+        _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+    }
+
+    /** Snapshot of currently worn wearable and attachment inventory item IDs (including COF links). */
+    internal fun wornItemIdsSnapshot(): Set<UUID> {
+        val out = HashSet<UUID>()
+        for (w in _wornWearables.value.values) {
+            out += w.itemId
+        }
+        out += attachedItemIds
+        val inv = _inventory.value
+        val cofId = currentOutfitFolderId()
+        if (cofId != null) {
+            for (item in inv.items[cofId].orEmpty()) {
+                out += item.id
+                out += inv.linkTargetId(item)
+            }
+        }
+        return out
     }
 
     private val _activeGestures = MutableStateFlow<List<ActiveGesture>>(emptyList())
@@ -393,6 +418,10 @@ class ViewerSession(
      * inventory — null for the latter).
      */
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null) {
+        if (!rlva.canSetEnvironment()) {
+            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            return
+        }
         val fixed = RegionEnvironment.fixed(sky, water, sourceAssetId)
         localEnvironment = fixed
         _environmentSelection.value = EnvironmentSelection.LOCAL
@@ -402,6 +431,10 @@ class ViewerSession(
 
     /** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). */
     fun clearFixedEnvironment() {
+        if (!rlva.canSetEnvironment()) {
+            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            return
+        }
         localEnvironment = null
         _environmentSelection.value = EnvironmentSelection.REGION
         _fixedSkyAssetId.value = null
@@ -1848,6 +1881,7 @@ class ViewerSession(
                 if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled && rlva.isRlvaCommand(m.message)) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
+                    _rlvaVisionSphere.value = rlva.visionSphereState()
                     dispatchRlvaEffects(effects)
                     return
                 }
@@ -3715,28 +3749,117 @@ class ViewerSession(
                     }
                 }
                 is RlvaEffect.QuerySharedFolder -> {
-                    val inv = _inventory.value
-                    val rlvRoot = inv.folders.values.firstOrNull {
-                        it.parentId == inv.rootId && it.name.equals("#RLV", ignoreCase = true)
-                    }
-                    var targetId = rlvRoot?.id
-                    if (targetId != null && eff.subPath.isNotBlank()) {
-                        for (seg in eff.subPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }) {
-                            targetId = inv.folders.values.firstOrNull {
-                                it.parentId == targetId && it.name.equals(seg, ignoreCase = true)
-                            }?.id
-                            if (targetId == null) break
-                        }
-                    }
-                    val subNames = if (targetId != null) {
-                        inv.children(targetId).map { it.name }
-                    } else {
-                        emptyList()
-                    }
-                    val reply = rlva.formatSharedFolderReply(subNames, eff.includeWornState)
+                    val reply = rlva.querySharedFolderReply(
+                        inv = _inventory.value,
+                        subPath = eff.subPath,
+                        includeWornState = eff.includeWornState,
+                        wornItemIds = wornItemIdsSnapshot(),
+                    )
                     c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
                 }
+                is RlvaEffect.FindSharedFolder -> {
+                    val matchPath = rlva.findSharedFolderPath(_inventory.value, eff.criteria)
+                    c.send(Messages.chatFromViewer(agentId, sessionId, matchPath, 1, eff.channel))
+                }
+                is RlvaEffect.AttachSharedFolder -> {
+                    dispatchRlvaSharedAttach(eff)
+                }
+                is RlvaEffect.DetachSharedFolder -> {
+                    dispatchRlvaSharedDetach(eff)
+                }
             }
+        }
+    }
+
+    private fun dispatchRlvaSharedAttach(eff: RlvaEffect.AttachSharedFolder) {
+        val c = circuit ?: return
+        val inv = _inventory.value
+        val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
+        if (entries.isEmpty()) return
+
+        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        var wearablesChanged = false
+        val attachmentPt = if (eff.replaceExisting) 0 else 0x80
+
+        for ((folderPath, rawItem) in entries) {
+            if (!rlva.canAttachSharedFolder(folderPath)) continue
+            val item = resolveLinkedItem(rawItem)
+            val slot = resolveWearableType(item)
+            when {
+                slot != null -> {
+                    val layerName = slot.name.lowercase()
+                    val prev = updatedWearables[slot]
+                    if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
+                        continue
+                    }
+                    updatedWearables[slot] = WornWearable(
+                        wearableType = slot,
+                        itemId = item.id,
+                        assetId = item.assetId ?: Messages.NULL_UUID,
+                        name = item.name.ifBlank { slot.label },
+                    )
+                    wearablesChanged = true
+                }
+                inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
+                    if (!rlva.canAddOutfit()) continue
+                    val targetId = inv.linkTargetId(item)
+                    c.send(
+                        Messages.rezSingleAttachmentFromInv(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            itemId = targetId,
+                            ownerId = agentId,
+                            attachmentPt = attachmentPt,
+                            name = item.name,
+                            description = item.description,
+                        ),
+                    )
+                    attachedItemIds += targetId
+                    attachedItemIds += rawItem.id
+                }
+            }
+        }
+        if (wearablesChanged) {
+            _wornWearables.value = updatedWearables
+            transmitWornWearables(updatedWearables)
+        }
+    }
+
+    private fun dispatchRlvaSharedDetach(eff: RlvaEffect.DetachSharedFolder) {
+        val c = circuit ?: return
+        val inv = _inventory.value
+        val entries = rlva.collectSharedFolderItems(inv, eff.subPath, eff.recursive)
+        if (entries.isEmpty()) return
+
+        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        var wearablesChanged = false
+
+        for ((folderPath, rawItem) in entries) {
+            if (!rlva.canDetachSharedFolder(folderPath)) continue
+            val item = resolveLinkedItem(rawItem)
+            val targetId = inv.linkTargetId(item)
+            val wornEntry = updatedWearables.entries.firstOrNull {
+                it.value.itemId == item.id || it.value.itemId == targetId || it.value.itemId == rawItem.id
+            }
+            if (wornEntry != null) {
+                val slot = wornEntry.key
+                if (slot.isBodyPart || !rlva.canRemoveOutfit(slot.name.lowercase())) continue
+                updatedWearables.remove(slot)
+                wearablesChanged = true
+                continue
+            }
+            val effType = inv.effectiveAssetType(item)
+            if (effType == 6 || effType == 49) {
+                if (!rlva.canDetach()) continue
+                c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+                attachedItemIds.remove(targetId)
+                attachedItemIds.remove(rawItem.id)
+                attachedItemIds.remove(item.id)
+            }
+        }
+        if (wearablesChanged) {
+            _wornWearables.value = updatedWearables
+            transmitWornWearables(updatedWearables)
         }
     }
 
@@ -4715,6 +4838,8 @@ class ViewerSession(
                 description = resolved.description,
             ),
         )
+        attachedItemIds += targetId
+        attachedItemIds += item.id
         system("Attaching ${resolved.name}…")
         return true
     }
@@ -4742,6 +4867,8 @@ class ViewerSession(
             ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
             ?.assetId ?: itemId
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+        attachedItemIds.remove(targetId)
+        attachedItemIds.remove(itemId)
         if (cofId != null) {
             val staleLinks = _inventory.value.items[cofId].orEmpty()
                 .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
@@ -6875,6 +7002,10 @@ class ViewerSession(
         requireConnected()
         when (offer) {
             is PendingOffer.Lure -> {
+                if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
+                    _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa"))
+                    return
+                }
                 val lure = offer.id
                 recordDepartureForHistory()
                 startTeleportSession(offer.fromName.ifBlank { "Destination" })
@@ -7081,10 +7212,37 @@ class ViewerSession(
      * SurfaceInfo ([position], [uv], [st] — see [Messages.objectGrab]) — and it
      * works for any object, HUD or in-world.
      */
-    fun touchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) {
+    fun touchObject(localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3): Boolean {
         requireConnected()
+        val maxTouch = rlva.maxTouchDistanceMeters()
+        if (maxTouch != null) {
+            val sceneObj = scene.get(localId)
+            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
+            val selfAvatar = scene.findByFullId(agentId)
+            val isHudOrSelfAttached = sceneObj != null && (
+                AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
+                    (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
+                    (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
+                )
+            if (!isHudOrSelfAttached) {
+                val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
+                val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
+                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                if (targetPos != null && ownPos != null) {
+                    val dx = targetPos.x - ownPos.x
+                    val dy = targetPos.y - ownPos.y
+                    val dz = targetPos.z - ownPos.z
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+                    if (dist > maxTouch + 1e-3f) {
+                        _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch)))
+                        return false
+                    }
+                }
+            }
+        }
         circuit!!.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
         circuit!!.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st))
+        return true
     }
 
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
@@ -7416,6 +7574,10 @@ class ViewerSession(
 
     fun teleportHome() {
         requireConnected()
+        if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa"))
+            return
+        }
         recordDepartureForHistory()
         startTeleportSession("Home", TeleportPresentationMode.BANNER_REMOTE)
         scope.launch { settleChildren(); sendTeleportRequest(Messages.teleportHome(agentId, sessionId)) }
@@ -7707,6 +7869,8 @@ class ViewerSession(
         _isSeated.value = false
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
+        _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+        attachedItemIds.clear()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
         _autoPilot.value = AutoPilotState.Idle

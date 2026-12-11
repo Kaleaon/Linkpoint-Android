@@ -552,6 +552,10 @@ class GlesWorldRenderer(
                 targetX = pos.x; targetY = pos.y; targetZ = pos.z + 0.6f
             }
         }
+        cameraRig.applyDistanceLimits(
+            minMeters = session.rlva.minCameraDistanceMeters(),
+            maxMeters = session.rlva.maxCameraDistanceMeters(),
+        )
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val pose = cameraRig.resolveMono(avatarPos)
         lastCameraPose = pose
