@@ -264,7 +264,7 @@ object ObjectDecoder {
                 PARAMS_LIGHT_IMAGE -> if (len >= 28 && c.pos + len <= c.d.size) {
                     lightImage = LightImageParams.parse(c.d.copyOfRange(c.pos, c.pos + 28))
                 }
-                PARAMS_RENDER_MATERIAL -> if (len >= 4 && c.pos + len <= c.d.size) {
+                PARAMS_RENDER_MATERIAL -> if (len >= 1 && c.pos + len <= c.d.size) {
                     materialIds = runCatching {
                         parseRenderMaterialParams(c.d.copyOfRange(c.pos, c.pos + len))
                     }.getOrDefault(emptyList())
