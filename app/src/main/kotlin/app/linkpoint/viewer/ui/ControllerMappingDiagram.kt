@@ -41,14 +41,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +89,9 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.abs
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import kotlin.math.roundToInt
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
@@ -293,7 +293,7 @@ fun VisualGameControllerPanel(
         ) {
             for (preset in GamepadPreset.entries) {
                 val isSelected = activePreset == preset
-                FilterChip(
+                ThemedChip(
                     selected = isSelected,
                     onClick = {
                         performHaptic(HapticEffect.SELECTION_TICK)
@@ -308,7 +308,7 @@ fun VisualGameControllerPanel(
                         .testTag("gamepad_preset_${preset.name.lowercase()}"),
                 )
             }
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     onClearAllGamepad()
@@ -316,6 +316,7 @@ fun VisualGameControllerPanel(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("gamepad_clear_all_button"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -1073,14 +1074,14 @@ fun AssignGamepadButtonDialog(
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilterChip(
+                    ThemedChip(
                         selected = categoryFilter == null,
                         onClick = { categoryFilter = null },
                         label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                     for (cat in ActionCategory.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = categoryFilter == cat,
                             onClick = { categoryFilter = cat },
                             label = { Text(cat.label) },
@@ -1119,23 +1120,25 @@ fun AssignGamepadButtonDialog(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (currentAction != null) {
-                    TextButton(
+                    ThemedButton(
                         onClick = { onBindAction(null) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("assign_pad_unbind"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) { Text(stringResource(R.string.settings_controller_mapping_dia_unbind)) }
                 }
-                TextButton(
+                ThemedButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("assign_pad_cancel"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             }
         },
         confirmButton = {
-            OutlinedButton(
+            ThemedButton(
                 onClick = {
                     val defaultAction = GamepadPreset.SL_STANDARD.bindings.entries
                         .firstOrNull { it.value == buttonSpec.keyCode }?.key
@@ -1144,6 +1147,7 @@ fun AssignGamepadButtonDialog(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("assign_pad_sl_default"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
