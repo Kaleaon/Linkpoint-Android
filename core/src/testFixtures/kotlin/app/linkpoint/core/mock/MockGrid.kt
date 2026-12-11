@@ -47,6 +47,8 @@ class MockGrid(
     val extraSkeletonFolders = java.util.concurrent.CopyOnWriteArrayList<MockInventoryFolderSpec>()
     val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
     @Volatile var failInventoryFetch: Boolean = false
+    /** Whether to reply to `Msg.LinkInventoryItem` with `Msg.UpdateCreateInventoryItem`. */
+    @Volatile var replyToLinkInventoryItem: Boolean = true
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
     val lureAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val friendshipAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
@@ -597,6 +599,58 @@ class MockGrid(
                                         rotation = Quat.aroundZ(0.6f),
                                         scale = Vec3(0.45f, 0.6f, 1.9f),
                                     ),
+                                ),
+                            )
+                        }
+                    }
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        if (replyToLinkInventoryItem) {
+                            var linkId = UUID.randomUUID()
+                            while (linkId == oldItemId || linkId == Messages.NULL_UUID) {
+                                linkId = UUID.randomUUID()
+                            }
+                            send(
+                                Outgoing(
+                                    Msg.UpdateCreateInventoryItem,
+                                    WireWriter()
+                                        .uuid(agent)
+                                        .bool(true)
+                                        .uuid(transactionId)
+                                        .u8(1)
+                                        .uuid(linkId)
+                                        .uuid(folderId)
+                                        .u32(callbackId)
+                                        .uuid(agent)
+                                        .uuid(agent)
+                                        .uuid(Messages.NULL_UUID)
+                                        .u32(0x7FFFFFFFL)
+                                        .u32(0x7FFFFFFFL)
+                                        .u32(0L)
+                                        .u32(0L)
+                                        .u32(0x7FFFFFFFL)
+                                        .bool(false)
+                                        .uuid(oldItemId)
+                                        .u8(assetType and 0xFF)
+                                        .u8(invType and 0xFF)
+                                        .u32(0L)
+                                        .u8(0)
+                                        .s32(0)
+                                        .str1(name)
+                                        .str1(description)
+                                        .s32(0)
+                                        .u32(0L)
+                                        .toByteArray(),
+                                    true,
                                 ),
                             )
                         }
