@@ -78,6 +78,9 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 internal object MapScreenAccessibility {
     const val CENTER_BADGE_LABEL = "YOU"
@@ -810,7 +813,7 @@ fun MapScreen(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = destination,
                         onValueChange = { destination = it },
                         modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("map_destination_input"),
@@ -843,7 +846,7 @@ fun MapScreen(host: ViewerHost) {
                             }
                         },
                     )
-                    Button(
+                    ThemedButton(
                         enabled = destination.isNotBlank(),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
@@ -861,7 +864,7 @@ fun MapScreen(host: ViewerHost) {
 
                 // Selected online region one-tap Teleport CTA
                 if (sel != null) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val tz = host.session.agentPosition.value?.z ?: 30f
                             val label = "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, ${tz.toInt()})"
@@ -892,37 +895,40 @@ fun MapScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         enabled = teleportHistory.canGoBack,
                         onClick = { host.session.teleportBack() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_back_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.world_map_back))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         enabled = teleportHistory.canGoForward,
                         onClick = { host.session.teleportForward() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_forward_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.world_map_fwd))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { host.session.teleportHome() },
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_home_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -936,7 +942,7 @@ fun MapScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = {
                             val ok = host.session.setHomeHere()
                             scope.launch {
@@ -948,12 +954,13 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_set_home_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_map_set_home))
                     }
-                    FilledTonalButton(
+                    ThemedButton(
                         onClick = {
                             val id = host.session.createLandmarkHere()
                             scope.launch {
@@ -965,6 +972,7 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_create_landmark_button"),
+                        variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

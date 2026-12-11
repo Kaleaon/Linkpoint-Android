@@ -63,6 +63,55 @@ fun NavChrome.supportsGlassEffects(): Boolean = this in setOf(
 )
 
 /**
+ * Semantic header layout style from linkpoint-design `layouts.js`.
+ */
+enum class HeadStyle {
+    STACK,
+    SWEEP,
+    PIVOT,
+    RULE,
+    EDITORIAL,
+}
+
+/**
+ * Semantic card & panel treatment from linkpoint-design `layouts.js` / `look.js`.
+ */
+enum class CardStyle {
+    BOX,
+    FLAT,
+    SOFT,
+    RULE,
+    QUIET,
+    CAP,
+    TONAL,
+    CHAMFER,
+}
+
+/**
+ * Semantic segmented control / tab strip treatment from linkpoint-design `layouts.js` / `look.js`.
+ */
+enum class SegStyle {
+    FILL,
+    PIVOT,
+    TEXT,
+}
+
+/**
+ * Composable semantic look tokens attached to every [LayoutPack], matching `layouts.js`.
+ * Drives card chrome, headers, segmented controls, chips, spacing, and reading measure
+ * without duplicating per-screen `when (navChrome)` switches.
+ */
+@Immutable
+data class LayoutLook(
+    val head: HeadStyle,
+    val card: CardStyle,
+    val seg: SegStyle,
+    val chips: Boolean,
+    val gap: Dp,
+    val measure: Dp? = null,
+)
+
+/**
  * Immutable structural geometry & typography contract for a layout pack.
  * Every layout pack pairs orthogonally with every Ktheme palette.
  */
@@ -82,6 +131,7 @@ data class LayoutPack(
     val bodyFontFamily: FontFamily,
     val spacingUnit: Dp,
     val headerLetterSpacing: Float,
+    val look: LayoutLook,
 ) {
     /** True when this layout pack defines a strictly sharp 0dp corner profile (e.g. Metro, Windows 95). */
     val isSharpCorners: Boolean
@@ -135,6 +185,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.25f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 12.dp,
+        ),
     )
 
     val TERMINAL = LayoutPack(
@@ -152,6 +209,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.2f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 9.dp,
+        ),
     )
 
     val LCARS = LayoutPack(
@@ -169,6 +233,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.5f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.CAP,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 6.dp,
+        ),
     )
 
     val METRO = LayoutPack(
@@ -186,6 +257,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = -0.25f,
+        look = LayoutLook(
+            head = HeadStyle.PIVOT,
+            card = CardStyle.FLAT,
+            seg = SegStyle.PIVOT,
+            chips = false,
+            gap = 2.dp,
+        ),
     )
 
     val RULE_RAIL = LayoutPack(
@@ -203,6 +281,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 1.4f,
+        look = LayoutLook(
+            head = HeadStyle.RULE,
+            card = CardStyle.RULE,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 0.dp,
+        ),
     )
 
     val PRESS = LayoutPack(
@@ -220,6 +305,14 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.4f,
+        look = LayoutLook(
+            head = HeadStyle.EDITORIAL,
+            card = CardStyle.QUIET,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 0.dp,
+            measure = 520.dp,
+        ),
     )
 
     val ORBITAL = LayoutPack(
@@ -237,6 +330,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 1.0f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val COMPACT = LayoutPack(
@@ -254,6 +354,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 0.2f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val PIP_BOY = LayoutPack(
@@ -271,6 +378,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.3f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val STARGATE = LayoutPack(
@@ -288,6 +402,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 1.4f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.CHAMFER,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val LIQUID_GLASS = LayoutPack(
@@ -305,6 +426,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.15f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 12.dp,
+        ),
     )
 
     val M3_EXPRESSIVE = LayoutPack(
@@ -322,6 +450,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 12.dp,
         headerLetterSpacing = 0.1f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.TONAL,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val WINAMP = LayoutPack(
@@ -339,6 +474,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.Monospace,
         spacingUnit = 8.dp,
         headerLetterSpacing = 1.1f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 8.dp,
+        ),
     )
 
     val WIN95 = LayoutPack(
@@ -356,6 +498,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 8.dp,
         headerLetterSpacing = 0.0f,
+        look = LayoutLook(
+            head = HeadStyle.SWEEP,
+            card = CardStyle.BOX,
+            seg = SegStyle.FILL,
+            chips = false,
+            gap = 8.dp,
+        ),
     )
 
     val FRUTIGER_AERO = LayoutPack(
@@ -373,6 +522,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 0.2f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 11.dp,
+        ),
     )
 
     val PSP_XMB = LayoutPack(
@@ -390,6 +546,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 0.45f,
+        look = LayoutLook(
+            head = HeadStyle.PIVOT,
+            card = CardStyle.SOFT,
+            seg = SegStyle.TEXT,
+            chips = false,
+            gap = 10.dp,
+        ),
     )
 
     val MAC_AQUA = LayoutPack(
@@ -407,6 +570,13 @@ object LayoutPacks {
         bodyFontFamily = FontFamily.SansSerif,
         spacingUnit = 10.dp,
         headerLetterSpacing = 0.15f,
+        look = LayoutLook(
+            head = HeadStyle.STACK,
+            card = CardStyle.SOFT,
+            seg = SegStyle.FILL,
+            chips = true,
+            gap = 10.dp,
+        ),
     )
 
     val ALL: List<LayoutPack> = listOf(
