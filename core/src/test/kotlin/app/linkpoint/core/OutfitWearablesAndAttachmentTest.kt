@@ -332,13 +332,15 @@ class OutfitWearablesAndAttachmentTest {
                     sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
+                val wearingMap = wearingPayload.associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, wearingMap.size)
                 assertEquals(
                     mapOf(
                         WearableType.SHAPE.code to shapeTargetId,
                         WearableType.SKIN.code to skinTargetId,
                         WearableType.TATTOO.code to tattooTargetId,
                     ),
-                    wearingPayload.associate { (id, code) -> code to id },
+                    wearingMap.filterValues { it != Messages.NULL_UUID },
                 )
 
                 // Taking off a linked bodypart must be blocked cleanly; taking off linked Tattoo routes via AgentIsNowWearing.
@@ -358,7 +360,7 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertEquals(
                     setOf(WearableType.SHAPE.code, WearableType.SKIN.code),
-                    afterTakeOff.map { it.second }.toSet(),
+                    afterTakeOff.filter { it.first != Messages.NULL_UUID }.map { it.second }.toSet(),
                 )
 
                 // Saving current outfit unwraps AT_LINKs so new LinkInventoryItem never creates link-to-link chains.

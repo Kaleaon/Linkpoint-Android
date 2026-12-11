@@ -4513,15 +4513,18 @@ class ViewerSession(
         circuit!!.send(Messages.agentWearablesRequest(agentId, sessionId))
     }
 
-    /** Push current visual parameters to the simulator (`AgentSetAppearance`, Low 84). */
+    /** Push current visual parameters to the simulator (`AgentSetAppearance`, Low 84) on non-SSA grids. */
     fun syncAppearanceToGrid() {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) return
-        val existingParams = scene.avatarAppearance(selfId)?.visualParams
+        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) return
+        val appearance = scene.avatarAppearance(selfId)
+        val existingParams = appearance?.visualParams
         val params = if (existingParams != null && existingParams.isNotEmpty()) {
             existingParams
         } else {
             VisualParams.defaultParams()
         }
+        val cachedTextureEntry = appearance?.textureEntryBytes ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
         circuit?.send(
             Messages.agentSetAppearance(
@@ -4529,16 +4532,93 @@ class ViewerSession(
                 sessionId = sessionId,
                 serialNum = serial,
                 visualParams = params,
+                textureEntry = cachedTextureEntry,
             ),
         )
     }
 
     private fun transmitWornWearables(wearablesMap: Map<WearableType, WornWearable>) {
         val c = circuit ?: return
-        val list = wearablesMap.values.sortedBy { it.wearableType.code }
-        val serial = wearableSerial.getAndIncrement()
-        c.send(Messages.agentWearablesUpdate(agentId, sessionId, serial, list))
-        c.send(Messages.agentIsNowWearing(agentId, sessionId, list.map { it.itemId to it.wearableType.code }))
+        val worn = wearablesMap.values.map { it.itemId to it.wearableType.code }
+        c.send(Messages.agentIsNowWearing(agentId, sessionId, worn, includeAllSlots = true))
+    }
+
+    private fun applyUpdatedFolderVersions(versions: Map<String, Int>) {
+        if (versions.isEmpty()) return
+        val parsed = HashMap<UUID, Int>(versions.size)
+        for ((idStr, ver) in versions) {
+            val uuid = runCatching { UUID.fromString(idStr) }.getOrNull() ?: continue
+            parsed[uuid] = ver
+        }
+        if (parsed.isEmpty()) return
+        _inventory.update { st ->
+            var changed = false
+            val updatedFolders = HashMap(st.folders)
+            for ((fid, ver) in parsed) {
+                val existing = updatedFolders[fid] ?: continue
+                if (existing.version != ver) {
+                    updatedFolders[fid] = existing.copy(version = ver)
+                    changed = true
+                }
+            }
+            if (changed) st.copy(folders = updatedFolders) else st
+        }
+    }
+
+    private fun isServerSideBakeSuccess(response: HttpResponse): Boolean {
+        if (!response.ok) return false
+        if (response.body.isEmpty()) return true
+        val map = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull() ?: return true
+        val success = map["success"] as? Boolean
+        if (success != null) return success
+        val error = map["error"]?.toString()
+        if (!error.isNullOrBlank()) return false
+        return true
+    }
+
+    /**
+     * Request a Server-Side Appearance bake via `UpdateAvatarAppearance` with the current COF version,
+     * serialized under [cofSyncMutex]. Retries once after refreshing COF via `FetchInventoryDescendents2`
+     * if the simulator rejects a stale `cof_version` or the request fails.
+     */
+    internal suspend fun requestServerSideBake(): Boolean =
+        cofSyncMutex.withLock { requestServerSideBakeLocked() }
+
+    private suspend fun requestServerSideBakeLocked(): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        val cap = _capabilities.value["UpdateAvatarAppearance"] ?: return false
+        val cofId = currentOutfitFolderId() ?: return false
+
+        suspend fun postBake(cofVersion: Int): Boolean {
+            val payload = Llsd.toXml(mapOf("cof_version" to cofVersion)).toByteArray()
+            val response = try {
+                http.post(
+                    cap,
+                    payload,
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return false
+            }
+            return isServerSideBakeSuccess(response)
+        }
+
+        val initialVersion = _inventory.value.folders[cofId]?.version ?: 0
+        if (postBake(initialVersion)) return true
+
+        try {
+            fetchInventoryFolder(cofId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Fall through to retry once with the best known version.
+        }
+        val refreshedVersion = _inventory.value.folders[cofId]?.version ?: initialVersion
+        return postBake(refreshedVersion)
     }
 
     private suspend fun createInventoryLink(
@@ -4550,8 +4630,8 @@ class ViewerSession(
         description: String = "",
     ): UUID {
         val repo = buildInventoryRepository()
-        val returned = runCatching {
-            repo.createLink(
+        val result = runCatching {
+            repo.createLinkWithVersions(
                 folderId = folderId.toString(),
                 targetId = targetId.toString(),
                 assetType = assetType,
@@ -4560,13 +4640,23 @@ class ViewerSession(
                 description = description,
             )
         }.getOrNull()
-        return returned?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
+        if (result != null) {
+            applyUpdatedFolderVersions(result.updatedCategoryVersions)
+        }
+        return result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
     }
 
-    private suspend fun removeCofLinkItems(cofId: UUID, linkItemIds: List<UUID>) {
+    private suspend fun removeCofLinkItems(
+        cofId: UUID,
+        linkItemIds: List<UUID>,
+        requestBake: Boolean = true,
+    ) {
         if (linkItemIds.isEmpty()) return
         cofSyncMutex.withLock {
             removeCofLinkItemsLocked(cofId, linkItemIds)
+            if (requestBake) {
+                requestServerSideBakeLocked()
+            }
         }
     }
 
@@ -4574,7 +4664,10 @@ class ViewerSession(
         if (linkItemIds.isEmpty()) return
         val repo = buildInventoryRepository()
         for (linkId in linkItemIds) {
-            runCatching { repo.deleteItem(linkId.toString()) }
+            val result = runCatching { repo.deleteItemWithVersions(linkId.toString()) }.getOrNull()
+            if (result != null) {
+                applyUpdatedFolderVersions(result.updatedCategoryVersions)
+            }
         }
         val removeSet = linkItemIds.toSet()
         _inventory.update { st ->
@@ -4587,6 +4680,7 @@ class ViewerSession(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
+        requestBake: Boolean = true,
     ) = cofSyncMutex.withLock {
         val cofId = currentOutfitFolderId() ?: return@withLock
         val inv = _inventory.value
@@ -4651,6 +4745,9 @@ class ViewerSession(
                 val cur = st.items[cofId].orEmpty()
                 st.copy(items = st.items + (cofId to (cur + addedEntries)))
             }
+        }
+        if (requestBake) {
+            requestServerSideBakeLocked()
         }
     }
 
@@ -4727,6 +4824,7 @@ class ViewerSession(
                             .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
                             .map { it.id }
                         removeCofLinkItemsLocked(cofId, staleLinks)
+                        requestServerSideBakeLocked()
                     }
                 }
             }
@@ -4859,7 +4957,7 @@ class ViewerSession(
                         }
                     }
                 }
-                removeCofLinkItems(cofId, staleLinkIds)
+                removeCofLinkItems(cofId, staleLinkIds, requestBake = false)
             }
         } else {
             updatedWearables.putAll(_wornWearables.value)
@@ -4913,9 +5011,23 @@ class ViewerSession(
 
     @Volatile private var localHoverHeightOverride: Float? = null
 
-    /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84). */
+    /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84) on non-SSA grids. */
     fun syncAvatarAppearance(visualParams: ByteArray) {
         requireConnected()
+        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) {
+            scope.launch {
+                try {
+                    requestServerSideBake()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort SSA rebake.
+                }
+            }
+            system("Synced body shape appearance to grid")
+            return
+        }
+        val cachedTextureEntry = scene.avatarAppearance(selfId)?.textureEntryBytes ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
         circuit!!.send(
             Messages.agentSetAppearance(
@@ -4923,6 +5035,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 serialNum = serial,
                 visualParams = visualParams,
+                textureEntry = cachedTextureEntry,
             ),
         )
         system("Synced body shape appearance to grid")
@@ -4947,6 +5060,7 @@ class ViewerSession(
         // Map [-0.50m, +0.50m] linearly onto [0, 255] with 0.00m -> 128.
         val normalized = ((clamped + 0.5f)).coerceIn(0f, 1f)
         params[VisualParams.IDX_HOVER] = kotlin.math.round(normalized * 255f).toInt().coerceIn(0, 255).toByte()
+        val cachedTextureEntry = scene.avatarAppearance(myId)?.textureEntryBytes ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
         circuit?.send(
             Messages.agentSetAppearance(
@@ -4954,6 +5068,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 serialNum = serial,
                 visualParams = params,
+                textureEntry = cachedTextureEntry,
             ),
         )
     }
@@ -6431,9 +6546,31 @@ class ViewerSession(
         requireConnected()
         val c = circuit!!
         c.send(Messages.agentWearablesRequest(agentId, sessionId))
-        val curParams = scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
-        val serial = appearanceSerial.getAndIncrement()
-        c.send(Messages.agentSetAppearance(agentId, sessionId, serialNum = serial, visualParams = curParams))
+        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) {
+            scope.launch {
+                try {
+                    requestServerSideBake()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort SSA rebake.
+                }
+            }
+        } else {
+            val appearance = scene.avatarAppearance(selfId)
+            val curParams = appearance?.visualParams ?: ByteArray(0)
+            val cachedTextureEntry = appearance?.textureEntryBytes ?: ByteArray(0)
+            val serial = appearanceSerial.getAndIncrement()
+            c.send(
+                Messages.agentSetAppearance(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    serialNum = serial,
+                    visualParams = curParams,
+                    textureEntry = cachedTextureEntry,
+                ),
+            )
+        }
         system("Requested Bakes on Mesh & wearable rebake")
     }
 
@@ -7158,6 +7295,8 @@ class ViewerSession(
         val folderRecords = response["folders"].asLlsdList()
             ?: throw java.io.IOException("Inventory service returned no folder list.")
         val folderUpdates = ArrayList<InventoryFolder>()
+        val fetchedFolderVersions = HashMap<UUID, Int>()
+        val childCategoriesWithVersion = HashSet<UUID>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
         // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
         // 5f65089e…: a single item without an ID threw out of the folder load). Skip and
@@ -7170,6 +7309,10 @@ class ViewerSession(
             if (fm == null || fid == null) {
                 skippedRecords++
                 continue
+            }
+            val ownVersion = (fm["version"] as? Number)?.toInt()
+            if (ownVersion != null) {
+                fetchedFolderVersions[fid] = ownVersion
             }
             val categories = fm["categories"].asLlsdList().orEmpty()
             val items = fm["items"].asLlsdList().orEmpty()
@@ -7186,12 +7329,16 @@ class ViewerSession(
                     continue
                 }
                 val typeValue = if ("type_default" in cm) cm["type_default"] else cm["preferred_type"]
+                val childVersion = (cm["version"] as? Number)?.toInt()
+                if (childVersion != null) {
+                    childCategoriesWithVersion += categoryId
+                }
                 folderUpdates += InventoryFolder(
                     categoryId,
                     categoryParentId,
                     cm["name"]?.toString() ?: "",
                     parseInventoryType(typeValue, ::inventoryAssetType),
-                    (cm["version"] as? Number)?.toInt() ?: 0,
+                    childVersion ?: 0,
                 )
             }
             newItems[fid] = items.mapNotNull { item ->
@@ -7288,12 +7435,13 @@ class ViewerSession(
             throw java.io.IOException("Inventory service did not return the requested folder.")
         }
         _inventory.update { st ->
-            // Preserve system folder `typeDefault` from the login skeleton when `FetchInventoryDescendents2`
-            // omits `type_default` or reports `-1` for an already-known system folder.
+            // Preserve system folder `typeDefault` and known `version` when `FetchInventoryDescendents2`
+            // omits `type_default`/`version` or reports `-1` for an already-known system folder.
             val mergedFolders = folderUpdates.associate { fetched ->
                 val prior = st.folders[fetched.id]
                 val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
-                fetched.id to fetched.copy(typeDefault = effectiveType)
+                val effectiveVersion = if (fetched.id in childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
+                fetched.id to fetched.copy(typeDefault = effectiveType, version = effectiveVersion)
             }
             val refreshedParents = newItems.keys
             val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
@@ -7304,8 +7452,13 @@ class ViewerSession(
                         .flatMap { st.subtreeFolderIds(it.id) }
                 }
                 .toSet()
+            val updatedFolders = HashMap<UUID, InventoryFolder>((st.folders - removedFolders) + mergedFolders)
+            for ((fid, ver) in fetchedFolderVersions) {
+                val existing = updatedFolders[fid] ?: continue
+                updatedFolders[fid] = existing.copy(version = ver)
+            }
             st.copy(
-                folders = (st.folders - removedFolders) + mergedFolders,
+                folders = updatedFolders,
                 items = (st.items - removedFolders) + newItems,
                 loaded = (st.loaded - removedFolders) + newItems.keys,
             )
@@ -7636,7 +7789,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
