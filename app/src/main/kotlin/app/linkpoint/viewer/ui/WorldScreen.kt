@@ -1135,7 +1135,12 @@ fun WorldScreen(
                 format = format,
                 resolution = resolution,
                 captureBytes = { fmt, res -> SnapshotCapture.capture2dBytes(sv, fmt, res) },
-                uploadTexture = { name, bytes -> host.session.uploadTexture(name = name, imageBytes = bytes) },
+                uploadTexture = { name, bytes ->
+                    val j2kBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        ImageUploadEncoder.encodeToJ2k(bytes)
+                    }
+                    host.session.uploadTexture(name = name, imageBytes = j2kBytes).assetId
+                },
                 assetNameFactory = {
                     val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                     "Linkpoint Snapshot $ts"
