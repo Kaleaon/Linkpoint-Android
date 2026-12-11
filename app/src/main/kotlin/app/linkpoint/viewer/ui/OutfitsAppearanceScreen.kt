@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
@@ -34,9 +36,11 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -647,9 +651,21 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
     var params by remember(selfId) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
-        mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
+        val initial = if (current != null && current.size >= VisualParams.STANDARD_PARAM_COUNT) {
+            current.copyOf()
+        } else {
+            VisualParams.defaultParams().also { padded ->
+                if (current != null && current.isNotEmpty()) {
+                    current.copyInto(padded, endIndex = minOf(current.size, padded.size))
+                }
+            }
+        }
+        mutableStateOf(initial)
     }
     var syncStatus by remember { mutableStateOf<String?>(null) }
+    val categories = remember { VisualParams.SHAPE_CATEGORIES }
+    var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val cs = MaterialTheme.colorScheme
 
     fun applyParams(next: ByteArray) {
@@ -668,6 +684,17 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
     }
 
     val grouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
+    val trimmedQuery = searchQuery.trim()
+    val visibleSliders = remember(selectedCategory, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty()) {
+            VisualParams.EDITABLE_SLIDERS.filter { spec ->
+                spec.label.contains(trimmedQuery, ignoreCase = true) ||
+                    spec.category.contains(trimmedQuery, ignoreCase = true)
+            }
+        } else {
+            grouped[selectedCategory].orEmpty()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -677,7 +704,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         item(key = "shape_header") {
             ThemedToolPanel(
                 title = "Live Shape Morphs",
-                subtitle = "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid",
+                subtitle = "Edits all ${VisualParams.EDITABLE_SLIDERS.size} Second Life shape parameters & syncs 249-byte VisualParams to the grid",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -692,7 +719,14 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
                     Button(
                         onClick = {
-                            host.session.syncAvatarAppearance(params)
+                            val wirePayload = if (params.size >= VisualParams.STANDARD_PARAM_COUNT) {
+                                params
+                            } else {
+                                VisualParams.defaultParams().also { padded ->
+                                    params.copyInto(padded, endIndex = minOf(params.size, padded.size))
+                                }
+                            }
+                            host.session.syncAvatarAppearance(wirePayload)
                             syncStatus = "Synced body shape to grid"
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_sync_grid"),
@@ -702,6 +736,24 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                         Text(stringResource(R.string.settings_outfits_appearance_sync_to_grid))
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus().testTag("shape_search"),
+                    singleLine = true,
+                    placeholder = { Text("Search ${VisualParams.EDITABLE_SLIDERS.size} shape sliders…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
                 syncStatus?.let {
                     Text(
                         text = it,
@@ -712,14 +764,47 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                 }
             }
         }
-        for ((category, sliders) in grouped) {
-            item(key = "shape_cat_$category") {
-                ThemedSectionTitle(category)
+        item(key = "shape_category_chips") {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().testTag("shape_category_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(categories, key = { it }) { category ->
+                    val count = grouped[category]?.size ?: 0
+                    FilterChip(
+                        selected = trimmedQuery.isEmpty() && selectedCategory == category,
+                        onClick = {
+                            selectedCategory = category
+                            if (searchQuery.isNotEmpty()) searchQuery = ""
+                        },
+                        label = { Text("$category ($count)") },
+                        modifier = Modifier.testTag("shape_cat_chip_$category"),
+                    )
+                }
             }
-            items(sliders, key = { it.id }) { spec ->
+        }
+        item(key = "shape_cat_title") {
+            val heading = if (trimmedQuery.isNotEmpty()) {
+                "Matches (${visibleSliders.size})"
+            } else {
+                "$selectedCategory (${visibleSliders.size})"
+            }
+            ThemedSectionTitle(heading)
+        }
+        if (visibleSliders.isEmpty()) {
+            item(key = "shape_empty_search") {
+                Text(
+                    text = "No shape sliders match \"$trimmedQuery\".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+        } else {
+            items(visibleSliders, key = { it.id }) { spec ->
                 val value = VisualParams.readSlider(params, spec)
                 ThemedLabeledSlider(
-                    label = spec.label,
+                    label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                     value = value,
                     onValueChange = { applyParams(VisualParams.writeSlider(params, spec, it)) },
                     valueRange = 0f..1f,

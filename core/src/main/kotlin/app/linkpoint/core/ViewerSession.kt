@@ -4942,7 +4942,11 @@ class ViewerSession(
         val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
             existingParams.copyOf()
         } else {
-            VisualParams.defaultParams()
+            VisualParams.defaultParams().also { padded ->
+                if (existingParams != null && existingParams.isNotEmpty()) {
+                    existingParams.copyInto(padded, endIndex = minOf(existingParams.size, padded.size))
+                }
+            }
         }
         // Map [-0.50m, +0.50m] linearly onto [0, 255] with 0.00m -> 128.
         val normalized = ((clamped + 0.5f)).coerceIn(0f, 1f)
@@ -7636,7 +7640,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
