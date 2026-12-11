@@ -379,7 +379,7 @@ class ServerSideAppearanceTest {
                         )
                     }
                 }
-                url == "http://sim.test/ais/category/$cofId" -> {
+                url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
                     val newLinkId = UUID.randomUUID().toString()
                     HttpResponse(

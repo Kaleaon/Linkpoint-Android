@@ -300,6 +300,97 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun testFallbackToUdpOnHttp400And415() = runBlocking {
+        for (status in listOf(400, 415)) {
+            val localUdp = UdpInventoryDataSource()
+            val rejectingAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun renameFolder(folderId: String, newName: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun renameItem(itemId: String, newName: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun createLink(
+                    folderId: String,
+                    targetId: String,
+                    assetType: Int,
+                    invType: Int,
+                    name: String,
+                    description: String,
+                ): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteFolder(folderId: String): Boolean =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteItem(itemId: String): Boolean =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+            }
+
+            val repository = InventoryRepository(rejectingAis, localUdp)
+            assertEquals("udp-folder-Fallback-folder-1", repository.createFolder("folder-1", "Fallback", -1))
+            assertEquals("folder-1", repository.moveCategory("folder-1", "folder-2"))
+            assertEquals("folder-1", repository.renameFolder("folder-1", "root", "Renamed", -1))
+            assertEquals("item-1", repository.moveItem("item-1", "folder-2", "Moved"))
+            assertNull(repository.createLink("cof-1", "target-1", name = "Link"))
+            assertEquals(5, localUdp.operationLog.size)
+        }
+    }
+
+    @Test
+    fun testAuthAndUnexpectedServerErrorsPropagateWithoutUdpFallback() = runBlocking {
+        for (status in listOf(401, 403, 500)) {
+            val localUdp = UdpInventoryDataSource()
+            val failingAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String =
+                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteFolder(folderId: String): Boolean = true
+                override suspend fun deleteItem(itemId: String): Boolean = true
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            }
+
+            val repository = InventoryRepository(failingAis, localUdp)
+            try {
+                repository.createFolder("folder-1", "Blocked", -1)
+                fail("Expected HTTP $status to propagate")
+            } catch (e: AisHttpException) {
+                assertEquals(status, e.statusCode)
+            }
+            try {
+                repository.moveCategory("folder-1", "folder-2")
+                fail("Expected HTTP $status to propagate")
+            } catch (e: AisHttpException) {
+                assertEquals(status, e.statusCode)
+            }
+            assertTrue("HTTP $status must not fall back to UDP", localUdp.operationLog.isEmpty())
+        }
+    }
+
+    @Test
+    fun testAisClientCopyCategoryNeverEmulatesUdpMove() = runBlocking {
+        val aisClient = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> throw AssertionError("copyCategory must not hit transport") },
+            "http://grid.example/ais",
+        )
+        val repository = InventoryRepository(aisClient, udpDataSource)
+        try {
+            repository.copyCategory("folder-1", "folder-2")
+            fail("Expected AisCapabilityUnavailableException")
+        } catch (e: AisCapabilityUnavailableException) {
+            assertEquals(501, e.statusCode)
+        }
+        assertTrue(udpDataSource.operationLog.isEmpty())
+    }
+
+    @Test
     fun createLinkNeverFallsBackToTargetIdOverUdpOrAis() = runBlocking {
         val folderUuid = "00000000-0000-4000-8000-000000000010"
         val targetUuid = "10000000-0000-4000-8000-000000000020"
