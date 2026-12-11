@@ -59,6 +59,8 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 data class TeleportMilestone(
     val key: String,
@@ -340,10 +342,11 @@ fun TeleportModalSheetContent(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    TextButton(
+                    ThemedButton(
                         onClick = onCancel,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(
                             text = if (isFailed) "Dismiss" else "Cancel",
@@ -440,7 +443,7 @@ fun TeleportModalSheetContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(
+                        ThemedButton(
                             onClick = onRetry,
                             modifier = Modifier
                                 .weight(1f)
@@ -453,12 +456,13 @@ fun TeleportModalSheetContent(
                         ) {
                             Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = onRetryHome,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp),
                             shape = MaterialTheme.shapes.small,
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)
                         }

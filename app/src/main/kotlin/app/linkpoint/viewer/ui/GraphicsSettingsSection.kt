@@ -20,16 +20,12 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +67,9 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class GraphicsSettingsTab(val label: String) {
     GENERAL("General"),
@@ -854,13 +853,14 @@ internal fun GraphicsSettingsPanel(
             }
         }
 
-        OutlinedButton(
+        ThemedButton(
             onClick = { host.resetGraphicsToRecommended() },
             shape = SettingsThemeStyle.buttonShape(layout),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_graphics_reset_button"),
+            variant = ThemedButtonVariant.OUTLINED,
         ) {
             Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, GraphicsPreset.RECOMMENDED.label))
         }
@@ -878,7 +878,7 @@ internal fun GraphicsSettingsPanel(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = newPresetName,
                         onValueChange = { newPresetName = it.take(SavedGraphicsPresetCodec.MAX_PRESET_NAME_LENGTH) },
                         label = { Text(stringResource(R.string.settings_graphics_settings_preset_name_e_g_clubbing)) },
@@ -890,7 +890,7 @@ internal fun GraphicsSettingsPanel(
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         if (host.saveGraphicsPreset(sanitized)) {
                             showSavePresetDialog = false
@@ -904,9 +904,10 @@ internal fun GraphicsSettingsPanel(
                 }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
                     onClick = { showSavePresetDialog = false },
                     modifier = Modifier.testTag("settings_save_preset_cancel"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
