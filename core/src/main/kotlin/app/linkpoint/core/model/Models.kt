@@ -42,6 +42,10 @@ data class RegionInfo(
     /** Region water level in metres, from the region handshake. */
     val waterHeight: Float? = null,
     val terrain: TerrainInfo? = null,
+    /** Region owner UUID from RegionHandshake `SimOwner`, when provided. */
+    val simOwner: UUID? = null,
+    /** Whether the local agent is an estate manager in this region (`RegionHandshake.IsEstateManager`). */
+    val isEstateManager: Boolean = false,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
@@ -488,11 +492,11 @@ object GroupPowers {
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
 }
-
 data class GroupInfo(
     val id: UUID,
     val name: String,
     val acceptNotices: Boolean,
+    /** Group ability bitmask (`GroupPowers` U64 from `AgentGroupDataUpdate`). */
     val powers: Long = 0L,
     val contribution: Int = 0,
 ) {
@@ -516,6 +520,8 @@ data class ParcelInfo(
     val authBuyerId: UUID? = null,
     /** True when the parcel is currently owned by a group rather than an individual resident. */
     val ownerIsGroup: Boolean = false,
+    /** Whether this parcel is deeded to a group (`ParcelProperties.IsGroupOwned` / `OwnerIsGroup`). */
+    val isGroupOwned: Boolean = ownerIsGroup,
 )
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */

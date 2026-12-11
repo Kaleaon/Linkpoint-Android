@@ -830,6 +830,33 @@ class ViewerSession(
     val voice: app.linkpoint.core.voice.VoiceController =
         app.linkpoint.core.voice.VoiceController(http, scope) { _capabilities.value }
 
+    private val _activeVoiceChannelLabel = MutableStateFlow<String?>(null)
+    /** Display label of the active multiagent voice call, or null when on spatial voice or idle. */
+    val activeVoiceChannelLabel: StateFlow<String?> = _activeVoiceChannelLabel
+
+    private val _activeMultiagentCall = MutableStateFlow<app.linkpoint.core.voice.ActiveVoiceCall?>(null)
+    /** Active or recently joined multiagent call so the voice sheet can switch between call and Nearby Spatial. */
+    val activeMultiagentCall: StateFlow<app.linkpoint.core.voice.ActiveVoiceCall?> = _activeMultiagentCall
+
+    private val _incomingVoiceCall = MutableStateFlow<app.linkpoint.core.voice.IncomingVoiceCall?>(null)
+    /** Pending incoming group or direct voice call invitation from `ChatterBoxInvitation`. */
+    val incomingVoiceCall: StateFlow<app.linkpoint.core.voice.IncomingVoiceCall?> = _incomingVoiceCall
+
+    @Volatile
+    private var pendingOutgoingVoiceCall: PendingOutgoingVoiceCall? = null
+
+    private data class PendingOutgoingVoiceCall(
+        val sessionId: UUID,
+        val label: String,
+        val isGroupCall: Boolean,
+    )
+
+    internal data class ChatSessionRequestResult(
+        val ok: Boolean,
+        val body: Map<String, Any?>? = null,
+        val voiceChannelInfo: app.linkpoint.core.voice.VoiceChannelInfo? = null,
+    )
+
     private val _voiceProcessingSettings = MutableStateFlow(app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT)
     /** The voice-processing settings (U-62): echo / AGC / noise-suppression level the engine applies. */
     val voiceProcessingSettings: StateFlow<app.linkpoint.core.voice.VoiceProcessingSettings> get() = _voiceProcessingSettings
@@ -839,6 +866,151 @@ class ViewerSession(
         _voiceProcessingSettings.value = settings
         voice.applyVoiceProcessing(settings)
     }
+
+    /**
+     * Initiate a multiagent voice call for a group or direct IM session by posting `"call"` to
+     * `ChatSessionRequest`. Joins immediately if `voice_channel_info` is returned synchronously;
+     * otherwise awaits `ChatterBoxSessionStartReply` carrying `voice_channel_info`.
+     */
+    suspend fun startVoiceCall(
+        sessionId: UUID,
+        label: String,
+        isGroupCall: Boolean = true,
+        targetAgentId: UUID? = null,
+    ): Boolean {
+        val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
+        val cleanLabel = label.trim().ifEmpty { "Voice Call" }
+        pendingOutgoingVoiceCall = PendingOutgoingVoiceCall(sessionId, cleanLabel, isGroupCall)
+        val params = if (!isGroupCall && targetAgentId != null) listOf(targetAgentId) else null
+        val res = postChatSessionRequest(capUrl, "call", sessionId, params)
+        if (!res.ok) {
+            if (pendingOutgoingVoiceCall?.sessionId == sessionId) pendingOutgoingVoiceCall = null
+            return false
+        }
+        val channelInfo = res.voiceChannelInfo
+        if (channelInfo != null) {
+            pendingOutgoingVoiceCall = null
+            return joinMultiagentCall(
+                app.linkpoint.core.voice.ActiveVoiceCall(
+                    sessionId = sessionId,
+                    label = cleanLabel,
+                    channelInfo = channelInfo,
+                    isGroupCall = isGroupCall,
+                ),
+            )
+        }
+        return true
+    }
+
+    /** Accept a pending incoming voice call invitation and join its multiagent WebRTC channel. */
+    suspend fun acceptVoiceCall(
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = _incomingVoiceCall.value,
+    ): Boolean {
+        val target = call ?: return false
+        if (_incomingVoiceCall.value?.sessionId == target.sessionId) {
+            _incomingVoiceCall.value = null
+        }
+        var channelInfo = target.channelInfo
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+        if (capUrl != null) {
+            val res = postChatSessionRequest(capUrl, "accept invitation", target.sessionId)
+            res.voiceChannelInfo?.let { channelInfo = it }
+        }
+        return joinMultiagentCall(
+            app.linkpoint.core.voice.ActiveVoiceCall(
+                sessionId = target.sessionId,
+                label = target.label,
+                channelInfo = channelInfo,
+                isGroupCall = target.isGroupCall,
+            ),
+        )
+    }
+
+    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
+    suspend fun declineVoiceCall(
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = _incomingVoiceCall.value,
+    ): Boolean {
+        val target = call ?: return false
+        if (_incomingVoiceCall.value?.sessionId == target.sessionId) {
+            _incomingVoiceCall.value = null
+        }
+        val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
+        return postChatSessionRequest(capUrl, "decline invitation", target.sessionId).ok
+    }
+
+    /** Switch to Nearby Spatial voice while keeping any active multiagent call available to switch back to. */
+    suspend fun switchToSpatialVoice(): Boolean {
+        _activeVoiceChannelLabel.value = null
+        return try {
+            voice.joinLocal()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Switch back to the active/recent multiagent call if one exists. */
+    suspend fun switchToActiveCall(): Boolean {
+        val call = _activeMultiagentCall.value ?: return false
+        return joinMultiagentCall(call)
+    }
+
+    /** Leave the current voice channel and clear active multiagent call state. */
+    suspend fun leaveVoice() {
+        pendingOutgoingVoiceCall = null
+        _activeVoiceChannelLabel.value = null
+        _activeMultiagentCall.value = null
+        voice.leave()
+    }
+
+    private suspend fun joinMultiagentCall(call: app.linkpoint.core.voice.ActiveVoiceCall): Boolean {
+        _activeMultiagentCall.value = call
+        _activeVoiceChannelLabel.value = call.label
+        return try {
+            voice.joinMultiagent(call.channelInfo.channel, call.channelInfo.credentials)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _activeVoiceChannelLabel.value = null
+            false
+        }
+    }
+
+    /** Build the spatial voice moderation eligibility context from current parcel, region, and group powers. */
+    fun voiceModerationContext(): app.linkpoint.core.voice.VoiceModeration.Context? {
+        val me = selfId ?: return null
+        val p = _parcel.value
+        val parcelView = p?.let {
+            app.linkpoint.core.voice.VoiceModeration.ParcelView.fromFlags(
+                localId = it.localId,
+                parcelFlags = it.parcelFlags.toInt(),
+                ownerId = it.ownerId,
+                groupId = it.groupId,
+                isGroupOwned = it.isGroupOwned,
+            )
+        }
+        val reg = _region.value
+        return app.linkpoint.core.voice.VoiceModeration.Context(
+            regionWebRtcEnabled = voice.availability.value is app.linkpoint.core.voice.VoiceAvailability.WebRtc,
+            isSpatialChannel = voice.isSpatialChannel.value,
+            voiceConnected = voice.state.value == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+            parcel = parcelView,
+            isGodlike = false,
+            isEstateManager = reg?.isEstateManager == true,
+            regionOwnerId = reg?.simOwner,
+            localAgentId = me,
+            hasGroupPower = { groupId, power ->
+                _groups.value.any { it.id == groupId && (it.powers and power) != 0L }
+            },
+        )
+    }
+
+    /** Whether the local resident is eligible to moderate nearby spatial voice right now. */
+    fun isSpatialVoiceModerator(): Boolean =
+        voiceModerationContext()?.let(app.linkpoint.core.voice.VoiceModeration::isNearbyChatModerator) == true
 
     /** Last ObjectMedia version fetched per object (full id); the viewer applies a response only when its version is strictly newer. */
     private val lastFetchedMediaVersion = HashMap<UUID, app.linkpoint.core.scene.MediaVersion>()
@@ -2148,23 +2320,12 @@ class ViewerSession(
                     val m = g.asLlsdMap() ?: return@mapNotNull null
                     val gid = m["GroupID"] as? UUID ?: return@mapNotNull null
                     if (gid == UUID(0, 0)) return@mapNotNull null
-                    val powers = when (val raw = m["GroupPowers"]) {
-                        is Number -> raw.toLong()
-                        is ByteArray -> if (raw.size >= 8) {
-                            var acc = 0L
-                            for (i in 0 until 8) {
-                                acc = (acc shl 8) or (raw[i].toLong() and 0xFFL)
-                            }
-                            acc
-                        } else 0L
-                        else -> 0L
-                    }
                     val contribution = (m["Contribution"] as? Number)?.toInt() ?: 0
                     GroupInfo(
                         id = gid,
                         name = m["GroupName"]?.toString() ?: "",
                         acceptNotices = m["AcceptNotices"] == true,
-                        powers = powers,
+                        powers = parseGroupPowers(m["GroupPowers"]),
                         contribution = contribution,
                     )
                 }
@@ -2172,13 +2333,31 @@ class ViewerSession(
             }
             "ChatterBoxInvitation" -> {
                 val gid = e.body["session_id"] as? UUID ?: return
-                (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }?.let { applyGroupNames(mapOf(gid to it)) }
+                val sessionName = (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }
+                sessionName?.let { applyGroupNames(mapOf(gid to it)) }
                 val imParams = e.body["instantmessage"].asLlsdMap()?.get("message_params").asLlsdMap()
                 val senderName = (imParams?.get("from_name") ?: e.body["from_name"])?.toString().orEmpty().ifBlank { "—" }
                 val senderId = (imParams?.get("from_id") as? UUID)?.takeIf { it != UUID(0, 0) }
                 val msgText = (imParams?.get("message") ?: e.body["message"])?.toString().orEmpty().trim()
+                val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
                 val senderMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.TEXT_CHAT)
                 val groupMuted = isMuted(gid, propertyFlag = MuteFlags.TEXT_CHAT)
+                if (voiceChannelInfo != null) {
+                    val senderVoiceMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.VOICE_CHAT)
+                    val groupVoiceMuted = isMuted(gid, propertyFlag = MuteFlags.VOICE_CHAT)
+                    if (!senderVoiceMuted && !groupVoiceMuted) {
+                        val isGroupCall = _groups.value.any { it.id == gid } || (imParams?.get("from_group") == true)
+                        val callLabel = sessionName ?: resolveGroupNameOrNull(gid) ?: senderName
+                        _incomingVoiceCall.value = app.linkpoint.core.voice.IncomingVoiceCall(
+                            sessionId = gid,
+                            label = callLabel,
+                            fromAgentId = senderId,
+                            fromName = senderName,
+                            channelInfo = voiceChannelInfo,
+                            isGroupCall = isGroupCall,
+                        )
+                    }
+                }
                 if (!senderMuted && !groupMuted) {
                     if (gid in _activeGroupSessions.value) {
                         startedGroupSessions.add(gid)
@@ -2191,7 +2370,27 @@ class ViewerSession(
                     }
                 }
             }
-            "ChatterBoxSessionStartReply", "ChatterBoxSessionEventReply" -> {
+            "ChatterBoxSessionStartReply" -> {
+                val sid = e.body["session_id"] as? UUID
+                sid?.let { startedGroupSessions.add(it) }
+                val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
+                val pending = pendingOutgoingVoiceCall
+                if (voiceChannelInfo != null && sid != null && pending != null && pending.sessionId == sid) {
+                    pendingOutgoingVoiceCall = null
+                    val replyLabel = (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() } ?: pending.label
+                    scope.launch {
+                        joinMultiagentCall(
+                            app.linkpoint.core.voice.ActiveVoiceCall(
+                                sessionId = sid,
+                                label = replyLabel,
+                                channelInfo = voiceChannelInfo,
+                                isGroupCall = pending.isGroupCall,
+                            ),
+                        )
+                    }
+                }
+            }
+            "ChatterBoxSessionEventReply" -> {
                 (e.body["session_id"] as? UUID)?.let { startedGroupSessions.add(it) }
             }
             "ParcelProperties" -> {
@@ -2229,6 +2428,7 @@ class ViewerSession(
                     landingType = int("LandingType") ?: 0,
                     authBuyerId = authBuyerId,
                     ownerIsGroup = ownerIsGroup,
+                    isGroupOwned = ownerIsGroup || d["IsGroupOwned"] == true || (d["IsGroupOwned"] as? Number)?.toInt() == 1,
                 ).also { info ->
                     _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
                     val old = _parcelMedia.value
@@ -2485,12 +2685,14 @@ class ViewerSession(
                 circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode))
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
-                    RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t)
+                    RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager)
                 }
                 seedCurrentRegionMapBlock()
             }
             is Incoming.AgentMovementComplete -> {
-                _region.update { RegionInfo(it?.name, it?.access, m.regionHandle, it?.waterHeight, it?.terrain) }
+                _region.update {
+                    RegionInfo(it?.name, it?.access, m.regionHandle, it?.waterHeight, it?.terrain, it?.simOwner, it?.isEstateManager ?: false)
+                }
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
@@ -3551,15 +3753,46 @@ class ViewerSession(
         }
     }
 
-    private suspend fun postChatSessionRequest(capUrl: String, method: String, groupSessionId: UUID): Boolean {
-        val payload = Llsd.toXml(mapOf("method" to method, "session-id" to groupSessionId))
+    internal fun parseChatSessionResponse(bodyBytes: ByteArray): Pair<Map<String, Any?>?, app.linkpoint.core.voice.VoiceChannelInfo?> {
+        if (bodyBytes.isEmpty()) return null to null
+        val parsed = runCatching { Llsd.parseXml(bodyBytes) }.getOrNull().asLlsdMap() ?: return null to null
+        val channelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(parsed["voice_channel_info"])
+            ?: app.linkpoint.core.voice.VoiceChannelInfo.parse(parsed)
+        return parsed to channelInfo
+    }
+
+    private fun parseGroupPowers(raw: Any?): Long = when (raw) {
+        is Number -> raw.toLong()
+        is ByteArray -> {
+            var acc = 0L
+            for (i in 0 until minOf(raw.size, 8)) {
+                acc = (acc shl 8) or (raw[i].toLong() and 0xFFL)
+            }
+            acc
+        }
+        else -> 0L
+    }
+
+    internal suspend fun postChatSessionRequest(
+        capUrl: String,
+        method: String,
+        groupSessionId: UUID,
+        params: List<Any>? = null,
+    ): ChatSessionRequestResult {
+        val requestMap = LinkedHashMap<String, Any>(3)
+        requestMap["method"] = method
+        requestMap["session-id"] = groupSessionId
+        if (!params.isNullOrEmpty()) requestMap["params"] = params
+        val payload = Llsd.toXml(requestMap)
         return try {
             val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
-            r.ok
+            if (!r.ok) return ChatSessionRequestResult(ok = false)
+            val (parsed, channelInfo) = parseChatSessionResponse(r.body)
+            ChatSessionRequestResult(ok = true, body = parsed, voiceChannelInfo = channelInfo)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            false
+            ChatSessionRequestResult(ok = false)
         }
     }
 
@@ -8968,7 +9201,7 @@ class ViewerSession(
         val capUrl = _capabilities.value["ChatSessionRequest"]
         if (capUrl != null) {
             scope.launch {
-                val ok = postChatSessionRequest(capUrl, "start session", groupId)
+                val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
                 if (!ok && _state.value == ConnectionState.CONNECTED) {
                     circuit?.send(
                         Messages.instantMessage(
@@ -10807,6 +11040,10 @@ class ViewerSession(
 
     private suspend fun teardown() {
         voice.onDisconnected()
+        pendingOutgoingVoiceCall = null
+        _activeVoiceChannelLabel.value = null
+        _activeMultiagentCall.value = null
+        _incomingVoiceCall.value = null
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
         teleportCancelled = false

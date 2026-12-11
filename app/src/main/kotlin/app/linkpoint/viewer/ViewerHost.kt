@@ -636,6 +636,8 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
+        session.voice.setPttEnabled(prefs.voicePttEnabled)
+        session.voice.setPttToggleMode(prefs.voicePttToggleMode)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
@@ -1043,6 +1045,16 @@ class ViewerHost(
                 }
             }
         }
+    }
+
+    fun setVoicePttEnabled(enabled: Boolean) {
+        prefs.voicePttEnabled = enabled
+        session.voice.setPttEnabled(enabled)
+    }
+
+    fun setVoicePttToggleMode(toggle: Boolean) {
+        prefs.voicePttToggleMode = toggle
+        session.voice.setPttToggleMode(toggle)
     }
 
     fun login(
