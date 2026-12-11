@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.net.Http
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,13 +17,13 @@ import kotlinx.serialization.json.put
 open class AisHttpException(
     val statusCode: Int,
     message: String,
-    cause: Throwable? = null
+    cause: Throwable? = null,
 ) : Exception(message, cause)
 
 class AisCapabilityUnavailableException(
     statusCode: Int,
     message: String,
-    cause: Throwable? = null
+    cause: Throwable? = null,
 ) : AisHttpException(statusCode, message, cause)
 
 @Serializable
@@ -31,21 +32,21 @@ data class AisEmbeddedItem(
     val category_id: String? = null,
     val id: String? = null,
     val asset_id: String? = null,
-    val name: String? = null
+    val name: String? = null,
 )
 
 @Serializable
 data class AisEmbeddedLink(
     val item_id: String? = null,
     val id: String? = null,
-    val target_id: String? = null
+    val target_id: String? = null,
 )
 
 @Serializable
 data class AisEmbeddedPayload(
     val items: List<AisEmbeddedItem>? = null,
     val links: List<AisEmbeddedLink>? = null,
-    val categories: List<AisEmbeddedItem>? = null
+    val categories: List<AisEmbeddedItem>? = null,
 )
 
 @Serializable
@@ -53,41 +54,74 @@ data class AisEmbeddedResponse(
     val _embedded: AisEmbeddedPayload? = null,
     val item_id: String? = null,
     val category_id: String? = null,
-    val id: String? = null
+    val id: String? = null,
 )
 
 @Serializable
 data class AisItemEmbeddedMap(
-    val _embedded: Map<String, JsonElement>? = null
+    val _embedded: Map<String, JsonElement>? = null,
 )
 
 interface AisOperations {
-    suspend fun copyCategory(folderId: String, targetFolderId: String): String
-    suspend fun moveCategory(folderId: String, targetFolderId: String): String
-    suspend fun createFolder(parentId: String, name: String, folderType: Int = -1): String
+    suspend fun copyCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String
+
+    suspend fun moveCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String
+
+    suspend fun createFolder(
+        parentId: String,
+        name: String,
+        folderType: Int = -1,
+    ): String
+
     suspend fun deleteFolder(folderId: String): Boolean
+
     suspend fun deleteItem(itemId: String): Boolean
-    suspend fun postInventory(folderId: String, jsonPayload: String): String
 
-    suspend fun renameFolder(folderId: String, newName: String): String {
+    suspend fun postInventory(
+        folderId: String,
+        jsonPayload: String,
+    ): String
+
+    suspend fun renameFolder(
+        folderId: String,
+        newName: String,
+    ): String =
         throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
-    }
 
-    suspend fun renameItem(itemId: String, newName: String): String {
-        throw AisCapabilityUnavailableException(501, "renameItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun renameItem(
+        itemId: String,
+        newName: String,
+    ): String = throw AisCapabilityUnavailableException(501, "renameItem not implemented by ${this::class.simpleName}")
 
-    suspend fun moveItem(itemId: String, targetFolderId: String, newName: String = ""): String {
-        throw AisCapabilityUnavailableException(501, "moveItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun updateItemProperties(
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+    ): String =
+        throw AisCapabilityUnavailableException(
+            501,
+            "updateItemProperties not implemented by ${this::class.simpleName}",
+        )
 
-    suspend fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String {
-        throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun moveItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String = throw AisCapabilityUnavailableException(501, "moveItem not implemented by ${this::class.simpleName}")
 
-    suspend fun purgeFolder(folderId: String): Boolean {
+    suspend fun copyItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
+
+    suspend fun purgeFolder(folderId: String): Boolean =
         throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
-    }
 
     suspend fun createLink(
         folderId: String,
@@ -96,9 +130,7 @@ interface AisOperations {
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String {
-        throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
-    }
+    ): String = throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
 }
 
 interface AisTransport {
@@ -106,35 +138,40 @@ interface AisTransport {
         method: String,
         url: String,
         body: String? = null,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
     ): AisHttpResponse
 }
 
 data class AisHttpResponse(
     val statusCode: Int,
-    val body: String
+    val body: String,
 )
 
 class OkHttpAisTransport(
-    private val httpClient: (method: String, url: String, body: String?, headers: Map<String, String>) -> AisHttpResponse
+    private val httpClient: (
+        method: String,
+        url: String,
+        body: String?,
+        headers: Map<String, String>,
+    ) -> AisHttpResponse,
 ) : AisTransport {
     override suspend fun execute(
         method: String,
         url: String,
         body: String?,
-        headers: Map<String, String>
+        headers: Map<String, String>,
     ): AisHttpResponse {
         val response = httpClient(method, url, body, headers)
         if (response.statusCode == 405 || response.statusCode == 501) {
             throw AisCapabilityUnavailableException(
                 response.statusCode,
-                "WebDAV verb $method unavailable or blocked by grid endpoint: HTTP ${response.statusCode}"
+                "WebDAV verb $method unavailable or blocked by grid endpoint: HTTP ${response.statusCode}",
             )
         }
         if (response.statusCode !in 200..299) {
             throw AisHttpException(
                 response.statusCode,
-                "AIS HTTP $method request failed with status code ${response.statusCode}"
+                "AIS HTTP $method request failed with status code ${response.statusCode}",
             )
         }
         return response
@@ -154,14 +191,15 @@ class HttpAisTransport(
     ): AisHttpResponse {
         val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
         val extraHeaders = headers.filterKeys { !it.equals("Content-Type", ignoreCase = true) }
-        val response = http.request(
-            method = method,
-            url = url,
-            body = body?.toByteArray(Charsets.UTF_8),
-            contentType = contentType,
-            headers = extraHeaders,
-            timeoutMs = timeoutMs,
-        )
+        val response =
+            http.request(
+                method = method,
+                url = url,
+                body = body?.toByteArray(Charsets.UTF_8),
+                contentType = contentType,
+                headers = extraHeaders,
+                timeoutMs = timeoutMs,
+            )
         if (response.status == 405 || response.status == 501) {
             throw AisCapabilityUnavailableException(
                 response.status,
@@ -180,47 +218,61 @@ class HttpAisTransport(
 
 class AisClient(
     private val transport: AisTransport,
-    capabilityUrl: String
+    capabilityUrl: String,
 ) : AisOperations {
-
     private val baseUrl: String = capabilityUrl.trimEnd('/')
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
 
-    override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-        val response = transport.execute(
-            method = "COPY",
-            url = "$baseUrl/category/$folderId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
-        )
+    override suspend fun copyCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String {
+        val response =
+            transport.execute(
+                method = "COPY",
+                url = "$baseUrl/category/$folderId",
+                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
+            )
         return extractIdFromResponse(response.body, folderId)
     }
 
-    override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
-        val response = transport.execute(
-            method = "MOVE",
-            url = "$baseUrl/category/$folderId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
-        )
+    override suspend fun moveCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String {
+        val response =
+            transport.execute(
+                method = "MOVE",
+                url = "$baseUrl/category/$folderId",
+                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
+            )
         return extractIdFromResponse(response.body, folderId)
     }
 
-    override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-        val bodyPayload = buildJsonObject {
-            put("name", name)
-            put("folder_type", folderType)
-            put("type_default", folderType)
-            put("parent_id", parentId)
-        }.toString()
-        val response = transport.execute(
-            method = "POST",
-            url = "$baseUrl/category/$parentId",
-            body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
-        )
+    override suspend fun createFolder(
+        parentId: String,
+        name: String,
+        folderType: Int,
+    ): String {
+        val bodyPayload =
+            buildJsonObject {
+                put("name", name)
+                put("folder_type", folderType)
+                put("type_default", folderType)
+                put("parent_id", parentId)
+            }.toString()
+        val response =
+            transport.execute(
+                method = "POST",
+                url = "$baseUrl/category/$parentId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
         val createdId = extractIdFromResponse(response.body, "")
         if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
             throw AisHttpException(response.statusCode, "AIS folder creation response did not include a new folder ID")
@@ -228,38 +280,99 @@ class AisClient(
         return createdId
     }
 
-    override suspend fun renameFolder(folderId: String, newName: String): String {
-        val bodyPayload = buildJsonObject {
-            put("name", newName)
-        }.toString()
-        val response = transport.execute(
-            method = "PATCH",
-            url = "$baseUrl/category/$folderId",
-            body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
-        )
+    override suspend fun renameFolder(
+        folderId: String,
+        newName: String,
+    ): String {
+        val bodyPayload =
+            buildJsonObject {
+                put("name", newName)
+            }.toString()
+        val response =
+            transport.execute(
+                method = "PATCH",
+                url = "$baseUrl/category/$folderId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
         return extractIdFromResponse(response.body, folderId)
     }
 
-    override suspend fun renameItem(itemId: String, newName: String): String {
-        val bodyPayload = buildJsonObject {
-            put("name", newName)
-        }.toString()
-        val response = transport.execute(
-            method = "PATCH",
-            url = "$baseUrl/item/$itemId",
-            body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
-        )
+    override suspend fun renameItem(
+        itemId: String,
+        newName: String,
+    ): String {
+        val bodyPayload =
+            buildJsonObject {
+                put("name", newName)
+            }.toString()
+        val response =
+            transport.execute(
+                method = "PATCH",
+                url = "$baseUrl/item/$itemId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
         return extractIdFromResponse(response.body, itemId)
     }
 
-    override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {
-        val response = transport.execute(
-            method = "MOVE",
-            url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
-        )
+    override suspend fun updateItemProperties(
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+    ): String {
+        val bodyPayload =
+            buildJsonObject {
+                update.name?.let { put("name", it) }
+                update.description?.let { put("desc", it) }
+                if (
+                    update.nextOwnerMask != null ||
+                    update.groupMask != null ||
+                    update.everyoneMask != null ||
+                    update.groupId != null ||
+                    update.groupOwned != null
+                ) {
+                    put(
+                        "permissions",
+                        buildJsonObject {
+                            update.nextOwnerMask?.let { put("next_owner_mask", it) }
+                            update.groupMask?.let { put("group_mask", it) }
+                            update.everyoneMask?.let { put("everyone_mask", it) }
+                            update.groupId?.let { put("group_id", it.toString()) }
+                            update.groupOwned?.let { put("is_owner_group", it) }
+                        },
+                    )
+                }
+                if (update.saleType != null || update.salePrice != null) {
+                    put(
+                        "sale_info",
+                        buildJsonObject {
+                            update.saleType?.let { put("sale_type", it) }
+                            update.salePrice?.let { put("sale_price", it) }
+                        },
+                    )
+                }
+            }.toString()
+        val response =
+            transport.execute(
+                method = "PATCH",
+                url = "$baseUrl/item/$itemId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
+        return extractIdFromResponse(response.body, itemId)
+    }
+
+    override suspend fun moveItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String,
+    ): String {
+        val response =
+            transport.execute(
+                method = "MOVE",
+                url = "$baseUrl/item/$itemId",
+                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
+            )
         val resolvedId = extractIdFromResponse(response.body, itemId)
         if (newName.isNotBlank()) {
             renameItem(resolvedId, newName)
@@ -267,12 +380,17 @@ class AisClient(
         return resolvedId
     }
 
-    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
-        val response = transport.execute(
-            method = "COPY",
-            url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
-        )
+    override suspend fun copyItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String,
+    ): String {
+        val response =
+            transport.execute(
+                method = "COPY",
+                url = "$baseUrl/item/$itemId",
+                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
+            )
         val copiedId = extractIdFromResponse(response.body, "")
         val resolvedId = copiedId.ifBlank { itemId }
         if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
@@ -282,36 +400,43 @@ class AisClient(
     }
 
     override suspend fun deleteFolder(folderId: String): Boolean {
-        val response = transport.execute(
-            method = "DELETE",
-            url = "$baseUrl/category/$folderId"
-        )
+        val response =
+            transport.execute(
+                method = "DELETE",
+                url = "$baseUrl/category/$folderId",
+            )
         return response.statusCode in 200..299
     }
 
     override suspend fun purgeFolder(folderId: String): Boolean {
-        val response = transport.execute(
-            method = "DELETE",
-            url = "$baseUrl/category/$folderId/children"
-        )
+        val response =
+            transport.execute(
+                method = "DELETE",
+                url = "$baseUrl/category/$folderId/children",
+            )
         return response.statusCode in 200..299
     }
 
     override suspend fun deleteItem(itemId: String): Boolean {
-        val response = transport.execute(
-            method = "DELETE",
-            url = "$baseUrl/item/$itemId"
-        )
+        val response =
+            transport.execute(
+                method = "DELETE",
+                url = "$baseUrl/item/$itemId",
+            )
         return response.statusCode in 200..299
     }
 
-    override suspend fun postInventory(folderId: String, jsonPayload: String): String {
-        val response = transport.execute(
-            method = "POST",
-            url = "$baseUrl/category/$folderId",
-            body = jsonPayload,
-            headers = mapOf("Content-Type" to "application/json")
-        )
+    override suspend fun postInventory(
+        folderId: String,
+        jsonPayload: String,
+    ): String {
+        val response =
+            transport.execute(
+                method = "POST",
+                url = "$baseUrl/category/$folderId",
+                body = jsonPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -323,22 +448,25 @@ class AisClient(
         name: String,
         description: String,
     ): String {
-        val linkEntry = buildJsonObject {
-            put("linked_id", targetId)
-            put("type", assetType)
-            put("inv_type", invType)
-            put("name", name)
-            put("desc", description)
-        }
-        val bodyPayload = buildJsonObject {
-            put("links", JsonArray(listOf(linkEntry)))
-        }.toString()
-        val response = transport.execute(
-            method = "POST",
-            url = "$baseUrl/category/$folderId",
-            body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
-        )
+        val linkEntry =
+            buildJsonObject {
+                put("linked_id", targetId)
+                put("type", assetType)
+                put("inv_type", invType)
+                put("name", name)
+                put("desc", description)
+            }
+        val bodyPayload =
+            buildJsonObject {
+                put("links", JsonArray(listOf(linkEntry)))
+            }.toString()
+        val response =
+            transport.execute(
+                method = "POST",
+                url = "$baseUrl/category/$folderId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
         return extractIdFromResponse(response.body, targetId)
     }
 
@@ -351,7 +479,10 @@ class AisClient(
         }
     }
 
-    private fun extractIdFromResponse(responseBody: String, fallbackId: String): String {
+    private fun extractIdFromResponse(
+        responseBody: String,
+        fallbackId: String,
+    ): String {
         if (responseBody.isBlank()) return fallbackId
         val trimmed = responseBody.trimStart()
         if (trimmed.startsWith("<")) {
@@ -386,19 +517,21 @@ class AisClient(
                     if (element is JsonArray) {
                         for (item in element) {
                             val obj = item.jsonObject
-                            val idVal = obj["item_id"]?.jsonPrimitive?.content
-                                ?: obj["category_id"]?.jsonPrimitive?.content
-                                ?: obj["id"]?.jsonPrimitive?.content
-                                ?: obj["asset_id"]?.jsonPrimitive?.content
+                            val idVal =
+                                obj["item_id"]?.jsonPrimitive?.content
+                                    ?: obj["category_id"]?.jsonPrimitive?.content
+                                    ?: obj["id"]?.jsonPrimitive?.content
+                                    ?: obj["asset_id"]?.jsonPrimitive?.content
                             if (!idVal.isNullOrEmpty()) return idVal
                         }
                     } else if (element is kotlinx.serialization.json.JsonObject) {
                         for ((key, child) in element) {
                             if (child is kotlinx.serialization.json.JsonObject) {
-                                val idVal = child["category_id"]?.jsonPrimitive?.content
-                                    ?: child["item_id"]?.jsonPrimitive?.content
-                                    ?: child["id"]?.jsonPrimitive?.content
-                                    ?: key.takeIf { it.isNotEmpty() }
+                                val idVal =
+                                    child["category_id"]?.jsonPrimitive?.content
+                                        ?: child["item_id"]?.jsonPrimitive?.content
+                                        ?: child["id"]?.jsonPrimitive?.content
+                                        ?: key.takeIf { it.isNotEmpty() }
                                 if (!idVal.isNullOrEmpty()) return idVal
                             }
                         }
@@ -411,32 +544,42 @@ class AisClient(
         }
     }
 
-    private fun extractIdFromLlsdXml(xml: String): String? = runCatching {
-        val root = Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)).asLlsdMap() ?: return null
-        for (key in listOf("category_id", "item_id", "folder_id", "id")) {
-            root[key]?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-        }
-        val embedded = root["_embedded"].asLlsdMap() ?: return null
-        for (groupKey in listOf("categories", "items", "links")) {
-            val group = embedded[groupKey]
-            when {
-                group is List<*> -> {
-                    val first = group.firstOrNull().asLlsdMap()
-                    for (key in listOf("category_id", "item_id", "folder_id", "id")) {
-                        first?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-                    }
-                }
-                group is Map<*, *> -> {
-                    for ((mapKey, entryVal) in group) {
-                        val entry = entryVal.asLlsdMap()
+    private fun extractIdFromLlsdXml(xml: String): String? =
+        runCatching {
+            val root = Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)).asLlsdMap() ?: return null
+            for (key in listOf("category_id", "item_id", "folder_id", "id")) {
+                root[key]?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
+            val embedded = root["_embedded"].asLlsdMap() ?: return null
+            for (groupKey in listOf("categories", "items", "links")) {
+                val group = embedded[groupKey]
+                when {
+                    group is List<*> -> {
+                        val first = group.firstOrNull().asLlsdMap()
                         for (key in listOf("category_id", "item_id", "folder_id", "id")) {
-                            entry?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                            first
+                                ?.get(key)
+                                ?.toString()
+                                ?.takeIf { it.isNotEmpty() }
+                                ?.let { return it }
                         }
-                        mapKey?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                    }
+
+                    group is Map<*, *> -> {
+                        for ((mapKey, entryVal) in group) {
+                            val entry = entryVal.asLlsdMap()
+                            for (key in listOf("category_id", "item_id", "folder_id", "id")) {
+                                entry
+                                    ?.get(key)
+                                    ?.toString()
+                                    ?.takeIf { it.isNotEmpty() }
+                                    ?.let { return it }
+                            }
+                            mapKey?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                        }
                     }
                 }
             }
-        }
-        null
-    }.getOrNull()
+            null
+        }.getOrNull()
 }

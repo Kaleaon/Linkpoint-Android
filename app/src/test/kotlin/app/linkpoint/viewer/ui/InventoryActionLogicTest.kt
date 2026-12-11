@@ -2,9 +2,14 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import java.util.UUID
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InventoryActionLogicTest {
@@ -239,5 +244,172 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(state, unloadedTextureLink),
         )
+    }
+
+    @Test
+    fun capabilitiesEnforceTransferNoCopyAndProtectedFolderGuards() {
+        val state = sampleState()
+
+        val copyTransItem = notecardItem.copy(
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val noCopyTransItem = notecardItem.copy(
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val noTransItem = notecardItem.copy(
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+
+        val copyTransCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(copyTransItem))
+        assertTrue(copyTransCaps.canShare)
+        assertFalse(copyTransCaps.requiresNoCopyTransferConfirm)
+        assertTrue(copyTransCaps.canViewProperties)
+
+        val noCopyTransCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(noCopyTransItem))
+        assertTrue(noCopyTransCaps.canShare)
+        assertTrue(noCopyTransCaps.requiresNoCopyTransferConfirm)
+
+        val noTransCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(noTransItem))
+        assertFalse("Non-transferable items must disable Share", noTransCaps.canShare)
+        assertFalse(noTransCaps.requiresNoCopyTransferConfirm)
+        assertTrue(noTransCaps.canViewProperties)
+
+        val trashedCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
+        assertFalse("Items in Trash must not be shareable", trashedCaps.canShare)
+
+        val userFolderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[customFolderId]!!))
+        assertTrue("User folders can be shared", userFolderCaps.canShare)
+        assertFalse(userFolderCaps.canViewProperties)
+
+        val systemFolderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[landmarksId]!!))
+        assertFalse("Protected system folders must never be shareable", systemFolderCaps.canShare)
+    }
+
+    @Test
+    fun resolveVisibleEntriesSupportsRecentWornInboxTabsAndFilterChips() {
+        val inboxId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+
+        val olderJacket = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Mesh Jacket - Onyx",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "Dark jacket",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000001"),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+            creationDate = 1_700_000_100,
+        )
+        val newestGiftBox = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = inboxId,
+            name = "Summer Sneakers Box",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Marketplace delivery",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000002"),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+            creationDate = 1_700_000_500,
+        )
+        val cofJacketLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+            parentId = cofId,
+            name = "Mesh Jacket - Onyx",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = olderJacket.id,
+            creationDate = 1_700_000_600,
+        )
+        val cofAttachment = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+            parentId = cofId,
+            name = "HUD Watch",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Wrist attachment",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000004"),
+            ownerMask = InventoryPermissions.PERM_COPY,
+            creationDate = 1_700_000_200,
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(olderJacket),
+                inboxId to listOf(newestGiftBox),
+                cofId to listOf(cofJacketLink, cofAttachment),
+            ),
+            loaded = base.loaded + setOf(customFolderId, inboxId, cofId),
+        )
+
+        // 1. Recent tab sorts by creationDate descending and excludes Trash & links
+        val recentView = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.RECENT),
+        )
+        assertTrue(recentView.folders.isEmpty())
+        assertEquals("Summer Sneakers Box", recentView.items.first().name)
+        assertEquals(listOf("Summer Sneakers Box", "HUD Watch", "Mesh Jacket - Onyx"), recentView.items.take(3).map { it.name })
+        assertFalse("Trash items must be excluded from Recent", recentView.items.any { it.id == trashedItem.id })
+        assertFalse("Link items must be excluded from Recent", recentView.items.any { it.id == cofJacketLink.id })
+
+        // 2. Worn tab merges wornWearables + COF and deduplicates resolved links
+        val wornMap = mapOf(
+            WearableType.JACKET to WornWearable(
+                wearableType = WearableType.JACKET,
+                itemId = olderJacket.id,
+                assetId = olderJacket.assetId!!,
+            ),
+        )
+        val wornView = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+            wornWearables = wornMap,
+        )
+        assertEquals(listOf("HUD Watch", "Mesh Jacket - Onyx"), wornView.items.map { it.name })
+
+        // 3. Inbox tab loads Received Items (typeDefault == 50) directly
+        val inboxView = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX),
+        )
+        assertEquals(listOf("Summer Sneakers Box"), inboxView.items.map { it.name })
+
+        // 4. Asset type + Permission filter chips work globally across folders
+        val clothingNoTransFilter = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                assetFilter = InventoryAssetFilter.CLOTHING,
+                permissionFilters = setOf(InventoryPermissionFilter.TRANSFERABLE),
+            ),
+        )
+        assertTrue("No clothing item is transferable", clothingNoTransFilter.items.isEmpty())
+
+        val transferableObjects = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                assetFilter = InventoryAssetFilter.OBJECTS,
+                permissionFilters = setOf(InventoryPermissionFilter.TRANSFERABLE),
+            ),
+        )
+        assertEquals(listOf("Summer Sneakers Box"), transferableObjects.items.map { it.name })
     }
 }
