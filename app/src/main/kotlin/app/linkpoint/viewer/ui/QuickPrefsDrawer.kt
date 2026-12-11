@@ -58,8 +58,6 @@ import kotlin.math.roundToInt
 fun QuickPrefsDrawer(
     host: ViewerHost,
     cameraRig: CameraRig,
-    isFlying: Boolean,
-    onToggleFly: (Boolean) -> Unit,
     onCameraChanged: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,6 +66,8 @@ fun QuickPrefsDrawer(
     val movementStyle by host.movementControlStyle.collectAsState()
     val joystickAxisMode by host.joystickHorizontalMode.collectAsState()
     val alwaysRun by host.session.alwaysRun.collectAsState()
+    val isFlying by host.session.isFlying.collectAsState()
+    val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
     val hoverHeight by host.localHoverHeight.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
@@ -160,7 +160,8 @@ fun QuickPrefsDrawer(
             ThemedSwitchRow(
                 title = "Flight Mode",
                 checked = isFlying,
-                onCheckedChange = onToggleFly,
+                onCheckedChange = { host.session.setFlying(it) },
+                summary = if (!parcelAllowsFly) "Parcel restricts flying" else null,
                 modifier = Modifier.testTag("quick_prefs_fly"),
             )
 

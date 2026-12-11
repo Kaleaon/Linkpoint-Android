@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -57,6 +58,12 @@ import java.util.UUID
 fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val unreadLocal by host.session.unreadLocalChat.collectAsState()
+    val unreadIms by host.session.unreadImCounts.collectAsState()
+    val unreadGroups by host.session.unreadGroupCounts.collectAsState()
+    val unreadNotices by host.session.unreadNoticeCount.collectAsState()
+    val unreadImTotal = remember(unreadIms) { unreadIms.values.sum() }
+    val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -66,6 +73,11 @@ fun ChatScreen(host: ViewerHost) {
 
     LaunchedEffect(target) { if (target != null) mode = 1 }
     LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
+    LaunchedEffect(mode, unreadLocal) {
+        if (mode == 0 && unreadLocal > 0) {
+            host.session.markLocalChatRead()
+        }
+    }
 
     LaunchedEffect(chat, mutedIds) {
         if (coalescer.ingest(chat, mutedIds)) {
@@ -127,9 +139,51 @@ fun ChatScreen(host: ViewerHost) {
                 }
             }
             SecondaryTabRow(selectedTabIndex = mode) {
-                Tab(mode == 0, { mode = 0 }, text = { Text(stringResource(R.string.social_chat_local)) }, modifier = Modifier.testTag("chat_tab_local"))
-                Tab(mode == 1, { mode = 1 }, text = { Text(stringResource(R.string.social_chat_messages)) }, modifier = Modifier.testTag("chat_tab_messages"))
-                Tab(mode == 2, { mode = 2 }, text = { Text(stringResource(R.string.social_chat_groups)) }, modifier = Modifier.testTag("chat_tab_groups"))
+                Tab(
+                    selected = mode == 0,
+                    onClick = {
+                        mode = 0
+                        host.session.markLocalChatRead()
+                    },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(stringResource(R.string.social_chat_local), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            LinkpointBadge(count = unreadLocal, tag = "chat_tab_local_badge")
+                        }
+                    },
+                    modifier = Modifier.testTag("chat_tab_local"),
+                )
+                Tab(
+                    selected = mode == 1,
+                    onClick = { mode = 1 },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(stringResource(R.string.social_chat_messages), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            LinkpointBadge(count = unreadImTotal, tag = "chat_tab_messages_badge")
+                        }
+                    },
+                    modifier = Modifier.testTag("chat_tab_messages"),
+                )
+                Tab(
+                    selected = mode == 2,
+                    onClick = { mode = 2 },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(stringResource(R.string.social_chat_groups), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            LinkpointBadge(count = unreadGroupTotal, tag = "chat_tab_groups_badge")
+                        }
+                    },
+                    modifier = Modifier.testTag("chat_tab_groups"),
+                )
             }
             when (mode) {
                 0 -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
@@ -237,6 +291,9 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
 @Composable
 private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, String>?) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val unreadIms by host.session.unreadImCounts.collectAsState()
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
@@ -248,17 +305,32 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
         if (convos.isEmpty()) { Empty("No messages yet. Open someone from People to start one."); return }
         LazyColumn(Modifier.fillMaxSize()) {
             items(convos, key = { it.sessionId!! }) { last ->
+                val sessionKey = last.sessionId
                 val other = last.fromId
-                val name = ims.lastOrNull { it.sessionId == last.sessionId && !it.outgoing }?.fromName ?: last.fromName
+                val threadEntries = ims.filter { it.sessionId == sessionKey }
+                val name = resolveImThreadTitle(
+                    threadEntries = threadEntries,
+                    otherId = other,
+                    knownNames = knownNames,
+                    friends = friends,
+                )
+                val unreadCount = sessionKey?.let { unreadIms[it] } ?: 0
                 val blocked = other != null && other in mutedIds
                 SafeListItem(
                     headlineContent = {
-                        Text(
-                            text = if (blocked) "$name · Blocked" else name,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = if (blocked) "$name · Blocked" else name,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            LinkpointBadge(count = unreadCount)
+                        }
                     },
                     supportingContent = {
                         Text(last.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -273,7 +345,11 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                             ) { Text(if (blocked) "Unblock" else "Block") }
                         }
                     } else null,
-                    modifier = Modifier.clickable(role = Role.Button) { openId = other; openName = name },
+                    modifier = Modifier.clickable(role = Role.Button) {
+                        sessionKey?.let { host.session.markImSessionRead(it) }
+                        openId = other
+                        openName = name
+                    },
                 )
             }
         }
@@ -281,6 +357,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     }
     val me = host.session.selfId
     val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
+    val sessionUnread = sid?.let { unreadIms[it] } ?: 0
+    LaunchedEffect(sid, sessionUnread) {
+        if (sid != null && sessionUnread > 0) {
+            host.session.markImSessionRead(sid)
+        }
+    }
     val lines = ims.filter { it.sessionId == sid }
     val typingPeers by host.session.typingPeers.collectAsState()
     val peerIsTyping = id in typingPeers
@@ -331,9 +413,25 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             onText = { text = it },
             hint = stringResource(R.string.chat_message_hint, openName),
             onFocusChange = { host.worldInput.textInputFocused = it },
-        ) { host.session.sendInstantMessage(id, text); text = "" }
+        ) { host.session.sendInstantMessage(id, text, peerName = openName); text = "" }
     }
 }
+
+/**
+ * Pure thread-title resolver for 1-to-1 IM conversations so unreplied outgoing threads
+ * display the resolved recipient name instead of the local resident's own name.
+ */
+internal fun resolveImThreadTitle(
+    threadEntries: List<ChatEntry>,
+    otherId: UUID?,
+    knownNames: Map<UUID, String>,
+    friends: List<app.linkpoint.core.model.Friend>,
+): String =
+    threadEntries.lastOrNull { !it.outgoing }?.fromName?.takeIf { it.isNotBlank() }
+        ?: threadEntries.lastOrNull { !it.peerName.isNullOrBlank() }?.peerName
+        ?: otherId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+        ?: otherId?.let { id -> friends.firstOrNull { it.id == id }?.name }?.takeIf { it.isNotBlank() }
+        ?: "—"
 
 /**
  * Dedicated group chat sessions tab (`Local` / `Messages` / `Groups`).
@@ -346,6 +444,8 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
+    val unreadGroups by host.session.unreadGroupCounts.collectAsState()
+    val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
 
     var openGroupId by remember { mutableStateOf<UUID?>(null) }
     var openGroupName by remember { mutableStateOf("") }
@@ -385,6 +485,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                 val last = messages.lastOrNull()
                 val isActive = g.id in activeSessions
                 val noticeCount = groupNotices.count { it.groupId == g.id }
+                val groupUnread = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
                 val preview = when {
                     last != null -> "${last.fromName}: ${last.text}"
                     isActive -> stringResource(R.string.chat_group_session_active_preview)
@@ -399,12 +500,19 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         )
                     },
                     headlineContent = {
-                        Text(
-                            text = g.name.ifBlank { "—" },
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = g.name.ifBlank { "—" },
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            LinkpointBadge(count = groupUnread)
+                        }
                     },
                     supportingContent = {
                         Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -457,9 +565,16 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
         return
     }
 
-    // Lazily start the group session on demand when opened.
+    // Lazily start the group session on demand when opened and mark its messages read.
+    val currentGroupUnread = unreadGroups[gid] ?: 0
     LaunchedEffect(gid) {
+        host.session.markGroupChatRead(gid)
         host.session.startGroupSession(gid)
+    }
+    LaunchedEffect(gid, currentGroupUnread) {
+        if (currentGroupUnread > 0) {
+            host.session.markGroupChatRead(gid)
+        }
     }
 
     val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
@@ -472,6 +587,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     var showNotices by rememberSaveable(gid) { mutableStateOf(false) }
     LaunchedEffect(hasPendingNoticeAttachment) {
         if (hasPendingNoticeAttachment) showNotices = true
+    }
+    LaunchedEffect(gid, showNotices, sessionNotices.size) {
+        if (showNotices) {
+            host.session.markGroupNoticesRead(gid)
+        }
     }
 
     var text by remember(gid) { mutableStateOf("") }

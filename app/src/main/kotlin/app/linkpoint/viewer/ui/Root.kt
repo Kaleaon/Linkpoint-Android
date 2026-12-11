@@ -58,10 +58,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.components.BadgedTabIcon
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -78,11 +81,12 @@ enum class Tab(
 ) {
     CHAT("Chat", R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
     PEOPLE("People", R.string.tab_people, Icons.Filled.People),
-    RADAR("Radar", R.string.tab_radar, Icons.Filled.Radar),
     MAP("Map", R.string.tab_map, Icons.Filled.Map),
     WORLD("World", R.string.tab_world, Icons.Filled.ViewInAr),
     MORE("More", R.string.tab_more, Icons.Filled.MoreHoriz),
 }
+
+internal val LocalTabBadges = compositionLocalOf<Map<Tab, Int>> { emptyMap() }
 
 @Composable
 fun LinkpointApp(host: ViewerHost) {
@@ -210,18 +214,30 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val debugTab by host.debugTab.collectAsState()
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
-            Tab.entries.firstOrNull { it.name == name }?.let {
-                tab = it
-                if (it != Tab.WORLD) zenMode = false
+            if (name.equals("RADAR", ignoreCase = true)) {
+                host.peopleHubTab.value = PeopleHubTab.NEARBY
+                tab = Tab.PEOPLE
+                zenMode = false
+            } else {
+                Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let {
+                    tab = it
+                    if (it != Tab.WORLD) zenMode = false
+                }
             }
         }
     }
     val mcpTabReq by host.pendingTabNavigation.collectAsState()
     LaunchedEffect(mcpTabReq) {
         val req = mcpTabReq ?: return@LaunchedEffect
-        Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-            tab = target
-            if (target != Tab.WORLD) zenMode = false
+        if (req.second.equals("RADAR", ignoreCase = true)) {
+            host.peopleHubTab.value = PeopleHubTab.NEARBY
+            tab = Tab.PEOPLE
+            zenMode = false
+        } else {
+            Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+                tab = target
+                if (target != Tab.WORLD) zenMode = false
+            }
         }
         host.consumeTabNavigation(req.first)
     }
@@ -316,7 +332,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         if (!doNotDisturb) {
                             OffersBanner(host)
                         }
-                        if (currentTab != Tab.RADAR) {
+                        if (currentTab != Tab.PEOPLE) {
                             AutoPilotStatusBanner(
                                 autoPilot = autoPilot,
                                 onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -352,8 +368,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                 }
                                 when (currentTab) {
                                     Tab.CHAT -> ChatScreen(host)
-                                    Tab.PEOPLE -> FriendsScreen(host)
-                                    Tab.RADAR -> RadarScreen(host)
+                                    Tab.PEOPLE -> PeopleHubScreen(host)
                                     Tab.MAP -> MapScreen(host)
                                     Tab.WORLD -> {
                                         worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
@@ -419,6 +434,18 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 session.refreshBalance()
                 showBalanceDialog = true
             }
+            val unreadLocal by session.unreadLocalChat.collectAsState()
+            val unreadIms by session.unreadImCounts.collectAsState()
+            val unreadGroups by session.unreadGroupCounts.collectAsState()
+            val unreadNotices by session.unreadNoticeCount.collectAsState()
+            val pendingOffers by session.offers.collectAsState()
+            val tabBadges = remember(unreadLocal, unreadIms, unreadGroups, unreadNotices, pendingOffers.size) {
+                mapOf(
+                    Tab.CHAT to (unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum()),
+                    Tab.PEOPLE to (unreadNotices + pendingOffers.size),
+                )
+            }
+            CompositionLocalProvider(LocalTabBadges provides tabBadges) {
             when (layout.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
                     title = formattedTitle,
@@ -708,6 +735,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     activeContent(tab, false) { zenMode = !zenMode }
                 }
             }
+            }
         }
     }
 
@@ -812,6 +840,7 @@ internal fun HeaderActionIcons(
     host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -819,8 +848,8 @@ internal fun HeaderActionIcons(
     // Anchor 1: Compact L$ Balance pill
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = cs.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        color = lp.hudScrim,
+        border = BorderStroke(1.dp, cs.primary),
         modifier = Modifier
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
@@ -1279,10 +1308,18 @@ private fun PolishedGlassShell(
             ) {
                 Spacer(Modifier.height(8.dp))
                 for (t in Tab.entries) {
+                    val badgeCount = LocalTabBadges.current[t] ?: 0
                     NavigationRailItem(
                         selected = selectedTab == t,
                         onClick = { onSelectTab(t) },
-                        icon = { Icon(t.icon, contentDescription = null) },
+                        icon = {
+                            BadgedTabIcon(
+                                badgeCount = badgeCount,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(t.icon, contentDescription = null)
+                            }
+                        },
                         label = { Text(stringResource(t.labelRes), maxLines = 1) },
                         modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
                     )
@@ -1350,6 +1387,7 @@ private fun PolishedGlassShell(
                             ) {
                                 for (t in Tab.entries) {
                                     val active = selectedTab == t
+                                    val badgeCount = LocalTabBadges.current[t] ?: 0
                                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
                                     val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                     Column(
@@ -1369,7 +1407,12 @@ private fun PolishedGlassShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(t.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        BadgedTabIcon(
+                                            badgeCount = badgeCount,
+                                            tag = "nav_badge_${t.name.lowercase()}",
+                                        ) {
+                                            Icon(t.icon, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
+                                        }
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             stringResource(t.labelRes),
@@ -1438,6 +1481,7 @@ private fun TerminalWireframeShell(
                 ) {
                     for (t in Tab.entries) {
                         val active = selectedTab == t
+                        val badgeCount = LocalTabBadges.current[t] ?: 0
                         val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                         Row(
                             modifier = Modifier
@@ -1467,6 +1511,11 @@ private fun TerminalWireframeShell(
                                 color = tabFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LinkpointBadge(
+                                count = badgeCount,
+                                tag = "nav_badge_${t.name.lowercase()}",
                             )
                         }
                     }
@@ -1536,6 +1585,7 @@ private fun TerminalWireframeShell(
                         ) {
                             for (t in Tab.entries) {
                                 val active = selectedTab == t
+                                val badgeCount = LocalTabBadges.current[t] ?: 0
                                 val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                                 Column(
                                     modifier = Modifier
@@ -1554,12 +1604,17 @@ private fun TerminalWireframeShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        t.icon,
-                                        contentDescription = null,
-                                        tint = tabFg,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = badgeCount,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(
+                                            t.icon,
+                                            contentDescription = null,
+                                            tint = tabFg,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (active) {
                                             Text(
@@ -1616,7 +1671,7 @@ private fun LcarsSplitFrameShell(
     val spineWidth = if (isWide) 114.dp else 78.dp
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
-    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-RDR", "04-MAP", "05-WRL", "06-SYS")
+    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-MAP", "04-WRL", "05-SYS")
 
     Scaffold(
         containerColor = cs.background,
@@ -1811,7 +1866,12 @@ private fun LcarsSplitFrameShell(
                                     color = fg.copy(alpha = 0.8f),
                                     maxLines = 1,
                                 )
-                                Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                                BadgedTabIcon(
+                                    badgeCount = LocalTabBadges.current[t] ?: 0,
+                                    tag = "nav_badge_${t.name.lowercase()}",
+                                ) {
+                                    Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+                                }
                             }
                             Text(
                                 text = t.label.uppercase(),
@@ -1941,6 +2001,7 @@ private fun MetroPivotShell(
                 ) {
                     for (t in Tab.entries) {
                         val active = selectedTab == t
+                        val badgeCount = LocalTabBadges.current[t] ?: 0
                         Column(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -1954,16 +2015,25 @@ private fun MetroPivotShell(
                                 .testTag("nav_tab_${t.name.lowercase()}"),
                             verticalArrangement = Arrangement.Bottom,
                         ) {
-                            Text(
-                                text = stringResource(t.labelRes).lowercase(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontSize = 30.sp,
-                                lineHeight = 34.sp,
-                                fontWeight = FontWeight.Light,
-                                letterSpacing = (-0.5).sp,
-                                color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
-                                maxLines = 1,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(t.labelRes).lowercase(),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontSize = 30.sp,
+                                    lineHeight = 34.sp,
+                                    fontWeight = FontWeight.Light,
+                                    letterSpacing = (-0.5).sp,
+                                    color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
+                                    maxLines = 1,
+                                )
+                                LinkpointBadge(
+                                    count = badgeCount,
+                                    tag = "nav_badge_${t.name.lowercase()}",
+                                )
+                            }
                             Spacer(Modifier.height(3.dp))
                             Box(
                                 modifier = Modifier
@@ -2083,12 +2153,17 @@ private fun RuleAndRailShell(
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(
-                                t.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(
+                                    t.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = t.label.uppercase(),
@@ -2213,6 +2288,11 @@ private fun PressEditorialShell(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
                                 maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LinkpointBadge(
+                                count = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
                             )
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
@@ -2297,12 +2377,17 @@ private fun PressEditorialShell(
                                             .background(if (active) cs.primary else Color.Transparent),
                                     )
                                     Spacer(Modifier.height(6.dp))
-                                    Icon(
-                                        t.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.onSurface else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = LocalTabBadges.current[t] ?: 0,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(
+                                            t.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = t.label,
@@ -2396,12 +2481,17 @@ private fun OrbitalHudShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                t.icon,
-                                contentDescription = null,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            BadgedTabIcon(
+                                badgeCount = LocalTabBadges.current[t] ?: 0,
+                                tag = "nav_badge_${t.name.lowercase()}",
+                            ) {
+                                Icon(
+                                    t.icon,
+                                    contentDescription = null,
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = t.label.uppercase(),
@@ -2511,12 +2601,17 @@ private fun OrbitalHudShell(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(
-                                            t.icon,
-                                            contentDescription = null,
-                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        BadgedTabIcon(
+                                            badgeCount = LocalTabBadges.current[t] ?: 0,
+                                            tag = "nav_badge_${t.name.lowercase()}",
+                                        ) {
+                                            Icon(
+                                                t.icon,
+                                                contentDescription = null,
+                                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                         Text(
                                             text = t.label.uppercase(),
                                             style = MaterialTheme.typography.labelSmall,
@@ -2593,12 +2688,17 @@ private fun CompactDockShell(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            t.icon,
-                            contentDescription = null,
-                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        BadgedTabIcon(
+                            badgeCount = LocalTabBadges.current[t] ?: 0,
+                            tag = "nav_badge_${t.name.lowercase()}",
+                        ) {
+                            Icon(
+                                t.icon,
+                                contentDescription = null,
+                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         Text(
                             text = t.label,
                             style = MaterialTheme.typography.labelSmall,
@@ -2683,12 +2783,17 @@ private fun CompactDockShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        t.icon,
-                                        contentDescription = null,
-                                        tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    BadgedTabIcon(
+                                        badgeCount = LocalTabBadges.current[t] ?: 0,
+                                        tag = "nav_badge_${t.name.lowercase()}",
+                                    ) {
+                                        Icon(
+                                            t.icon,
+                                            contentDescription = null,
+                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Text(
                                         text = t.label,
                                         style = MaterialTheme.typography.labelSmall,

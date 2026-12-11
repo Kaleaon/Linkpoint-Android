@@ -17,7 +17,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
@@ -35,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -53,6 +51,7 @@ import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -330,23 +329,15 @@ fun TeleportModalSheetContent(
                 Spacer(Modifier.height(6.dp))
 
                 // Compact determinate progress bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(cs.surfaceVariant)
-                        .semantics(
-                            properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
-                        ),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraction = animatedProgress)
-                            .background(if (isFailed) errColor else cs.primary),
-                    )
-                }
+                ThemedLinearTrack(
+                    progress = animatedProgress,
+                    fillColor = if (isFailed) errColor else cs.primary,
+                    height = 6.dp,
+                    shape = MaterialTheme.shapes.extraSmall,
+                    modifier = Modifier.semantics(
+                        properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
+                    ),
+                )
 
                 // Compact milestone chips row (Resolve · Contact · Prepare · Arrive)
                 if (!isFailed) {
