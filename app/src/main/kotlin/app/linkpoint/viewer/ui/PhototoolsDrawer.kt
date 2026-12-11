@@ -62,6 +62,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import androidx.compose.material.icons.filled.CloudUpload
@@ -96,6 +97,8 @@ fun PhototoolsDrawer(
     val auroraSettings by host.auroraSettings.collectAsState()
     val weatherSettings by host.weatherSettings.collectAsState()
     val cinematicLook by host.cinematicLook.collectAsState()
+    val skyState by host.phototoolsSkyState.collectAsState()
+    val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val glowOn by host.glowOn.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -104,10 +107,11 @@ fun PhototoolsDrawer(
     }
     val cs = MaterialTheme.colorScheme
 
-    var activePreset by remember { mutableStateOf("Region") }
-    var sunAzimuthDeg by remember { mutableFloatStateOf(45f) }
-    var sunElevationDeg by remember { mutableFloatStateOf(55f) }
+    val activePreset = skyState.activePreset
+    val sunAzimuthDeg = skyState.sunAzimuthDeg
+    val sunElevationDeg = skyState.sunElevationDeg
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
+    var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
 
     fun applyCustomSun(azimuthDeg: Float, elevationDeg: Float, base: Sky = Env.DEFAULT_SKY) {
@@ -135,6 +139,14 @@ fun PhototoolsDrawer(
         ) {
             // Snapshot capture actions
             ThemedSectionTitle("Capture & Export")
+            if (renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES) {
+                Text(
+                    text = stringResource(R.string.world_phototools_gles_notice),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.tertiary,
+                    modifier = Modifier.testTag("phototools_gles_notice"),
+                )
+            }
             if (!captureStatus.isNullOrBlank()) {
                 Text(
                     text = captureStatus,
@@ -260,23 +272,25 @@ fun PhototoolsDrawer(
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (envLockedByRlva) return@FilterChip
-                            activePreset = preset
                             when (preset) {
-                                "Region" -> host.session.clearFixedEnvironment()
+                                "Region" -> {
+                                    host.setPhototoolsSkyPreset("Region")
+                                    host.session.clearFixedEnvironment()
+                                }
                                 "Midday" -> {
-                                    sunAzimuthDeg = 20f; sunElevationDeg = 76f
+                                    host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
                                     host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
                                 }
                                 "Golden Hour" -> {
-                                    sunAzimuthDeg = 245f; sunElevationDeg = 18f
+                                    host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
                                     host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
                                 }
                                 "Sunset" -> {
-                                    sunAzimuthDeg = 265f; sunElevationDeg = 6f
+                                    host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
                                     host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
                                 }
                                 "Midnight" -> {
-                                    sunAzimuthDeg = 180f; sunElevationDeg = -28f
+                                    host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
                                     host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
                                 }
                             }
@@ -293,9 +307,8 @@ fun PhototoolsDrawer(
                     value = sunAzimuthDeg,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        sunAzimuthDeg = it
-                        activePreset = "Custom"
-                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = sunElevationDeg)
+                        applyCustomSun(it, sunElevationDeg)
                     },
                     valueRange = 0f..360f,
                     unit = SliderValueUnit.DEGREES,
@@ -306,9 +319,8 @@ fun PhototoolsDrawer(
                     value = sunElevationDeg,
                     onValueChange = {
                         if (envLockedByRlva) return@ThemedLabeledSlider
-                        sunElevationDeg = it
-                        activePreset = "Custom"
-                        applyCustomSun(sunAzimuthDeg, sunElevationDeg)
+                        host.setPhototoolsSkyPreset("Custom", azimuthDeg = sunAzimuthDeg, elevationDeg = it)
+                        applyCustomSun(sunAzimuthDeg, it)
                     },
                     valueRange = -35f..88f,
                     unit = SliderValueUnit.DEGREES,
@@ -576,9 +588,22 @@ fun PhototoolsDrawer(
                         cameraRig.fovDegrees = it
                         onCameraChanged()
                     },
-                    valueRange = 25f..110f,
+                    valueRange = CameraRig.MIN_FOV_DEGREES..CameraRig.MAX_FOV_DEGREES,
                     unit = SliderValueUnit.DEGREES,
                     sliderModifier = Modifier.testTag("phototools_fov_slider"),
+                )
+
+                ThemedLabeledSlider(
+                    label = "Camera Roll",
+                    value = rollDeg,
+                    onValueChange = {
+                        rollDeg = it
+                        cameraRig.rollDegrees = it
+                        onCameraChanged()
+                    },
+                    valueRange = CameraRig.MIN_ROLL_DEGREES..CameraRig.MAX_ROLL_DEGREES,
+                    unit = SliderValueUnit.DEGREES,
+                    sliderModifier = Modifier.testTag("phototools_roll_slider"),
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -596,6 +621,9 @@ fun PhototoolsDrawer(
                                     distance = cameraRig.distance,
                                     fovDegrees = cameraRig.fovDegrees,
                                     mode = cameraRig.mode,
+                                    focusTarget = cameraRig.focusTarget,
+                                    freeOffset = cameraRig.freeOffset,
+                                    rollDegrees = cameraRig.rollDegrees,
                                 ),
                             )
                         },
@@ -608,6 +636,7 @@ fun PhototoolsDrawer(
                             cameraRig.resetToDefault(host.session.bodyYawRadians)
                             cameraRig.fovDegrees = 60f
                             fovDeg = 60f
+                            rollDeg = 0f
                             camMode = cameraRig.mode
                             onCameraChanged()
                         },
@@ -628,6 +657,7 @@ fun PhototoolsDrawer(
                                 onClick = {
                                     cameraRig.applyBookmark(b)
                                     fovDeg = cameraRig.fovDegrees
+                                    rollDeg = cameraRig.rollDegrees
                                     camMode = cameraRig.mode
                                     onCameraChanged()
                                 },
