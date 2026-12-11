@@ -26,7 +26,9 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
@@ -63,6 +65,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -266,6 +269,95 @@ fun AutoPilotStatusBanner(
     }
 }
 
+/** Four unified social sections hosted inside [PeopleHubScreen]. */
+enum class PeopleHubTab(val label: String) {
+    FRIENDS("Friends"),
+    NEARBY("Nearby"),
+    GROUPS("Groups"),
+    CONTACTS("Contacts"),
+}
+
+/**
+ * Unified People hub uniting Friends, Nearby (Radar), Groups, and Contacts under one navigation
+ * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PeopleHubScreen(host: ViewerHost) {
+    val friends by host.session.friends.collectAsState()
+    val nearby by host.session.nearby.collectAsState()
+    val groups by host.session.groups.collectAsState()
+    val unreadNotices by host.session.unreadNoticeCount.collectAsState()
+    val autoPilot by host.session.autoPilot.collectAsState()
+    val requestedSubTab by host.peopleHubTab.collectAsState()
+    var selectedTab by rememberSaveable { mutableStateOf(PeopleHubTab.FRIENDS) }
+
+    LaunchedEffect(requestedSubTab) {
+        requestedSubTab?.let { target ->
+            selectedTab = target
+            host.peopleHubTab.value = null
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("people_hub_screen"),
+    ) {
+        if (selectedTab != PeopleHubTab.NEARBY) {
+            AutoPilotStatusBanner(
+                autoPilot = autoPilot,
+                onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
+            )
+        }
+        SecondaryScrollableTabRow(
+            selectedTabIndex = selectedTab.ordinal,
+            edgePadding = 8.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            for (hubTab in PeopleHubTab.entries) {
+                val countSuffix = when (hubTab) {
+                    PeopleHubTab.FRIENDS -> if (friends.isNotEmpty()) " (${friends.size})" else ""
+                    PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
+                    PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
+                    PeopleHubTab.CONTACTS -> ""
+                }
+                Tab(
+                    selected = selectedTab == hubTab,
+                    onClick = { selectedTab = hubTab },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "${hubTab.label}$countSuffix",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (hubTab == PeopleHubTab.GROUPS) {
+                                LinkpointBadge(count = unreadNotices, tag = "people_tab_groups_badge")
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("people_hub_tab_${hubTab.name.lowercase()}"),
+                )
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (selectedTab) {
+                PeopleHubTab.FRIENDS -> FriendsScreen(host)
+                PeopleHubTab.NEARBY -> RadarScreen(host)
+                PeopleHubTab.GROUPS -> GroupsScreen(host)
+                PeopleHubTab.CONTACTS -> ContactsScreen(host)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
@@ -273,6 +365,7 @@ fun FriendsScreen(host: ViewerHost) {
     val mutedIds by host.session.mutedIds.collectAsState()
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
+    var moreActionsFriend by remember { mutableStateOf<Friend?>(null) }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
         AlertDialog(
@@ -304,6 +397,151 @@ fun FriendsScreen(host: ViewerHost) {
                 }
             },
         )
+    }
+    moreActionsFriend?.let { friend ->
+        val saved = contacts.any { it.id == friend.id.toString() }
+        val blocked = friend.id in mutedIds
+        val canInteractWithPeer = friend.id != host.session.selfId
+        val displayName = friend.name ?: "—"
+        ModalBottomSheet(
+            onDismissRequest = { moreActionsFriend = null },
+            modifier = Modifier.testTag("friend_more_actions_sheet"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Surface(
+                    onClick = {
+                        host.session.requestTeleport(friend.id)
+                        moreActionsFriend = null
+                    },
+                    enabled = canInteractWithPeer,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friend_request_tp_${friend.id}"),
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
+                        headlineContent = { Text("Request Teleport") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        host.openPaymentModal(PaymentTarget.Resident(friend.id, displayName))
+                        moreActionsFriend = null
+                    },
+                    enabled = canInteractWithPeer,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friend_pay_${friend.id}"),
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
+                        headlineContent = { Text("Pay L$") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        profileOf = friend.id to (friend.name ?: "")
+                        moreActionsFriend = null
+                    },
+                    enabled = friend.name != null,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friend_profile_${friend.id}"),
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        headlineContent = { Text("Profile") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        friend.name?.let { name ->
+                            host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
+                        }
+                        moreActionsFriend = null
+                    },
+                    enabled = !saved && friend.name != null,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friend_save_contact_${friend.id}"),
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                        headlineContent = { Text(if (saved) "Saved to contacts" else "Save to contacts") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        moreActionsFriend = null
+                        confirmRemoveFriend = friend
+                    },
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friend_remove_${friend.id}"),
+                ) {
+                    SafeListItem(
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.PersonRemove,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        headlineContent = {
+                            Text("Remove Friend", color = MaterialTheme.colorScheme.error)
+                        },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        val label = friend.name.orEmpty()
+                        if (blocked) host.session.unmuteEntity(friend.id, label)
+                        else host.session.muteEntity(friend.id, label, isObject = false)
+                        moreActionsFriend = null
+                    },
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("friend_block_${friend.id}"),
+                ) {
+                    SafeListItem(
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.Block,
+                                contentDescription = null,
+                                tint = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        headlineContent = { Text(if (blocked) "Unblock" else "Block") },
+                    )
+                }
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -338,20 +576,30 @@ fun FriendsScreen(host: ViewerHost) {
             }
         } else {
             val sorted = friends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
                 items(sorted, key = { it.id }) { f ->
                     val saved = contacts.any { it.id == f.id.toString() }
                     val blocked = f.id in mutedIds
-                    val statusLabel = when (f.online) {
-                        true -> "Online"
-                        false -> "Offline"
-                        null -> "Status unknown"
-                    } + if (blocked) " · Blocked" else ""
+                    val statusLabel = buildString {
+                        append(
+                            when (f.online) {
+                                true -> "Online"
+                                false -> "Offline"
+                                null -> "Status unknown"
+                            },
+                        )
+                        if (saved) append(" · Saved in Contacts")
+                        if (blocked) append(" · Blocked")
+                    }
                     Column(Modifier.fillMaxWidth()) {
                         SafeListItem(
                             headlineContent = {
                                 Text(
                                     text = f.name ?: "—",
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -364,68 +612,75 @@ fun FriendsScreen(host: ViewerHost) {
                                 )
                             },
                             leadingContent = {
-                                Box(
-                                    Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (f.online == true) LocalLinkpoint.current.ok
-                                            else MaterialTheme.colorScheme.outlineVariant,
-                                        ),
-                                )
+                                Box(Modifier.size(40.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Person,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (f.online == true) LocalLinkpoint.current.ok
+                                                else MaterialTheme.colorScheme.outlineVariant,
+                                            ),
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { moreActionsFriend = f },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("friend_more_${f.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.MoreVert,
+                                        contentDescription = "More actions for ${f.name ?: "resident"}",
+                                    )
+                                }
                             },
                             bottomContent = {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(start = 32.dp, end = 12.dp),
+                                        .padding(start = 52.dp, end = 12.dp, top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    IconButton(
+                                    FilledTonalButton(
+                                        enabled = f.name != null,
+                                        onClick = { host.imTarget.value = f.id to (f.name ?: "") },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("friend_im_${f.id}"),
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("IM")
+                                    }
+                                    OutlinedButton(
                                         enabled = f.id != host.session.selfId,
                                         onClick = { host.session.offerTeleport(f.id) },
-                                        modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
-                                    ) { Icon(Icons.Filled.Place, "Offer Teleport") }
-                                    IconButton(
-                                        enabled = f.id != host.session.selfId,
-                                        onClick = { host.session.requestTeleport(f.id) },
-                                        modifier = Modifier.testTag("friend_request_tp_${f.id}"),
-                                    ) { Icon(Icons.AutoMirrored.Filled.Send, "Request Teleport") }
-                                    IconButton(
-                                        enabled = f.id != host.session.selfId,
-                                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
-                                    ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
-                                    IconButton(
-                                        enabled = f.name != null,
-                                        onClick = { profileOf = f.id to (f.name ?: "") },
-                                    ) { Icon(Icons.Filled.Info, "Profile") }
-                                    IconButton(
-                                        enabled = !saved && f.name != null,
-                                        onClick = {
-                                            val now = System.currentTimeMillis()
-                                            host.saveContact(Contact(f.id.toString(), f.name ?: return@IconButton, savedAt = now, updatedAt = now))
-                                        },
-                                    ) { Icon(Icons.Filled.PersonAdd, if (saved) "Saved to contacts" else "Save to contacts") }
-                                    IconButton(
-                                        onClick = { confirmRemoveFriend = f },
-                                        modifier = Modifier.testTag("friend_remove_${f.id}"),
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("friend_offer_tp_${f.id}"),
                                     ) {
-                                        Icon(
-                                            Icons.Filled.PersonRemove,
-                                            contentDescription = "Remove Friend",
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            val label = f.name.orEmpty()
-                                            if (blocked) host.session.unmuteEntity(f.id, label)
-                                            else host.session.muteEntity(f.id, label, isObject = false)
-                                        },
-                                        modifier = Modifier.testTag("friend_block_${f.id}"),
-                                    ) {
-                                        Text(if (blocked) "Unblock" else "Block")
+                                        Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Offer TP")
                                     }
                                 }
                             },
@@ -439,7 +694,7 @@ fun FriendsScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(start = 48.dp, end = 12.dp, bottom = 8.dp),
+                                .padding(start = 52.dp, end = 12.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
