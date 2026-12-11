@@ -637,7 +637,7 @@ fun BuildStudioSheet(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_confirm"),
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.shell_more_remove))
                 }
             },
         )
