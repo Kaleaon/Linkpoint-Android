@@ -51,6 +51,8 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -88,47 +90,11 @@ object SettingsThemeStyle {
     fun formatTitle(raw: String, layout: LayoutPack): String =
         if (layout.uppercaseHeaders) raw.uppercase() else raw
 
-    fun listSpacing(layout: LayoutPack): Dp = when (layout.navChrome) {
-        NavChrome.COMPACT_DOCK, NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY,
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC,
-        -> 10.dp
-        NavChrome.LCARS_SPLIT_FRAME, NavChrome.STARGATE_COMMAND, NavChrome.PSP_XMB -> 12.dp
-        NavChrome.BOTTOM_DOCK, NavChrome.BOTTOM_EDITORIAL, NavChrome.TOP_PIVOT,
-        NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
-        -> 14.dp
-        NavChrome.LEFT_RAIL, NavChrome.ORBITAL_HUD -> 12.dp
-    }
+    fun listSpacing(layout: LayoutPack): Dp = LookResolver.listSpacingFor(layout)
 
-    fun buttonShape(layout: LayoutPack): Shape = when (layout.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
-        NavChrome.COMPACT_DOCK, NavChrome.PSP_XMB -> RoundedCornerShape(8.dp)
-        NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.ORBITAL_HUD,
-        NavChrome.LIQUID_GLASS,
-        NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
-        NavChrome.M3_EXPRESSIVE,
-        -> RoundedCornerShape(999.dp)
-        NavChrome.BOTTOM_DOCK -> RoundedCornerShape(layout.cornerSmall)
-    }
+    fun buttonShape(layout: LayoutPack): Shape = LookResolver.buttonShapeFor(layout)
 
-    fun badgeShape(layout: LayoutPack): Shape = when (layout.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.LEFT_RAIL, NavChrome.STARGATE_COMMAND -> RoundedCornerShape(4.dp)
-        NavChrome.COMPACT_DOCK, NavChrome.PSP_XMB -> RoundedCornerShape(6.dp)
-        NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.ORBITAL_HUD,
-        NavChrome.BOTTOM_DOCK,
-        NavChrome.LIQUID_GLASS,
-        NavChrome.FRUTIGER_AERO,
-        NavChrome.MAC_AQUA,
-        NavChrome.M3_EXPRESSIVE,
-        -> RoundedCornerShape(999.dp)
-    }
+    fun badgeShape(layout: LayoutPack): Shape = LookResolver.badgeShapeFor(layout)
 
     /** Primary signature accent for a palette preset group (uses only active ColorScheme/LinkpointColors tokens). */
     fun presetGroupAccent(
