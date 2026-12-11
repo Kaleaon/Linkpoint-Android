@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.ChatLinkText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -59,12 +60,11 @@ import java.util.UUID
 fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
-    val unreadLocal by host.session.unreadLocalChat.collectAsState()
-    val unreadIms by host.session.unreadImCounts.collectAsState()
-    val unreadGroups by host.session.unreadGroupCounts.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadLocal = chatUnread.localCount
     val unreadNotices by host.session.unreadNoticeCount.collectAsState()
-    val unreadImTotal = remember(unreadIms) { unreadIms.values.sum() }
-    val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
+    val unreadImTotal = chatUnread.imTotal
+    val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -225,6 +225,8 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 else host.session.muteEntity(id, name, isObject = isObject)
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onSlurlClick = { url -> host.handleExternalSlurl(url) },
+            onWebLinkClick = { url, sender, body -> host.openWebLinkCaution(url, senderName = sender, body = body) },
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -294,7 +296,8 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     val mutedIds by host.session.mutedIds.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val friends by host.session.friends.collectAsState()
-    val unreadIms by host.session.unreadImCounts.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadIms = chatUnread.imCounts
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
@@ -398,7 +401,12 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 }
             }
         }
-        Transcript(lines, Modifier.weight(1f))
+        Transcript(
+            lines = lines,
+            modifier = Modifier.weight(1f),
+            onSlurlClick = { url -> host.handleExternalSlurl(url) },
+            onWebLinkClick = { url, sender, body -> host.openWebLinkCaution(url, senderName = sender, body = body) },
+        )
         if (peerIsTyping) {
             Text(
                 text = stringResource(R.string.social_chat_is_typing, openName),
@@ -445,7 +453,8 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
-    val unreadGroups by host.session.unreadGroupCounts.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadGroups = chatUnread.groupCounts
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
 
     var openGroupId by remember { mutableStateOf<UUID?>(null) }
@@ -684,6 +693,8 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             lines = lines,
             modifier = Modifier.weight(1f),
             onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+            onSlurlClick = { url -> host.handleExternalSlurl(url) },
+            onWebLinkClick = { url, sender, body -> host.openWebLinkCaution(url, senderName = sender, body = body) },
         )
         Composer(
             text = text,
@@ -702,6 +713,8 @@ private fun GroupTranscript(
     lines: List<GroupChatEntry>,
     modifier: Modifier,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onSlurlClick: (String) -> Unit = {},
+    onWebLinkClick: (url: String, senderName: String, body: String) -> Unit = { _, _, _ -> },
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -746,7 +759,11 @@ private fun GroupTranscript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(e.text)
+                    ChatLinkText(
+                        text = e.text,
+                        onSlurlClick = onSlurlClick,
+                        onWebLinkClick = { url -> onWebLinkClick(url, sender.ifBlank { prefix }, e.text) },
+                    )
                 }
                 if (onOpenProfile != null && speakerId != null) {
                     IconButton(
@@ -775,6 +792,8 @@ private fun Transcript(
     mutedIds: Set<UUID> = emptySet(),
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onSlurlClick: (String) -> Unit = {},
+    onWebLinkClick: (url: String, senderName: String, body: String) -> Unit = { _, _, _ -> },
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -813,7 +832,11 @@ private fun Transcript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(bodyText)
+                    ChatLinkText(
+                        text = bodyText,
+                        onSlurlClick = onSlurlClick,
+                        onWebLinkClick = { url -> onWebLinkClick(url, e.fromName, bodyText) },
+                    )
                 }
                 if (canOpenProfile) {
                     IconButton(

@@ -223,6 +223,14 @@ class ViewerSession(
     val state: StateFlow<ConnectionState> = _state
     private val _chat = MutableStateFlow<List<ChatEntry>>(emptyList())
     val chat: StateFlow<List<ChatEntry>> = _chat
+    private val unreadCursorLock = Any()
+    private var localChatReadCursorId: Long = 0L
+    private val imReadCursorIds = HashMap<UUID, Long>()
+    private val groupChatReadCursorIds = HashMap<UUID, Long>()
+    private val nonUnreadLocalIds = HashSet<Long>()
+    private val _chatUnreadState = MutableStateFlow(ChatUnreadState())
+    /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
+    val chatUnreadState: StateFlow<ChatUnreadState> = _chatUnreadState
     private val _unreadLocalChat = MutableStateFlow(0)
     /** Unread incoming local chat / object IM / system lines since the resident last viewed Local chat. */
     val unreadLocalChat: StateFlow<Int> = _unreadLocalChat
@@ -2352,10 +2360,6 @@ class ViewerSession(
                         clock(),
                     ),
                 )
-                val isSelfEcho = ::agentId.isInitialized && m.sourceId == agentId
-                if (!isSelfEcho) {
-                    _unreadLocalChat.update { it + 1 }
-                }
             }
             is Incoming.InstantMessage -> {
                 val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
@@ -3004,9 +3008,6 @@ class ViewerSession(
                             peerName = m.fromName.takeIf { it.isNotBlank() },
                         ),
                     )
-                    if (!::agentId.isInitialized || from != agentId) {
-                        _unreadImCounts.update { cur -> cur + (m.sessionId to ((cur[m.sessionId] ?: 0) + 1)) }
-                    }
                     val autoReply = if (isOffline) null else presenceAutoReplyPolicy.evaluateReply(
                         config = _presenceConfig.value,
                         senderId = from,
@@ -3062,9 +3063,6 @@ class ViewerSession(
                             peerName = m.fromName.takeIf { it.isNotBlank() },
                         ),
                     )
-                    if (!::agentId.isInitialized || from != agentId) {
-                        _unreadImCounts.update { cur -> cur + (m.sessionId to ((cur[m.sessionId] ?: 0) + 1)) }
-                    }
                 }
             }
             ImDialog.SESSION_SEND -> {
@@ -3074,7 +3072,6 @@ class ViewerSession(
             }
             ImDialog.MESSAGE_FROM_OBJECT -> {
                 addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
-                _unreadLocalChat.update { it + 1 }
             }
             ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
                 val cfg = _presenceConfig.value
@@ -3484,7 +3481,7 @@ class ViewerSession(
         fromLocalSend: Boolean = false,
     ) {
         val now = clock()
-        var appendedIncoming = false
+        var appended = false
         _groupChat.update { cur ->
             val existing = cur[groupId].orEmpty()
             // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
@@ -3493,9 +3490,7 @@ class ViewerSession(
                 val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
             }
-            if (!outgoing && !fromLocalSend && !(fromId != null && ::agentId.isInitialized && fromId == agentId)) {
-                appendedIncoming = true
-            }
+            appended = true
             val updated = (existing + GroupChatEntry(
                 id = nextId(),
                 groupId = groupId,
@@ -3507,8 +3502,8 @@ class ViewerSession(
             )).takeLast(MAX_GROUP_CHAT_PER_SESSION)
             cur + (groupId to updated)
         }
-        if (appendedIncoming) {
-            _unreadGroupCounts.update { cur -> cur + (groupId to ((cur[groupId] ?: 0) + 1)) }
+        if (appended) {
+            recomputeChatUnreadState()
         }
     }
 
@@ -6939,6 +6934,7 @@ class ViewerSession(
             .map { it.id }
             .toSet()
         _mutedIds.value = uuidSet
+        recomputeChatUnreadState()
 
         val currentVoiceMutes = enriched
             .filter { it.id != MuteListCodec.NULL_UUID && it.blocksProperty(MuteFlags.VOICE_CHAT) }
@@ -8318,29 +8314,74 @@ class ViewerSession(
         )
     }
 
-    /** Clears unread count for Local Chat / Object IMs. */
+    /** Clears unread count for Local Chat / Object IMs by advancing the local read cursor. */
     fun markLocalChatRead() {
-        _unreadLocalChat.value = 0
+        synchronized(unreadCursorLock) {
+            val latestLocalId = _chat.value
+                .asSequence()
+                .filter { it.kind != ChatKind.IM }
+                .maxOfOrNull { it.id } ?: 0L
+            if (latestLocalId > localChatReadCursorId) {
+                localChatReadCursorId = latestLocalId
+            }
+        }
+        recomputeChatUnreadState()
     }
 
-    /** Clears unread count for a specific 1-to-1 IM session. */
+    /** Clears unread count for a specific 1-to-1 IM session by advancing its read cursor. */
     fun markImSessionRead(sessionId: UUID) {
-        _unreadImCounts.update { cur -> if (cur.containsKey(sessionId)) cur - sessionId else cur }
+        synchronized(unreadCursorLock) {
+            val latestImId = _chat.value
+                .asSequence()
+                .filter { it.kind == ChatKind.IM && it.sessionId == sessionId }
+                .maxOfOrNull { it.id } ?: 0L
+            val current = imReadCursorIds[sessionId] ?: 0L
+            if (latestImId > current) {
+                imReadCursorIds[sessionId] = latestImId
+            }
+        }
+        recomputeChatUnreadState()
     }
 
-    /** Clears unread counts for all 1-to-1 IM sessions. */
+    /** Clears unread counts for all 1-to-1 IM sessions by advancing all IM read cursors. */
     fun markAllImsRead() {
-        _unreadImCounts.value = emptyMap()
+        synchronized(unreadCursorLock) {
+            for (entry in _chat.value) {
+                val sid = entry.sessionId ?: continue
+                if (entry.kind != ChatKind.IM) continue
+                val current = imReadCursorIds[sid] ?: 0L
+                if (entry.id > current) {
+                    imReadCursorIds[sid] = entry.id
+                }
+            }
+        }
+        recomputeChatUnreadState()
     }
 
-    /** Clears unread count for a specific group chat session. */
+    /** Clears unread count for a specific group chat session by advancing its read cursor. */
     fun markGroupChatRead(groupId: UUID) {
-        _unreadGroupCounts.update { cur -> if (cur.containsKey(groupId)) cur - groupId else cur }
+        synchronized(unreadCursorLock) {
+            val latestGroupId = _groupChat.value[groupId].orEmpty().maxOfOrNull { it.id } ?: 0L
+            val current = groupChatReadCursorIds[groupId] ?: 0L
+            if (latestGroupId > current) {
+                groupChatReadCursorIds[groupId] = latestGroupId
+            }
+        }
+        recomputeChatUnreadState()
     }
 
-    /** Clears unread counts for all group chat sessions. */
+    /** Clears unread counts for all group chat sessions by advancing all group read cursors. */
     fun markAllGroupChatsRead() {
-        _unreadGroupCounts.value = emptyMap()
+        synchronized(unreadCursorLock) {
+            for ((groupId, entries) in _groupChat.value) {
+                val latest = entries.maxOfOrNull { it.id } ?: continue
+                val current = groupChatReadCursorIds[groupId] ?: 0L
+                if (latest > current) {
+                    groupChatReadCursorIds[groupId] = latest
+                }
+            }
+        }
+        recomputeChatUnreadState()
     }
 
     /** Clears unread group notice counts globally (when [groupId] is null) or for one group. */
@@ -8367,7 +8408,80 @@ class ViewerSession(
         }
     }
 
+    private fun recomputeChatUnreadState() {
+        val chatSnapshot = _chat.value
+        val groupSnapshot = _groupChat.value
+        val muted = _mutedIds.value
+        val self = if (::agentId.isInitialized) agentId else null
+
+        val computed = synchronized(unreadCursorLock) {
+            if (nonUnreadLocalIds.isNotEmpty()) {
+                val activeIds = chatSnapshot.mapTo(HashSet(chatSnapshot.size)) { it.id }
+                nonUnreadLocalIds.retainAll(activeIds)
+            }
+
+            var localCount = 0
+            val imCounts = LinkedHashMap<UUID, Int>()
+
+            for (entry in chatSnapshot) {
+                if (entry.outgoing) continue
+                val senderId = entry.fromId
+                if (self != null && senderId == self) continue
+                if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) continue
+
+                if (entry.kind == ChatKind.IM) {
+                    val sid = entry.sessionId ?: continue
+                    val cursor = imReadCursorIds[sid] ?: 0L
+                    if (entry.id > cursor) {
+                        imCounts[sid] = (imCounts[sid] ?: 0) + 1
+                    }
+                } else {
+                    if (entry.id in nonUnreadLocalIds) continue
+                    if (entry.id > localChatReadCursorId) {
+                        localCount++
+                    }
+                }
+            }
+
+            val groupCounts = LinkedHashMap<UUID, Int>()
+            for ((groupId, entries) in groupSnapshot) {
+                val cursor = groupChatReadCursorIds[groupId] ?: 0L
+                var count = 0
+                for (entry in entries) {
+                    if (entry.outgoing) continue
+                    val senderId = entry.fromId
+                    if (self != null && senderId == self) continue
+                    if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) continue
+                    if (entry.id > cursor) {
+                        count++
+                    }
+                }
+                if (count > 0) {
+                    groupCounts[groupId] = count
+                }
+            }
+
+            ChatUnreadState(
+                localCount = localCount,
+                imCounts = imCounts,
+                groupCounts = groupCounts,
+            )
+        }
+
+        _chatUnreadState.value = computed
+        _unreadLocalChat.value = computed.localCount
+        _unreadImCounts.value = computed.imCounts
+        _unreadGroupCounts.value = computed.groupCounts
+    }
+
     private fun resetUnreadCounts() {
+        synchronized(unreadCursorLock) {
+            localChatReadCursorId = 0L
+            imReadCursorIds.clear()
+            groupChatReadCursorIds.clear()
+            nonUnreadLocalIds.clear()
+        }
+        _chatUnreadState.value = ChatUnreadState()
         _unreadLocalChat.value = 0
         _unreadImCounts.value = emptyMap()
         _unreadGroupCounts.value = emptyMap()
@@ -10363,6 +10477,14 @@ class ViewerSession(
 
     private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
     private fun nextId() = ids.getAndIncrement()
-    private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()))
-    private fun addChat(e: ChatEntry) { _chat.update { (it + e).takeLast(1000) } }
+    private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()), trackUnread = false)
+    private fun addChat(e: ChatEntry, trackUnread: Boolean = true) {
+        if (!trackUnread && e.kind != ChatKind.IM) {
+            synchronized(unreadCursorLock) {
+                nonUnreadLocalIds.add(e.id)
+            }
+        }
+        _chat.update { (it + e).takeLast(1000) }
+        recomputeChatUnreadState()
+    }
 }

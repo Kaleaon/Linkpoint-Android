@@ -23,6 +23,17 @@ data class ChatEntry(
     val peerName: String? = null,
 )
 
+/** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
+data class ChatUnreadState(
+    val localCount: Int = 0,
+    val imCounts: Map<UUID, Int> = emptyMap(),
+    val groupCounts: Map<UUID, Int> = emptyMap(),
+) {
+    val imTotal: Int get() = imCounts.values.sum()
+    val groupTotal: Int get() = groupCounts.values.sum()
+    val totalCount: Int get() = localCount + imTotal + groupTotal
+}
+
 data class Friend(val id: UUID, val name: String?, val online: Boolean?, val rightsGiven: Int, val rightsHas: Int)
 
 /** Standard Second Life / OpenSimulator friend permission bitmask (`GrantUserRights` / `ChangeUserRights`). */

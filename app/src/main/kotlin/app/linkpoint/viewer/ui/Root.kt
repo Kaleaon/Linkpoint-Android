@@ -434,14 +434,12 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 session.refreshBalance()
                 showBalanceDialog = true
             }
-            val unreadLocal by session.unreadLocalChat.collectAsState()
-            val unreadIms by session.unreadImCounts.collectAsState()
-            val unreadGroups by session.unreadGroupCounts.collectAsState()
+            val chatUnread by session.chatUnreadState.collectAsState()
             val unreadNotices by session.unreadNoticeCount.collectAsState()
             val pendingOffers by session.offers.collectAsState()
-            val tabBadges = remember(unreadLocal, unreadIms, unreadGroups, unreadNotices, pendingOffers.size) {
+            val tabBadges = remember(chatUnread, unreadNotices, pendingOffers.size) {
                 mapOf(
-                    Tab.CHAT to (unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum()),
+                    Tab.CHAT to chatUnread.totalCount,
                     Tab.PEOPLE to (unreadNotices + pendingOffers.size),
                 )
             }

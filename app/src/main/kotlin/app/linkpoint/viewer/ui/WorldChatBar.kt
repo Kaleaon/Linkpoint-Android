@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.ChatLinkText
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -550,6 +551,8 @@ fun WorldChatBar(
                     focusManager.clearFocus()
                     onOpenFullChat()
                 },
+                onSlurlClick = { url -> host.handleExternalSlurl(url) },
+                onWebLinkClick = { url, sender, body -> host.openWebLinkCaution(url, senderName = sender, body = body) },
             )
         }
 
@@ -708,6 +711,8 @@ private fun WorldChatMiniFeed(
     border: BorderStroke,
     shape: Shape,
     onOpenFullChat: () -> Unit,
+    onSlurlClick: (String) -> Unit,
+    onWebLinkClick: (url: String, senderName: String, body: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -786,8 +791,10 @@ private fun WorldChatMiniFeed(
                                 color = if (entry.outgoing) cs.primary else cs.tertiary,
                                 maxLines = 1,
                             )
-                            Text(
+                            ChatLinkText(
                                 text = body,
+                                onSlurlClick = onSlurlClick,
+                                onWebLinkClick = { url -> onWebLinkClick(url, entry.fromName, body) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 maxLines = 2,
