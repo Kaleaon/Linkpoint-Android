@@ -102,6 +102,7 @@ fun McpControlCenterScreen(
     val relayUrlStored by host.mcpRelayUrl.collectAsState()
     val port by host.mcpPort.collectAsState()
     val token by host.mcpBearerToken.collectAsState()
+    val relayToken by host.mcpRelayToken.collectAsState()
     val permissions by host.mcpPermissions.collectAsState()
     val pending by host.mcpPendingApprovals.collectAsState()
     val auditLog by host.mcpAuditLog.collectAsState()
@@ -490,6 +491,60 @@ fun McpControlCenterScreen(
                         )
                     }
 
+                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        Text(
+                            text = stringResource(R.string.settings_mcp_control_center_relay_registration_token),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Surface(
+                            color = cs.surfaceContainerHighest,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_mcp_control_center_relay_token_separation_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { copyText("Relay Registration Token", relayToken) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_copy_relay_token_button"),
+                            ) {
+                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    host.rotateMcpRelayToken()
+                                    copiedNotice = "Relay registration token rotated"
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_rotate_relay_token_button"),
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_rotate_relay_token))
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -526,7 +581,10 @@ fun McpControlCenterScreen(
                                           "type": "websocket-relay",
                                           "relayUrl": "$primaryDisplayUrl",
                                           "headers": {
-                                            "Authorization": "Bearer $token"
+                                            "Authorization": "Bearer $relayToken"
+                                          },
+                                          "envelope": {
+                                            "bearerToken": "$token"
                                           }
                                         }
                                       }

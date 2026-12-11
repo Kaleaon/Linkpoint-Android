@@ -543,6 +543,7 @@ class ViewerHost(
     val mcpRelayUrl = MutableStateFlow(prefs.mcpRelayUrl)
     val mcpPort = MutableStateFlow(prefs.mcpPort)
     val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
+    val mcpRelayToken = MutableStateFlow(prefs.mcpRelayToken)
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
@@ -1880,6 +1881,14 @@ class ViewerHost(
         val next = prefs.rotateMcpBearerToken()
         mcpBearerToken.value = next
         if (mcpStatus.value is McpRuntimeStatus.Running) {
+            setMcpServerEnabled(true)
+        }
+    }
+
+    fun rotateMcpRelayToken() {
+        val next = prefs.rotateMcpRelayToken()
+        mcpRelayToken.value = next
+        if (mcpStatus.value is McpRuntimeStatus.Running && mcpAccessScope.value == McpAccessScope.INTERNET_RELAY) {
             setMcpServerEnabled(true)
         }
     }

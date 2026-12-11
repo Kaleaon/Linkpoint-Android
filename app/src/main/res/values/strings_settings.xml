@@ -110,6 +110,10 @@
     <string name="settings_mcp_control_center_tls_cert_fingerprint">TLS Certificate SHA-256 Fingerprint (Client Pinning)</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">Copy Fingerprint</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (Android Keystore)</string>
+    <string name="settings_mcp_control_center_relay_registration_token">Relay Registration Token (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_separation_note">Sent only during the wss:// relay handshake. Separate from your local MCP Bearer token, which is verified per-frame inside client envelopes.</string>
+    <string name="settings_mcp_control_center_copy_relay_token">Copy Relay Token</string>
+    <string name="settings_mcp_control_center_rotate_relay_token">Rotate Relay Token</string>
     <string name="settings_mcp_control_center_copy_url">Copy URL</string>
     <string name="settings_mcp_control_center_copy_token">Copy Token</string>
     <string name="settings_mcp_control_center_copy_client_config">Copy Client Config</string>
@@ -120,6 +124,7 @@
     <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">No agent tool calls recorded yet. Once an external MCP client connects locally or via the internet, every read, prompt, and tool call appears here.</string>
     <string name="settings_mcp_hud_agent_action_request">Agent Action Request</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s wants to run %2$s (%3$s)</string>
+    <string name="settings_mcp_hud_untrusted_relay_identity">Relay-supplied client name is unverified — confirm the action and arguments carefully.</string>
     <string name="settings_mcp_hud_approve">Approve</string>
     <string name="settings_mcp_hud_deny">Deny</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
