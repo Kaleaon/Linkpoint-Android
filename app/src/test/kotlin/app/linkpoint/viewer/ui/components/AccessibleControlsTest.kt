@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -266,6 +267,44 @@ class AccessibleControlsTest {
                 "Found raw Material control '${match?.value}' in $relPath — migrate to AccessibleControls.kt",
                 match,
             )
+        }
+    }
+
+    @Test
+    fun sliderMigratedFilesContainZeroRawSliderCallsAndTracksMeetWcagAcross952Pairs() {
+        val sliderMigratedFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt",
+        )
+        val rawSliderPattern = Regex("""(?<![A-Za-z0-9_])Slider\s*\(""")
+
+        for (relPath in sliderMigratedFiles) {
+            val file = resolveAppFile(relPath)
+            assertTrue("Expected slider-migrated UI file to exist: $relPath", file.exists())
+            val source = file.readText()
+            val match = rawSliderPattern.find(source)
+            assertNull(
+                "Found raw Material Slider call '${match?.value}' in $relPath — migrate to ThemedLabeledSlider",
+                match,
+            )
+        }
+
+        assertEquals(56, Palettes.ALL.size)
+        assertEquals(17, LayoutPacks.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key}×${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val outlineOnFill = ColorContrast.contrastRatio(extra.trackOutline, extra.trackFill)
+                val outlineOnPanel = ColorContrast.contrastRatio(extra.trackOutline, scheme.surfaceContainerHigh)
+                val primaryOnFill = ColorContrast.contrastRatio(scheme.primary, extra.trackFill)
+                assertTrue("$tag trackOutline vs trackFill was $outlineOnFill (< 3.0)", outlineOnFill >= ColorContrast.WCAG_AA_CHROME)
+                assertTrue("$tag trackOutline vs surfaceContainerHigh was $outlineOnPanel (< 3.0)", outlineOnPanel >= ColorContrast.WCAG_AA_CHROME)
+                assertTrue("$tag primary vs trackFill was $primaryOnFill (< 3.0)", primaryOnFill >= ColorContrast.WCAG_AA_CHROME)
+            }
         }
     }
 }
