@@ -12,8 +12,12 @@ package app.linkpoint.core.scene
 data class AvatarShapeMorph(
     /** Per-joint non-uniform scale multipliers relative to rest scale (default 1, 1, 1). */
     val jointScales: Map<String, Vec3> = emptyMap(),
-    /** Per-joint local position offset deltas in meters (applied before height scale). */
+    /** Per-joint local position offset deltas in meters. */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
+    /** Overall height scale multiplier when [hasVisualParams] is false (default 1.0). */
+    val heightScale: Float = 1f,
+    /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
+    val hasVisualParams: Boolean = false,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -147,58 +151,74 @@ object VisualParams {
         val footSize = signed(IDX_FOOT_SIZE)
         val waistHeight = signed(IDX_WAIST_HEIGHT)
 
-        val scales = HashMap<String, Vec3>(30)
-        val offsets = HashMap<String, Vec3>(18)
+        val scales = HashMap<String, Vec3>(28)
+        val offsets = HashMap<String, Vec3>(24)
 
         fun setScale(name: String, sx: Float, sy: Float, sz: Float) {
             scales[name] = Vec3(sx.coerceIn(0.45f, 2.2f), sy.coerceIn(0.45f, 2.2f), sz.coerceIn(0.45f, 2.2f))
         }
 
-        // Core structural bone offsets (height/torso/waist/leg/arm/neck/shoulder proportions)
-        val torsoOffsetZ = torsoLen * 0.04f + height * 0.03f + waistHeight * 0.035f
-        val chestOffsetZ = torsoLen * 0.06f + height * 0.04f
-        if (torsoOffsetZ != 0f) {
-            offsets["mTorso"] = Vec3(0f, 0f, torsoOffsetZ)
+        fun addOffset(name: String, dx: Float, dy: Float, dz: Float) {
+            val prev = offsets[name]
+            offsets[name] = if (prev == null) {
+                Vec3(dx, dy, dz)
+            } else {
+                Vec3(prev.x + dx, prev.y + dy, prev.z + dz)
+            }
         }
-        if (chestOffsetZ != 0f) {
-            offsets["mChest"] = Vec3(0f, 0f, chestOffsetZ)
+
+        // Height slider (IDX_HEIGHT): vertical Z-axis-only spine and leg offsets (no X/Y width distortion).
+        if (height != 0f) {
+            addOffset("mTorso", 0f, 0f, height * 0.035f)
+            addOffset("mSpine1", 0f, 0f, height * 0.0175f)
+            addOffset("mSpine2", 0f, 0f, height * 0.0175f)
+            addOffset("mChest", 0f, 0f, height * 0.065f)
+            addOffset("mSpine3", 0f, 0f, height * 0.0325f)
+            addOffset("mSpine4", 0f, 0f, height * 0.0325f)
+            addOffset("mNeck", 0f, 0f, height * 0.050f)
+            addOffset("mKneeLeft", 0f, 0f, -height * 0.11f)
+            addOffset("mAnkleLeft", 0f, 0f, -height * 0.10f)
+            addOffset("mFootLeft", 0f, 0f, -height * 0.015f)
+            addOffset("mKneeRight", 0f, 0f, -height * 0.11f)
+            addOffset("mAnkleRight", 0f, 0f, -height * 0.10f)
+            addOffset("mFootRight", 0f, 0f, -height * 0.015f)
         }
-        val headOffsetZ = neckLen * 0.035f + height * 0.02f
-        if (headOffsetZ != 0f) {
-            offsets["mHead"] = Vec3(0f, 0f, headOffsetZ)
+
+        // Core structural bone offsets (torso/waist/leg/arm/neck/shoulder proportions)
+        if (torsoLen != 0f) {
+            addOffset("mTorso", 0f, 0f, torsoLen * 0.04f)
+            addOffset("mChest", 0f, 0f, torsoLen * 0.06f)
+        }
+        if (waistHeight != 0f) {
+            addOffset("mTorso", 0f, 0f, waistHeight * 0.035f)
+        }
+        if (neckLen != 0f) {
+            addOffset("mHead", 0f, 0f, neckLen * 0.035f)
         }
         if (shoulders != 0f) {
-            offsets["mCollarLeft"] = Vec3(0f, shoulders * 0.035f, 0f)
-            offsets["mCollarRight"] = Vec3(0f, -shoulders * 0.035f, 0f)
+            addOffset("mCollarLeft", 0f, shoulders * 0.035f, 0f)
+            addOffset("mCollarRight", 0f, -shoulders * 0.035f, 0f)
         }
         if (armLen != 0f) {
-            offsets["mElbowLeft"] = Vec3(0f, armLen * 0.045f, 0f)
-            offsets["mWristLeft"] = Vec3(0f, armLen * 0.040f, 0f)
-            offsets["mElbowRight"] = Vec3(0f, -armLen * 0.045f, 0f)
-            offsets["mWristRight"] = Vec3(0f, -armLen * 0.040f, 0f)
+            addOffset("mElbowLeft", 0f, armLen * 0.045f, 0f)
+            addOffset("mWristLeft", 0f, armLen * 0.040f, 0f)
+            addOffset("mElbowRight", 0f, -armLen * 0.045f, 0f)
+            addOffset("mWristRight", 0f, -armLen * 0.040f, 0f)
         }
-        val kneeOffsetZ = -(legLen * 0.06f + height * 0.05f)
-        val ankleOffsetZ = -(legLen * 0.055f + height * 0.05f)
-        if (kneeOffsetZ != 0f || ankleOffsetZ != 0f) {
-            offsets["mKneeLeft"] = Vec3(0f, 0f, kneeOffsetZ)
-            offsets["mAnkleLeft"] = Vec3(0f, 0f, ankleOffsetZ)
-            offsets["mKneeRight"] = Vec3(0f, 0f, kneeOffsetZ)
-            offsets["mAnkleRight"] = Vec3(0f, 0f, ankleOffsetZ)
+        if (legLen != 0f) {
+            addOffset("mKneeLeft", 0f, 0f, -legLen * 0.06f)
+            addOffset("mAnkleLeft", 0f, 0f, -legLen * 0.055f)
+            addOffset("mKneeRight", 0f, 0f, -legLen * 0.06f)
+            addOffset("mAnkleRight", 0f, 0f, -legLen * 0.055f)
         }
 
         // Skeleton bone scales for classic & Bento meshes
-        if (height != 0f || waistHeight != 0f) {
-            val pelvisZ = 1f + height * 0.14f + waistHeight * 0.18f
-            setScale("mPelvis", 1f, 1f, pelvisZ)
-            setScale("mTorso", 1f, 1f, 1f + height * 0.14f)
-            setScale("mChest", 1f, 1f, 1f + height * 0.12f)
-        }
         val headS = 1f + headSize * 0.22f
         setScale("mHead", headS, headS, headS)
         setScale("HEAD", headS, headS, headS)
         val neckXY = 1f + neckThick * 0.28f + fat * 0.12f
-        setScale("mNeck", neckXY, neckXY, 1f + neckLen * 0.20f + height * 0.08f)
-        setScale("NECK", neckXY, neckXY, 1f + neckLen * 0.20f + height * 0.08f)
+        setScale("mNeck", neckXY, neckXY, 1f + neckLen * 0.20f)
+        setScale("NECK", neckXY, neckXY, 1f + neckLen * 0.20f)
 
         val handS = 1f + handSize * 0.25f
         setScale("mWristLeft", handS, handS, handS)
@@ -243,6 +263,7 @@ object VisualParams {
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
+            hasVisualParams = true,
         )
     }
 
