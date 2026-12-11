@@ -27,17 +27,13 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,6 +59,9 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
 import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
@@ -416,8 +415,9 @@ fun BuyLandModal(
                                 )
                             }
                             if (buyCurrencyUrl != null) {
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                    variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("buy_land_buy_l_btn"),
@@ -539,13 +539,14 @@ fun BuyLandModal(
                                             color = cs.error,
                                         )
                                     }
-                                    OutlinedButton(
+                                    ThemedButton(
                                         onClick = {
                                             if (covenant == null) {
                                                 val _ = runCatching { session.requestEstateCovenant() }
                                             }
                                             covenantRetryNonce++
                                         },
+                                        variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                                     ) {
                                         Icon(
@@ -598,9 +599,9 @@ fun BuyLandModal(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Checkbox(
+                                SkinCheckboxIndicator(
                                     checked = covenantAccepted,
-                                    onCheckedChange = null,
+                                    enabled = true,
                                 )
                                 Text(
                                     text = stringResource(R.string.commerce_buy_land_covenant_accept),
@@ -620,15 +621,16 @@ fun BuyLandModal(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
+                    ThemedButton(
                         onClick = onDismiss,
+                        variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("buy_land_cancel_btn"),
                     ) {
                         Text(stringResource(R.string.settings_cache_settings_cancel))
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             val result = session.buyCurrentParcel(
                                 buyForGroup = buyForGroup,
