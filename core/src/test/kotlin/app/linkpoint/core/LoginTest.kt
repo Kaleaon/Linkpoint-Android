@@ -1,18 +1,50 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.llsd.*
-import app.linkpoint.core.login.*
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdDate
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.AccountKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginFailure
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
-class FakeHttp(private val reply: (String, String) -> HttpResponse) : Http {
+class FakeHttp(
+    private val reply: (String, String) -> HttpResponse,
+) : Http {
     val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
-    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse { requests += url to ""; return reply(url, "") }
-    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+
+    override suspend fun get(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse {
+        requests += url to ""
+        return reply(url, "")
+    }
+
+    override suspend fun post(
+        url: String,
+        body: ByteArray,
+        contentType: String,
+        headers: Map<String, String>,
+        timeoutMs: Int,
+    ): HttpResponse {
         val text = body.toString(Charsets.UTF_8)
         requests += url to text
         return reply(url, text)
@@ -105,15 +137,18 @@ class LoginTest {
         assertEquals(32, LoginClient.sanitizeMfaToken("a".repeat(50)).length)
     }
 
-    @Test fun mfaChallengeThenTotpRetryAndTrustedHashFlow() = runBlocking {
-        val agent = UUID.randomUUID()
-        val session = UUID.randomUUID()
-        val secureSession = UUID.randomUUID()
-        val validTotp = "482910"
-        val issuedHash = "trusted-device-hash-2026"
-        val expiredHash = "expired-device-hash-old"
+    @Test fun mfaChallengeThenTotpRetryAndTrustedHashFlow() =
+        runBlocking {
+            val agent = UUID.randomUUID()
+            val session = UUID.randomUUID()
+            val secureSession = UUID.randomUUID()
+            val validTotp = "482910"
+            val issuedHash = "trusted-device-hash-2026"
+            val expiredHash = "expired-device-hash-old"
 
-        fun successXml(mfaHash: String = issuedHash) = ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+            fun successXml(mfaHash: String = issuedHash) =
+                ok(
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
             <member><name>login</name><value><string>true</string></value></member>
             <member><name>agent_id</name><value><string>$agent</string></value></member>
             <member><name>session_id</name><value><string>$session</string></value></member>
@@ -127,94 +162,121 @@ class LoginTest {
             <member><name>region_x</name><value><i4>256000</i4></value></member>
             <member><name>region_y</name><value><i4>256256</i4></value></member>
             <member><name>mfa_hash</name><value><string> $mfaHash </string></value></member>
-          </struct></value></param></params></methodResponse>""")
+          </struct></value></param></params></methodResponse>""",
+                )
 
-        val seenParams = mutableListOf<Map<String, Any?>>()
-        val http = FakeHttp { _, body ->
-            val call = XmlRpc.parseMethodCall(body)
-            assertEquals("login_to_simulator", call.method)
-            @Suppress("UNCHECKED_CAST")
-            val params = call.parameters.single() as Map<String, Any?>
-            seenParams += params
-            val hasTokenKey = params.containsKey("token")
-            val hasHashKey = params.containsKey("mfa_hash")
-            val token = params["token"]?.toString().orEmpty()
-            val hash = params["mfa_hash"]?.toString().orEmpty()
-            when {
-                !hasTokenKey || !hasHashKey ->
-                    failure("mfa_challenge", "MFA fields missing")
-                token == validTotp && hash.isEmpty() ->
-                    successXml(issuedHash)
-                token.isEmpty() && hash == issuedHash ->
-                    successXml(issuedHash)
-                token.isNotEmpty() ->
-                    failure("mfa_failure", "Invalid authenticator code")
-                else ->
-                    failure("mfa_challenge", "Please enter your 6-digit authenticator code.")
-            }
+            val seenParams = mutableListOf<Map<String, Any?>>()
+            val http =
+                FakeHttp { _, body ->
+                    val call = XmlRpc.parseMethodCall(body)
+                    assertEquals("login_to_simulator", call.method)
+                    @Suppress("UNCHECKED_CAST")
+                    val params = call.parameters.single() as Map<String, Any?>
+                    seenParams += params
+                    val hasTokenKey = params.containsKey("token")
+                    val hasHashKey = params.containsKey("mfa_hash")
+                    val token = params["token"]?.toString().orEmpty()
+                    val hash = params["mfa_hash"]?.toString().orEmpty()
+                    when {
+                        !hasTokenKey || !hasHashKey -> {
+                            failure("mfa_challenge", "MFA fields missing")
+                        }
+
+                        token == validTotp && hash.isEmpty() -> {
+                            successXml(issuedHash)
+                        }
+
+                        token.isEmpty() && hash == issuedHash -> {
+                            successXml(issuedHash)
+                        }
+
+                        token.isNotEmpty() -> {
+                            failure("mfa_failure", "Invalid authenticator code")
+                        }
+
+                        else -> {
+                            failure("mfa_challenge", "Please enter your 6-digit authenticator code.")
+                        }
+                    }
+                }
+
+            // Step 1: Initial login without token or mfa_hash -> server returns mfa_challenge.
+            val baseReq = req.copy(start = "uri:Ahern&128&128&30", tosAccepted = true)
+            val challenge = runCatching { LoginClient.login(http, baseReq) }.exceptionOrNull() as LoginFailure
+            assertTrue(challenge.mfaRequired)
+            assertEquals("mfa_required", challenge.code)
+            assertEquals("", seenParams[0]["token"])
+            assertEquals("", seenParams[0]["mfa_hash"])
+
+            // Step 2: Retry with formatted 6-digit TOTP (and even a stale mfaHash on the request) -> succeeds on first try.
+            val retryResult = LoginClient.login(http, baseReq.copy(mfaToken = "482\u00A0- 910", mfaHash = expiredHash))
+            assertEquals(agent.toString(), retryResult.agentId)
+            assertEquals(issuedHash, retryResult.mfaHash)
+            assertEquals(validTotp, seenParams[1]["token"])
+            assertEquals("", seenParams[1]["mfa_hash"])
+            assertEquals("Test", seenParams[1]["first"])
+            assertEquals("Resident", seenParams[1]["last"])
+            assertEquals("uri:Ahern&128&128&30", seenParams[1]["start"])
+            assertEquals(LoginClient.hashPassword("secret"), seenParams[1]["passwd"])
+
+            // Step 3: Subsequent login using persisted mfa_hash succeeds without prompting for a new token.
+            val trustedResult = LoginClient.login(http, baseReq.copy(mfaToken = "", mfaHash = retryResult.mfaHash!!))
+            assertEquals(agent.toString(), trustedResult.agentId)
+            assertEquals("", seenParams[2]["token"])
+            assertEquals(issuedHash, seenParams[2]["mfa_hash"])
+
+            // Step 4: Expired mfa_hash triggers mfa_challenge again, then fresh TOTP retry succeeds.
+            val expiredChallenge =
+                runCatching {
+                    LoginClient.login(http, baseReq.copy(mfaToken = "", mfaHash = expiredHash))
+                }.exceptionOrNull() as LoginFailure
+            assertTrue(expiredChallenge.mfaRequired)
+            assertEquals("mfa_required", expiredChallenge.code)
+            val recovered = LoginClient.login(http, baseReq.copy(mfaToken = validTotp, mfaHash = ""))
+            assertEquals(agent.toString(), recovered.agentId)
+            assertEquals(validTotp, seenParams[4]["token"])
+            assertEquals("", seenParams[4]["mfa_hash"])
         }
 
-        // Step 1: Initial login without token or mfa_hash -> server returns mfa_challenge.
-        val baseReq = req.copy(start = "uri:Ahern&128&128&30", tosAccepted = true)
-        val challenge = runCatching { LoginClient.login(http, baseReq) }.exceptionOrNull() as LoginFailure
-        assertTrue(challenge.mfaRequired)
-        assertEquals("mfa_required", challenge.code)
-        assertEquals("", seenParams[0]["token"])
-        assertEquals("", seenParams[0]["mfa_hash"])
+    @Test fun mfaTokenPreservedAcrossIndeterminateRedirect() =
+        runBlocking {
+            val agent = UUID.randomUUID()
+            val session = UUID.randomUUID()
+            var attempts = 0
+            val http =
+                FakeHttp { url, body ->
+                    attempts++
+                    val call = XmlRpc.parseMethodCall(body)
 
-        // Step 2: Retry with formatted 6-digit TOTP (and even a stale mfaHash on the request) -> succeeds on first try.
-        val retryResult = LoginClient.login(http, baseReq.copy(mfaToken = "482\u00A0- 910", mfaHash = expiredHash))
-        assertEquals(agent.toString(), retryResult.agentId)
-        assertEquals(issuedHash, retryResult.mfaHash)
-        assertEquals(validTotp, seenParams[1]["token"])
-        assertEquals("", seenParams[1]["mfa_hash"])
-        assertEquals("Test", seenParams[1]["first"])
-        assertEquals("Resident", seenParams[1]["last"])
-        assertEquals("uri:Ahern&128&128&30", seenParams[1]["start"])
-        assertEquals(LoginClient.hashPassword("secret"), seenParams[1]["passwd"])
-
-        // Step 3: Subsequent login using persisted mfa_hash succeeds without prompting for a new token.
-        val trustedResult = LoginClient.login(http, baseReq.copy(mfaToken = "", mfaHash = retryResult.mfaHash!!))
-        assertEquals(agent.toString(), trustedResult.agentId)
-        assertEquals("", seenParams[2]["token"])
-        assertEquals(issuedHash, seenParams[2]["mfa_hash"])
-
-        // Step 4: Expired mfa_hash triggers mfa_challenge again, then fresh TOTP retry succeeds.
-        val expiredChallenge = runCatching {
-            LoginClient.login(http, baseReq.copy(mfaToken = "", mfaHash = expiredHash))
-        }.exceptionOrNull() as LoginFailure
-        assertTrue(expiredChallenge.mfaRequired)
-        assertEquals("mfa_required", expiredChallenge.code)
-        val recovered = LoginClient.login(http, baseReq.copy(mfaToken = validTotp, mfaHash = ""))
-        assertEquals(agent.toString(), recovered.agentId)
-        assertEquals(validTotp, seenParams[4]["token"])
-        assertEquals("", seenParams[4]["mfa_hash"])
-    }
-
-    @Test fun mfaTokenPreservedAcrossIndeterminateRedirect() = runBlocking {
-        val agent = UUID.randomUUID()
-        val session = UUID.randomUUID()
-        var attempts = 0
-        val http = FakeHttp { url, body ->
-            attempts++
-            val call = XmlRpc.parseMethodCall(body)
-            @Suppress("UNCHECKED_CAST")
-            val params = call.parameters.single() as Map<String, Any?>
-            assertEquals("135790", params["token"])
-            assertEquals("", params["mfa_hash"])
-            if (attempts == 1) {
-                ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    @Suppress("UNCHECKED_CAST")
+                    val params = call.parameters.single() as Map<String, Any?>
+                    assertEquals("135790", params["token"])
+                    assertEquals("", params["mfa_hash"])
+                    if (attempts == 1) {
+                        ok(
+                            """<?xml version="1.0"?><methodResponse><params><param><value><struct>
                     <member><name>login</name><value><string>indeterminate</string></value></member>
-                    <member><name>next_url</name><value><string>https://login2.agni.lindenlab.com/cgi-bin/login.cgi</string></value></member>
-                    <member><name>next_options</name><value><array><data><value><string>inventory-root</string></value></data></array></value></member>
-                </struct></value></param></params></methodResponse>""")
-            } else {
-                assertEquals("https://login2.agni.lindenlab.com/cgi-bin/login.cgi", url)
-                ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                    <member>
+                        <name>next_url</name>
+                        <value><string>https://login2.agni.lindenlab.com/cgi-bin/login.cgi</string></value>
+                    </member>
+                    <member>
+                        <name>next_options</name>
+                        <value><array><data><value><string>inventory-root</string></value></data></array></value>
+                    </member>
+                </struct></value></param></params></methodResponse>""",
+                        )
+                    } else {
+                        assertEquals("https://login2.agni.lindenlab.com/cgi-bin/login.cgi", url)
+                        ok(
+                            """<?xml version="1.0"?><methodResponse><params><param><value><struct>
                     <member><name>login</name><value><string>true</string></value></member>
                     <member><name>agent_id</name><value><string>$agent</string></value></member>
                     <member><name>session_id</name><value><string>$session</string></value></member>
-                    <member><name>secure_session_id</name><value><string>${UUID.randomUUID()}</string></value></member>
+                    <member>
+                        <name>secure_session_id</name>
+                        <value><string>${UUID.randomUUID()}</string></value>
+                    </member>
                     <member><name>circuit_code</name><value><i4>7</i4></value></member>
                     <member><name>sim_ip</name><value><string>1.2.3.4</string></value></member>
                     <member><name>sim_port</name><value><i4>13000</i4></value></member>
@@ -224,26 +286,34 @@ class LoginTest {
                     <member><name>region_x</name><value><i4>256000</i4></value></member>
                     <member><name>region_y</name><value><i4>256256</i4></value></member>
                     <member><name>mfa_hash</name><value><string>redirect-hash</string></value></member>
-                </struct></value></param></params></methodResponse>""")
-            }
+                </struct></value></param></params></methodResponse>""",
+                        )
+                    }
+                }
+            val result = LoginClient.login(http, req.copy(mfaToken = "135 790", mfaHash = "old"))
+            assertEquals(2, attempts)
+            assertEquals("redirect-hash", result.mfaHash)
         }
-        val result = LoginClient.login(http, req.copy(mfaToken = "135 790", mfaHash = "old"))
-        assertEquals(2, attempts)
-        assertEquals("redirect-hash", result.mfaHash)
-    }
 
     @Test fun mfaErrorCodeFallbackReportsMfaFailed() {
-        val failure = LoginClient.describeFailure(
-            mapOf("login" to "false", "reason" to "", "error_code" to "MFA_FAILURE", "message" to "Bad code"),
-        )
+        val failure =
+            LoginClient.describeFailure(
+                mapOf("login" to "false", "reason" to "", "error_code" to "MFA_FAILURE", "message" to "Bad code"),
+            )
         assertTrue(failure.mfaRequired)
         assertEquals("mfa_failed", failure.code)
         assertTrue(failure.message.contains("Bad code"))
     }
 
-    @Test fun successfulLoginParses() = runBlocking {
-        val agent = UUID.randomUUID(); val session = UUID.randomUUID(); val buddy = UUID.randomUUID()
-        val http = FakeHttp { _, _ -> ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+    @Test fun successfulLoginParses() =
+        runBlocking {
+            val agent = UUID.randomUUID()
+            val session = UUID.randomUUID()
+            val buddy = UUID.randomUUID()
+            val http =
+                FakeHttp { _, _ ->
+                    ok(
+                        """<?xml version="1.0"?><methodResponse><params><param><value><struct>
             <member><name>login</name><value><string>true</string></value></member>
             <member><name>agent_id</name><value><string>$agent</string></value></member>
             <member><name>session_id</name><value><string>$session</string></value></member>
@@ -262,47 +332,85 @@ class LoginTest {
               <member><name>buddy_rights_has</name><value><i4>3</i4></value></member>
             </struct></value></data></array></value></member>
             <member><name>mfa_hash</name><value><string>abc</string></value></member>
-          </struct></value></param></params></methodResponse>""") }
-        val r = LoginClient.login(http, req)
-        assertEquals(agent.toString(), r.agentId); assertEquals(12345, r.circuitCode); assertEquals(13000, r.simPort)
-        assertEquals("Test Resident", r.fullName); assertEquals(1, r.buddies.size); assertEquals(3, r.buddies[0].rightsHas)
-        assertEquals("abc", r.mfaHash)
-        assertEquals("https://login.agni.lindenlab.com/cgi-bin/login.cgi", http.requests[0].first)
-    }
+          </struct></value></param></params></methodResponse>""",
+                    )
+                }
+            val r = LoginClient.login(http, req)
+            assertEquals(agent.toString(), r.agentId)
+            assertEquals(12345, r.circuitCode)
+            assertEquals(13000, r.simPort)
+            assertEquals("Test Resident", r.fullName)
+            assertEquals(1, r.buddies.size)
+            assertEquals(3, r.buddies[0].rightsHas)
+            assertEquals("abc", r.mfaHash)
+            assertEquals("https://login.agni.lindenlab.com/cgi-bin/login.cgi", http.requests[0].first)
+        }
 
-    private fun failure(reason: String, message: String) = ok("""<?xml version="1.0"?><methodResponse><params><param><value><struct>
+    private fun failure(
+        reason: String,
+        message: String,
+    ) = ok(
+        """<?xml version="1.0"?><methodResponse><params><param><value><struct>
         <member><name>login</name><value><string>false</string></value></member>
         <member><name>reason</name><value><string>$reason</string></value></member>
-        <member><name>message</name><value><string>$message</string></value></member></struct></value></param></params></methodResponse>""")
+        <member><name>message</name><value><string>$message</string></value></member>
+        </struct></value></param></params></methodResponse>""",
+    )
 
-    @Test fun mfaChallengeIsReported() = runBlocking {
-        val e = runCatching { LoginClient.login(FakeHttp { _, _ -> failure("mfa_challenge", "code please") }, req) }.exceptionOrNull() as LoginFailure
-        assertTrue(e.mfaRequired); assertEquals("mfa_required", e.code); assertEquals("code please", e.gridMessage)
-    }
+    @Test fun mfaChallengeIsReported() =
+        runBlocking {
+            val e =
+                runCatching {
+                    LoginClient.login(FakeHttp { _, _ -> failure("mfa_challenge", "code please") }, req)
+                }.exceptionOrNull() as LoginFailure
+            assertTrue(e.mfaRequired)
+            assertEquals("mfa_required", e.code)
+            assertEquals("code please", e.gridMessage)
+        }
 
-    @Test fun mfaFailureReportsRejectedCodeAndPreservesGridMessage() = runBlocking {
-        val e = runCatching { LoginClient.login(FakeHttp { _, _ -> failure("MFA_FAILURE", "Invalid token") }, req) }.exceptionOrNull() as LoginFailure
-        assertTrue(e.mfaRequired)
-        assertEquals("mfa_failed", e.code)
-        assertEquals("Invalid token", e.gridMessage)
-        assertTrue(e.message.contains("Invalid token"))
-    }
+    @Test fun mfaFailureReportsRejectedCodeAndPreservesGridMessage() =
+        runBlocking {
+            val e =
+                runCatching {
+                    LoginClient.login(FakeHttp { _, _ -> failure("MFA_FAILURE", "Invalid token") }, req)
+                }.exceptionOrNull() as LoginFailure
+            assertTrue(e.mfaRequired)
+            assertEquals("mfa_failed", e.code)
+            assertEquals("Invalid token", e.gridMessage)
+            assertTrue(e.message.contains("Invalid token"))
+        }
 
-    @Test fun badPasswordIsReported() = runBlocking {
-        val e = runCatching { LoginClient.login(FakeHttp { _, _ -> failure("key", "x") }, req) }.exceptionOrNull() as LoginFailure
-        assertEquals("bad_credentials", e.code); assertFalse(e.mfaRequired)
-    }
+    @Test fun badPasswordIsReported() =
+        runBlocking {
+            val e =
+                runCatching {
+                    LoginClient.login(FakeHttp { _, _ -> failure("key", "x") }, req)
+                }.exceptionOrNull() as LoginFailure
+            assertEquals("bad_credentials", e.code)
+            assertFalse(e.mfaRequired)
+        }
 
-    @Test fun httpErrorIsNotALoginFailure() = runBlocking {
-        val e = runCatching { LoginClient.login(FakeHttp { _, _ -> HttpResponse(503, ByteArray(0)) }, req) }.exceptionOrNull()
-        assertTrue(e is java.io.IOException)
-    }
+    @Test fun httpErrorIsNotALoginFailure() =
+        runBlocking {
+            val e =
+                runCatching {
+                    LoginClient.login(FakeHttp { _, _ -> HttpResponse(503, ByteArray(0)) }, req)
+                }.exceptionOrNull()
+            assertTrue(e is java.io.IOException)
+        }
 
-    @Test fun faultBecomesFailure() = runBlocking {
-        val xml = ok("""<methodResponse><fault><value><struct><member><name>faultCode</name><value><int>4</int></value></member><member><name>faultString</name><value><string>boom</string></value></member></struct></value></fault></methodResponse>""")
-        val e = runCatching { LoginClient.login(FakeHttp { _, _ -> xml }, req) }.exceptionOrNull() as LoginFailure
-        assertTrue(e.message.contains("boom"))
-    }
+    @Test fun faultBecomesFailure() =
+        runBlocking {
+            val xml =
+                ok(
+                    "<methodResponse><fault><value><struct>" +
+                        "<member><name>faultCode</name><value><int>4</int></value></member>" +
+                        "<member><name>faultString</name><value><string>boom</string></value></member>" +
+                        "</struct></value></fault></methodResponse>",
+                )
+            val e = runCatching { LoginClient.login(FakeHttp { _, _ -> xml }, req) }.exceptionOrNull() as LoginFailure
+            assertTrue(e.message.contains("boom"))
+        }
 
     @Test fun llsdRoundTrip() {
         val id = UUID.randomUUID()
@@ -310,7 +418,11 @@ class LoginTest {
         val back = Llsd.parseXml(Llsd.toXml(v)).asLlsdMap()!!
         assertEquals(1, back["a"])
         val list = back["b"].asLlsdList()!!
-        assertEquals("x&y", list[0]); assertEquals(2.5, list[1]); assertEquals(true, list[2]); assertNull(list[3]); assertEquals(id, list[4])
+        assertEquals("x&y", list[0])
+        assertEquals(2.5, list[1])
+        assertEquals(true, list[2])
+        assertNull(list[3])
+        assertEquals(id, list[4])
         assertArrayEquals(byteArrayOf(1, 2, 3), back["c"] as ByteArray)
     }
 
@@ -324,7 +436,9 @@ class LoginTest {
         val validUuid = UUID.fromString("12345678-1234-5678-9abc-def012345678")
         val longChunked = "a&b<c>".repeat(4000)
         val escapedLong = longChunked.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        val xml = """<?xml version="1.0" encoding="UTF-8"?>
+        val xml =
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
             <llsd>
               <map>
                 <key>z_first</key><string>  keep &amp; &lt;spaces&gt;  </string>
@@ -353,7 +467,7 @@ class LoginTest {
                 </array>
               </map>
             </llsd>
-        """.trimIndent()
+            """.trimIndent()
 
         for (parsed in listOf(Llsd.parseXml(xml), Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)))) {
             val map = parsed.asLlsdMap()!!
@@ -388,13 +502,17 @@ class LoginTest {
         assertThrows(Exception::class.java) { Llsd.parseXml("<llsd><string>unclosed") }
         assertThrows(IllegalArgumentException::class.java) { Llsd.parseXml("<notllsd><string>x</string></notllsd>") }
         assertThrows(IllegalArgumentException::class.java) { Llsd.parseXml("<llsd><bogus>x</bogus></llsd>") }
-        assertThrows(IllegalArgumentException::class.java) { Llsd.parseXml("<llsd><map><string>missing-key</string></map></llsd>") }
+        assertThrows(IllegalArgumentException::class.java) {
+            Llsd.parseXml("<llsd><map><string>missing-key</string></map></llsd>")
+        }
     }
 
     @Test fun xmlRpcParsesNestedContainersUntypedValuesAndTypes() {
         val longChunked = "x&y<z>".repeat(4000)
         val escapedLong = longChunked.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        val responseXml = """<?xml version="1.0"?>
+        val responseXml =
+            """
+            <?xml version="1.0"?>
             <methodResponse>
               <params>
                 <param>
@@ -411,7 +529,10 @@ class LoginTest {
                       <member><name>flag_f</name><value><boolean>0</boolean></value></member>
                       <member><name>dbl</name><value><double>1.5</double></value></member>
                       <member><name>bin</name><value><base64>AQID</base64></value></member>
-                      <member><name>dt</name><value><dateTime.iso8601>20260401T12:00:00</dateTime.iso8601></value></member>
+                      <member>
+                        <name>dt</name>
+                        <value><dateTime.iso8601>20260401T12:00:00</dateTime.iso8601></value>
+                      </member>
                       <member><name>nil</name><value><nil/></value></member>
                       <member><value><int>99</int></value><name>reordered</name></member>
                       <member>
@@ -420,7 +541,11 @@ class LoginTest {
                           <array>
                             <data>
                               <value>item0</value>
-                              <value><struct><member><name>inner</name><value><array><data/></array></value></member></struct></value>
+                              <value>
+                                <struct>
+                                  <member><name>inner</name><value><array><data/></array></value></member>
+                                </struct>
+                              </value>
                               <value><struct/></value>
                             </data>
                           </array>
@@ -431,14 +556,27 @@ class LoginTest {
                 </param>
               </params>
             </methodResponse>
-        """.trimIndent()
+            """.trimIndent()
 
         @Suppress("UNCHECKED_CAST")
         val map = XmlRpc.parseResponse(responseXml) as Map<String, Any?>
         assertEquals(
             listOf(
-                "z_bare", "  padded name  ", "empty_bare", "str", "long",
-                "i4", "i8", "flag_t", "flag_f", "dbl", "bin", "dt", "nil", "reordered", "nested",
+                "z_bare",
+                "  padded name  ",
+                "empty_bare",
+                "str",
+                "long",
+                "i4",
+                "i8",
+                "flag_t",
+                "flag_f",
+                "dbl",
+                "bin",
+                "dt",
+                "nil",
+                "reordered",
+                "nested",
             ),
             map.keys.toList(),
         )
@@ -461,15 +599,19 @@ class LoginTest {
         assertEquals(mapOf("inner" to emptyList<Any?>()), nested[1])
         assertEquals(emptyMap<String, Any?>(), nested[2])
 
-        val callXml = """<?xml version="1.0"?>
+        val callXml =
+            """
+            <?xml version="1.0"?>
             <methodCall>
               <methodName>multi_param</methodName>
               <params>
                 <param><value>bare-arg</value></param>
-                <param><value><struct><member><name>k</name><value><int>5</int></value></member></struct></value></param>
+                <param>
+                  <value><struct><member><name>k</name><value><int>5</int></value></member></struct></value>
+                </param>
               </params>
             </methodCall>
-        """.trimIndent()
+            """.trimIndent()
         val call = XmlRpc.parseMethodCall(callXml)
         assertEquals("multi_param", call.method)
         assertEquals(listOf("bare-arg", mapOf("k" to 5)), call.parameters)
@@ -484,106 +626,137 @@ class LoginTest {
         assertEquals(42, fault.code)
         assertEquals("denied & rejected", fault.text)
 
-        val doctypeResponse = """<!DOCTYPE methodResponse [<!ENTITY x "y">]><methodResponse><params><param><value><string>&x;</string></value></param></params></methodResponse>"""
+        val doctypeResponse =
+            """<!DOCTYPE methodResponse [<!ENTITY x "y">]>""" +
+                "<methodResponse><params><param>" +
+                "<value><string>&x;</string></value></param></params></methodResponse>"
         assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse(doctypeResponse) }
 
-        val doctypeCall = """<!DOCTYPE methodCall [<!ENTITY x "y">]><methodCall><methodName>&x;</methodName></methodCall>"""
+        val doctypeCall =
+            """<!DOCTYPE methodCall [<!ENTITY x "y">]>""" +
+                "<methodCall><methodName>&x;</methodName></methodCall>"
         assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseMethodCall(doctypeCall) }
 
-        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse("<methodResponse><params><param><value><string>unclosed") }
-        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseMethodCall("<methodCall><methodName>broken") }
+        assertThrows(IllegalArgumentException::class.java) {
+            XmlRpc.parseResponse("<methodResponse><params><param><value><string>unclosed")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            XmlRpc.parseMethodCall("<methodCall><methodName>broken")
+        }
         assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse("<wrongRoot/>") }
         assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseMethodCall("<wrongRoot/>") }
-        assertThrows(IllegalArgumentException::class.java) { XmlRpc.parseResponse("<methodResponse><params><param><value><unknown>1</unknown></value></param></params></methodResponse>") }
-    }
-
-    @Test fun gridInfoXmlParsesAndResolvesCustomGrid() = runBlocking {
-        val gridXml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <gridinfo>
-                <gridnick>craftworld</gridnick>
-                <gridname>Craft World &amp; Sandbox</gridname>
-                <login>https://login.craft-example.org:8002</login>
-                <welcome>https://craft-example.org/welcome</welcome>
-                <destination>https://craft-example.org/destinations</destination>
-            </gridinfo>
-        """.trimIndent()
-        val parsed = LoginClient.parseGridInfoXml(gridXml)
-        assertNotNull(parsed)
-        assertEquals("craftworld", parsed!!.gridNick)
-        assertEquals("Craft World & Sandbox", parsed.gridName)
-        assertEquals("https://login.craft-example.org:8002/", parsed.loginUrl)
-        assertEquals("https://craft-example.org/welcome", parsed.splashUrl)
-        assertEquals("https://craft-example.org/destinations", parsed.destinationsUrl)
-
-        val http = FakeHttp { url, _ ->
-            if (url == "http://craft-example.org:8002/get_grid_info") ok(gridXml)
-            else HttpResponse(404, ByteArray(0))
+        assertThrows(IllegalArgumentException::class.java) {
+            XmlRpc.parseResponse(
+                "<methodResponse><params><param>" +
+                    "<value><unknown>1</unknown></value></param></params></methodResponse>",
+            )
         }
-        val resolved = LoginClient.resolveCustomGrid(http, "craft-example.org:8002")
-        assertTrue(resolved.isCustom)
-        assertTrue(resolved.key.startsWith("custom-craftworld-"))
-        assertEquals("Craft World & Sandbox", resolved.label)
-        assertEquals("https://login.craft-example.org:8002/", resolved.loginUrl)
-        assertEquals("https://craft-example.org/welcome", resolved.splashUrl)
-        assertEquals("https://craft-example.org/destinations", resolved.destinationsUrl)
-        assertEquals("http://craft-example.org:8002/get_grid_info", resolved.gridInfoUrl)
-
-        // Nickname-only XML uses gridnick when gridname is absent, and rejects DOCTYPE/HTML payloads.
-        val nickOnly = LoginClient.parseGridInfoXml("<gridinfo><gridnick>metropolis</gridnick><login>http://metro.example:8002/</login></gridinfo>")
-        assertEquals("metropolis", nickOnly?.gridNick)
-        assertNull(LoginClient.parseGridInfoXml("<!DOCTYPE gridinfo [<!ENTITY x 'y'>]><gridinfo><gridname>&x;</gridname></gridinfo>"))
-        assertNull(LoginClient.parseGridInfoXml("<html><body>Not a grid info endpoint</body></html>"))
     }
 
-    @Test fun customGridFallsBackToEnteredLoginUriOn404() = runBlocking {
-        val http = FakeHttp { _, _ -> HttpResponse(404, "Not Found".toByteArray()) }
+    @Test fun gridInfoXmlParsesAndResolvesCustomGrid() =
+        runBlocking {
+            val gridXml =
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <gridinfo>
+                    <gridnick>craftworld</gridnick>
+                    <gridname>Craft World &amp; Sandbox</gridname>
+                    <login>https://login.craft-example.org:8002</login>
+                    <welcome>https://craft-example.org/welcome</welcome>
+                    <destination>https://craft-example.org/destinations</destination>
+                </gridinfo>
+                """.trimIndent()
+            val parsed = LoginClient.parseGridInfoXml(gridXml)
+            assertNotNull(parsed)
+            assertEquals("craftworld", parsed!!.gridNick)
+            assertEquals("Craft World & Sandbox", parsed.gridName)
+            assertEquals("https://login.craft-example.org:8002/", parsed.loginUrl)
+            assertEquals("https://craft-example.org/welcome", parsed.splashUrl)
+            assertEquals("https://craft-example.org/destinations", parsed.destinationsUrl)
 
-        val directScript = LoginClient.resolveCustomGrid(http, "http://10.0.2.2:9000/login")
-        assertEquals("http://10.0.2.2:9000/get_grid_info", http.requests[0].first)
-        assertEquals("http://10.0.2.2:9000/login", directScript.loginUrl)
-        assertEquals("10.0.2.2:9000", directScript.label)
-        assertEquals("", directScript.gridInfoUrl)
+            val http =
+                FakeHttp { url, _ ->
+                    if (url == "http://craft-example.org:8002/get_grid_info") {
+                        ok(gridXml)
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+            val resolved = LoginClient.resolveCustomGrid(http, "craft-example.org:8002")
+            assertTrue(resolved.isCustom)
+            assertTrue(resolved.key.startsWith("custom-craftworld-"))
+            assertEquals("Craft World & Sandbox", resolved.label)
+            assertEquals("https://login.craft-example.org:8002/", resolved.loginUrl)
+            assertEquals("https://craft-example.org/welcome", resolved.splashUrl)
+            assertEquals("https://craft-example.org/destinations", resolved.destinationsUrl)
+            assertEquals("http://craft-example.org:8002/get_grid_info", resolved.gridInfoUrl)
 
-        val customLabeled = LoginClient.resolveCustomGrid(http, "https://sim.example.org:8002", "My Standalone")
-        assertEquals("https://sim.example.org:8002/", customLabeled.loginUrl)
-        assertEquals("My Standalone", customLabeled.label)
+            // Nickname-only XML uses gridnick when gridname is absent, and rejects DOCTYPE/HTML payloads.
+            val nickOnly =
+                LoginClient.parseGridInfoXml(
+                    "<gridinfo><gridnick>metropolis</gridnick><login>http://metro.example:8002/</login></gridinfo>",
+                )
+            assertEquals("metropolis", nickOnly?.gridNick)
+            assertNull(
+                LoginClient.parseGridInfoXml(
+                    "<!DOCTYPE gridinfo [<!ENTITY x 'y'>]><gridinfo><gridname>&x;</gridname></gridinfo>",
+                ),
+            )
+            assertNull(LoginClient.parseGridInfoXml("<html><body>Not a grid info endpoint</body></html>"))
+        }
 
-        // Pasting a /get_grid_info URL directly strips the suffix when falling back to loginUrl.
-        val fromGridInfoUrl = LoginClient.resolveCustomGrid(http, "http://hg.example.org:8002/get_grid_info")
-        assertEquals("http://hg.example.org:8002/", fromGridInfoUrl.loginUrl)
-    }
+    @Test fun customGridFallsBackToEnteredLoginUriOn404() =
+        runBlocking {
+            val http = FakeHttp { _, _ -> HttpResponse(404, "Not Found".toByteArray()) }
 
-    @Test fun customGridRejectsInvalidSchemesAndMalformedUris() = runBlocking {
-        val http = FakeHttp { _, _ -> error("HTTP should not be called for invalid URIs") }
-        for (bad in listOf(
-            "",
-            "   ",
-            "ftp://grid.example.org:8002/",
-            "secondlife://Ahern/128/128/30",
-            "file:///etc/passwd",
-            "javascript:alert(1)",
-            "http://user:pass@grid.example.org:8002/",
-            "http://grid.example.org:99999/",
-        )) {
-            assertThrows("Expected rejection for '$bad'", IllegalArgumentException::class.java) {
-                runBlocking { LoginClient.resolveCustomGrid(http, bad) }
+            val directScript = LoginClient.resolveCustomGrid(http, "http://10.0.2.2:9000/login")
+            assertEquals("http://10.0.2.2:9000/get_grid_info", http.requests[0].first)
+            assertEquals("http://10.0.2.2:9000/login", directScript.loginUrl)
+            assertEquals("10.0.2.2:9000", directScript.label)
+            assertEquals("", directScript.gridInfoUrl)
+
+            val customLabeled = LoginClient.resolveCustomGrid(http, "https://sim.example.org:8002", "My Standalone")
+            assertEquals("https://sim.example.org:8002/", customLabeled.loginUrl)
+            assertEquals("My Standalone", customLabeled.label)
+
+            // Pasting a /get_grid_info URL directly strips the suffix when falling back to loginUrl.
+            val fromGridInfoUrl = LoginClient.resolveCustomGrid(http, "http://hg.example.org:8002/get_grid_info")
+            assertEquals("http://hg.example.org:8002/", fromGridInfoUrl.loginUrl)
+        }
+
+    @Test fun customGridRejectsInvalidSchemesAndMalformedUris() =
+        runBlocking {
+            val http = FakeHttp { _, _ -> error("HTTP should not be called for invalid URIs") }
+            for (bad in listOf(
+                "",
+                "   ",
+                "ftp://grid.example.org:8002/",
+                "secondlife://Ahern/128/128/30",
+                "file:///etc/passwd",
+                "javascript:alert(1)",
+                "http://user:pass@grid.example.org:8002/",
+                "http://grid.example.org:99999/",
+            )) {
+                assertThrows("Expected rejection for '$bad'", IllegalArgumentException::class.java) {
+                    runBlocking { LoginClient.resolveCustomGrid(http, bad) }
+                }
             }
+            assertTrue(http.requests.isEmpty())
         }
-        assertTrue(http.requests.isEmpty())
-    }
 
     @Test fun customGridByKeyLookupPersistenceAndMfaScoping() {
-        val gridA = Grid(
-            key = LoginClient.customGridKey("http://alpha.example.org:8002/", "hippogrid"),
-            label = "Alpha Grid",
-            loginUrl = "http://alpha.example.org:8002/",
-        )
-        val gridB = Grid(
-            key = LoginClient.customGridKey("http://beta.example.org:8002/", "hippogrid"),
-            label = "Beta Grid",
-            loginUrl = "http://beta.example.org:8002/",
-        )
+        val gridA =
+            Grid(
+                key = LoginClient.customGridKey("http://alpha.example.org:8002/", "hippogrid"),
+                label = "Alpha Grid",
+                loginUrl = "http://alpha.example.org:8002/",
+            )
+        val gridB =
+            Grid(
+                key = LoginClient.customGridKey("http://beta.example.org:8002/", "hippogrid"),
+                label = "Beta Grid",
+                loginUrl = "http://beta.example.org:8002/",
+            )
         // Two OpenSim grids sharing default gridnick "hippogrid" still receive distinct keys.
         assertNotEquals(gridA.key, gridB.key)
 
@@ -603,7 +776,10 @@ class LoginTest {
         assertEquals(listOf(gridA, gridB), decoded)
 
         // MFA storage keys keep legacy format for presets and isolate each custom grid key.
-        assertEquals("mfa:" + AccountKey.of("agni", "Test Resident"), AccountKey.mfaStorageKey("agni", "Test Resident"))
+        assertEquals(
+            "mfa:" + AccountKey.of("agni", "Test Resident"),
+            AccountKey.mfaStorageKey("agni", "Test Resident"),
+        )
         val mfaA = AccountKey.mfaStorageKey(gridA.key, "Test Resident")
         val mfaB = AccountKey.mfaStorageKey(gridB.key, "Test Resident")
         assertTrue(mfaA.startsWith(AccountKey.mfaCustomPrefix(gridA.key)))
@@ -611,20 +787,29 @@ class LoginTest {
         assertNotEquals(mfaA, mfaB)
     }
 
-    @Test fun customGridResolvesOverLoopbackAndLogsIntoMockGrid() = runBlocking {
-        app.linkpoint.core.mock.MockGrid().start().use { mock ->
-            val realHttp = app.linkpoint.core.net.UrlConnectionHttp()
-            val resolved = LoginClient.resolveCustomGrid(realHttp, mock.loginUrl, "Loopback Sim")
-            assertEquals(mock.loginUrl, resolved.loginUrl)
-            assertEquals("Loopback Sim", resolved.label)
-            assertEquals("", resolved.gridInfoUrl)
+    @Test fun customGridResolvesOverLoopbackAndLogsIntoMockGrid() =
+        runBlocking {
+            app.linkpoint.core.mock.MockGrid().start().use { mock ->
+                val realHttp =
+                    app.linkpoint.core.net
+                        .UrlConnectionHttp()
+                val resolved = LoginClient.resolveCustomGrid(realHttp, mock.loginUrl, "Loopback Sim")
+                assertEquals(mock.loginUrl, resolved.loginUrl)
+                assertEquals("Loopback Sim", resolved.label)
+                assertEquals("", resolved.gridInfoUrl)
 
-            val loginResult = LoginClient.login(
-                realHttp,
-                LoginRequest(grid = resolved, username = "Loopback Tester", password = "pw", deviceId = "dev-loop"),
-            )
-            assertEquals(mock.agent.toString(), loginResult.agentId)
-            assertEquals(mock.circuitCode, loginResult.circuitCode)
+                val loginResult =
+                    LoginClient.login(
+                        realHttp,
+                        LoginRequest(
+                            grid = resolved,
+                            username = "Loopback Tester",
+                            password = "pw",
+                            deviceId = "dev-loop",
+                        ),
+                    )
+                assertEquals(mock.agent.toString(), loginResult.agentId)
+                assertEquals(mock.circuitCode, loginResult.circuitCode)
+            }
         }
-    }
 }

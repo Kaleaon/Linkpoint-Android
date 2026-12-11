@@ -1,13 +1,13 @@
 package app.linkpoint.core.login
 
 import app.linkpoint.core.util.XmlSupport
-import java.io.StringReader
-import java.util.Base64
-import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
 import org.xml.sax.ext.DefaultHandler2
+import java.io.StringReader
+import java.util.Base64
+import javax.xml.parsers.SAXParserFactory
 
 /**
  * The small slice of XML-RPC the login service speaks. Values map to Kotlin types:
@@ -17,24 +17,39 @@ import org.xml.sax.ext.DefaultHandler2
 object XmlRpc {
     private const val LEXICAL_HANDLER_PROPERTY = "http://xml.org/sax/properties/lexical-handler"
 
-    private val saxFactory: ThreadLocal<SAXParserFactory> = ThreadLocal.withInitial {
-        SAXParserFactory.newInstance().apply {
-            isNamespaceAware = false
-            try { isXIncludeAware = false } catch (_: Exception) { /* parser does not support it */ }
-            for ((feature, value) in listOf(
-                "http://apache.org/xml/features/disallow-doctype-decl" to true,
-                "http://xml.org/sax/features/external-general-entities" to false,
-                "http://xml.org/sax/features/external-parameter-entities" to false,
-                "http://apache.org/xml/features/nonvalidating/load-external-dtd" to false,
-            )) {
-                try { setFeature(feature, value) } catch (_: Exception) { /* parser does not support it */ }
+    private val saxFactory: ThreadLocal<SAXParserFactory> =
+        ThreadLocal.withInitial {
+            SAXParserFactory.newInstance().apply {
+                isNamespaceAware = false
+                try {
+                    isXIncludeAware = false
+                } catch (_: Exception) {
+                    // parser does not support it
+                }
+                for ((feature, value) in listOf(
+                    "http://apache.org/xml/features/disallow-doctype-decl" to true,
+                    "http://xml.org/sax/features/external-general-entities" to false,
+                    "http://xml.org/sax/features/external-parameter-entities" to false,
+                    "http://apache.org/xml/features/nonvalidating/load-external-dtd" to false,
+                )) {
+                    try {
+                        setFeature(feature, value)
+                    } catch (_: Exception) {
+                        // parser does not support it
+                    }
+                }
             }
         }
-    }
 
-    data class MethodCall(val method: String, val parameters: List<Any?>)
+    data class MethodCall(
+        val method: String,
+        val parameters: List<Any?>,
+    )
 
-    fun methodCall(method: String, struct: Map<String, Any?>): String {
+    fun methodCall(
+        method: String,
+        struct: Map<String, Any?>,
+    ): String {
         val sb = StringBuilder("<?xml version=\"1.0\"?>\n<methodCall>\n<methodName>")
         sb.append(XmlSupport.escapeXml(method)).append("</methodName>\n<params>\n<param>\n")
         writeValue(sb, struct)
@@ -42,11 +57,12 @@ object XmlRpc {
         return sb.toString()
     }
 
-    fun methodResponse(value: Any?): String = buildString {
-        append("<?xml version=\"1.0\"?><methodResponse><params><param>")
-        writeValue(this, value)
-        append("</param></params></methodResponse>")
-    }
+    fun methodResponse(value: Any?): String =
+        buildString {
+            append("<?xml version=\"1.0\"?><methodResponse><params><param>")
+            writeValue(this, value)
+            append("</param></params></methodResponse>")
+        }
 
     fun parseMethodCall(xml: String): MethodCall {
         val handler = XmlRpcHandler(expectResponse = false)
@@ -55,14 +71,32 @@ object XmlRpc {
         return MethodCall(method, handler.callParams)
     }
 
-    private fun writeValue(sb: StringBuilder, v: Any?) {
+    private fun writeValue(
+        sb: StringBuilder,
+        v: Any?,
+    ) {
         sb.append("<value>")
         when (v) {
-            null -> sb.append("<string></string>")
-            is Boolean -> sb.append("<boolean>").append(if (v) 1 else 0).append("</boolean>")
-            is Int -> sb.append("<int>").append(v).append("</int>")
-            is Double -> sb.append("<double>").append(v).append("</double>")
-            is String -> sb.append("<string>").append(XmlSupport.escapeXml(v)).append("</string>")
+            null -> {
+                sb.append("<string></string>")
+            }
+
+            is Boolean -> {
+                sb.append("<boolean>").append(if (v) 1 else 0).append("</boolean>")
+            }
+
+            is Int -> {
+                sb.append("<int>").append(v).append("</int>")
+            }
+
+            is Double -> {
+                sb.append("<double>").append(v).append("</double>")
+            }
+
+            is String -> {
+                sb.append("<string>").append(XmlSupport.escapeXml(v)).append("</string>")
+            }
+
             is Map<*, *> -> {
                 sb.append("<struct>")
                 for ((k, x) in v) {
@@ -72,17 +106,24 @@ object XmlRpc {
                 }
                 sb.append("</struct>")
             }
+
             is Iterable<*> -> {
                 sb.append("<array><data>")
                 for (x in v) writeValue(sb, x)
                 sb.append("</data></array>")
             }
-            else -> throw IllegalArgumentException("Cannot encode ${v::class.simpleName} as XML-RPC")
+
+            else -> {
+                throw IllegalArgumentException("Cannot encode ${v::class.simpleName} as XML-RPC")
+            }
         }
         sb.append("</value>")
     }
 
-    class Fault(val code: Int, val text: String) : Exception("XML-RPC fault $code: $text")
+    class Fault(
+        val code: Int,
+        val text: String,
+    ) : Exception("XML-RPC fault $code: $text")
 
     /** Parse a methodResponse. Returns the single result value; throws [Fault] for a fault response. */
     fun parseResponse(xml: String): Any? {
@@ -93,7 +134,10 @@ object XmlRpc {
         return handler.responseValue
     }
 
-    private fun parseWithSax(xml: String, handler: XmlRpcHandler) {
+    private fun parseWithSax(
+        xml: String,
+        handler: XmlRpcHandler,
+    ) {
         try {
             val reader = saxFactory.get().newSAXParser().xmlReader
             reader.contentHandler = handler
@@ -102,7 +146,7 @@ object XmlRpc {
             try {
                 reader.setProperty(LEXICAL_HANDLER_PROPERTY, handler)
             } catch (_: Exception) {
-                /* parser does not support lexical-handler property */
+                // parser does not support lexical-handler property
             }
             reader.parse(InputSource(StringReader(xml)))
         } catch (e: Fault) {
@@ -137,7 +181,9 @@ object XmlRpc {
         }
     }
 
-    private class XmlRpcHandler(private val expectResponse: Boolean) : DefaultHandler2() {
+    private class XmlRpcHandler(
+        private val expectResponse: Boolean,
+    ) : DefaultHandler2() {
         private val stack = ArrayList<Frame>()
         private val textBuf = StringBuilder()
         private var seenRoot = false
@@ -157,19 +203,30 @@ object XmlRpc {
         var fault: Fault? = null
             private set
 
-        override fun startDTD(name: String?, publicId: String?, systemId: String?) {
-            throw SAXException("DOCTYPE declarations are not allowed")
-        }
+        override fun startDTD(
+            name: String?,
+            publicId: String?,
+            systemId: String?,
+        ): Unit = throw SAXException("DOCTYPE declarations are not allowed")
 
-        override fun resolveEntity(publicId: String?, systemId: String?): InputSource {
-            throw SAXException("External entities are not allowed")
-        }
+        override fun resolveEntity(
+            publicId: String?,
+            systemId: String?,
+        ): InputSource = throw SAXException("External entities are not allowed")
 
-        override fun resolveEntity(name: String?, publicId: String?, baseURI: String?, systemId: String?): InputSource {
-            throw SAXException("External entities are not allowed")
-        }
+        override fun resolveEntity(
+            name: String?,
+            publicId: String?,
+            baseURI: String?,
+            systemId: String?,
+        ): InputSource = throw SAXException("External entities are not allowed")
 
-        override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+        override fun startElement(
+            uri: String?,
+            localName: String?,
+            qName: String?,
+            attributes: Attributes?,
+        ) {
             val tag = qName.orEmpty().ifEmpty { localName.orEmpty() }
             if (!seenRoot) {
                 if (expectResponse) {
@@ -192,34 +249,51 @@ object XmlRpc {
             val top = stack.lastOrNull()
             if (top == null) {
                 when (tag) {
-                    "methodName" -> if (!expectResponse && !inParams) {
-                        leafTag = "methodName"
-                        textBuf.setLength(0)
-                    } else {
+                    "methodName" -> {
+                        if (!expectResponse && !inParams) {
+                            leafTag = "methodName"
+                            textBuf.setLength(0)
+                        } else {
+                            skipDepth = 1
+                        }
+                    }
+
+                    "fault" -> {
+                        if (expectResponse && !inParams && !inFault) {
+                            inFault = true
+                        } else {
+                            skipDepth = 1
+                        }
+                    }
+
+                    "params" -> {
+                        if (!inParams && !inFault) {
+                            inParams = true
+                        } else {
+                            skipDepth = 1
+                        }
+                    }
+
+                    "param" -> {
+                        if (inParams && !inParam) {
+                            inParam = true
+                        } else {
+                            skipDepth = 1
+                        }
+                    }
+
+                    "value" -> {
+                        if (inParam || inFault) {
+                            stack.add(Frame.ValueFrame())
+                            textBuf.setLength(0)
+                        } else {
+                            skipDepth = 1
+                        }
+                    }
+
+                    else -> {
                         skipDepth = 1
                     }
-                    "fault" -> if (expectResponse && !inParams && !inFault) {
-                        inFault = true
-                    } else {
-                        skipDepth = 1
-                    }
-                    "params" -> if (!inParams && !inFault) {
-                        inParams = true
-                    } else {
-                        skipDepth = 1
-                    }
-                    "param" -> if (inParams && !inParam) {
-                        inParam = true
-                    } else {
-                        skipDepth = 1
-                    }
-                    "value" -> if (inParam || inFault) {
-                        stack.add(Frame.ValueFrame())
-                        textBuf.setLength(0)
-                    } else {
-                        skipDepth = 1
-                    }
-                    else -> skipDepth = 1
                 }
                 return
             }
@@ -233,14 +307,24 @@ object XmlRpc {
                     top.hasChild = true
                     textBuf.setLength(0)
                     when (tag) {
-                        "struct" -> stack.add(Frame.StructFrame())
-                        "array" -> stack.add(Frame.ArrayFrame())
+                        "struct" -> {
+                            stack.add(Frame.StructFrame())
+                        }
+
+                        "array" -> {
+                            stack.add(Frame.ArrayFrame())
+                        }
+
                         "string", "int", "i4", "i8", "boolean", "double", "base64", "dateTime.iso8601", "nil" -> {
                             leafTag = tag
                         }
-                        else -> throw IllegalArgumentException("Unknown XML-RPC type <$tag>")
+
+                        else -> {
+                            throw IllegalArgumentException("Unknown XML-RPC type <$tag>")
+                        }
                     }
                 }
+
                 is Frame.StructFrame -> {
                     if (tag == "member") {
                         stack.add(Frame.MemberFrame())
@@ -248,36 +332,50 @@ object XmlRpc {
                         skipDepth = 1
                     }
                 }
+
                 is Frame.MemberFrame -> {
                     when (tag) {
                         "name" -> {
                             leafTag = "name"
                             textBuf.setLength(0)
                         }
+
                         "value" -> {
                             stack.add(Frame.ValueFrame())
                             textBuf.setLength(0)
                         }
-                        else -> skipDepth = 1
+
+                        else -> {
+                            skipDepth = 1
+                        }
                     }
                 }
+
                 is Frame.ArrayFrame -> {
                     when {
                         tag == "data" && !top.inData -> {
                             top.inData = true
                             top.seenData = true
                         }
+
                         tag == "value" && top.inData -> {
                             stack.add(Frame.ValueFrame())
                             textBuf.setLength(0)
                         }
-                        else -> skipDepth = 1
+
+                        else -> {
+                            skipDepth = 1
+                        }
                     }
                 }
             }
         }
 
-        override fun characters(ch: CharArray, start: Int, length: Int) {
+        override fun characters(
+            ch: CharArray,
+            start: Int,
+            length: Int,
+        ) {
             if (skipDepth > 0) return
             if (leafTag != null) {
                 textBuf.append(ch, start, length)
@@ -289,7 +387,11 @@ object XmlRpc {
             }
         }
 
-        override fun endElement(uri: String?, localName: String?, qName: String?) {
+        override fun endElement(
+            uri: String?,
+            localName: String?,
+            qName: String?,
+        ) {
             if (skipDepth > 0) {
                 skipDepth--
                 return
@@ -302,10 +404,12 @@ object XmlRpc {
                     "methodName" -> {
                         if (methodName == null) methodName = text
                     }
+
                     "name" -> {
                         val member = stack.last() as Frame.MemberFrame
                         if (member.name == null) member.name = text
                     }
+
                     else -> {
                         val valueFrame = stack.last() as Frame.ValueFrame
                         valueFrame.value = decodeLeaf(leaf, text)
@@ -318,8 +422,14 @@ object XmlRpc {
             val top = stack.lastOrNull()
             if (top == null) {
                 when (tag) {
-                    "param" -> inParam = false
-                    "params" -> inParams = false
+                    "param" -> {
+                        inParam = false
+                    }
+
+                    "params" -> {
+                        inParams = false
+                    }
+
                     "fault" -> {
                         if (inFault && fault == null) {
                             throw IllegalArgumentException("Malformed XML-RPC fault")
@@ -340,16 +450,19 @@ object XmlRpc {
                     require(top.seenData) { "Missing <data> in XML-RPC array" }
                     (stack.last() as Frame.ValueFrame).value = top.list
                 }
+
                 is Frame.StructFrame -> {
                     stack.removeAt(stack.lastIndex)
                     (stack.last() as Frame.ValueFrame).value = top.map
                 }
+
                 is Frame.MemberFrame -> {
                     stack.removeAt(stack.lastIndex)
                     val memberName = top.name ?: throw IllegalArgumentException("Missing <name> in XML-RPC member")
                     require(top.hasValue) { "Missing <value> in XML-RPC member" }
                     (stack.last() as Frame.StructFrame).map[memberName] = top.value
                 }
+
                 is Frame.ValueFrame -> {
                     stack.removeAt(stack.lastIndex)
                     val decoded = if (top.hasChild) top.value else textBuf.toString()
@@ -364,10 +477,11 @@ object XmlRpc {
                 if (inFault) {
                     if (fault == null) {
                         val map = value as? Map<*, *>
-                        fault = Fault(
-                            (map?.get("faultCode") as? Int) ?: 0,
-                            map?.get("faultString")?.toString() ?: "Unknown fault",
-                        )
+                        fault =
+                            Fault(
+                                (map?.get("faultCode") as? Int) ?: 0,
+                                map?.get("faultString")?.toString() ?: "Unknown fault",
+                            )
                     }
                 } else if (inParam) {
                     if (expectResponse) {
@@ -388,20 +502,60 @@ object XmlRpc {
                         parent.hasValue = true
                     }
                 }
-                is Frame.ArrayFrame -> parent.list.add(value)
+
+                is Frame.ArrayFrame -> {
+                    parent.list.add(value)
+                }
+
                 else -> {}
             }
         }
 
-        private fun decodeLeaf(tag: String, text: String): Any? = when (tag) {
-            "string" -> text
-            "int", "i4", "i8" -> text.trim().toLongOrNull()?.let { if (it in Int.MIN_VALUE..Int.MAX_VALUE) it.toInt() else it } ?: 0
-            "boolean" -> text.trim() == "1" || text.trim().equals("true", true)
-            "double" -> text.trim().toDoubleOrNull() ?: 0.0
-            "base64" -> Base64.getMimeDecoder().decode(text.trim())
-            "dateTime.iso8601" -> text.trim()
-            "nil" -> null
-            else -> throw IllegalArgumentException("Unknown XML-RPC type <$tag>")
-        }
+        private fun decodeLeaf(
+            tag: String,
+            text: String,
+        ): Any? =
+            when (tag) {
+                "string" -> {
+                    text
+                }
+
+                "int", "i4", "i8" -> {
+                    text.trim().toLongOrNull()?.let {
+                        if (it in
+                            Int.MIN_VALUE..Int.MAX_VALUE
+                        ) {
+                            it.toInt()
+                        } else {
+                            it
+                        }
+                    }
+                        ?: 0
+                }
+
+                "boolean" -> {
+                    text.trim() == "1" || text.trim().equals("true", true)
+                }
+
+                "double" -> {
+                    text.trim().toDoubleOrNull() ?: 0.0
+                }
+
+                "base64" -> {
+                    Base64.getMimeDecoder().decode(text.trim())
+                }
+
+                "dateTime.iso8601" -> {
+                    text.trim()
+                }
+
+                "nil" -> {
+                    null
+                }
+
+                else -> {
+                    throw IllegalArgumentException("Unknown XML-RPC type <$tag>")
+                }
+            }
     }
 }
