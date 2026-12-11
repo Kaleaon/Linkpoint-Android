@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,12 +23,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -473,7 +477,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
-                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
+                            val targetId = item.assetId ?: item.id
+                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            val ok = host.session.detachInventoryItem(targetId, pointName)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
                         modifier = Modifier.testTag("cof_detach_${item.id}"),
@@ -565,11 +571,21 @@ private fun BodyShapeSlidersTab(
 
     val initialParams = remember(selfId) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
-        if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams()
+        if (current != null && current.size >= VisualParams.STANDARD_PARAM_COUNT) {
+            current.copyOf()
+        } else {
+            VisualParams.defaultParams().also { padded ->
+                if (current != null && current.isNotEmpty()) {
+                    current.copyInto(padded, endIndex = minOf(current.size, padded.size))
+                }
+            }
+        }
     }
     var savedBaseline by remember(selfId) { mutableStateOf(initialParams.copyOf()) }
     var params by remember(selfId) { mutableStateOf(initialParams.copyOf()) }
-    var selectedCategory by rememberSaveable { mutableStateOf(BodyShapeEditorLogic.categories.first()) }
+    val categories = remember { BodyShapeEditorLogic.categories }
+    var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
@@ -711,8 +727,17 @@ private fun BodyShapeSlidersTab(
         else -> stringResource(R.string.settings_outfits_appearance_wearing_shape, wornShapeName)
     }
 
-    val visibleSliders = remember(selectedCategory) {
-        BodyShapeEditorLogic.slidersForCategory(selectedCategory)
+    val grouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
+    val trimmedQuery = searchQuery.trim()
+    val visibleSliders = remember(selectedCategory, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty()) {
+            VisualParams.EDITABLE_SLIDERS.filter { spec ->
+                spec.label.contains(trimmedQuery, ignoreCase = true) ||
+                    spec.category.contains(trimmedQuery, ignoreCase = true)
+            }
+        } else {
+            grouped[selectedCategory].orEmpty()
+        }
     }
     val saveEnabled = BodyShapeEditorLogic.canSaveInPlace(
         hasUnsavedChanges = hasUnsavedChanges,
@@ -789,6 +814,39 @@ private fun BodyShapeSlidersTab(
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("shape_search"),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            pluralStringResource(
+                                R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                                VisualParams.EDITABLE_SLIDERS.size,
+                            ),
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.settings_outfits_appearance_shape_search_clear_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
                 if (!canModifyShape && wornShapeName != null) {
                     Text(
                         text = stringResource(R.string.settings_outfits_appearance_shape_readonly_hint),
@@ -808,7 +866,6 @@ private fun BodyShapeSlidersTab(
                 }
             }
         }
-
         item(key = "shape_categories") {
             LazyRow(
                 modifier = Modifier
@@ -816,12 +873,16 @@ private fun BodyShapeSlidersTab(
                     .testTag("shape_category_row"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(BodyShapeEditorLogic.categories, key = { it }) { category ->
+                items(categories, key = { it }) { category ->
                     val label = stringResource(BodyShapeEditorLogic.categoryLabelRes(category))
+                    val count = grouped[category]?.size ?: 0
                     ThemedHudChip(
-                        label = label,
-                        selected = selectedCategory == category,
-                        onClick = { selectedCategory = category },
+                        label = "$label ($count)",
+                        selected = trimmedQuery.isEmpty() && selectedCategory == category,
+                        onClick = {
+                            selectedCategory = category
+                            if (searchQuery.isNotEmpty()) searchQuery = ""
+                        },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 44.dp)
                             .testTag("shape_cat_chip_$category"),
@@ -830,23 +891,38 @@ private fun BodyShapeSlidersTab(
             }
         }
 
-        item(key = "shape_sliders_card_$selectedCategory") {
-            ThemedToolPanel(
-                title = stringResource(BodyShapeEditorLogic.categoryLabelRes(selectedCategory)),
-            ) {
-                visibleSliders.forEachIndexed { index, spec ->
-                    if (index > 0) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+        if (visibleSliders.isEmpty()) {
+            item(key = "shape_empty_search") {
+                Text(
+                    text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+        } else {
+            item(key = "shape_sliders_card_${if (trimmedQuery.isNotEmpty()) "search" else selectedCategory}") {
+                val categoryTitle = stringResource(BodyShapeEditorLogic.categoryLabelRes(selectedCategory))
+                val panelTitle = if (trimmedQuery.isNotEmpty()) {
+                    "Matches (${visibleSliders.size})"
+                } else {
+                    "$categoryTitle (${visibleSliders.size})"
+                }
+                ThemedToolPanel(title = panelTitle) {
+                    visibleSliders.forEachIndexed { index, spec ->
+                        if (index > 0) {
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        }
+                        val value = VisualParams.readSlider(params, spec)
+                        ThemedLabeledSlider(
+                            label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
+                            value = value,
+                            onValueChange = { applyLocalParams(VisualParams.writeSlider(params, spec, it)) },
+                            valueRange = 0f..1f,
+                            unit = SliderValueUnit.PERCENT,
+                            sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
+                        )
                     }
-                    val value = VisualParams.readSlider(params, spec)
-                    ThemedLabeledSlider(
-                        label = spec.label,
-                        value = value,
-                        onValueChange = { applyLocalParams(VisualParams.writeSlider(params, spec, it)) },
-                        valueRange = 0f..1f,
-                        unit = SliderValueUnit.PERCENT,
-                        sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
-                    )
                 }
             }
         }

@@ -94,9 +94,9 @@ class LLWearableAndVisualParamsTest {
         assertEquals(parsed.saleInfo, reparsed.saleInfo)
         assertEquals(parsed.textures, reparsed.textures)
 
-        // Edited sliders updated accurately
-        assertEquals(0.80f, reparsed.parameters[33]!!, 0.01f)
-        assertEquals(-0.50f, reparsed.parameters[646]!!, 0.02f)
+        // Edited sliders updated accurately using official avatar_lad.xml min/max ranges
+        assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.80f), reparsed.parameters[33]!!, 0.02f)
+        assertEquals(VisualParams.normalizedToWearableFloat(eggHeadSpec, 0.25f), reparsed.parameters[646]!!, 0.02f)
 
         // Unedited unknown parameters preserved untouched
         assertEquals(0.42f, reparsed.parameters[9999]!!, 0.0001f)
@@ -129,25 +129,23 @@ class LLWearableAndVisualParamsTest {
     }
 
     @Test
-    fun allExpandedVisualParamsMapWithin0To217AndRoundTripCleanly() {
+    fun allExpandedVisualParamsMapWithinStandardRangeAndRoundTripCleanly() {
         val expectedCategories =
             listOf(
                 "Body",
                 "Torso",
                 "Legs",
-                "Arms",
                 "Head",
                 "Eyes",
                 "Ears",
                 "Nose",
                 "Mouth",
                 "Chin",
-                "Extremities",
             )
         assertEquals(expectedCategories, VisualParams.SLIDER_CATEGORIES)
 
         val sliders = VisualParams.EDITABLE_SLIDERS
-        assertTrue("Expected expanded slider catalog beyond 17 body sliders", sliders.size >= 60)
+        assertTrue("Expected expanded slider catalog beyond 17 body sliders", sliders.size >= 80)
 
         // Every category must have at least one slider
         for (cat in expectedCategories) {
@@ -155,12 +153,12 @@ class LLWearableAndVisualParamsTest {
             assertTrue("Category $cat should have at least one slider", inCat.isNotEmpty())
         }
 
-        // Unique IDs and unique paramIndex strictly within 0..217
+        // Unique IDs and unique paramIndex strictly within 0 until STANDARD_PARAM_COUNT
         assertEquals(sliders.size, sliders.map { it.id }.toSet().size)
         assertEquals(sliders.size, sliders.map { it.paramIndex }.toSet().size)
         for (spec in sliders) {
             assertTrue(
-                "Slider ${spec.label} paramIndex ${spec.paramIndex} must be in 0..217",
+                "Slider ${spec.label} paramIndex ${spec.paramIndex} must be in 0 until ${VisualParams.STANDARD_PARAM_COUNT}",
                 spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
             )
             assertTrue(

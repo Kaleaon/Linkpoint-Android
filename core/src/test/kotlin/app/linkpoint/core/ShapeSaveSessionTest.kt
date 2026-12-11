@@ -276,7 +276,7 @@ class ShapeSaveSessionTest {
                 val uploadedWearable = LLWearableCodec.parse(uploadCall!!.body!!)
                 assertEquals(22, uploadedWearable.version)
                 assertEquals(0.37f, uploadedWearable.parameters[8888]!!, 0.001f)
-                assertEquals(0.60f, uploadedWearable.parameters[646]!!, 0.02f)
+                assertEquals(VisualParams.normalizedToWearableFloat(eggHead, 0.80f), uploadedWearable.parameters[646]!!, 0.02f)
 
                 // Verify AgentIsNowWearing & AgentSetAppearance were transmitted
                 eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }

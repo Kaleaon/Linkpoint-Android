@@ -17,20 +17,18 @@ class BodyShapeEditorTest {
     }
 
     @Test
-    fun categoryChipFilteringCoversAll11CategoriesWithNonEmptySliders() {
+    fun categoryChipFilteringCoversAllCategoriesWithNonEmptySliders() {
         val expected =
             listOf(
                 "Body",
                 "Torso",
                 "Legs",
-                "Arms",
                 "Head",
                 "Eyes",
                 "Ears",
                 "Nose",
                 "Mouth",
                 "Chin",
-                "Extremities",
             )
         assertEquals(expected, BodyShapeEditorLogic.categories)
         for (cat in expected) {
@@ -42,7 +40,7 @@ class BodyShapeEditorTest {
         val headLabels = BodyShapeEditorLogic.slidersForCategory("Head").map { it.label }
         assertTrue(
             headLabels.containsAll(
-                listOf("Head Size", "Neck Length", "Neck Thickness", "Egg Head", "Head Stretch", "Face Shear"),
+                listOf("Head Size", "Head Shape", "Head Length", "Egg Head", "Head Stretch", "Face Shear"),
             ),
         )
     }
