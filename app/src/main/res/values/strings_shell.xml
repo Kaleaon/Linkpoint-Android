@@ -1,7 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tab_chat">Chat</string>
     <string name="tab_people">People</string>
-    <string name="tab_radar">Radar</string>
     <string name="tab_map">Map</string>
     <string name="tab_world">World</string>
     <string name="tab_more">More</string>
@@ -13,8 +12,6 @@
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
-    <string name="more_groups_label">Groups</string>
-    <string name="more_groups_subtitle">Notices, roles &amp; tags</string>
     <string name="more_grid_search_label">Grid search</string>
     <string name="more_grid_search_short">Grid Search</string>
     <string name="more_grid_search_subtitle">Places, people &amp; events</string>
@@ -26,14 +23,10 @@
     <string name="more_controls_subtitle">Movement pad, camera &amp; shortcuts</string>
     <string name="more_area_search_label">Area search</string>
     <string name="more_area_search_subtitle">Find objects across the region</string>
-    <string name="more_objects_label">Nearby objects</string>
-    <string name="more_objects_subtitle">Inspect, touch, sit or edit prims</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
     <string name="more_sound_subtitle">Audio mix, parcel stream &amp; WebRTC</string>
-    <string name="more_contacts_label">Contacts</string>
-    <string name="more_contacts_subtitle">Saved resident notes &amp; links</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>
@@ -170,7 +163,6 @@
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
-    <string name="shell_more_open_bug_reports_mobile_filamat">Open Bug Reports &amp; Mobile .filamat Shader Diagnostics (%1$s)</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
     <string name="shell_more_copy">Copy</string>

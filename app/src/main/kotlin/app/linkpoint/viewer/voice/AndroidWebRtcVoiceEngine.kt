@@ -54,6 +54,7 @@ class AndroidWebRtcVoiceEngine(
     @Volatile private var processing = VoiceProcessingSettings.DEFAULT
     private var factory: PeerConnectionFactory? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
 
     private fun ensureFactory(): PeerConnectionFactory {
@@ -68,14 +69,23 @@ class AndroidWebRtcVoiceEngine(
                 )
                 initialized = true
             }
+            val nativeApmAvailable = NativeVoiceApmBridge.isAvailable()
+            val customApm = if (nativeApmAvailable) LinkpointAudioProcessingFactory(processing) else null
+            // Disable hardware AEC/NS in JavaAudioDeviceModule so either the native
+            // WebRTC AudioProcessing::Config or the software MediaConstraints hot-swap
+            // fallback has full live mid-call control over AEC/NS toggling.
             val adm = JavaAudioDeviceModule.builder(appContext)
                 .setUseHardwareAcousticEchoCanceler(false)
                 .setUseHardwareNoiseSuppressor(false)
                 .createAudioDeviceModule()
             audioDeviceModule = adm
-            val f = PeerConnectionFactory.builder()
+            apmFactory = customApm
+            val builder = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(adm)
-                .createPeerConnectionFactory()
+            if (customApm != null) {
+                builder.setAudioProcessingFactory(customApm)
+            }
+            val f = builder.createPeerConnectionFactory()
             factory = f
             return f
         }
@@ -83,8 +93,11 @@ class AndroidWebRtcVoiceEngine(
 
     override fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
         processing = settings
-        for (peer in activePeers) {
-            peer.updateVoiceProcessing(settings)
+        val appliedNatively = apmFactory?.applySettings(settings) == true
+        if (!appliedNatively) {
+            for (peer in activePeers) {
+                peer.updateVoiceProcessing(settings)
+            }
         }
     }
 
@@ -105,6 +118,8 @@ class AndroidWebRtcVoiceEngine(
 
     fun release() {
         synchronized(this) {
+            apmFactory?.release()
+            apmFactory = null
             factory?.dispose()
             factory = null
             audioDeviceModule?.release()
@@ -225,6 +240,11 @@ private class AndroidPeerConnection(
             val track = factory.createAudioTrack("ARDAMSa0", src)
             track.setEnabled(microphoneEnabled)
             val sender = pc.addTrack(track, listOf("ARDAMS"))
+            if (sender == null) {
+                try { track.setEnabled(false); track.dispose() } catch (_: Exception) {}
+                try { src.dispose() } catch (_: Exception) {}
+                return false
+            }
             audioSource = src
             audioTrack = track
             audioSender = sender

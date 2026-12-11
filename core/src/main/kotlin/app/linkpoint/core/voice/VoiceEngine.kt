@@ -64,8 +64,9 @@ interface VoicePeerConnection {
 
     /**
      * Attach the engine's microphone capture track. Must precede [createOffer].
-     * Returns `true` if a microphone capture track was attached, or `false` when
-     * joining listen-only (e.g. microphone permission denied or no capture device).
+     *
+     * @return `true` if a microphone capture track was attached, or `false` when operating
+     *   in listen-only mode (e.g. `RECORD_AUDIO` not granted or no capture device).
      */
     fun addMicrophoneTrack(): Boolean
 

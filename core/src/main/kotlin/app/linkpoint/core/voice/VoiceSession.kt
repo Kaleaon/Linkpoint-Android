@@ -89,9 +89,16 @@ class VoiceChannelSession(
     /** True when the active peer connection attached a microphone capture track; false when listen-only or idle. */
     val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
 
-    private val _selfModeratorMuted = MutableStateFlow(false)
-    /** True while a region/parcel moderator currently has the local user muted on the spatial channel. */
-    val selfModeratorMuted: StateFlow<Boolean> = _selfModeratorMuted
+    private val _listenOnly = MutableStateFlow(false)
+    /** True when the peer joined without a microphone capture track (e.g. `RECORD_AUDIO` denied). */
+    val listenOnly: StateFlow<Boolean> = _listenOnly
+
+    private val _moderatorMuted = MutableStateFlow(false)
+    /** True while a parcel/estate moderator has muted the local user on a spatial channel. */
+    val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
+
+    /** Alias for [moderatorMuted] reflecting whether a moderator currently has the local user muted. */
+    val selfModeratorMuted: StateFlow<Boolean> = _moderatorMuted
 
     @Volatile
     var isPrimary: Boolean = true
@@ -220,12 +227,13 @@ class VoiceChannelSession(
             dataChannel = dc
             dc.listener = channelListener
 
-            val hasCapture = pc.addMicrophoneTrack()
-            _hasMicrophoneCapture.value = hasCapture
-            if (!hasCapture) {
+            val micAttached = pc.addMicrophoneTrack()
+            _hasMicrophoneCapture.value = micAttached
+            _listenOnly.value = !micAttached
+            if (!micAttached) {
                 microphoneEnabled = false
             }
-            pc.setMicrophoneEnabled(if (hasCapture) microphoneEnabled else false)
+            pc.setMicrophoneEnabled(if (micAttached) microphoneEnabled else false)
 
             val offer = pc.createOffer()
             val munged = SdpMunger.mungeSecondLifeOpusSdp(offer)
@@ -300,7 +308,8 @@ class VoiceChannelSession(
         peer = null
         moderatorMutedSelf = false
         _hasMicrophoneCapture.value = false
-        _selfModeratorMuted.value = false
+        _listenOnly.value = false
+        _moderatorMuted.value = false
     }
 
     // ------------------------------------------------------------------
@@ -309,9 +318,9 @@ class VoiceChannelSession(
 
     fun setMicrophoneEnabled(enabled: Boolean) {
         val currentPeer = peer
-        if (enabled && currentPeer != null && !_hasMicrophoneCapture.value) {
+        if (enabled && (_listenOnly.value || moderatorMutedSelf || (currentPeer != null && !_hasMicrophoneCapture.value))) {
             microphoneEnabled = false
-            currentPeer.setMicrophoneEnabled(false)
+            currentPeer?.setMicrophoneEnabled(false)
             return
         }
         microphoneEnabled = enabled
@@ -403,6 +412,7 @@ class VoiceChannelSession(
     }
 
     private fun startSpatialTicker() {
+        if (!isSpatial) return
         scope.launch {
             while (isActive) {
                 delay(spatialIntervalMs)
@@ -510,7 +520,7 @@ class VoiceChannelSession(
         if (!isSpatial || agentId != localAgentId) return
         if (moderatorMutedSelf == muted) return
         moderatorMutedSelf = muted
-        _selfModeratorMuted.value = muted
+        _moderatorMuted.value = muted
         if (muted) setMicrophoneEnabled(false)
         _events.tryEmit(VoiceEvent.SelfModeratorMuted(muted))
     }
