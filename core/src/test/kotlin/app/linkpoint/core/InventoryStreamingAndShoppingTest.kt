@@ -290,10 +290,10 @@ class InventoryStreamingAndShoppingTest {
         val httpCalls = CopyOnWriteArrayList<String>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int) =
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
                 request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int) =
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
                 request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
@@ -303,6 +303,7 @@ class InventoryStreamingAndShoppingTest {
                 contentType: String?,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse {
                 httpCalls += "$method $url"
                 return when {
