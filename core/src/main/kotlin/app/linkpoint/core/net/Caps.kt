@@ -54,6 +54,7 @@ object Caps {
         "SimulatorFeatures",
         "GetDisplayNames",
         "SetDisplayName",
+        "UpdateAvatarAppearance",
     )
 
     data class SeedResult(
