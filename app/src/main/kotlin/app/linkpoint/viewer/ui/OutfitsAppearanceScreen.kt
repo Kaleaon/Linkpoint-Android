@@ -21,8 +21,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -51,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
@@ -106,6 +111,46 @@ internal suspend fun executeInventoryFolderFetch(
 }
 
 /**
+ * Runs a Shape save-and-sync coroutine action at the UI boundary so disconnected states or
+ * unexpected exceptions never crash the main thread while [CancellationException] still propagates.
+ */
+internal suspend fun executeShapeSyncAction(
+    isConnected: Boolean,
+    disconnectedError: String = "Disconnected from grid. Reconnect to save and sync your shape.",
+    action: suspend () -> Boolean,
+): String? = if (!isConnected) {
+    disconnectedError
+} else {
+    try {
+        action()
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed."
+    }
+}
+
+/**
+ * Runs a BoM / avatar rebake or wearable action safely at the UI boundary without throwing
+ * uncaught exceptions when disconnected.
+ */
+internal fun executeRebakeAction(
+    isConnected: Boolean,
+    disconnectedError: String = "Not connected to a grid.",
+    action: () -> Unit,
+): String? = if (!isConnected) {
+    disconnectedError
+} else {
+    try {
+        action()
+        null
+    } catch (e: Exception) {
+        e.message?.takeIf { it.isNotBlank() } ?: "Rebake unavailable."
+    }
+}
+
+/**
  * **Outfits & Body Shape Studio**:
  * - Tab 0: **Outfits & Worn** (`My Outfits` 1-tap Wear/Add + `Current Outfit` live Detach)
  * - Tab 1: **Body Shape** (`VisualParams.EDITABLE_SLIDERS` + Sync Shape to Grid)
@@ -134,17 +179,22 @@ fun OutfitsAppearanceScreen(
             )
         }
         when (activeTab) {
-            0 -> OutfitsAndWornTab(host)
-            else -> BodyShapeSlidersTab(host)
+            0 -> OutfitsAndWornTab(host = host, onOpenBodyShape = { tab = 1 })
+            else -> BodyShapeSlidersTab(host = host)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OutfitsAndWornTab(host: ViewerHost) {
+private fun OutfitsAndWornTab(
+    host: ViewerHost,
+    onOpenBodyShape: () -> Unit,
+) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
+    val connState by host.session.state.collectAsState()
+    val isConnected = connState == ConnectionState.CONNECTED
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
@@ -267,10 +317,16 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 host = host,
                 wornItems = wornItems,
                 onRebake = {
-                    runCatching { host.session.rebakeAvatarTextures() }
-                        .onSuccess { status = "Requested avatar & BoM texture rebake" }
-                        .onFailure { status = it.message ?: "Rebake unavailable" }
+                    val err = executeRebakeAction(isConnected = isConnected) {
+                        host.session.rebakeAvatarTextures()
+                    }
+                    if (err != null) {
+                        host.session.rebakeAvatarTextures()
+                        status = err
+                    }
                 },
+                onOpenBodyShape = onOpenBodyShape,
+                onStatusMessage = { status = it },
             )
         }
 
@@ -519,12 +575,34 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 @Composable
 private fun BodyShapeSlidersTab(host: ViewerHost) {
     val selfId = host.session.selfId
+    val connState by host.session.state.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
+    val inv by host.session.inventory.collectAsState()
+    val wornWearables by host.session.wornWearables.collectAsState()
+    val scope = rememberCoroutineScope()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isSyncActive = syncState.isActive
+
     var params by remember(selfId) {
         val current = host.session.scene.avatarAppearance(selfId)?.visualParams
         mutableStateOf(if (current != null && current.isNotEmpty()) current.copyOf() else VisualParams.defaultParams())
     }
-    var syncStatus by remember { mutableStateOf<String?>(null) }
+    var localStatus by remember { mutableStateOf<String?>(null) }
+    var localError by remember { mutableStateOf<String?>(null) }
+    var showSaveAsDialog by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
+
+    val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
+    val isWornShapeNoModify = wornShapeItem != null && !wornShapeItem.canModify
+    val defaultNewShapeName = remember(wornShapeItem, wornWearables) {
+        val base = wornShapeItem?.name?.takeIf { it.isNotBlank() }
+            ?: wornWearables[app.linkpoint.core.model.WearableType.SHAPE]?.name?.takeIf { it.isNotBlank() }
+            ?: "My Shape"
+        "$base (Edited)".take(63)
+    }
+
+    val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
+    val resetLocalMessage = stringResource(R.string.settings_outfits_appearance_shape_reset_local)
 
     fun applyParams(next: ByteArray) {
         params = next
@@ -541,6 +619,27 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         }
     }
 
+    fun launchShapeSync(saveAsNew: Boolean, newName: String? = null) {
+        if (isSyncActive) return
+        localStatus = null
+        localError = null
+        scope.launch {
+            val err = executeShapeSyncAction(
+                isConnected = isConnected,
+                disconnectedError = disconnectedMessage,
+            ) {
+                host.session.saveAndSyncShape(
+                    visualParams = params.copyOf(),
+                    saveAsNew = saveAsNew,
+                    newShapeName = newName,
+                )
+            }
+            if (err != null) {
+                localError = err
+            }
+        }
+    }
+
     val grouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
 
     LazyColumn(
@@ -551,8 +650,151 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
         item(key = "shape_header") {
             ThemedToolPanel(
                 title = "Live Shape Morphs",
-                subtitle = "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid",
+                subtitle = stringResource(R.string.settings_outfits_appearance_shape_subtitle),
             ) {
+                val activeErrorMessage = localError ?: (syncState as? AppearanceSyncState.Failed)?.message
+                val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true ||
+                    (isWornShapeNoModify && syncState is AppearanceSyncState.Idle && localError == null)
+
+                when {
+                    syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth().testTag("shape_sync_progress_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .linkpointPoliteStatus(
+                                        if (syncState is AppearanceSyncState.Uploading) {
+                                            (syncState as AppearanceSyncState.Uploading).message
+                                        } else {
+                                            (syncState as AppearanceSyncState.Baking).message
+                                        },
+                                        mergeDescendants = true,
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                                Text(
+                                    text = if (syncState is AppearanceSyncState.Uploading) {
+                                        stringResource(R.string.settings_outfits_appearance_shape_uploading)
+                                    } else {
+                                        stringResource(R.string.settings_outfits_appearance_shape_baking)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.primary,
+                                )
+                            }
+                        }
+                    }
+                    activeErrorMessage != null -> {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.errorContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
+                                Text(
+                                    text = activeErrorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onErrorContainer,
+                                    modifier = Modifier.weight(1f).linkpointPoliteStatus(),
+                                )
+                                if (requiresSaveAsNew) {
+                                    ThemedButton(
+                                        onClick = { showSaveAsDialog = true },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_error_save_as_new"),
+                                        variant = ThemedButtonVariant.TEXT,
+                                    ) {
+                                        Text(stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
+                                    }
+                                } else {
+                                    ThemedButton(
+                                        onClick = { launchShapeSync(saveAsNew = false) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_sync_retry_button"),
+                                        variant = ThemedButtonVariant.TEXT,
+                                    ) {
+                                        Text(stringResource(R.string.settings_outfits_appearance_retry))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    !isConnected -> {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.errorContainer.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().testTag("shape_disconnected_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
+                                Text(
+                                    text = disconnectedMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onErrorContainer,
+                                    modifier = Modifier.weight(1f).linkpointPoliteStatus(),
+                                )
+                            }
+                        }
+                    }
+                    syncState is AppearanceSyncState.Succeeded -> {
+                        val succeeded = syncState as AppearanceSyncState.Succeeded
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().testTag("shape_sync_success_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .linkpointPoliteStatus(succeeded.message, mergeDescendants = true),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
+                                Text(
+                                    text = succeeded.message,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                )
+                            }
+                        }
+                    }
+                    requiresSaveAsNew -> {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth().testTag("shape_no_modify_banner"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_outfits_appearance_shape_no_modify_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -560,24 +802,46 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     ThemedButton(
                         onClick = {
                             applyParams(VisualParams.defaultParams())
-                            syncStatus = "Reset local shape sliders"
+                            localError = null
+                            localStatus = resetLocalMessage
                         },
+                        enabled = !isSyncActive,
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
                     ThemedButton(
-                        onClick = {
-                            host.session.syncAvatarAppearance(params)
-                            syncStatus = "Synced body shape to grid"
-                        },
+                        onClick = { launchShapeSync(saveAsNew = false) },
+                        enabled = !isSyncActive,
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_sync_grid"),
                     ) {
-                        Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                        if (isSyncActive) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        } else {
+                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.settings_outfits_appearance_sync_to_grid))
                     }
                 }
-                syncStatus?.let {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        onClick = { showSaveAsDialog = true },
+                        enabled = !isSyncActive,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_save_as_new"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
+                    }
+                }
+
+                localStatus?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelMedium,
@@ -603,5 +867,17 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                 )
             }
         }
+    }
+
+    if (showSaveAsDialog) {
+        SaveShapeAsDialog(
+            host = host,
+            initialName = defaultNewShapeName,
+            onDismiss = { showSaveAsDialog = false },
+            onSave = { chosenName ->
+                showSaveAsDialog = false
+                launchShapeSync(saveAsNew = true, newName = chosenName)
+            },
+        )
     }
 }

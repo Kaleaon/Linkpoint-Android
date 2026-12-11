@@ -93,6 +93,9 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    /** True when the owner permission mask allows modifying this inventory item (`PERM_MODIFY`). */
+    val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
@@ -124,6 +127,8 @@ data class InventoryItem(
     )
 
     companion object {
+        /** Second Life `PERM_MODIFY` bit (`llpermissionsflags.h`). */
+        const val PERM_MODIFY = 0x00004000L
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -229,6 +234,31 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     companion object {
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
+}
+
+/** Live status of shape upload and server-side or legacy avatar appearance baking. */
+sealed class AppearanceSyncState {
+    /** No upload or bake is currently active. */
+    data object Idle : AppearanceSyncState()
+
+    /** Serialized Shape wearable asset is being uploaded to the grid. */
+    data class Uploading(val message: String = "Uploading Shape wearable…") : AppearanceSyncState()
+
+    /** Simulator bake (`UpdateAvatarAppearance` or legacy `AgentSetAppearance`) is in progress. */
+    data class Baking(val message: String = "Requesting grid bake…") : AppearanceSyncState()
+
+    /** Upload and/or bake completed and was accepted by the simulator. */
+    data class Succeeded(val message: String = "Appearance synced to grid") : AppearanceSyncState()
+
+    /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
+    data class Failed(
+        val message: String,
+        val requiresSaveAsNew: Boolean = false,
+        val retryable: Boolean = true,
+    ) : AppearanceSyncState()
+
+    /** True while an upload or bake operation is actively running. */
+    val isActive: Boolean get() = this is Uploading || this is Baking
 }
 
 /** A wearable slot currently active on the local avatar (from `AgentWearablesUpdate` or local wear actions). */
