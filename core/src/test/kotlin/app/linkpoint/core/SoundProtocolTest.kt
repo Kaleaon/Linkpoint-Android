@@ -78,7 +78,7 @@ class SoundProtocolTest {
     @Test fun aCompressedUpdateCarriesTheObjectSoundAndStillParsesWhatFollows() {
         val spec = ObjectSpec(8, position = Vec3(4f, 5f, 6f), sound = loop, text = "label", sculpt = UUID.randomUUID() to 5)
         val o = (ObjectDecoder.decode(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(spec)).single() as ObjectChange.Full).obj
-        assertEquals(snd, o.sound!!.soundId); assertEquals(25f, o.sound!!.radius, 0f)
+        assertEquals(snd, o.sound!!.soundId); assertEquals(25f, o.sound.radius, 0f)
         assertEquals("label", o.text) // fields after the sound block are not shifted
         assertEquals(5, o.sculpt!!.type)
     }
@@ -93,7 +93,7 @@ class SoundProtocolTest {
 
     @Test fun outOfRangeGainAndRadiusAreClamped() {
         val o = (ObjectDecoder.decode(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(11, position = Vec3.ZERO, sound = ObjectSound(snd, 7f, 0, -3f)))).single() as ObjectChange.Full).obj
-        assertEquals(1f, o.sound!!.gain, 0f); assertEquals(0f, o.sound!!.radius, 0f)
+        assertEquals(1f, o.sound!!.gain, 0f); assertEquals(0f, o.sound.radius, 0f)
     }
 
     @Test fun theStopFlagMarksAStoppedSound() {

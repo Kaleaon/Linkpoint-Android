@@ -55,7 +55,7 @@ class MaterialIdsOpenSimLiveTest {
         val end = System.currentTimeMillis() + 120_000
         while (true) {
             try { return login(http) } catch (e: LoginFailure) {
-                if (!(e.message ?: "").contains("already logged in") || System.currentTimeMillis() > end) throw e
+                if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
                 delay(3000)
             }
         }

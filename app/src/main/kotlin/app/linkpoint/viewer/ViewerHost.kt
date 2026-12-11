@@ -190,8 +190,7 @@ class ViewerHost(
         return File(base, "linkpoint_cache").apply { mkdirs() }
     }
 
-    lateinit var streamingCache: StreamingCacheController
-        private set
+    private var streamingCacheRef: StreamingCacheController? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -201,18 +200,20 @@ class ViewerHost(
             autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
         ),
         externalBytesProvider = { bucket ->
-            if (!::streamingCache.isInitialized) 0L
+            val sc = streamingCacheRef
+            if (sc == null) 0L
             else when (bucket) {
-                CacheBucket.STREAMING -> streamingCache.streamingBytesUsed()
-                CacheBucket.DOWNLOADS -> streamingCache.downloadsExtraBytesUsed()
+                CacheBucket.STREAMING -> sc.streamingBytesUsed()
+                CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
                 else -> 0L
             }
         },
         externalClearer = { bucket ->
-            if (::streamingCache.isInitialized) {
+            val sc = streamingCacheRef
+            if (sc != null) {
                 when (bucket) {
-                    CacheBucket.STREAMING -> streamingCache.clearStreamingCache()
-                    CacheBucket.DOWNLOADS -> streamingCache.clearDownloadsExtraCache()
+                    CacheBucket.STREAMING -> sc.clearStreamingCache()
+                    CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
                     else -> Unit
                 }
             }
@@ -229,15 +230,16 @@ class ViewerHost(
         for (bucket in CacheBucket.entries) {
             manager.setBucketEnabled(bucket, prefs.isCacheBucketEnabled(bucket))
         }
-        streamingCache = StreamingCacheController(
-            context = app,
-            initialRootDir = manager.rootDirectory(),
-            initialStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
-            initialDownloadsLimitBytes = manager.bucketLimitBytes(CacheBucket.DOWNLOADS),
-            initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
-            initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
-        )
     }
+
+    val streamingCache: StreamingCacheController = StreamingCacheController(
+        context = app,
+        initialRootDir = caches.rootDirectory(),
+        initialStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+        initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+        initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
+        initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+    ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
