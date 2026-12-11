@@ -26,12 +26,9 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,9 +51,12 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -198,7 +198,7 @@ internal fun BodyShapeStudioContent(
         }
 
         item(key = "shape_search") {
-            OutlinedTextField(
+            ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text(stringResource(R.string.settings_outfits_appearance_search_sliders)) },
@@ -273,8 +273,9 @@ private fun BodyShapeActionRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedButton(
+        ThemedButton(
             onClick = onRevert,
+            variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.canRevert,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
@@ -287,8 +288,9 @@ private fun BodyShapeActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        OutlinedButton(
+        ThemedButton(
             onClick = onResetNeutral,
+            variant = ThemedButtonVariant.OUTLINED,
             enabled = editorState.hydrated,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
@@ -301,7 +303,7 @@ private fun BodyShapeActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Button(
+        ThemedButton(
             onClick = onSyncToGrid,
             enabled = editorState.hydrated,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
