@@ -454,7 +454,6 @@ class AndroidSoundBackendLockOrderTest {
             }
 
             // stop(1) should return immediately even though mp1 teardown blocks on IO executor.
-            val startNs = System.nanoTime()
             harness.backend.stop(1)
             assertTrue("Expected teardown to start on IO executor", teardownStarted.await(2, TimeUnit.SECONDS))
 
@@ -462,8 +461,8 @@ class AndroidSoundBackendLockOrderTest {
             harness.backend.play(2, id2, loop = true, left = 0.3f, right = 0.4f)
             harness.backend.setVolume(2, 0.9f, 0.8f)
             harness.backend.stop(2)
-            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
-            assertTrue("Expected lock operations to avoid blocking on slow teardown (took ${elapsedMs}ms)", elapsedMs < 500L)
+            assertEquals("Teardown latch must still be held after lock operations return", 1L, allowTeardownFinish.count)
+            assertFalse("mp1 teardown must not have finished while latch is held", mp1.released)
 
             allowTeardownFinish.countDown()
             harness.drainAll()

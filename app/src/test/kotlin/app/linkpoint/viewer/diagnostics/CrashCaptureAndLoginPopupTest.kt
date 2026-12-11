@@ -15,7 +15,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -447,8 +451,9 @@ class CrashCaptureAndLoginPopupTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun noAndroidContextNeverAutoUploads() {
+    fun noAndroidContextNeverAutoUploads() = runTest {
         // Regression test: JVM unit tests run with context = null and default prefs
         // (auto-upload on, production endpoint). Automatic flushes must never fire
         // without a real Android runtime, or synthetic test crashes leak to production.
@@ -467,6 +472,7 @@ class CrashCaptureAndLoginPopupTest {
             val prefs = Prefs(sp).apply {
                 bugUploadEndpoint = "http://127.0.0.1:${server.address.port}/report"
             }
+            val testDispatcher = StandardTestDispatcher(testScheduler)
             // Deliberately leave bugAutoUploadEnabled at its default (true).
             val reporter = AutoBugReporter(
                 context = null,
@@ -474,17 +480,18 @@ class CrashCaptureAndLoginPopupTest {
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 appKey = "test-bug-report-key",
+                ioDispatcher = testDispatcher,
             )
             reporter.captureEvent(
                 severity = BugReportSeverity.NATIVE_OR_ANR,
                 title = "ANR on main thread",
                 message = "Input dispatching timed out",
             )
-            // Give the Dispatchers.IO auto-flush a chance to fire if the guard regresses.
-            Thread.sleep(500L)
+            // Drain all scheduled coroutine work deterministically via the test dispatcher.
+            advanceUntilIdle()
             assertEquals("No automatic upload may fire without an Android context", 0, requestCount.get())
             // Explicit flush still works: the guard only gates automatic uploads.
-            val batch = runBlocking { reporter.uploadPendingReportsNow() }
+            val batch = reporter.uploadPendingReportsNow()
             assertEquals(1, batch.sent)
             assertEquals(1, requestCount.get())
         } finally {
@@ -565,6 +572,7 @@ class CrashCaptureAndLoginPopupTest {
             val prefs = Prefs(sp)
             val exportedFiles = CopyOnWriteArrayList<Pair<String, String>>()
 
+            val testDispatcher = StandardTestDispatcher()
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = prefs,
@@ -575,6 +583,7 @@ class CrashCaptureAndLoginPopupTest {
                     BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
                 },
                 reportUploader = forbidNetworkUpload,
+                ioDispatcher = testDispatcher,
             )
 
             // Verify path traversal characters are stripped from filenames
@@ -605,6 +614,9 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(exportedFiles[1].first.startsWith("linkpoint-bug-reports-"))
             assertTrue(exportedFiles[1].second.contains(manualReport.fingerprint))
 
+            // Drain manual report async persistence before enabling auto-save
+            testDispatcher.scheduler.advanceUntilIdle()
+
             // Verify autoSaveToDownloadsEnabled preference persists and triggers on new capture
             reporter.setAutoSaveToDownloadsEnabled(true)
             assertTrue(Prefs(sp).bugAutoSaveDownloadsEnabled)
@@ -613,11 +625,8 @@ class CrashCaptureAndLoginPopupTest {
                 title = "UDP circuit timeout",
                 message = "Circuit timed out with auth_token=tok_auto_999",
             )
-            // Poll briefly for IO coroutine auto-save
-            val deadline = System.currentTimeMillis() + 3_000L
-            while (exportedFiles.size < 3 && System.currentTimeMillis() < deadline) {
-                Thread.sleep(25L)
-            }
+            // Drain IO coroutine auto-save deterministically via the test dispatcher
+            testDispatcher.scheduler.advanceUntilIdle()
             assertEquals("Auto-save to Downloads should export newly captured report automatically", 3, exportedFiles.size)
             assertFalse(exportedFiles[2].second.contains("tok_auto_999"))
         } finally {
@@ -769,8 +778,9 @@ class CrashCaptureAndLoginPopupTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun endpointStatusCodes200Duplicate401413422AndConnectivityFlushWorkCorrectly() {
+    fun endpointStatusCodes200Duplicate401413422AndConnectivityFlushWorkCorrectly() = runTest {
         val reportsDir = Files.createTempDirectory("linkpoint-status-codes").toFile()
         val statusQueue = CopyOnWriteArrayList<Pair<Int, String>>()
         val requestBodies = CopyOnWriteArrayList<String>()
@@ -800,12 +810,14 @@ class CrashCaptureAndLoginPopupTest {
                 bugUploadEndpoint = endpointUrl
             }
             val online = AtomicBoolean(true)
+            val testDispatcher = StandardTestDispatcher(testScheduler)
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = prefs,
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
                 appKey = "secret-worker-key",
+                ioDispatcher = testDispatcher,
             ).apply {
                 networkOnlineProvider = { online.get() }
             }
@@ -817,7 +829,7 @@ class CrashCaptureAndLoginPopupTest {
                 title = "Duplicate report check",
                 message = "Should mark SENT on 200 duplicate=true",
             )!!
-            val dupBatch = runBlocking { reporter.uploadPendingReportsNow() }
+            val dupBatch = reporter.uploadPendingReportsNow()
             assertEquals(1, dupBatch.sent)
             assertEquals(BugReportStatus.SENT, reporter.reports.value.first { it.id == dupReport.id }.status)
             assertEquals("Bearer secret-worker-key", authHeaders.last())
@@ -827,7 +839,7 @@ class CrashCaptureAndLoginPopupTest {
             val r401a = reporter.captureEvent(BugReportSeverity.NON_FATAL_ERROR, "Auth fail A", "msg A")!!
             val r401b = reporter.captureEvent(BugReportSeverity.NON_FATAL_ERROR, "Auth fail B", "msg B")!!
             val countBefore401 = requestBodies.size
-            val batch401 = runBlocking { reporter.uploadPendingReportsNow() }
+            val batch401 = reporter.uploadPendingReportsNow()
             assertEquals(2, batch401.attempted)
             assertEquals(0, batch401.sent)
             assertEquals(2, batch401.failed)
@@ -855,7 +867,7 @@ class CrashCaptureAndLoginPopupTest {
             statusQueue += 413 to """{"error":"payload_too_large"}"""
             statusQueue += 200 to """{"ok":true}"""
             val before413Idx = requestBodies.size
-            val batch413 = runBlocking { reporter.uploadPendingReportsNow() }
+            val batch413 = reporter.uploadPendingReportsNow()
             assertEquals(1, batch413.sent)
             assertEquals(before413Idx + 2, requestBodies.size)
             assertTrue(
@@ -872,7 +884,7 @@ class CrashCaptureAndLoginPopupTest {
             )!!
             statusQueue += 422 to """{"error":"secret_detected"}"""
             val before422Count = requestBodies.size
-            val batch422 = runBlocking { reporter.uploadPendingReportsNow() }
+            val batch422 = reporter.uploadPendingReportsNow()
             assertEquals(1, batch422.failed)
             assertEquals(before422Count + 1, requestBodies.size)
             val blocked = reporter.reports.value.first { it.id == r422.id }
@@ -880,7 +892,7 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(blocked.lastUploadError?.contains("422") == true)
 
             // Next flush must skip the 422-blocked report completely without sending another request
-            val resend422Batch = runBlocking { reporter.uploadPendingReportsNow() }
+            val resend422Batch = reporter.uploadPendingReportsNow()
             assertEquals(0, resend422Batch.attempted)
             assertEquals(before422Count + 1, requestBodies.size)
 
@@ -896,13 +908,7 @@ class CrashCaptureAndLoginPopupTest {
             statusQueue += 200 to """{"ok":true}"""
             online.set(true)
             reporter.onConnectivityRestored()
-            val deadline = System.currentTimeMillis() + 3_000L
-            while (
-                reporter.reports.value.first { it.id == queuedOffline.id }.status != BugReportStatus.SENT &&
-                System.currentTimeMillis() < deadline
-            ) {
-                Thread.sleep(25L)
-            }
+            advanceUntilIdle()
             assertEquals(
                 BugReportStatus.SENT,
                 reporter.reports.value.first { it.id == queuedOffline.id }.status,
@@ -913,8 +919,9 @@ class CrashCaptureAndLoginPopupTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun bugReportSceneAndSnapshotAttachmentsPersistExportShareAndUploadCleanly() {
+    fun bugReportSceneAndSnapshotAttachmentsPersistExportShareAndUploadCleanly() = runTest {
         val reportsDir = Files.createTempDirectory("linkpoint-scene-snapshot-upload").toFile()
         val exportedMd = CopyOnWriteArrayList<Pair<String, String>>()
         val exportedBin = CopyOnWriteArrayList<Triple<String, ByteArray, String>>()
@@ -936,6 +943,7 @@ class CrashCaptureAndLoginPopupTest {
                 bugAutoUploadEnabled = false
                 bugUploadEndpoint = endpointUrl
             }
+            val testDispatcher = StandardTestDispatcher(testScheduler)
             val reporter = AutoBugReporter(
                 context = null,
                 prefs = prefs,
@@ -946,6 +954,7 @@ class CrashCaptureAndLoginPopupTest {
                     BugReportSaveResult.Saved(fileName, "Downloads/Linkpoint/$fileName")
                 },
                 appKey = "scene-snapshot-key",
+                ioDispatcher = testDispatcher,
             ).apply {
                 binaryDownloadsExporter = { _, fileName, bytes, mime ->
                     exportedBin += Triple(fileName, bytes, mime)
@@ -985,12 +994,9 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(persistedSnapBytes!!.contentEquals(fakeJpeg))
             assertTrue(File(reportsDir, report.snapshotFileName!!).exists())
 
-            // Wait for background IO persistence before simulating process restart
+            // Drain background IO persistence deterministically before simulating process restart
             val jsonFile = File(reportsDir, "${report.id}.json")
-            val flushDeadline = System.currentTimeMillis() + 3_000L
-            while (!jsonFile.exists() && System.currentTimeMillis() < flushDeadline) {
-                Thread.sleep(15L)
-            }
+            advanceUntilIdle()
             assertTrue("Persisted report JSON file should exist on disk", jsonFile.exists())
 
             // Reloading from disk must preserve both scene and snapshot references
@@ -1018,7 +1024,7 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(exportedBin.single().second.contentEquals(fakeJpeg))
 
             // Endpoint Schema v1 upload includes both 3D scene text and snapshot thumbnail data URI
-            val batch = runBlocking { reporter.uploadPendingReportsNow() }
+            val batch = reporter.uploadPendingReportsNow()
             assertEquals(1, batch.sent)
             assertEquals(1, uploadedBodies.size)
             val json = org.json.JSONObject(uploadedBodies.single())

@@ -29,7 +29,7 @@ class RegionSwitchTest {
                 url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(sim))).toByteArray())
                 url.endsWith("/eq") -> {
                     val events = generateSequence { queue(sim).poll() }.toList()
-                    if (events.isEmpty()) { Thread.sleep(30); HttpResponse(499, ByteArray(0)) }
+                    if (events.isEmpty()) { delay(30); HttpResponse(499, ByteArray(0)) }
                     else HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
                 }
                 else -> HttpResponse(404, ByteArray(0))
@@ -270,17 +270,34 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west -> FakeSim("East", 1001, 1001).use { east ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val waitingOnNeighbour = CompletableDeferred<Unit>()
+            val releaseNeighbourWait = CompletableDeferred<Unit>()
+            val s = ViewerSession(
+                http = caps.http(),
+                scope = scope,
+                clock = { nowMs.get() },
+                settleDelay = { ms ->
+                    if (ms == 50L) {
+                        waitingOnNeighbour.complete(Unit)
+                        releaseNeighbourWait.await()
+                    }
+                },
+            )
             s.connect(login(west, caps.seed("west")))
+            // Advance past the arrival grace period so only the silent neighbour holds back teleport.
+            nowMs.addAndGet(3_000L)
             caps.queue("west").add(enableSimulator(east))
             eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
-            val t0 = System.currentTimeMillis()
+
             s.teleportHome()
-            delay(1200)
+            withTimeout(3_000) { waitingOnNeighbour.await() }
             assertTrue("the request is held back while the neighbour has not answered", west.landmarkRequests.isEmpty())
+
+            // Advance virtual clock past the 3 s neighbour-settle cap and release the settle loop.
+            nowMs.addAndGet(3_000L)
+            releaseNeighbourWait.complete(Unit)
             eventually { west.landmarkRequests.firstOrNull() }
-            val waited = System.currentTimeMillis() - t0
-            assertTrue("held back for $waited ms, expected roughly 3 s", waited in 2500..6000)
             s.logout(); scope.cancel()
         } }
     }
@@ -290,17 +307,29 @@ class RegionSwitchTest {
             east.greetsOnUseCircuitCode = true
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val pollCount = java.util.concurrent.atomic.AtomicInteger(0)
+            val s = ViewerSession(
+                http = caps.http(),
+                scope = scope,
+                clock = { nowMs.get() },
+                settleDelay = { ms ->
+                    if (ms == 50L) {
+                        pollCount.incrementAndGet()
+                        delay(10)
+                    }
+                },
+            )
             s.connect(login(west, caps.seed("west")))
-            delay(2700) // past the arrival grace period, so only the neighbour matters
+            nowMs.addAndGet(3_000L) // past the arrival grace period, so only the neighbour matters
             caps.queue("west").add(enableSimulator(east))
             eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
-            delay(300) // the greeting has arrived
-            val t0 = System.currentTimeMillis()
+            delay(150) // allow the neighbour's RegionHandshake greeting to be processed
+            // Virtual clock stays frozen at openedAt: if the neighbour had not answered, the settle
+            // loop would never reach maxWaitMs. Reaching landmarkRequests proves it went out promptly.
             s.teleportHome()
             eventually { west.landmarkRequests.firstOrNull() }
-            val waited = System.currentTimeMillis() - t0
-            assertTrue("took $waited ms", waited < 1500)
+            assertEquals("Neighbour already answered so settle loop should not wait on silent poll", 0, pollCount.get())
             s.logout(); scope.cancel()
         } }
     }
@@ -309,15 +338,25 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val graceDelayMs = CompletableDeferred<Long>()
+            val releaseGrace = CompletableDeferred<Unit>()
+            val s = ViewerSession(
+                http = caps.http(),
+                scope = scope,
+                clock = { nowMs.get() },
+                settleDelay = { ms ->
+                    graceDelayMs.complete(ms)
+                    releaseGrace.await()
+                },
+            )
             s.connect(login(west, caps.seed("west")))
-            val t0 = System.currentTimeMillis()
             s.teleportHome()
-            delay(1000)
+            val requestedGrace = withTimeout(3_000) { graceDelayMs.await() }
+            assertEquals("Expected arrival grace wait right after arriving", 2_500L, requestedGrace)
             assertTrue("held back so the new region can announce its neighbours first", west.landmarkRequests.isEmpty())
+            releaseGrace.complete(Unit)
             eventually { west.landmarkRequests.firstOrNull() }
-            val waited = System.currentTimeMillis() - t0
-            assertTrue("waited $waited ms, expected about 2.5 s after arrival", waited in 1800..4500)
             s.logout(); scope.cancel()
         }
     }

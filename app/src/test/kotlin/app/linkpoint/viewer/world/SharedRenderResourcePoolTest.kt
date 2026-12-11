@@ -23,6 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -332,16 +335,17 @@ class SharedRenderResourcePoolTest {
             assertTrue("Remaining queued textures should dispatch", more >= 2)
 
             // Wait up to 5s for async decode + off-thread top-down buffer prep to pool all 3.
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (System.currentTimeMillis() < deadline) {
-                if (pool.peekTexture(selfAvatarId) != null &&
-                    pool.peekTexture(worldNearId) != null &&
-                    pool.peekTexture(prefetchId) != null &&
-                    pool.stats().readyForGpuCount >= 3
-                ) {
-                    break
+            runBlocking {
+                withTimeout(5_000L) {
+                    while (
+                        pool.peekTexture(selfAvatarId) == null ||
+                        pool.peekTexture(worldNearId) == null ||
+                        pool.peekTexture(prefetchId) == null ||
+                        pool.stats().readyForGpuCount < 3
+                    ) {
+                        delay(15L)
+                    }
                 }
-                Thread.sleep(15)
             }
 
             val selfEntry = pool.peekTexture(selfAvatarId)

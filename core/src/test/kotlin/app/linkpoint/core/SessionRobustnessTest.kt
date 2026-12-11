@@ -52,7 +52,7 @@ class SessionRobustnessTest {
                 when {
                     url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
                     url.endsWith("/eq") -> events.poll()?.let { HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(it))).toByteArray()) }
-                        ?: run { Thread.sleep(30); HttpResponse(499, ByteArray(0)) }
+                        ?: run { delay(30); HttpResponse(499, ByteArray(0)) }
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -287,7 +287,7 @@ class SessionRobustnessTest {
                         envFetches.incrementAndGet()
                         HttpResponse(404, ByteArray(0))
                     }
-                    url.endsWith("/eq") -> { Thread.sleep(30); HttpResponse(499, ByteArray(0)) }
+                    url.endsWith("/eq") -> { delay(30); HttpResponse(499, ByteArray(0)) }
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }

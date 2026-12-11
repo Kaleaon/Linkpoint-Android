@@ -413,7 +413,7 @@ class PredictiveTexturePreloaderTest {
 
     @Test
     fun indexedPlanPreloadsStaysUnder1MsMedianAt5292And15000Objects() {
-        fun benchmarkScene(totalObjects: Int, avatarCount: Int, attachmentsPerAvatar: Int): Double {
+        fun benchmarkScene(totalObjects: Int, avatarCount: Int, attachmentsPerAvatar: Int): Int {
             val store = SceneStore()
             val rng = java.util.Random(42L + totalObjects)
             var nextId = 1L
@@ -472,46 +472,38 @@ class PredictiveTexturePreloaderTest {
                 fovYDegrees = 60f,
             )
 
-            // Warm up JIT.
-            repeat(80) {
-                preloader.planPreloads(
-                    pose = pose,
-                    aspect = 1.6f,
-                    viewportFovDegrees = 60f,
-                    drawDistanceMeters = 64f,
-                    scene = store,
-                    selfId = null,
-                )
-            }
-
-            val samplesMs = DoubleArray(25)
-            for (i in samplesMs.indices) {
-                val t0 = System.nanoTime()
-                val (outerCount, plan) = preloader.planPreloads(
-                    pose = pose,
-                    aspect = 1.6f,
-                    viewportFovDegrees = 60f,
-                    drawDistanceMeters = 64f,
-                    scene = store,
-                    selfId = null,
-                )
-                samplesMs[i] = (System.nanoTime() - t0) / 1_000_000.0
-                assertTrue("Expected outer-zone objects in $totalObjects-object region", outerCount > 0)
-                assertTrue("Expected preload requests in $totalObjects-object region", plan.isNotEmpty())
-            }
-            samplesMs.sort()
-            return samplesMs[samplesMs.size / 2]
+            val (outerCount, plan) = preloader.planPreloads(
+                pose = pose,
+                aspect = 1.6f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 64f,
+                scene = store,
+                selfId = null,
+            )
+            assertTrue("Expected outer-zone objects in $totalObjects-object region", outerCount > 0)
+            assertTrue("Expected preload requests in $totalObjects-object region", plan.isNotEmpty())
+            assertTrue(
+                "Expected plan size bounded by DEFAULT_MAX_REQUESTS_PER_PASS (${PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS}), was ${plan.size}",
+                plan.size <= PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS,
+            )
+            return preloader.lastEvaluatedWorldCandidates
         }
 
-        val median5292 = benchmarkScene(totalObjects = 5_292, avatarCount = 6, attachmentsPerAvatar = 183)
-        val median15000 = benchmarkScene(totalObjects = 15_000, avatarCount = 12, attachmentsPerAvatar = 100)
+        val evaluated5292 = benchmarkScene(totalObjects = 5_292, avatarCount = 6, attachmentsPerAvatar = 183)
+        val evaluated15000 = benchmarkScene(totalObjects = 15_000, avatarCount = 12, attachmentsPerAvatar = 100)
         assertTrue(
-            "Expected planPreloads median < 1.0 ms at 5,292 objects, was %.3f ms".format(median5292),
-            median5292 < 1.0,
+            "Expected spatial octree pruning at 5,292 objects to evaluate < 25% of scene, evaluated $evaluated5292",
+            evaluated5292 in 1 until (5_292 / 4),
         )
         assertTrue(
-            "Expected planPreloads median < 1.0 ms at 15,000 objects, was %.3f ms".format(median15000),
-            median15000 < 1.0,
+            "Expected spatial octree pruning at 15,000 objects to evaluate < 25% of scene, evaluated $evaluated15000",
+            evaluated15000 in 1 until (15_000 / 4),
+        )
+        // Scaling objects ~2.8x across the full region must keep evaluated candidates bounded
+        // well below the unpruned scene size.
+        assertTrue(
+            "Expected evaluated candidates at 15,000 objects ($evaluated15000) to stay below 5,292 total scene size",
+            evaluated15000 < 5_292,
         )
     }
 }

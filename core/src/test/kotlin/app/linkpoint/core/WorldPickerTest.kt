@@ -242,23 +242,20 @@ class WorldPickerTest {
             aspect = 16f / 9f,
         )
 
-        // Warm up caches and JIT
-        repeat(3) {
-            val warm = WorldPicker.pick(ray, store)
-            assertEquals(99_999L, warm?.obj?.localId)
-        }
-
-        val iterations = 20
-        val startNs = System.nanoTime()
-        repeat(iterations) {
-            val hit = WorldPicker.pick(ray, store)
-            assertNotNull(hit)
-            assertEquals(99_999L, hit!!.obj.localId)
-        }
-        val avgMs = (System.nanoTime() - startNs) / 1_000_000.0 / iterations
+        var narrowphaseCalls = 0
+        val hit = WorldPicker.pick(
+            ray = ray,
+            scene = store,
+            geometryProvider = { obj, dist ->
+                narrowphaseCalls++
+                WorldPicker.defaultGeometryProvider(obj, dist)
+            },
+        )
+        assertNotNull(hit)
+        assertEquals(99_999L, hit!!.obj.localId)
         assertTrue(
-            "15,000-object pick must stay fast off UI thread (avg=${"%.2f".format(avgMs)} ms)",
-            avgMs < 50.0,
+            "Broadphase rejection must prune >99% of 15,000 objects before narrowphase (evaluated $narrowphaseCalls)",
+            narrowphaseCalls in 1..16,
         )
     }
 

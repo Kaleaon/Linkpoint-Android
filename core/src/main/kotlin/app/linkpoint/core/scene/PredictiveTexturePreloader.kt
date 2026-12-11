@@ -61,6 +61,10 @@ class PredictiveTexturePreloader(
     private var prevPoseMs: Long = 0L
     private var totalMipsQueued: Long = 0L
 
+    /** Number of world objects returned by SpatialOctree queries in the last [planPreloads] pass. */
+    @Volatile internal var lastEvaluatedWorldCandidates: Int = 0
+        private set
+
     /**
      * Run a throttled predictive preload pass from the 3D render/sync loop or background worker.
      * Returns the list of newly queued predictive mipmap requests (empty when throttled or disabled).
@@ -412,6 +416,8 @@ class PredictiveTexturePreloader(
         } else {
             null
         }
+        lastEvaluatedWorldCandidates =
+            nearHaloWorldObjects.size + outerWorldObjects.size + (lookAheadWorldObjects?.size ?: 0)
 
         // Helper: compute approach bonus (higher when object lies along camera turn or velocity direction).
         val hasVel = motion.speedMetersPerSec >= 0.4f

@@ -251,11 +251,14 @@ class BackgroundFramePrepWorker(
         executor.shutdownNow()
     }
 
-    internal fun awaitPredictivePreloadIdleForTest(timeoutMs: Long): Boolean =
+    internal fun awaitIdleForTest(timeoutMs: Long): Boolean =
         runCatching {
             executor.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
             true
         }.getOrDefault(false)
+
+    internal fun awaitPredictivePreloadIdleForTest(timeoutMs: Long): Boolean =
+        awaitIdleForTest(timeoutMs)
 
     internal fun awaitTerminationForTest(timeoutMs: Long): Boolean =
         executor.awaitTermination(timeoutMs, TimeUnit.MILLISECONDS)

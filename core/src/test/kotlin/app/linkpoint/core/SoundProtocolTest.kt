@@ -160,7 +160,7 @@ class SoundProtocolTest {
                 url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
                 url.endsWith("/eq") -> {
                     val events = generateSequence { queue.poll() }.toList()
-                    if (events.isEmpty()) { Thread.sleep(30); HttpResponse(499, ByteArray(0)) }
+                    if (events.isEmpty()) { delay(30); HttpResponse(499, ByteArray(0)) }
                     else HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
                 }
                 else -> HttpResponse(404, ByteArray(0))
@@ -281,7 +281,7 @@ class SoundProtocolTest {
                 val sim = url.removePrefix("http://caps.test/").substringBefore('/')
                 when {
                     url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/$sim/eq")).toByteArray())
-                    url.endsWith("/eq") -> { val ev = generateSequence { queue(sim).poll() }.toList(); if (ev.isEmpty()) { Thread.sleep(30); HttpResponse(499, ByteArray(0)) } else HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to ev)).toByteArray()) }
+                    url.endsWith("/eq") -> { val ev = generateSequence { queue(sim).poll() }.toList(); if (ev.isEmpty()) { delay(30); HttpResponse(499, ByteArray(0)) } else HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to ev)).toByteArray()) }
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }

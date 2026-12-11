@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -76,10 +77,21 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Run core unit tests and compile mockgrid
-        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+      - name: Run core and mockgrid unit tests
+        run: ./gradlew :core:test :mockgrid:test --continue --build-cache --no-daemon --stacktrace
 
-      - name: Upload core JUnit XML test reports
+      - name: Publish core & mockgrid JUnit test report
+        if: always()
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          check_name: Core & MockGrid JUnit Report
+          report_paths: |
+            core/build/test-results/test/TEST-*.xml
+            mockgrid/build/test-results/test/TEST-*.xml
+          fail_on_failure: false
+          include_passed: false
+
+      - name: Upload core and mockgrid JUnit XML test reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -87,6 +99,8 @@ jobs:
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
+            mockgrid/build/test-results/test/**/*.xml
+            mockgrid/build/reports/tests/test/**
           if-no-files-found: ignore
 
   app-checks:
@@ -194,6 +208,15 @@ jobs:
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Publish app JUnit test report
+        if: always()
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          check_name: Android App JUnit Report
+          report_paths: app/build/test-results/testDebugUnitTest/TEST-*.xml
+          fail_on_failure: false
+          include_passed: false
 
       - name: Upload app JUnit XML, Android Lint, and R8 configuration reports
         if: failure()

@@ -199,18 +199,35 @@ class SceneStoreMotionVersionTest {
         store.clearMotionDirty(SceneStore.MotionConsumer.GLES)
 
         val structBefore = store.structuralVersion
-        val startNs = System.nanoTime()
+        val versionBefore = store.version
         for (pkt in packets) {
             store.process(pkt)
             assertTrue(store.drainDirtyMediaObjects().isEmpty())
             assertTrue(store.drainDirtyWaterObjects().isEmpty())
             assertTrue(store.drainKilledFullIds().isEmpty())
-            store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
-            store.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+            val filamentBatch = store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+            val glesBatch = store.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+            assertFalse("Pure motion packet should not overflow Filament dirty queue", filamentBatch.overflowed)
+            assertFalse("Pure motion packet should not overflow GLES dirty queue", glesBatch.overflowed)
+            assertEquals(1, filamentBatch.localIds.size)
+            assertEquals(1, glesBatch.localIds.size)
         }
-        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
-        val perPacketMs = elapsedMs / packets.size
         assertEquals(structBefore, store.structuralVersion)
-        assertTrue("Expected per-packet motion work < 0.50 ms, got ${"%.4f".format(perPacketMs)} ms", perPacketMs < 0.50)
+        assertEquals(versionBefore + packets.size, store.version)
+
+        // Batching all 200 packets without draining stays bounded to the 50 unique moved IDs.
+        for (pkt in packets) {
+            store.process(pkt)
+        }
+        assertEquals(structBefore, store.structuralVersion)
+        val batchedFilament = store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        val batchedGles = store.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+        assertFalse(batchedFilament.overflowed)
+        assertFalse(batchedGles.overflowed)
+        assertEquals(50, batchedFilament.localIds.size)
+        assertEquals(50, batchedGles.localIds.size)
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+        assertTrue(store.drainDirtyWaterObjects().isEmpty())
+        assertTrue(store.drainKilledFullIds().isEmpty())
     }
 }

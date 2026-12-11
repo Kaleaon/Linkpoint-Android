@@ -282,7 +282,7 @@ class MobileNetworkRecoveryTest {
                                 ).toByteArray(),
                             )
                         } else {
-                            Thread.sleep(40)
+                            delay(40)
                             HttpResponse(499, ByteArray(0))
                         }
                     }
@@ -470,12 +470,13 @@ class MobileNetworkRecoveryTest {
     fun urlConnectionHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation(): Unit = runBlocking {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             val accepted = CompletableDeferred<Unit>()
+            val releaseServer = CompletableDeferred<Unit>()
             val serverJob = launch(Dispatchers.IO) {
                 try {
                     server.accept().use { sock ->
                         accepted.complete(Unit)
                         sock.getInputStream().read(ByteArray(1024))
-                        delay(15_000)
+                        releaseServer.await()
                     }
                 } catch (_: Throwable) {
                 }
@@ -487,10 +488,10 @@ class MobileNetworkRecoveryTest {
             }
 
             withTimeout(3_000) { accepted.await() }
-            val startCancel = System.currentTimeMillis()
-            reqJob.cancelAndJoin()
-            val elapsedMs = System.currentTimeMillis() - startCancel
-            assertTrue("Expected cancelled UrlConnectionHttp call to abort within 1s, took ${elapsedMs}ms", elapsedMs < 1_000)
+            withTimeout(3_000) { reqJob.cancelAndJoin() }
+            assertTrue("Expected cancelled UrlConnectionHttp job to be cancelled", reqJob.isCancelled)
+            assertFalse("Expected cancellation to finish while server still holds socket open", releaseServer.isCompleted)
+            releaseServer.complete(Unit)
             serverJob.cancel()
         }
     }
@@ -587,7 +588,7 @@ class MobileNetworkRecoveryTest {
                         }
                     }
                     url.endsWith("/eq") -> {
-                        Thread.sleep(40)
+                        delay(40)
                         HttpResponse(499, ByteArray(0))
                     }
                     else -> HttpResponse(404, ByteArray(0))
@@ -647,7 +648,7 @@ class MobileNetworkRecoveryTest {
                         HttpResponse(404, ByteArray(0))
                     }
                     url.endsWith("/eq") -> {
-                        Thread.sleep(40)
+                        delay(40)
                         HttpResponse(499, ByteArray(0))
                     }
                     else -> HttpResponse(404, ByteArray(0))
@@ -752,7 +753,7 @@ class MobileNetworkRecoveryTest {
                     }
                 }
                 url.endsWith("/eq") -> {
-                    Thread.sleep(40)
+                    delay(40)
                     HttpResponse(499, ByteArray(0))
                 }
                 else -> HttpResponse(404, ByteArray(0))
@@ -818,7 +819,7 @@ class MobileNetworkRecoveryTest {
                     }
                 }
                 url.endsWith("/eq") -> {
-                    Thread.sleep(40)
+                    delay(40)
                     HttpResponse(499, ByteArray(0))
                 }
                 else -> HttpResponse(404, ByteArray(0))

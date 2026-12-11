@@ -171,6 +171,7 @@ class ViewerSession(
     private val teleportTimeoutMs: Long = 45_000L,
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
+    private val settleDelay: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
@@ -1269,10 +1270,10 @@ class ViewerSession(
         // Right after arriving, the new region's event queue has usually not announced its neighbours yet; if we sent the
         // request now they would be announced (and connected) in the middle of the teleport. Let that happen first.
         val grace = arrivedAt + ARRIVAL_GRACE_MS - clock()
-        if (arrivedAt != 0L && grace > 0) delay(grace)
+        if (arrivedAt != 0L && grace > 0) settleDelay(grace)
         val end = clock() + maxWaitMs
-        while (clock() < end && children.values.any { !it.heard && clock() - it.openedAt < maxWaitMs }) delay(50)
-        if (children.isNotEmpty()) delay(500) // the neighbour answered; let its presence finish setting up
+        while (clock() < end && children.values.any { !it.heard && clock() - it.openedAt < maxWaitMs }) settleDelay(50)
+        if (children.isNotEmpty()) settleDelay(500) // the neighbour answered; let its presence finish setting up
     }
 
     private fun closeChildren() {

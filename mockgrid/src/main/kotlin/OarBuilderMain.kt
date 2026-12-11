@@ -116,6 +116,11 @@ private fun landData(): String {
 
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "linkpoint-test.oar")
+    val objectCount = buildTestOar(out)
+    println("wrote ${out.absolutePath} (${out.length()} bytes, $objectCount objects)")
+}
+
+internal fun buildTestOar(out: File): Int {
     val checker = Wire.textureEntry(FaceSpec(TEX_CHECKER, repeatU = 2f, repeatV = 2f))
     val plasma = Wire.textureEntry(FaceSpec(TEX_PLASMA), mapOf(1 to FaceSpec(TEX_CHECKER), 2 to FaceSpec(color = floatArrayOf(1f, 0.2f, 0.2f, 1f))))
     val glow = Wire.textureEntry(FaceSpec(color = floatArrayOf(0.2f, 1f, 0.4f, 0.6f), fullbright = true, glow = 0.4f))
@@ -156,5 +161,5 @@ fun main(args: Array<String>) {
     // One parcel over the whole region with music and media settings, so parcel properties carry them.
     tar.add("landdata/$PARCEL_ID.xml", landData().toByteArray())
     out.outputStream().use { f -> GZIPOutputStream(f).use { it.write(tar.finish()) } }
-    println("wrote ${out.absolutePath} (${out.length()} bytes, ${prims.size} objects)")
+    return prims.size
 }

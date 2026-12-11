@@ -8,7 +8,9 @@ import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpToolPermission
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -216,13 +218,12 @@ class McpServerAndPolicyTest {
                 }
 
                 // Wait for pending approval card
-                val deadline = System.currentTimeMillis() + 3000L
-                while (policy.pendingApprovals.value.isEmpty() && System.currentTimeMillis() < deadline) {
-                    Thread.sleep(20L)
+                val pending = runBlocking {
+                    withTimeout(3_000L) {
+                        policy.pendingApprovals.first { it.isNotEmpty() }.first()
+                    }
                 }
-                val pending = policy.pendingApprovals.value.firstOrNull()
-                assertNotNull("Expected pending approval for send_local_chat", pending)
-                policy.resolveApproval(pending!!.id, McpApprovalChoice.APPROVE_ONCE)
+                policy.resolveApproval(pending.id, McpApprovalChoice.APPROVE_ONCE)
 
                 val approvedResp = future.get(3, TimeUnit.SECONDS)
                 assertEquals(200, approvedResp.statusCode)
@@ -269,9 +270,10 @@ class McpServerAndPolicyTest {
                         token,
                     )
                 }
-                val deadline = System.currentTimeMillis() + 3000L
-                while (policy.pendingApprovals.value.isEmpty() && System.currentTimeMillis() < deadline) {
-                    Thread.sleep(20L)
+                runBlocking {
+                    withTimeout(3_000L) {
+                        policy.pendingApprovals.first { it.isNotEmpty() }
+                    }
                 }
                 assertTrue(policy.pendingApprovals.value.isNotEmpty())
                 policy.triggerKillSwitch("UnitTest") { bridge.onKillSwitchTriggered() }

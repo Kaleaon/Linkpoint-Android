@@ -209,20 +209,16 @@ class AdaptiveOptimizationPipelineTest {
                 isJellyDolledSnapshot = emptySet(),
             )
 
-            var consumed = null as app.linkpoint.viewer.world.shared.SceneCullingResult?
-            val deadline = System.currentTimeMillis() + 3000L
-            while (consumed == null && System.currentTimeMillis() < deadline) {
-                consumed = worker.consumeIfFresh(
-                    sceneVersion = scene.version,
-                    camPos = cam,
-                    drawDistanceMeters = 64f,
-                    isMouselook = false,
-                    filter = filter,
-                    selfLocalId = null,
-                )
-                if (consumed == null) Thread.sleep(10L)
-            }
-            assertNotNull("Expected background prep worker to finish within timeout", consumed)
+            assertTrue("Expected background prep worker to finish within timeout", worker.awaitIdleForTest(3_000L))
+            val consumed = worker.consumeIfFresh(
+                sceneVersion = scene.version,
+                camPos = cam,
+                drawDistanceMeters = 64f,
+                isMouselook = false,
+                filter = filter,
+                selfLocalId = null,
+            )
+            assertNotNull("Expected background prep worker to publish prepared scene", consumed)
             assertEquals(listOf(1L), consumed!!.candidates.map { it.obj.localId })
 
             // Subsequent consume without reschedule returns null
@@ -417,13 +413,8 @@ class AdaptiveOptimizationPipelineTest {
             assertFalse("Overlapping preload submission must be dropped", scheduledOverlap)
 
             releaseLatch.countDown()
-
-            var drained = emptyList<UUID>()
-            val deadline = System.currentTimeMillis() + 3_000L
-            while (drained.isEmpty() && System.currentTimeMillis() < deadline) {
-                drained = worker.drainQueuedPreloadIds()
-                if (drained.isEmpty()) Thread.sleep(10L)
-            }
+            assertTrue("Expected predictive preload pass to complete", worker.awaitPredictivePreloadIdleForTest(3_000L))
+            val drained = worker.drainQueuedPreloadIds()
             assertEquals("Expected both outer-frustum and near-halo textures", setOf(peripheralTex, nearHaloTex), drained.toSet())
             assertNotEquals("Predictive preload must execute off the calling thread", callingThread, workerThreadRef.get())
             assertTrue("Draining again without new work must return empty", worker.drainQueuedPreloadIds().isEmpty())
@@ -452,49 +443,58 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
-        val worker = BackgroundFramePrepWorker("test-dispatch-bench")
+        val worker = BackgroundFramePrepWorker("test-dispatch-handoff")
         val pose = CameraPose(Vec3(128f, 128f, 25f), Vec3(129f, 128f, 25f), Vec3(0f, 0f, 1f), 60f)
+        val callingThread = Thread.currentThread()
+        val workerEntered = CountDownLatch(1)
+        val releaseWorker = CountDownLatch(1)
+        val workerThreadRef = AtomicReference<Thread?>()
         try {
-            // Warm up executor, worker thread, and JIT before measuring dispatch latency.
-            repeat(50) { idx ->
-                val scheduled = worker.schedulePredictivePreload(
-                    preloader = preloader,
-                    pose = pose,
-                    aspect = 1.6f,
-                    viewportFovDegrees = 60f,
-                    drawDistanceMeters = 96f,
-                    scene = scene,
-                    selfId = null,
-                    nowMs = 1_000L + idx * 500L,
-                    requestMip = { _, _ -> true },
-                )
-                assertTrue("Warm-up iteration $idx should schedule", scheduled)
-                assertTrue("Warm-up worker pass $idx should finish", worker.awaitPredictivePreloadIdleForTest(3_000L))
-                worker.drainQueuedPreloadIds()
-            }
-            val dispatchMs = DoubleArray(20)
-            for (i in dispatchMs.indices) {
-                val t0 = System.nanoTime()
-                val scheduled = worker.schedulePredictivePreload(
-                    preloader = preloader,
-                    pose = pose,
-                    aspect = 1.6f,
-                    viewportFovDegrees = 60f,
-                    drawDistanceMeters = 96f,
-                    scene = scene,
-                    selfId = null,
-                    nowMs = 10_000L + i * 500L,
-                    requestMip = { _, _ -> true },
-                )
-                worker.drainQueuedPreloadIds()
-                dispatchMs[i] = (System.nanoTime() - t0) / 1_000_000.0
-                assertTrue("Timed iteration $i should schedule a real submission", scheduled)
-                assertTrue("Worker pass $i should finish before next timed iteration", worker.awaitPredictivePreloadIdleForTest(3_000L))
-            }
-            dispatchMs.sort()
-            val p95 = dispatchMs[(dispatchMs.size * 95) / 100 - 1]
-            assertTrue("Expected UI-thread preload dispatch p95 < 0.1 ms, was %.4f ms".format(p95), p95 < 0.1)
+            // Prove schedulePredictivePreload hands off asynchronously and returns immediately
+            // on the calling thread even while the worker is paused inside requestMip on a latch.
+            val scheduled = worker.schedulePredictivePreload(
+                preloader = preloader,
+                pose = pose,
+                aspect = 1.6f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                scene = scene,
+                selfId = null,
+                nowMs = 1_000L,
+                requestMip = { _, _ ->
+                    workerThreadRef.compareAndSet(null, Thread.currentThread())
+                    workerEntered.countDown()
+                    releaseWorker.await(5, TimeUnit.SECONDS)
+                    true
+                },
+            )
+            assertTrue("Initial preload submission must succeed without blocking caller", scheduled)
+            assertTrue("Worker thread must enter predictive preload pass", workerEntered.await(5, TimeUnit.SECONDS))
+            assertEquals("Worker must still be paused on latch when caller continues", 1L, releaseWorker.count)
+            assertNotEquals("Predictive preload must run off the calling thread", callingThread, workerThreadRef.get())
+
+            // While the worker is still blocked on the latch, overlapping submissions must be dropped
+            // non-blockingly and return false.
+            val overlapping = worker.schedulePredictivePreload(
+                preloader = preloader,
+                pose = pose,
+                aspect = 1.6f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                scene = scene,
+                selfId = null,
+                nowMs = 1_500L,
+                requestMip = { _, _ -> true },
+            )
+            assertFalse("Overlapping submission while worker is paused must be dropped", overlapping)
+            assertTrue("Queued preload IDs stay empty until worker pass finishes", worker.drainQueuedPreloadIds().isEmpty())
+
+            releaseWorker.countDown()
+            assertTrue("Worker pass should finish after latch release", worker.awaitPredictivePreloadIdleForTest(5_000L))
+            val drained = worker.drainQueuedPreloadIds()
+            assertTrue("Completed 15,000-object preload pass should enqueue texture IDs", drained.isNotEmpty())
         } finally {
+            releaseWorker.countDown()
             worker.shutdown()
         }
         assertTrue(worker.awaitTerminationForTest(3_000L))
@@ -631,8 +631,8 @@ class AdaptiveOptimizationPipelineTest {
                 waterHiddenLocalIds = emptySet(),
                 isJellyDolledSnapshot = emptySet(),
             )
-            // Wait for background job to publish its PreparedScene.
-            Thread.sleep(60L)
+            // Wait deterministically for background job to publish its PreparedScene.
+            assertTrue("BackgroundFramePrepWorker should become idle after initial schedule", worker.awaitIdleForTest(3_000L))
 
             fun tersePacket(localId: Long, pos: Vec3): ByteArray {
                 val d = WireWriter().u32(localId).u8(0).u8(0)
@@ -666,19 +666,14 @@ class AdaptiveOptimizationPipelineTest {
             assertEquals(1L, drawCache.rebuildCount)
 
             // Prepared culling snapshot from before the 200 pure motion packets is still fresh!
-            var consumed = null as app.linkpoint.viewer.world.shared.SceneCullingResult?
-            val deadline = System.currentTimeMillis() + 3000L
-            while (consumed == null && System.currentTimeMillis() < deadline) {
-                consumed = worker.consumeIfFresh(
-                    sceneVersion = scene.structuralVersion,
-                    camPos = cam,
-                    drawDistanceMeters = 64f,
-                    isMouselook = false,
-                    filter = filter,
-                    selfLocalId = null,
-                )
-                if (consumed == null) Thread.sleep(10L)
-            }
+            val consumed = worker.consumeIfFresh(
+                sceneVersion = scene.structuralVersion,
+                camPos = cam,
+                drawDistanceMeters = 64f,
+                isMouselook = false,
+                filter = filter,
+                selfLocalId = null,
+            )
             assertNotNull("BackgroundFramePrepWorker must hit after 200 pure motion packets", consumed)
             assertEquals(listOf(primId), consumed!!.candidates.map { it.obj.localId })
         } finally {

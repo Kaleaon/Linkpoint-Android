@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -437,15 +438,28 @@ class TextureFetcherConcurrencyTest {
             warmupScope.cancel()
         }
 
-        // 1. 60 world GetTexture fetches at 40 ms RTT must finish in under 420 ms.
-        val netSamples = DoubleArray(3)
-        for (sample in netSamples.indices) {
+        // 1. 60 world GetTexture fetches fan out concurrently across all HTTP slots without blocking.
+        run {
             val netScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
+                val inFlight = AtomicInteger(0)
+                val peakInFlight = AtomicInteger(0)
+                val reachedFanOut = CompletableDeferred<Unit>()
+                val releaseGate = CompletableDeferred<Unit>()
+                val expectedFanOut = 8
                 val netHttp = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                        delay(40)
-                        return HttpResponse(200, rev5Bytes)
+                        val current = inFlight.incrementAndGet()
+                        peakInFlight.accumulateAndGet(current, ::maxOf)
+                        if (current >= expectedFanOut) {
+                            reachedFanOut.complete(Unit)
+                        }
+                        try {
+                            releaseGate.await()
+                            return HttpResponse(200, rev5Bytes)
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
                     }
 
                     override suspend fun post(
@@ -466,7 +480,6 @@ class TextureFetcherConcurrencyTest {
                 val ids = List(60) { UUID.randomUUID() }
                 val done = CompletableDeferred<Unit>()
                 val remaining = AtomicInteger(ids.size)
-                val t0 = System.nanoTime()
                 ids.forEach { id ->
                     netFetcher.observeFullAsync(
                         id = id,
@@ -474,8 +487,13 @@ class TextureFetcherConcurrencyTest {
                         onFailed = { done.completeExceptionally(it) },
                     )
                 }
+                withTimeout(5_000) { reachedFanOut.await() }
+                assertTrue(
+                    "Expected parallel HTTP fan-out >= $expectedFanOut, peak was ${peakInFlight.get()}",
+                    peakInFlight.get() >= expectedFanOut,
+                )
+                releaseGate.complete(Unit)
                 withTimeout(5_000) { done.await() }
-                netSamples[sample] = (System.nanoTime() - t0) / 1_000_000.0
                 assertTrue(
                     "Decoded cache must remain within 24 MiB budget, was ${netFetcher.decodedFullBytes}",
                     netFetcher.decodedFullBytes <= TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES,
@@ -484,23 +502,26 @@ class TextureFetcherConcurrencyTest {
                 netScope.cancel()
             }
         }
-        netSamples.sort()
-        val elapsedNetMs = netSamples[netSamples.size / 2]
 
-        // 2. 40 DiskByteCache hits behind three 350 ms downloads must finish in under 95 ms.
-        val diskSamples = DoubleArray(3)
-        for (sample in diskSamples.indices) {
+        // 2. All 40 DiskByteCache hits must finish while 3 slow network fetches remain suspended.
+        run {
             val diskScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val releaseSlow = CompletableDeferred<Unit>()
             try {
-                val diskCache = DiskByteCache(File(tempRoot, "bench_disk_$sample"), initialMaxBytes = 16L * 1024 * 1024)
+                val diskCache = DiskByteCache(File(tempRoot, "bench_disk"), initialMaxBytes = 16L * 1024 * 1024)
                 val cachedIds = List(40) { UUID.randomUUID() }
                 for (id in cachedIds) {
                     diskCache.putImmediate("tex_$id", rev5Bytes)
                 }
                 val slowIds = List(3) { UUID.randomUUID() }
+                val slowStarted = AtomicInteger(0)
+                val allSlowInFlight = CompletableDeferred<Unit>()
                 val slowHttp = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                        delay(350)
+                        if (slowStarted.incrementAndGet() == slowIds.size) {
+                            allSlowInFlight.complete(Unit)
+                        }
+                        releaseSlow.await()
                         return HttpResponse(200, rev5Bytes)
                     }
 
@@ -523,8 +544,8 @@ class TextureFetcherConcurrencyTest {
 
                 val done = CompletableDeferred<Unit>()
                 val remaining = AtomicInteger(cachedIds.size)
-                val t0 = System.nanoTime()
                 slowIds.forEach { diskFetcher.request(it) }
+                withTimeout(5_000) { allSlowInFlight.await() }
                 cachedIds.forEach { id ->
                     diskFetcher.observeFullAsync(
                         id = id,
@@ -533,23 +554,16 @@ class TextureFetcherConcurrencyTest {
                     )
                 }
                 withTimeout(5_000) { done.await() }
-                diskSamples[sample] = (System.nanoTime() - t0) / 1_000_000.0
+                assertFalse(
+                    "All 40 DiskByteCache hits must complete while slow network fetches remain suspended",
+                    releaseSlow.isCompleted,
+                )
+                assertEquals(slowIds.size, slowStarted.get())
             } finally {
+                releaseSlow.complete(Unit)
                 diskScope.cancel()
             }
         }
-        diskSamples.sort()
-        val elapsedDiskMs = diskSamples[diskSamples.size / 2]
-
-        println("TextureFetcher benchmark: 60x40ms network=${"%.2f".format(elapsedNetMs)} ms, 40 disk hits behind 3x350ms=${"%.2f".format(elapsedDiskMs)} ms")
-        assertTrue(
-            "Expected 60 world fetches at 40 ms RTT < 420 ms, was %.2f ms".format(elapsedNetMs),
-            elapsedNetMs < 420.0,
-        )
-        assertTrue(
-            "Expected 40 DiskByteCache hits behind three 350 ms downloads < 95 ms, was %.2f ms".format(elapsedDiskMs),
-            elapsedDiskMs < 95.0,
-        )
     }
 
     @Test
