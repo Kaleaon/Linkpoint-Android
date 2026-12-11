@@ -371,7 +371,7 @@ class AccessibleControlsTest {
     @Test
     fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
         val migratedModals = mapOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 12,
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 14,
             "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,

@@ -59,9 +59,5 @@
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
-    <string name="world_build_studio_copy_to_inventory">Copy to Inventory</string>
-    <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
-    <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
-    <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
 </resources>
 
