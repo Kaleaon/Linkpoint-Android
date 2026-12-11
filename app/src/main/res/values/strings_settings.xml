@@ -147,7 +147,10 @@
     <string name="settings_outfits_appearance_delete_2">Delete</string>
     <string name="settings_outfits_appearance_reset_neutral">Reset Neutral</string>
     <string name="settings_outfits_appearance_sync_to_grid">Sync to Grid</string>
-    <string name="settings_outfits_appearance_shape_search_placeholder">Search %1$d shape sliders…</string>
+    <plurals name="settings_outfits_appearance_shape_search_placeholder">
+        <item quantity="one">Search %1$d shape slider…</item>
+        <item quantity="other">Search %1$d shape sliders…</item>
+    </plurals>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
     <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>

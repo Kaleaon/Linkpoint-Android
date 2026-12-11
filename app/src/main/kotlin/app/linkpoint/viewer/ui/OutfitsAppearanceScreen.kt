@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -622,8 +623,9 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     singleLine = true,
                     placeholder = {
                         Text(
-                            stringResource(
-                                R.string.settings_outfits_appearance_shape_search_placeholder,
+                            pluralStringResource(
+                                R.plurals.settings_outfits_appearance_shape_search_placeholder,
+                                VisualParams.EDITABLE_SLIDERS.size,
                                 VisualParams.EDITABLE_SLIDERS.size,
                             ),
                         )
