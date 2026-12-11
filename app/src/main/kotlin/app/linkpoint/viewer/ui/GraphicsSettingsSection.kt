@@ -114,7 +114,7 @@ internal fun resolveShadowBackendCapability(status: RenderBackendStatus): Shadow
     }
     val statusLine = if (isGles) {
         val capabilitySuffix = if (isEs2Only) "OpenGL ES 2.0 fallback (shadows off)" else "glTF 2.0 PBR active"
-        "Detected GPU: ${status.detectedGlesLabel} · Active: ${status.activeBackend.label} · $capabilitySuffix"
+        "Detected GPU: ${status.detectedGlesLabel} · Active: ${status.activeBackend.shortLabel} · $capabilitySuffix"
     } else {
         null
     }
