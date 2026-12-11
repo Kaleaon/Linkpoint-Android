@@ -120,6 +120,8 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        // Upstream androidx.lifecycle:lifecycle-runtime lint.jar references removed Kotlin 2.5 UAST API.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }

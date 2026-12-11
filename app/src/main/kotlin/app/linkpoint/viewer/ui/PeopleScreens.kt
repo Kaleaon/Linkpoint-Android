@@ -435,7 +435,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                        headlineContent = { Text("Request Teleport") },
+                        headlineContent = { Text(stringResource(R.string.social_people_request_teleport)) },
                     )
                 }
                 Surface(
@@ -452,7 +452,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        headlineContent = { Text("Pay L$") },
+                        headlineContent = { Text(stringResource(R.string.social_people_pay_l)) },
                     )
                 }
                 Surface(
@@ -469,7 +469,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        headlineContent = { Text("Profile") },
+                        headlineContent = { Text(stringResource(R.string.social_people_profile)) },
                     )
                 }
                 Surface(
@@ -489,7 +489,14 @@ fun FriendsScreen(host: ViewerHost) {
                 ) {
                     SafeListItem(
                         leadingContent = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                        headlineContent = { Text(if (saved) "Saved to contacts" else "Save to contacts") },
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    if (saved) R.string.social_people_saved_to_contacts
+                                    else R.string.social_people_save_to_contacts,
+                                ),
+                            )
+                        },
                     )
                 }
                 Surface(
@@ -512,7 +519,7 @@ fun FriendsScreen(host: ViewerHost) {
                             )
                         },
                         headlineContent = {
-                            Text("Remove Friend", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.social_people_remove_friend), color = MaterialTheme.colorScheme.error)
                         },
                     )
                 }
@@ -537,7 +544,14 @@ fun FriendsScreen(host: ViewerHost) {
                                 tint = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                             )
                         },
-                        headlineContent = { Text(if (blocked) "Unblock" else "Block") },
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    if (blocked) R.string.social_people_unblock
+                                    else R.string.social_people_block,
+                                ),
+                            )
+                        },
                     )
                 }
             }
@@ -669,7 +683,7 @@ fun FriendsScreen(host: ViewerHost) {
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("IM")
+                                        Text(stringResource(R.string.social_people_im))
                                     }
                                     OutlinedButton(
                                         enabled = f.id != host.session.selfId,
@@ -680,7 +694,7 @@ fun FriendsScreen(host: ViewerHost) {
                                     ) {
                                         Icon(Icons.Filled.Place, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Offer TP")
+                                        Text(stringResource(R.string.social_profile_extras_offer_tp))
                                     }
                                 }
                             },
@@ -1384,7 +1398,7 @@ fun RadarScreen(host: ViewerHost) {
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                label = { Text("IM") },
+                                label = { Text(stringResource(R.string.social_people_im)) },
                                 modifier = Modifier.testTag("radar_action_im"),
                             )
                             AssistChip(

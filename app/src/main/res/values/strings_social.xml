@@ -95,6 +95,12 @@
     <string name="social_people_walk_to">Walk To</string>
     <string name="social_people_pay_l">Pay L$</string>
     <string name="social_people_profile">Profile</string>
+    <string name="social_people_request_teleport">Request Teleport</string>
+    <string name="social_people_im">IM</string>
+    <string name="social_people_saved_to_contacts">Saved to contacts</string>
+    <string name="social_people_save_to_contacts">Save to contacts</string>
+    <string name="social_people_block">Block</string>
+    <string name="social_people_unblock">Unblock</string>
     <string name="social_presence_and_logs_presence_auto_response">Presence &amp; Auto-Response</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.</string>
     <string name="social_presence_and_logs_away_auto_reply">Away auto-reply</string>

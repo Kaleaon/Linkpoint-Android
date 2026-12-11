@@ -98,6 +98,7 @@
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
+    <string name="shell_more_return_to_tab">Return to %1$s</string>
     <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
