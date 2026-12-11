@@ -34,6 +34,7 @@ check_exec_file() {
 
 check_exec_file "gradlew"
 check_exec_file ".githooks/pre-commit"
+check_exec_file ".githooks/pre-push"
 check_exec_file "tools/compile_materials.sh"
 ./tools/ci/check_pinned_actions.sh
 
@@ -80,12 +81,16 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running unit tests, compilation, AAR metadata, and Android Lint guardrails..."
-./gradlew \
+echo "[pre-commit] Running Kotlin style check, unit tests, compilation, AAR metadata, and Android Lint guardrails..."
+if ! ./gradlew \
+    spotlessCheck \
     :core:test \
     :app:testDebugUnitTest \
     :mockgrid:classes \
     :app:checkDebugAarMetadata \
     :app:checkReleaseAarMetadata \
     :app:lintDebug \
-    --build-cache
+    --build-cache; then
+    echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2
+    exit 1
+fi
