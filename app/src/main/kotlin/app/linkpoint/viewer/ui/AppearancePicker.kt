@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -295,6 +296,60 @@ fun LazyListScope.appearanceSettingsItems(
     }
 
     item(key = "section_colour_packs") {
+        AppearanceColourPackSection(
+            currentPaletteKey = currentPaletteKey,
+            selectedFamily = selectedFamily,
+            onSelectFamily = onSelectFamily,
+            onSelectPalette = onSelectPalette,
+        )
+    }
+}
+
+/**
+ * Inline (non-sheet) appearance settings panel for the Settings screen:
+ * same preview/combos/layout/colour sections as [appearanceSettingsItems],
+ * composed in a plain Column so it can sit inside a LazyColumn item.
+ */
+@Composable
+fun AppearanceSettingsPanel(
+    currentLayoutKey: String,
+    currentPaletteKey: String,
+    selectedFamily: PaletteFamily,
+    onSelectFamily: (PaletteFamily) -> Unit,
+    onSelectLayout: (String) -> Unit,
+    onSelectPalette: (String) -> Unit,
+    crtEffectsEnabled: Boolean = true,
+    onToggleCrtEffects: ((Boolean) -> Unit)? = null,
+    glassEffectsEnabled: Boolean = true,
+    onToggleGlassEffects: ((Boolean) -> Unit)? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LiveDesignPreviewCard(
+            activeLayout = LayoutPacks.byKey(currentLayoutKey),
+            activePalette = Palettes.byKey(currentPaletteKey),
+            crtEffectsEnabled = crtEffectsEnabled,
+            glassEffectsEnabled = glassEffectsEnabled,
+        )
+        FeaturedDesignCombosStrip(
+            currentLayoutKey = currentLayoutKey,
+            currentPaletteKey = currentPaletteKey,
+            onSelectCombo = { combo ->
+                onSelectLayout(combo.layoutKey)
+                onSelectPalette(combo.paletteKey)
+            },
+        )
+        AppearanceLayoutPackSection(
+            currentLayoutKey = currentLayoutKey,
+            crtEffectsEnabled = crtEffectsEnabled,
+            glassEffectsEnabled = glassEffectsEnabled,
+            onSelectLayout = onSelectLayout,
+            onToggleCrtEffects = onToggleCrtEffects,
+            onToggleGlassEffects = onToggleGlassEffects,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 4.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
         AppearanceColourPackSection(
             currentPaletteKey = currentPaletteKey,
             selectedFamily = selectedFamily,
