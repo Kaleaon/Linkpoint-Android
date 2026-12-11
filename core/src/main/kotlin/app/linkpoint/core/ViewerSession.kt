@@ -6328,9 +6328,9 @@ class ViewerSession(
         val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
             existingParams.copyOf()
         } else {
-            VisualParams.defaultParams().also { out ->
+            VisualParams.defaultParams().also { padded ->
                 if (existingParams != null && existingParams.isNotEmpty()) {
-                    existingParams.copyInto(out, endIndex = minOf(existingParams.size, out.size))
+                    existingParams.copyInto(padded, endIndex = minOf(existingParams.size, padded.size))
                 }
             }
         }
