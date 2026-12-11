@@ -275,6 +275,16 @@ enum class AvatarMotionPose {
  * Used to drive matching skeletal posture when the simulator reports active animations.
  */
 object AvatarAnimations {
+    private val STAND_IDS = setOf(
+        UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f"), // ANIM_AGENT_STAND
+        UUID.fromString("15468e00-3400-bb66-cecc-646d7c14458e"), // ANIM_AGENT_STAND_1
+        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ed3c"), // ANIM_AGENT_STAND_2
+        UUID.fromString("42b46214-4b44-79ae-deb8-0df61424ff4b"), // ANIM_AGENT_STAND_3
+        UUID.fromString("f22fed8b-a5ed-2c93-64d5-bdd8b93c889f"), // ANIM_AGENT_STAND_4
+        UUID.fromString("7a17b059-12b2-41b1-570a-186368b6aa6f"), // ANIM_AGENT_LAND
+        UUID.fromString("f4f00d6e-b9fe-9292-f4cb-0ae06ea58d57"), // ANIM_AGENT_MEDIUM_LAND
+        UUID.fromString("3da1d753-028a-5446-24f3-9c9b856d9422"), // ANIM_AGENT_STANDUP
+    )
     private val WALK_IDS = setOf(
         UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0"), // ANIM_AGENT_WALK
         UUID.fromString("f5fc7433-043d-e819-8298-f519a119b688"), // ANIM_AGENT_FEMALE_WALK
@@ -313,6 +323,28 @@ object AvatarAnimations {
         UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e"), // ANIM_AGENT_JUMP
         UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244"), // ANIM_AGENT_PRE_JUMP
     )
+
+    /**
+     * Infers simulator-authoritative flight state from built-in animation UUIDs in an
+     * `AvatarAnimation` packet, or returns `null` if no built-in flight or grounded locomotion
+     * animation is present (e.g. custom gestures or AO-only animations).
+     */
+    fun inferFlightState(activeAnimations: List<UUID>): Boolean? {
+        if (activeAnimations.isEmpty()) return null
+        val active = activeAnimations.toHashSet()
+        if (active.any { it in FLY_IDS || it in HOVER_IDS }) return true
+        if (active.any {
+                it in STAND_IDS ||
+                    it in WALK_IDS ||
+                    it in RUN_IDS ||
+                    it in SIT_IDS ||
+                    it in SIT_GROUND_IDS ||
+                    it in CROUCH_IDS ||
+                    it in FALL_IDS
+            }
+        ) return false
+        return null
+    }
 
     /** Classify the dominant posture from active simulator animations plus observed horizontal speed. */
     fun classify(activeAnimations: List<UUID>, horizontalSpeedMps: Float): AvatarMotionPose {

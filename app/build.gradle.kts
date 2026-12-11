@@ -160,5 +160,6 @@ kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
         freeCompilerArgs.add("-Xwarning-level=DEPRECATION:warning")
+        freeCompilerArgs.add("-Xreturn-value-checker=disable")
     }
 }
