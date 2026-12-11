@@ -54,6 +54,7 @@ class AndroidWebRtcVoiceEngine(
     @Volatile private var processing = VoiceProcessingSettings.DEFAULT
     private var factory: PeerConnectionFactory? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
 
     private fun ensureFactory(): PeerConnectionFactory {
@@ -68,14 +69,25 @@ class AndroidWebRtcVoiceEngine(
                 )
                 initialized = true
             }
+            val nativeApmAvailable = NativeVoiceApmBridge.isAvailable()
+            val customApm = if (nativeApmAvailable) LinkpointAudioProcessingFactory(processing) else null
+            // Official viewer runs software APM with hardware AEC/NS disabled when
+            // native AudioProcessing::Config is active; fall back to hardware +
+            // MediaConstraints when stream-webrtc-android symbols are unavailable.
             val adm = JavaAudioDeviceModule.builder(appContext)
-                .setUseHardwareAcousticEchoCanceler(processing.echoCancellation)
-                .setUseHardwareNoiseSuppressor(processing.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE)
+                .setUseHardwareAcousticEchoCanceler(!nativeApmAvailable && processing.echoCancellation)
+                .setUseHardwareNoiseSuppressor(
+                    !nativeApmAvailable && processing.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE,
+                )
                 .createAudioDeviceModule()
             audioDeviceModule = adm
-            val f = PeerConnectionFactory.builder()
+            apmFactory = customApm
+            val builder = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(adm)
-                .createPeerConnectionFactory()
+            if (customApm != null) {
+                builder.setAudioProcessingFactory(customApm)
+            }
+            val f = builder.createPeerConnectionFactory()
             factory = f
             return f
         }
@@ -83,8 +95,11 @@ class AndroidWebRtcVoiceEngine(
 
     override fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
         processing = settings
-        for (peer in activePeers) {
-            peer.updateVoiceProcessing(settings)
+        val appliedNatively = apmFactory?.applySettings(settings) == true
+        if (!appliedNatively) {
+            for (peer in activePeers) {
+                peer.updateVoiceProcessing(settings)
+            }
         }
     }
 
@@ -105,6 +120,8 @@ class AndroidWebRtcVoiceEngine(
 
     fun release() {
         synchronized(this) {
+            apmFactory?.release()
+            apmFactory = null
             factory?.dispose()
             factory = null
             audioDeviceModule?.release()
@@ -210,24 +227,30 @@ private class AndroidPeerConnection(
         return AndroidDataChannel(nativeDc).also { dataChannel = it }
     }
 
-    override fun addMicrophoneTrack() {
+    override fun addMicrophoneTrack(): Boolean {
         val hasMicPerm = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
         if (!hasMicPerm) {
             // Listen-only: still negotiate audio receive without capturing mic.
-            return
+            return false
         }
         synchronized(trackLock) {
-            if (closed.get()) return
+            if (closed.get()) return false
             val src = factory.createAudioSource(buildAudioConstraints(processingProvider()))
             val track = factory.createAudioTrack("ARDAMSa0", src)
             track.setEnabled(microphoneEnabled)
             val sender = pc.addTrack(track, listOf("ARDAMS"))
+            if (sender == null) {
+                try { track.setEnabled(false); track.dispose() } catch (_: Exception) {}
+                try { src.dispose() } catch (_: Exception) {}
+                return false
+            }
             audioSource = src
             audioTrack = track
             audioSender = sender
+            return true
         }
     }
 

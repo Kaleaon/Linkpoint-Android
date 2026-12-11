@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true  # superseded main-push runs too: merge bursts queued 90+ PR runs ahead of main and main verdicts sat pending for tens of minutes
 
 jobs:
   core-and-mockgrid:
