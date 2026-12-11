@@ -6,7 +6,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -363,7 +365,7 @@ class VoiceController(
                 }
             }
         }
-        mirrorJobs += scope.launch {
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.events.collect { event ->
                 if (event is VoiceEvent.SelfModeratorMuted && event.muted) {
                     _microphoneMuted.value = true
@@ -431,7 +433,11 @@ class VoiceController(
             pendingParcelForRejoin = null
             pendingMultiagentForRejoin = null
         }
-        iceRetryJob?.cancel()
+        val currentJob = currentCoroutineContext()[Job]
+        val retryJob = iceRetryJob
+        if (retryJob != null && retryJob !== currentJob) {
+            retryJob.cancel()
+        }
         iceRetryJob = null
         val s = session
         session = null
