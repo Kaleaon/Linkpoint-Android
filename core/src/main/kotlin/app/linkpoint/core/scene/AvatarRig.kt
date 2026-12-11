@@ -490,12 +490,20 @@ object AvatarRig {
         jointPosOverrides: Map<String, Vec3> = emptyMap(),
         poserOverrides: Map<String, Quat> = emptyMap(),
     ): AvatarPose {
-        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
-        val hScale = clampedH / REST_HEIGHT
+        val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val visualParamsDriveHeight = shapeMorph?.hasVisualParams == true
+        val morphHeightScale = if (visualParamsDriveHeight) {
+            1f
+        } else {
+            shapeMorph?.heightScale?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        }
+        val clampedH = (baseH * morphHeightScale).coerceIn(0.6f, 4.0f)
+        val hScale = clampedH / REST_HEIGHT
         val fallbackZScale = if (visualParamsDriveHeight) 1f else hScale
-        val extraHover = shapeMorph?.extraHoverZ ?: 0f
-        val clampedHover = if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f
+        val resolvedHover = when {
+            hoverZ.isFinite() && kotlin.math.abs(hoverZ) > 1e-4f -> hoverZ
+            else -> shapeMorph?.extraHoverZ?.takeIf { it.isFinite() } ?: 0f
+        }.coerceIn(-2f, 2f)
 
         // Propagate morph scales topologically (parent before child).
         // Standard/Bento joints inherit parent worldScale; fitted-mesh collision volumes keep
@@ -574,7 +582,7 @@ object AvatarRig {
         }
         val effectiveSoleToPelvis = (avgLegZ + SOLE_THICKNESS * soleThicknessScale).coerceAtLeast(0.2f)
         val legHeightScale = effectiveSoleToPelvis / SOLE_TO_PELVIS
-        val pelvisBaseZ = -0.5f * clampedH + effectiveSoleToPelvis + clampedHover + extraHover
+        val pelvisBaseZ = -0.5f * clampedH + effectiveSoleToPelvis + resolvedHover
 
         val localRot = HashMap(proceduralLocalRotations(motion, phaseSeconds))
         val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, legHeightScale)

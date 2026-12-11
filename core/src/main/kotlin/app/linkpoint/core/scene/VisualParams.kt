@@ -16,6 +16,8 @@ data class AvatarShapeMorph(
     val jointOffsets: Map<String, Vec3> = emptyMap(),
     /** Extra vertical hover offset from the Hover visual param (meters). */
     val extraHoverZ: Float = 0f,
+    /** Overall height scale multiplier from the Height visual param (default 1.0). */
+    val heightScale: Float = 1f,
     /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
     val hasVisualParams: Boolean = false,
 ) {
@@ -31,7 +33,7 @@ data class AvatarShapeMorph(
 /** User-editable shape slider definition for the Appearance studio UI. */
 data class ShapeSliderSpec(
     val id: Int,
-    /** Index inside the standard 218-byte `AvatarAppearance.visualParams` payload. */
+    /** Index inside the standard 253-byte `AvatarAppearance.visualParams` payload. */
     val paramIndex: Int,
     val label: String,
     val category: String,
@@ -43,30 +45,30 @@ data class ShapeSliderSpec(
  * skeletal bone length/offset deltas and fitted-mesh collision-volume scales.
  *
  * Indices follow the official Second Life `avatar_lad.xml` appearance-packet visual param
- * ordering (218 synced wearable params).
+ * ordering (253 synced wearable params).
  */
 object VisualParams {
-    const val STANDARD_PARAM_COUNT = 218
+    const val STANDARD_PARAM_COUNT = 253
 
     // Key synced visual-param byte indices in AvatarAppearance (avatar_lad.xml order).
-    const val IDX_HEIGHT = 33
-    const val IDX_BODY_THICKNESS = 34
-    const val IDX_BODY_FAT = 35
-    const val IDX_SHOULDER_WIDTH = 36
-    const val IDX_HIP_WIDTH = 37
-    const val IDX_TORSO_LENGTH = 38
-    const val IDX_LEG_LENGTH = 39
-    const val IDX_ARM_LENGTH = 40
-    const val IDX_HEAD_SIZE = 41
-    const val IDX_NECK_LENGTH = 42
-    const val IDX_NECK_THICKNESS = 43
-    const val IDX_BREAST_SIZE = 44
-    const val IDX_BELLY_SIZE = 45
-    const val IDX_BUTT_SIZE = 46
-    const val IDX_HAND_SIZE = 47
-    const val IDX_FOOT_SIZE = 48
-    const val IDX_WAIST_HEIGHT = 49
-    const val IDX_HOVER = 50
+    const val IDX_HEIGHT = 25
+    const val IDX_BODY_THICKNESS = 26
+    const val IDX_BODY_FAT = 101
+    const val IDX_SHOULDER_WIDTH = 28
+    const val IDX_HIP_WIDTH = 29
+    const val IDX_TORSO_LENGTH = 30
+    const val IDX_LEG_LENGTH = 125
+    const val IDX_ARM_LENGTH = 126
+    const val IDX_HEAD_SIZE = 120
+    const val IDX_NECK_LENGTH = 148
+    const val IDX_NECK_THICKNESS = 121
+    const val IDX_BREAST_SIZE = 35
+    const val IDX_BELLY_SIZE = 60
+    const val IDX_BUTT_SIZE = 165
+    const val IDX_HAND_SIZE = 117
+    const val IDX_FOOT_SIZE = 85
+    const val IDX_WAIST_HEIGHT = 179
+    const val IDX_HOVER = 252
 
     /** Curated slider specs exposed in the Appearance Shape editor. */
     val EDITABLE_SLIDERS: List<ShapeSliderSpec> = listOf(
@@ -89,7 +91,7 @@ object VisualParams {
         ShapeSliderSpec(50, IDX_HOVER, "Hover Height", "Body", 0.50f),
     )
 
-    /** Build a neutral 218-byte visual-param array with default slider values. */
+    /** Build a neutral 253-byte visual-param array with default slider values. */
     fun defaultParams(): ByteArray = ByteArray(STANDARD_PARAM_COUNT) { 128.toByte() }.also { out ->
         for (s in EDITABLE_SLIDERS) {
             out[s.paramIndex] = (s.defaultNormalized * 255f).toInt().coerceIn(0, 255).toByte()
@@ -107,6 +109,11 @@ object VisualParams {
         }
 
         val height = signed(IDX_HEIGHT)
+        val heightScale = if (kotlin.math.abs(height) < 0.005f) {
+            1f
+        } else {
+            (1f + height * 0.25f).coerceIn(0.75f, 1.25f)
+        }
         val thickness = signed(IDX_BODY_THICKNESS, 0.45f)
         val fat = signed(IDX_BODY_FAT, 0.25f)
         val shoulders = signed(IDX_SHOULDER_WIDTH)
@@ -233,7 +240,8 @@ object VisualParams {
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
-            extraHoverZ = hover * 0.25f,
+            extraHoverZ = if (kotlin.math.abs(hover) < 0.005f) 0f else (hover * 2.0f).coerceIn(-2.0f, 2.0f),
+            heightScale = heightScale,
             hasVisualParams = true,
         )
     }
