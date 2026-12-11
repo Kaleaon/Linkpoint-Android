@@ -3458,17 +3458,17 @@ class ViewerSession(
     private fun isProtectedSystemFolder(id: UUID, inv: InventoryState = _inventory.value): Boolean =
         id == UUID(0, 0) || inv.isProtectedFolder(id)
 
-    suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID {
+    suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
         val fallbackId = UUID.randomUUID()
         val returnedIdStr = buildInventoryRepository(pendingFolderId = fallbackId)
-            .createFolder(parentId.toString(), clean, folderType = -1)
+            .createFolder(parentId.toString(), clean, folderType = folderType)
         val newId = UUID.fromString(returnedIdStr)
         require(newId != parentId) { "Inventory service returned the parent as the new folder ID." }
         _inventory.update { st ->
             st.copy(
-                folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, -1, 0)),
+                folders = st.folders + (newId to InventoryFolder(newId, parentId, clean, folderType, 0)),
                 items = st.items + (newId to st.items[newId].orEmpty()),
                 loaded = st.loaded + newId,
             )
@@ -3883,7 +3883,13 @@ class ViewerSession(
         var created: InventoryItem? = null
         repeat(4) { attempt ->
             delay(if (attempt == 0) 450L else 600L)
-            runCatching { fetchInventoryFolder(folderId) }.getOrNull()
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort refresh while polling for newly created notecard.
+            }
             val candidates = _inventory.value.items[folderId].orEmpty()
                 .filter { it.assetType == 7 && it.id !in beforeIds }
             created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
@@ -4608,15 +4614,18 @@ class ViewerSession(
         circuit!!.send(Messages.agentWearablesRequest(agentId, sessionId))
     }
 
-    /** Push current visual parameters to the simulator (`AgentSetAppearance`, Low 84). */
+    /** Push current visual parameters to the simulator (`AgentSetAppearance`, Low 84) on non-SSA grids. */
     fun syncAppearanceToGrid() {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) return
-        val existingParams = scene.avatarAppearance(selfId)?.visualParams
+        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) return
+        val appearance = scene.avatarAppearance(selfId)
+        val existingParams = appearance?.visualParams
         val params = if (existingParams != null && existingParams.isNotEmpty()) {
             existingParams
         } else {
             VisualParams.defaultParams()
         }
+        val cachedTextureEntry = appearance?.textureEntryBytes ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
         circuit?.send(
             Messages.agentSetAppearance(
@@ -4624,16 +4633,93 @@ class ViewerSession(
                 sessionId = sessionId,
                 serialNum = serial,
                 visualParams = params,
+                textureEntry = cachedTextureEntry,
             ),
         )
     }
 
     private fun transmitWornWearables(wearablesMap: Map<WearableType, WornWearable>) {
         val c = circuit ?: return
-        val list = wearablesMap.values.sortedBy { it.wearableType.code }
-        val serial = wearableSerial.getAndIncrement()
-        c.send(Messages.agentWearablesUpdate(agentId, sessionId, serial, list))
-        c.send(Messages.agentIsNowWearing(agentId, sessionId, list.map { it.itemId to it.wearableType.code }))
+        val worn = wearablesMap.values.map { it.itemId to it.wearableType.code }
+        c.send(Messages.agentIsNowWearing(agentId, sessionId, worn, includeAllSlots = true))
+    }
+
+    private fun applyUpdatedFolderVersions(versions: Map<String, Int>) {
+        if (versions.isEmpty()) return
+        val parsed = HashMap<UUID, Int>(versions.size)
+        for ((idStr, ver) in versions) {
+            val uuid = runCatching { UUID.fromString(idStr) }.getOrNull() ?: continue
+            parsed[uuid] = ver
+        }
+        if (parsed.isEmpty()) return
+        _inventory.update { st ->
+            var changed = false
+            val updatedFolders = HashMap(st.folders)
+            for ((fid, ver) in parsed) {
+                val existing = updatedFolders[fid] ?: continue
+                if (existing.version != ver) {
+                    updatedFolders[fid] = existing.copy(version = ver)
+                    changed = true
+                }
+            }
+            if (changed) st.copy(folders = updatedFolders) else st
+        }
+    }
+
+    private fun isServerSideBakeSuccess(response: HttpResponse): Boolean {
+        if (!response.ok) return false
+        if (response.body.isEmpty()) return true
+        val map = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull() ?: return true
+        val success = map["success"] as? Boolean
+        if (success != null) return success
+        val error = map["error"]?.toString()
+        if (!error.isNullOrBlank()) return false
+        return true
+    }
+
+    /**
+     * Request a Server-Side Appearance bake via `UpdateAvatarAppearance` with the current COF version,
+     * serialized under [cofSyncMutex]. Retries once after refreshing COF via `FetchInventoryDescendents2`
+     * if the simulator rejects a stale `cof_version` or the request fails.
+     */
+    internal suspend fun requestServerSideBake(): Boolean =
+        cofSyncMutex.withLock { requestServerSideBakeLocked() }
+
+    private suspend fun requestServerSideBakeLocked(): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        val cap = _capabilities.value["UpdateAvatarAppearance"] ?: return false
+        val cofId = currentOutfitFolderId() ?: return false
+
+        suspend fun postBake(cofVersion: Int): Boolean {
+            val payload = Llsd.toXml(mapOf("cof_version" to cofVersion)).toByteArray()
+            val response = try {
+                http.post(
+                    cap,
+                    payload,
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return false
+            }
+            return isServerSideBakeSuccess(response)
+        }
+
+        val initialVersion = _inventory.value.folders[cofId]?.version ?: 0
+        if (postBake(initialVersion)) return true
+
+        try {
+            fetchInventoryFolder(cofId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Fall through to retry once with the best known version.
+        }
+        val refreshedVersion = _inventory.value.folders[cofId]?.version ?: initialVersion
+        return postBake(refreshedVersion)
     }
 
     private suspend fun createInventoryLink(
@@ -4645,8 +4731,8 @@ class ViewerSession(
         description: String = "",
     ): UUID {
         val repo = buildInventoryRepository()
-        val returned = runCatching {
-            repo.createLink(
+        val result = runCatching {
+            repo.createLinkWithVersions(
                 folderId = folderId.toString(),
                 targetId = targetId.toString(),
                 assetType = assetType,
@@ -4655,13 +4741,23 @@ class ViewerSession(
                 description = description,
             )
         }.getOrNull()
-        return returned?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
+        if (result != null) {
+            applyUpdatedFolderVersions(result.updatedCategoryVersions)
+        }
+        return result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
     }
 
-    private suspend fun removeCofLinkItems(cofId: UUID, linkItemIds: List<UUID>) {
+    private suspend fun removeCofLinkItems(
+        cofId: UUID,
+        linkItemIds: List<UUID>,
+        requestBake: Boolean = true,
+    ) {
         if (linkItemIds.isEmpty()) return
         cofSyncMutex.withLock {
             removeCofLinkItemsLocked(cofId, linkItemIds)
+            if (requestBake) {
+                requestServerSideBakeLocked()
+            }
         }
     }
 
@@ -4669,7 +4765,10 @@ class ViewerSession(
         if (linkItemIds.isEmpty()) return
         val repo = buildInventoryRepository()
         for (linkId in linkItemIds) {
-            runCatching { repo.deleteItem(linkId.toString()) }.getOrNull()
+            val result = runCatching { repo.deleteItemWithVersions(linkId.toString()) }.getOrNull()
+            if (result != null) {
+                applyUpdatedFolderVersions(result.updatedCategoryVersions)
+            }
         }
         val removeSet = linkItemIds.toSet()
         _inventory.update { st ->
@@ -4682,6 +4781,7 @@ class ViewerSession(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
+        requestBake: Boolean = true,
     ) = cofSyncMutex.withLock {
         val cofId = currentOutfitFolderId() ?: return@withLock
         val inv = _inventory.value
@@ -4746,6 +4846,9 @@ class ViewerSession(
                 val cur = st.items[cofId].orEmpty()
                 st.copy(items = st.items + (cofId to (cur + addedEntries)))
             }
+        }
+        if (requestBake) {
+            requestServerSideBakeLocked()
         }
     }
 
@@ -4822,6 +4925,7 @@ class ViewerSession(
                             .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
                             .map { it.id }
                         removeCofLinkItemsLocked(cofId, staleLinks)
+                        requestServerSideBakeLocked()
                     }
                 }.getOrNull()
             }
@@ -4907,7 +5011,13 @@ class ViewerSession(
         }
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
+            try {
+                fetchInventoryFolder(cofId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort COF sync before equipping outfit.
+            }
         }
 
         val inv = _inventory.value
@@ -4954,7 +5064,7 @@ class ViewerSession(
                         }
                     }
                 }
-                removeCofLinkItems(cofId, staleLinkIds)
+                removeCofLinkItems(cofId, staleLinkIds, requestBake = false)
             }
         } else {
             updatedWearables.putAll(_wornWearables.value)
@@ -5008,9 +5118,23 @@ class ViewerSession(
 
     @Volatile private var localHoverHeightOverride: Float? = null
 
-    /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84). */
+    /** Push current visual shape parameters to the simulator (`AgentSetAppearance`, Low 84) on non-SSA grids. */
     fun syncAvatarAppearance(visualParams: ByteArray) {
         requireConnected()
+        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) {
+            scope.launch {
+                try {
+                    requestServerSideBake()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort SSA rebake.
+                }
+            }
+            system("Synced body shape appearance to grid")
+            return
+        }
+        val cachedTextureEntry = scene.avatarAppearance(selfId)?.textureEntryBytes ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
         circuit!!.send(
             Messages.agentSetAppearance(
@@ -5018,6 +5142,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 serialNum = serial,
                 visualParams = visualParams,
+                textureEntry = cachedTextureEntry,
             ),
         )
         system("Synced body shape appearance to grid")
@@ -5037,11 +5162,16 @@ class ViewerSession(
         val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
             existingParams.copyOf()
         } else {
-            VisualParams.defaultParams()
+            VisualParams.defaultParams().also { out ->
+                if (existingParams != null && existingParams.isNotEmpty()) {
+                    existingParams.copyInto(out, endIndex = minOf(existingParams.size, out.size))
+                }
+            }
         }
-        // Map [-0.50m, +0.50m] linearly onto [0, 255] with 0.00m -> 128.
-        val normalized = ((clamped + 0.5f)).coerceIn(0f, 1f)
+        // Map [-2.00m, +2.00m] (avatar_lad.xml param 11001) linearly onto [0, 255] with 0.00m -> 128.
+        val normalized = ((clamped + 2.0f) / 4.0f).coerceIn(0f, 1f)
         params[VisualParams.IDX_HOVER] = kotlin.math.round(normalized * 255f).toInt().coerceIn(0, 255).toByte()
+        val cachedTextureEntry = scene.avatarAppearance(myId)?.textureEntryBytes ?: ByteArray(0)
         val serial = appearanceSerial.getAndIncrement()
         circuit?.send(
             Messages.agentSetAppearance(
@@ -5049,6 +5179,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 serialNum = serial,
                 visualParams = params,
+                textureEntry = cachedTextureEntry,
             ),
         )
     }
@@ -6028,20 +6159,23 @@ class ViewerSession(
         _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
 
     /**
-     * Two-step SL inventory asset upload via the region's `NewFileAgentInventory` capability:
-     * (1) POST LLSD metadata to obtain an `uploader` URL; (2) POST raw asset bytes.
+     * Step 1 of Second Life's `NewFileAgentInventory` capability: POST asset metadata (and
+     * `asset_resources` for meshes) to obtain a server-quoted `upload_price`, Land Impact weights,
+     * and one-time `uploader` URL without transmitting step 2 bytes or deducting L$.
      */
-    private suspend fun uploadNewFileAgentInventory(
+    suspend fun requestAssetUploadQuote(
         assetType: String,
         inventoryType: String,
+        assetTypeCode: Int,
+        invTypeCode: Int,
         typeDefaultFolder: Int,
         name: String,
-        payload: ByteArray,
         description: String = "Uploaded from Linkpoint",
-        expectedCost: Int = 10,
+        expectedCost: Int? = null,
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
+        assetResources: Map<String, Any?>? = null,
+    ): AssetUploadQuote {
         requireConnected()
         val cap = _capabilities.value["NewFileAgentInventory"]
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
@@ -6049,37 +6183,258 @@ class ViewerSession(
             ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
             ?: UUID(0, 0)
-        val reqBody = Llsd.toXml(
-            mapOf(
-                "asset_type" to assetType,
-                "inventory_type" to inventoryType,
-                "folder_id" to targetFolder,
-                "name" to name.take(63),
-                "description" to description.take(127),
-                "everyone_mask" to 0,
-                "group_mask" to 0,
-                "next_owner_mask" to nextOwnerMask,
-                "expected_upload_cost" to expectedCost,
-            ),
+        val cleanName = name.take(63)
+        val cleanDesc = description.take(127)
+        val reqMap = linkedMapOf<String, Any?>(
+            "asset_type" to assetType,
+            "inventory_type" to inventoryType,
+            "folder_id" to targetFolder,
+            "name" to cleanName,
+            "description" to cleanDesc,
+            "everyone_mask" to 0,
+            "group_mask" to 0,
+            "next_owner_mask" to nextOwnerMask,
         )
+        if (expectedCost != null) {
+            reqMap["expected_upload_cost"] = expectedCost
+        }
+        if (assetResources != null) {
+            reqMap["asset_resources"] = assetResources
+        }
+        val reqBody = Llsd.toXml(reqMap)
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
-        if (!step1.ok) throw java.io.IOException("Upload request failed (HTTP ${step1.status})")
+        if (!step1.ok) throw java.io.IOException("Upload quote request failed (HTTP ${step1.status})")
         val m1 = Llsd.parseXml(step1.body).asLlsdMap()
-            ?: throw java.io.IOException("Malformed upload response")
+            ?: throw java.io.IOException("Malformed upload quote response")
         val state = m1["state"]?.toString().orEmpty()
         val uploader = m1["uploader"]?.toString()
         if (state != "upload" || uploader.isNullOrBlank()) {
             val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: state.ifBlank { "Upload denied" }
             throw java.io.IOException(err)
         }
-        val step2 = http.post(uploader, payload, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
-        if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-        return (m2?.get("new_asset") as? UUID) ?: (m2?.get("new_inventory_item") as? UUID) ?: UUID(0, 0)
+        val quotedPrice = (m1["upload_price"] as? Number)?.toInt()
+            ?: (m1["expected_upload_cost"] as? Number)?.toInt()
+            ?: (expectedCost ?: 0)
+        val resourceCost = (m1["resource_cost"] as? Number)?.toDouble()
+        val downloadCost = (m1["mesh_streaming_cost"] as? Number)?.toDouble()
+            ?: (m1["download_cost"] as? Number)?.toDouble()
+            ?: resourceCost
+        val physicsCost = (m1["physics_cost"] as? Number)?.toDouble()
+        val serverCost = (m1["simulation_cost"] as? Number)?.toDouble()
+            ?: (m1["server_cost"] as? Number)?.toDouble()
+
+        return AssetUploadQuote(
+            assetType = assetType,
+            inventoryType = inventoryType,
+            assetTypeCode = assetTypeCode,
+            invTypeCode = invTypeCode,
+            folderId = targetFolder,
+            name = cleanName,
+            description = cleanDesc,
+            nextOwnerMask = nextOwnerMask,
+            uploaderUrl = uploader,
+            uploadPrice = quotedPrice.coerceAtLeast(0),
+            state = state,
+            resourceCost = resourceCost,
+            downloadCost = downloadCost,
+            physicsCost = physicsCost,
+            serverCost = serverCost,
+        )
     }
 
     /**
+     * Step 2 of `NewFileAgentInventory`: transmit encoded [payload] bytes to [quote.uploaderUrl],
+     * immediately insert `new_inventory_item` into [_inventory], and call [refreshBalance] so
+     * the resident's L$ balance reflects any fee charged.
+     */
+    suspend fun confirmAssetUpload(
+        quote: AssetUploadQuote,
+        payload: ByteArray,
+    ): AssetUploadResult {
+        requireConnected()
+        require(payload.isNotEmpty()) { "Encoded asset payload is empty" }
+        val step2 = http.post(
+            quote.uploaderUrl,
+            payload,
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            60_000,
+        )
+        if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
+        val state = m2["state"]?.toString()
+        if (state != null && state != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()
+                ?: m2["message"]?.toString()
+                ?: "Asset upload failed ($state)"
+            throw java.io.IOException(err)
+        }
+        val newAssetId = (m2["new_asset"] as? UUID) ?: (m2["new_inventory_item"] as? UUID) ?: UUID(0, 0)
+        val newItemId = (m2["new_inventory_item"] as? UUID) ?: newAssetId
+
+        if (newItemId != UUID(0, 0)) {
+            val createdItem = InventoryItem(
+                id = newItemId,
+                parentId = quote.folderId,
+                name = quote.name,
+                assetType = quote.assetTypeCode,
+                invType = quote.invTypeCode,
+                description = quote.description,
+                assetId = newAssetId.takeUnless { it == UUID(0, 0) },
+            )
+            _inventory.update { st ->
+                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == newItemId }
+                st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
+            }
+        }
+        runCatching { refreshBalance() }
+        system("Uploaded ${quote.assetType} \"${quote.name}\"")
+        return AssetUploadResult(
+            assetId = newAssetId,
+            inventoryItemId = newItemId,
+            folderId = quote.folderId,
+            uploadPrice = quote.uploadPrice,
+        )
+    }
+
+    /** Request a server fee quote for a JPEG2000 (`.j2c`) texture upload. */
+    suspend fun requestTextureUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "texture",
+        inventoryType = "texture",
+        assetTypeCode = 0,
+        invTypeCode = 0,
+        typeDefaultFolder = 0,
+        name = name,
+        description = description,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /**
+     * Request a server fee quote and Land Impact calculation for a multi-LOD 3D mesh upload.
+     * Sends `inventory_type = "object"`, Objects folder (`6`), and `asset_resources` per
+     * Official Viewer `llmeshrepository.cpp`.
+     */
+    suspend fun requestMeshUploadQuote(
+        name: String,
+        assetResources: Map<String, Any?>,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "mesh",
+        inventoryType = "object",
+        assetTypeCode = 6,
+        invTypeCode = 6,
+        typeDefaultFolder = 6,
+        name = name,
+        description = description,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+        assetResources = assetResources,
+    )
+
+    /** Request a server fee quote for an Ogg Vorbis sound upload. */
+    suspend fun requestSoundUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "sound",
+        inventoryType = "sound",
+        assetTypeCode = 1,
+        invTypeCode = 1,
+        typeDefaultFolder = 1,
+        name = name,
+        description = description,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /** Request a server fee quote for a binary `.anim` animation upload. */
+    suspend fun requestAnimationUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "animation",
+        inventoryType = "animation",
+        assetTypeCode = 20,
+        invTypeCode = 19,
+        typeDefaultFolder = 20,
+        name = name,
+        description = description,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /** Request a server fee quote for a glTF 2.0 PBR material (`AT_MATERIAL = 57`) upload. */
+    suspend fun requestMaterialUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "material",
+        inventoryType = "material",
+        assetTypeCode = 57,
+        invTypeCode = 26,
+        typeDefaultFolder = 57,
+        name = name,
+        description = description,
+        expectedCost = 0,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /** Request a server fee quote for a plain-text notecard (`typeDefault = 7`) upload. */
+    suspend fun requestNotecardUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "notecard",
+        inventoryType = "notecard",
+        assetTypeCode = 7,
+        invTypeCode = 7,
+        typeDefaultFolder = 7,
+        name = name,
+        description = description,
+        expectedCost = 0,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /** Request a server fee quote for an LSL script (`typeDefault = 10`) upload. */
+    suspend fun requestScriptUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote = requestAssetUploadQuote(
+        assetType = "lsltext",
+        inventoryType = "script",
+        assetTypeCode = 10,
+        invTypeCode = 10,
+        typeDefaultFolder = 10,
+        name = name,
+        description = description,
+        expectedCost = 0,
+        targetFolderId = targetFolderId,
+        nextOwnerMask = nextOwnerMask,
+    )
+
+    /**
      * Upload a texture asset via the region's `NewFileAgentInventory` capability.
+     * Interactive UI flows should prefer [requestTextureUploadQuote] + [confirmAssetUpload].
      */
     suspend fun uploadTexture(
         name: String,
@@ -6088,45 +6443,42 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "texture",
-            inventoryType = "texture",
-            typeDefaultFolder = 0,
-            name = name,
-            payload = imageBytes,
-            description = description,
-            expectedCost = 10,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        system("Uploaded texture \"$name\"")
-        return newAsset
+        val quote = requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, imageBytes).assetId
     }
 
-    /** Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`. */
+    /**
+     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`.
+     * Interactive UI flows should prefer [requestMeshUploadQuote] + [confirmAssetUpload].
+     */
     suspend fun uploadMeshModel(
         name: String,
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        assetResources: Map<String, Any?>? = null,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "mesh",
-            inventoryType = "mesh",
-            typeDefaultFolder = 49,
-            name = name,
-            payload = llMeshBytes,
-            description = description,
-            expectedCost = 10,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
+        val resources = assetResources ?: linkedMapOf(
+            "metric" to "MUT_Unspecified",
+            "mesh_list" to listOf(llMeshBytes),
+            "texture_list" to emptyList<ByteArray>(),
+            "instance_list" to listOf(
+                linkedMapOf(
+                    "mesh" to 0,
+                    "mesh_name" to name.take(63),
+                    "position" to listOf(0.0, 0.0, 0.0),
+                    "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
+                    "scale" to listOf(1.0, 1.0, 1.0),
+                    "physics_shape_type" to 2,
+                ),
+            ),
         )
-        system("Uploaded 3D mesh \"$name\"")
-        return newAsset
+        val quote = requestMeshUploadQuote(name, resources, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, llMeshBytes).assetId
     }
 
-    /** Upload a WAV/OGG sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
+    /** Upload an Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
     suspend fun uploadSoundAsset(
         name: String,
         wavBytes: ByteArray,
@@ -6134,22 +6486,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "sound",
-            inventoryType = "sound",
-            typeDefaultFolder = 1,
-            name = name,
-            payload = wavBytes,
-            description = description,
-            expectedCost = 10,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        system("Uploaded sound \"$name\"")
-        return newAsset
+        val quote = requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, wavBytes).assetId
     }
 
-    /** Upload a BVH/anim animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
+    /** Upload a binary `.anim` animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
     suspend fun uploadAnimationAsset(
         name: String,
         animBytes: ByteArray,
@@ -6157,19 +6498,8 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "animation",
-            inventoryType = "animation",
-            typeDefaultFolder = 20,
-            name = name,
-            payload = animBytes,
-            description = description,
-            expectedCost = 10,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        system("Uploaded animation \"$name\"")
-        return newAsset
+        val quote = requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, animBytes).assetId
     }
 
     /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
@@ -6180,19 +6510,8 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "material",
-            inventoryType = "material",
-            typeDefaultFolder = 57,
-            name = name,
-            payload = gltfMaterialBytes,
-            description = description,
-            expectedCost = 0,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        system("Uploaded PBR material \"$name\"")
-        return newAsset
+        val quote = requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, gltfMaterialBytes).assetId
     }
 
     /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
@@ -6203,19 +6522,8 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "notecard",
-            inventoryType = "notecard",
-            typeDefaultFolder = 7,
-            name = name,
-            payload = notecardBytes,
-            description = description,
-            expectedCost = 0,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        system("Uploaded notecard \"$name\"")
-        return newAsset
+        val quote = requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, notecardBytes).assetId
     }
 
     /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
@@ -6226,34 +6534,23 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
     ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
-            assetType = "lsltext",
-            inventoryType = "script",
-            typeDefaultFolder = 10,
-            name = name,
-            payload = scriptBytes,
-            description = description,
-            expectedCost = 0,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
-        system("Uploaded LSL script \"$name\"")
-        return newAsset
+        val quote = requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(quote, scriptBytes).assetId
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
     suspend fun saveSettingsAsset(name: String, settingsXml: String): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+        val quote = requestAssetUploadQuote(
             assetType = "settings",
             inventoryType = "settings",
+            assetTypeCode = 56,
+            invTypeCode = 25,
             typeDefaultFolder = 56,
             name = name,
-            payload = settingsXml.toByteArray(Charsets.UTF_8),
             description = "EEP Environment Settings",
             expectedCost = 0,
         )
-        system("Saved EEP settings \"$name\" to inventory")
-        return newAsset
+        return confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8)).assetId
     }
 
     /**
@@ -6526,15 +6823,38 @@ class ViewerSession(
         requireConnected()
         val c = circuit!!
         c.send(Messages.agentWearablesRequest(agentId, sessionId))
-        val curParams = scene.avatarAppearance(selfId)?.visualParams ?: ByteArray(0)
-        val serial = appearanceSerial.getAndIncrement()
-        c.send(Messages.agentSetAppearance(agentId, sessionId, serialNum = serial, visualParams = curParams))
+        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) {
+            scope.launch {
+                try {
+                    requestServerSideBake()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort SSA rebake.
+                }
+            }
+        } else {
+            val appearance = scene.avatarAppearance(selfId)
+            val curParams = appearance?.visualParams ?: ByteArray(0)
+            val cachedTextureEntry = appearance?.textureEntryBytes ?: ByteArray(0)
+            val serial = appearanceSerial.getAndIncrement()
+            c.send(
+                Messages.agentSetAppearance(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    serialNum = serial,
+                    visualParams = curParams,
+                    textureEntry = cachedTextureEntry,
+                ),
+            )
+        }
         system("Requested Bakes on Mesh & wearable rebake")
     }
 
     /**
      * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
-     * outfit folder under My Outfits (`typeDefault == 48`) using inventory links (`LinkInventoryItem`).
+     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using inventory links
+     * via [InventoryRepository.createLink] (AISv3 with UDP fallback) and update the COF base-outfit link.
      */
     suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
         requireConnected()
@@ -6542,12 +6862,17 @@ class ViewerSession(
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
         val cofId = currentOutfitFolderId()
         if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
+            try {
+                fetchInventoryFolder(cofId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort COF sync before saving outfit.
+            }
         }
-        val newFolderId = createInventoryFolderAsync(parentId, cleanName)
+        val newFolderId = createInventoryFolderAsync(parentId, cleanName, folderType = 47)
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
-        val c = circuit!!
         val linkedTargetIds = HashSet<UUID>()
         var sentCount = 0
         for (item in wornItems) {
@@ -6557,17 +6882,13 @@ class ViewerSession(
             if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = targetId,
-                    assetType = AT_LINK,
-                    invType = linkInvType,
-                    name = resolved.name.ifBlank { item.name },
-                    description = resolved.description,
-                ),
+            createInventoryLink(
+                folderId = newFolderId,
+                targetId = targetId,
+                assetType = AT_LINK,
+                invType = linkInvType,
+                name = resolved.name.ifBlank { item.name },
+                description = resolved.description,
             )
             sentCount++
         }
@@ -6575,38 +6896,22 @@ class ViewerSession(
             if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
             val resolved = inv.findItem(worn.itemId)
             val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = worn.itemId,
-                    assetType = AT_LINK,
-                    invType = 18,
-                    name = label,
-                    description = resolved?.description ?: "",
-                ),
+            createInventoryLink(
+                folderId = newFolderId,
+                targetId = worn.itemId,
+                assetType = AT_LINK,
+                invType = 18,
+                name = label,
+                description = resolved?.description ?: "",
             )
             sentCount++
-        }
-        for (worn in _wornWearables.value.values) {
-            if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
-            c.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = newFolderId,
-                    oldItemId = worn.itemId,
-                    assetType = 24, // AT_LINK
-                    invType = 18,
-                    name = worn.name.ifBlank { worn.wearableType.label },
-                    description = "",
-                ),
-            )
         }
         _inventory.update { st ->
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
         }
+        val savedFolder = _inventory.value.folders[newFolderId]
+            ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
+        syncCofAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         system("Saved outfit \"$cleanName\" ($sentCount linked items)")
         return newFolderId
     }
@@ -7227,18 +7532,30 @@ class ViewerSession(
         else -> -1
     }
 
-    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
-        val assetId = when {
-            "linked_id" in item -> item["linked_id"] as? UUID
-            "asset_id" in item -> item["asset_id"] as? UUID
-            else -> (item["shadow_id"] as? UUID)
-                ?.takeUnless { it == UUID(0L, 0L) }
-                ?.let {
-                    val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
-                    UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
-                }
+    private fun parseLlsdUuid(value: Any?): UUID? = when (value) {
+        is UUID -> value
+        is String -> value.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { UUID.fromString(raw) }.getOrNull()
         }
-        return assetId?.takeUnless { it == UUID(0L, 0L) }
+        else -> null
+    }
+
+    private fun firstNonNilLlsdUuid(map: Map<String, Any?>, vararg keys: String): UUID? {
+        for (key in keys) {
+            val candidate = parseLlsdUuid(map[key])?.takeUnless { it == Llsd.NIL_UUID }
+            if (candidate != null) return candidate
+        }
+        return null
+    }
+
+    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
+        firstNonNilLlsdUuid(item, "linked_id", "asset_id")?.let { return it }
+        return firstNonNilLlsdUuid(item, "shadow_id")
+            ?.let {
+                val key = UUID.fromString("3c115e51-04f4-523c-9fa6-98aff1034730")
+                UUID(it.mostSignificantBits xor key.mostSignificantBits, it.leastSignificantBits xor key.leastSignificantBits)
+            }
+            ?.takeUnless { it == Llsd.NIL_UUID }
     }
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
@@ -7248,11 +7565,18 @@ class ViewerSession(
         val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
-        val response = Llsd.parseXml(r.body).asLlsdMap()
-            ?: throw java.io.IOException("Inventory service returned an invalid response.")
+        val response = try {
+            Llsd.parseXml(r.body).asLlsdMap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw java.io.IOException("Inventory service returned an invalid response.", e)
+        } ?: throw java.io.IOException("Inventory service returned an invalid response.")
         val folderRecords = response["folders"].asLlsdList()
             ?: throw java.io.IOException("Inventory service returned no folder list.")
         val folderUpdates = ArrayList<InventoryFolder>()
+        val fetchedFolderVersions = HashMap<UUID, Int>()
+        val childCategoriesWithVersion = HashSet<UUID>()
         val newItems = HashMap<UUID, List<InventoryItem>>()
         // One malformed record must not kill the whole fetch (2.0.36 fatal, fingerprint
         // 5f65089e…: a single item without an ID threw out of the folder load). Skip and
@@ -7261,42 +7585,50 @@ class ViewerSession(
         var skippedRecords = 0
         for (record in folderRecords) {
             val fm = record.asLlsdMap()
-            val fid = fm?.get("folder_id") as? UUID
+            val fid = fm?.let { firstNonNilLlsdUuid(it, "folder_id", "category_id", "id") }
             if (fm == null || fid == null) {
                 skippedRecords++
                 continue
+            }
+            val ownVersion = (fm["version"] as? Number)?.toInt()
+            if (ownVersion != null) {
+                fetchedFolderVersions[fid] = ownVersion
             }
             val categories = fm["categories"].asLlsdList().orEmpty()
             val items = fm["items"].asLlsdList().orEmpty()
             for (category in categories) {
                 val cm = category.asLlsdMap()
-                val categoryId = cm?.get("category_id") as? UUID
+                val categoryId = cm?.let { firstNonNilLlsdUuid(it, "category_id", "folder_id", "id") }
                 if (cm == null || categoryId == null) {
                     skippedRecords++
                     continue
                 }
-                val categoryParentId = (cm["parent_id"] as? UUID) ?: fid
+                val categoryParentId = parseLlsdUuid(cm["parent_id"]) ?: fid
                 if (categoryParentId != fid) {
                     skippedRecords++
                     continue
                 }
                 val typeValue = if ("type_default" in cm) cm["type_default"] else cm["preferred_type"]
+                val childVersion = (cm["version"] as? Number)?.toInt()
+                if (childVersion != null) {
+                    childCategoriesWithVersion += categoryId
+                }
                 folderUpdates += InventoryFolder(
                     categoryId,
                     categoryParentId,
                     cm["name"]?.toString() ?: "",
                     parseInventoryType(typeValue, ::inventoryAssetType),
-                    (cm["version"] as? Number)?.toInt() ?: 0,
+                    childVersion ?: 0,
                 )
             }
             newItems[fid] = items.mapNotNull { item ->
                 val im = item.asLlsdMap()
-                val itemId = im?.get("item_id") as? UUID
+                val itemId = im?.let { firstNonNilLlsdUuid(it, "item_id", "id") }
                 if (im == null || itemId == null) {
                     skippedRecords++
                     return@mapNotNull null
                 }
-                val itemParentId = (im["parent_id"] as? UUID) ?: fid
+                val itemParentId = parseLlsdUuid(im["parent_id"]) ?: fid
                 if (itemParentId != fid) {
                     skippedRecords++
                     return@mapNotNull null
@@ -7383,12 +7715,13 @@ class ViewerSession(
             throw java.io.IOException("Inventory service did not return the requested folder.")
         }
         _inventory.update { st ->
-            // Preserve system folder `typeDefault` from the login skeleton when `FetchInventoryDescendents2`
-            // omits `type_default` or reports `-1` for an already-known system folder.
+            // Preserve system folder `typeDefault` and known `version` when `FetchInventoryDescendents2`
+            // omits `type_default`/`version` or reports `-1` for an already-known system folder.
             val mergedFolders = folderUpdates.associate { fetched ->
                 val prior = st.folders[fetched.id]
                 val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
-                fetched.id to fetched.copy(typeDefault = effectiveType)
+                val effectiveVersion = if (fetched.id in childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
+                fetched.id to fetched.copy(typeDefault = effectiveType, version = effectiveVersion)
             }
             val refreshedParents = newItems.keys
             val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
@@ -7399,8 +7732,13 @@ class ViewerSession(
                         .flatMap { st.subtreeFolderIds(it.id) }
                 }
                 .toSet()
+            val updatedFolders = HashMap<UUID, InventoryFolder>((st.folders - removedFolders) + mergedFolders)
+            for ((fid, ver) in fetchedFolderVersions) {
+                val existing = updatedFolders[fid] ?: continue
+                updatedFolders[fid] = existing.copy(version = ver)
+            }
             st.copy(
-                folders = (st.folders - removedFolders) + mergedFolders,
+                folders = updatedFolders,
                 items = (st.items - removedFolders) + newItems,
                 loaded = (st.loaded - removedFolders) + newItems.keys,
             )
