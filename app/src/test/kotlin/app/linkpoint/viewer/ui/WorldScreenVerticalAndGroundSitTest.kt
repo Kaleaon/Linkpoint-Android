@@ -63,23 +63,25 @@ class WorldScreenVerticalAndGroundSitTest {
     fun worldScreenVerticalControlsAndGroundSitContracts() {
         val src = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
 
-        // Requirement 1: touchUp must not gate upPressed / downPressed on fly.
+        // Requirement 1: touchUp must not gate upPressed / downPressed on fly/currentFly.
         assertFalse("touchUp must not gate upPressed on fly", src.contains("fly && upPressed && !downPressed"))
         assertFalse("touchUp must not gate downPressed on fly", src.contains("fly && downPressed && !upPressed"))
+        assertFalse("touchUp must not gate upPressed on currentFly", src.contains("currentFly && upPressed && !downPressed"))
+        assertFalse("touchUp must not gate downPressed on currentFly", src.contains("currentFly && downPressed && !upPressed"))
         assertTrue("touchUp must map upPressed directly", src.contains("upPressed && !downPressed -> 1"))
         assertTrue("touchUp must map downPressed directly", src.contains("downPressed && !upPressed -> -1"))
 
         // Requirement 2 & 3: Vertical buttons visible whenever !isSeated with context-aware labels,
         // stable test tags, and 220ms hold-duration guard.
         assertTrue("Vertical buttons must render inside if (!isSeated)", src.contains("if (!isSeated) {"))
-        assertTrue("Up/Jump context label must switch on fly", src.contains("if (fly) R.string.world_world_up else R.string.world_world_jump"))
-        assertTrue("Down/Crouch context label must switch on fly", src.contains("if (fly) R.string.world_world_down else R.string.world_world_crouch"))
+        assertTrue("Up/Jump context label must switch on isFlying", src.contains("if (isFlying) R.string.world_world_up else R.string.world_world_jump"))
+        assertTrue("Down/Crouch context label must switch on isFlying", src.contains("if (isFlying) R.string.world_world_down else R.string.world_world_crouch"))
         assertTrue("world_fly_up test tag must remain stable", src.contains("testTag = \"world_fly_up\""))
         assertTrue("world_fly_down test tag must remain stable", src.contains("testTag = \"world_fly_down\""))
         assertTrue("VerticalMovementButton must apply shouldTriggerTapStepPulse", src.contains("VerticalMovementButton("))
 
-        // Requirement 7: Sit FilterChip when !isSeated && !fly, SIT_ON_GROUND handler, and SIT_OR_STAND fallback.
-        assertTrue("Sit chip must be gated on !isSeated && !fly", src.contains("if (!isSeated && !fly) {"))
+        // Requirement 7: Sit FilterChip when !isSeated && !isFlying, SIT_ON_GROUND handler, and SIT_OR_STAND fallback.
+        assertTrue("Sit chip must be gated on !isSeated && !isFlying", src.contains("if (!isSeated && !isFlying) {"))
         assertTrue("Sit chip must expose world_sit_ground_chip tag", src.contains(".testTag(\"world_sit_ground_chip\")"))
         assertTrue("WorldScreen must handle WorldAction.SIT_ON_GROUND", src.contains("WorldAction.SIT_ON_GROUND ->"))
         assertTrue("WorldScreen must invoke host.session.sitOnGround()", src.contains("host.session.sitOnGround()"))

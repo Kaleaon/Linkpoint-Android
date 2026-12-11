@@ -16,6 +16,8 @@ import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.MeanCollisionEntry
+import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
@@ -205,6 +207,10 @@ sealed class Incoming {
         val agentId: UUID,
         val modal: Boolean,
         val message: String,
+    ) : Incoming()
+    /** MeanCollisionAlert (Low 136): bump, llPushObject, or object collision reports from the simulator. */
+    data class MeanCollisionAlert(
+        val collisions: List<MeanCollisionEntry>,
     ) : Incoming()
     /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */
     data class LoadURL(
@@ -1657,8 +1663,23 @@ object Messages {
         agentId: UUID,
         sessionId: UUID,
         wearables: List<Pair<UUID, Int>>,
+        includeAllSlots: Boolean = false,
     ): Outgoing {
-        val list = wearables.take(255)
+        val list = if (includeAllSlots) {
+            val byType = LinkedHashMap<Int, UUID>()
+            for ((itemId, wearableType) in wearables) {
+                byType[wearableType] = itemId
+            }
+            val standardSlots = WearableType.entries.sortedBy { it.code }.map { type ->
+                (byType[type.code] ?: NULL_UUID) to type.code
+            }
+            val extraSlots = byType.entries
+                .filter { (code, _) -> WearableType.fromCode(code) == null }
+                .map { (code, itemId) -> itemId to code }
+            (standardSlots + extraSlots).take(255)
+        } else {
+            wearables.take(255)
+        }
         val w = agentData(agentId, sessionId).u8(list.size)
         for ((itemId, wearableType) in list) {
             w.uuid(itemId).u8(wearableType and 0xFF)
@@ -1902,6 +1923,12 @@ object Messages {
         true,
     )
 
+    fun parcelBuyPass(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelBuyPass,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        true,
+    )
+
     fun parcelReclaim(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
         Msg.ParcelReclaim,
         agentData(agentId, sessionId).s32(localId).toByteArray(),
@@ -2046,12 +2073,20 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    r.u64() // GroupPowers
+                    val powers = r.u64()
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
-                    r.s32() // Contribution
+                    val contribution = r.s32()
                     val name = r.str1()
-                    if (gid != NULL_UUID) groups += GroupInfo(gid, name, acceptNotices)
+                    if (gid != NULL_UUID) {
+                        groups += GroupInfo(
+                            id = gid,
+                            name = name,
+                            acceptNotices = acceptNotices,
+                            powers = powers,
+                            contribution = contribution,
+                        )
+                    }
                 }
                 Incoming.AgentGroupData(agent, groups)
             }
@@ -2802,6 +2837,30 @@ object Messages {
                 modal = r.bool(),
                 message = r.str1(),
             )
+            Msg.MeanCollisionAlert -> {
+                if (r.remaining < 1) {
+                    Incoming.MeanCollisionAlert(emptyList())
+                } else {
+                    val count = r.u8()
+                    val entries = ArrayList<MeanCollisionEntry>(minOf(count, r.remaining / 25))
+                    for (i in 0 until count) {
+                        if (r.remaining < 25) break
+                        val perpetratorId = r.uuid()
+                        val timeSeconds = r.u32()
+                        val rawMag = r.f32()
+                        val magnitude = if (rawMag.isFinite()) rawMag else 0f
+                        val rawType = r.u8()
+                        entries += MeanCollisionEntry(
+                            perpetratorId = perpetratorId,
+                            timeSeconds = timeSeconds,
+                            magnitude = magnitude,
+                            type = MeanCollisionType.fromCode(rawType),
+                            rawType = rawType,
+                        )
+                    }
+                    Incoming.MeanCollisionAlert(entries)
+                }
+            }
             Msg.LoadURL -> Incoming.LoadURL(
                 objectName = r.str1(),
                 objectId = r.uuid(),
