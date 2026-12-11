@@ -56,6 +56,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -714,6 +715,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         )
     }
     ExternalTeleportConfirmDialog(host)
+    UriChatCommandConfirmDialog(host)
+    UriGroupInspectorDialog(host)
+    UriParcelInspectorDialog(host)
     val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
     if (showNotificationDrawer) {
         NotificationCenterDrawer(
@@ -722,6 +726,326 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         )
     }
     LoadUrlCautionModal(host)
+}
+
+@Composable
+private fun UriChatCommandConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingChatCommandPrompt.collectAsState()
+    val cmd = pending ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = host::dismissPendingChatCommand) {
+        ThemedToolPanel(
+            title = stringResource(R.string.uri_chat_confirm_title),
+            subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
+            accentColor = cs.primary,
+            onClose = host::dismissPendingChatCommand,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("uri_chat_command_confirm_dialog"),
+        ) {
+            Text(
+                text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = cs.surfaceContainerLowest,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = cmd.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                OutlinedButton(
+                    onClick = host::dismissPendingChatCommand,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
+                ) {
+                    Text(stringResource(R.string.shell_login_cancel))
+                }
+                Button(
+                    onClick = host::confirmPendingChatCommand,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
+                ) {
+                    Text(stringResource(R.string.uri_chat_confirm_send))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UriGroupInspectorDialog(host: ViewerHost) {
+    val state by host.groupInspectorState.collectAsState()
+    val current = state ?: return
+    val myGroups by host.session.groups.collectAsState()
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    var joining by remember(current) { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = host::dismissGroupInspector) {
+        when (current) {
+            is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_group_inspector_title),
+                    subtitle = current.groupId.toString(),
+                    accentColor = cs.primary,
+                    onClose = host::dismissGroupInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.uri_group_inspector_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_group_inspector_title),
+                    subtitle = current.groupId.toString(),
+                    accentColor = cs.error,
+                    onClose = host::dismissGroupInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
+                ) {
+                    Text(
+                        text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        OutlinedButton(
+                            onClick = host::dismissGroupInspector,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.uri_dialog_close))
+                        }
+                    }
+                }
+            }
+            is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
+                val profile = current.profile
+                val isMember = myGroups.any { it.id == profile.groupId }
+                ThemedToolPanel(
+                    title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
+                    subtitle = buildString {
+                        append("${profile.memberCount} members · ${profile.roleCount} roles · ")
+                        append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
+                        append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
+                    },
+                    accentColor = cs.primary,
+                    onClose = host::dismissGroupInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_group_inspector_dialog"),
+                ) {
+                    Text(
+                        text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) {
+                        if (isMember) {
+                            Button(
+                                onClick = {
+                                    host.groupTarget.value = profile.groupId to profile.name
+                                    host.dismissGroupInspector()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_group_inspector_chat"),
+                            ) {
+                                Text(stringResource(R.string.commerce_grid_search_group_chat))
+                            }
+                        } else if (profile.openEnrollment) {
+                            Button(
+                                enabled = !joining,
+                                onClick = {
+                                    scope.launch {
+                                        joining = true
+                                        val result = runCatching { host.session.joinGroup(profile.groupId) }
+                                        val failure = result.exceptionOrNull()
+                                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                        joining = false
+                                        if (result.getOrDefault(false)) {
+                                            host.dismissGroupInspector()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_group_inspector_join"),
+                            ) {
+                                Text(
+                                    if (profile.membershipFee > 0) {
+                                        stringResource(R.string.uri_group_inspector_join_fee, profile.membershipFee)
+                                    } else {
+                                        stringResource(R.string.uri_group_inspector_join)
+                                    },
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.uri_group_inspector_invite_only))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UriParcelInspectorDialog(host: ViewerHost) {
+    val state by host.parcelInspectorState.collectAsState()
+    val current = state ?: return
+    val cs = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = host::dismissParcelInspector) {
+        when (current) {
+            is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_parcel_inspector_title),
+                    subtitle = current.parcelId.toString(),
+                    accentColor = cs.primary,
+                    onClose = host::dismissParcelInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.uri_parcel_inspector_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
+                ThemedToolPanel(
+                    title = stringResource(R.string.uri_parcel_inspector_title),
+                    subtitle = current.parcelId.toString(),
+                    accentColor = cs.error,
+                    onClose = host::dismissParcelInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
+                ) {
+                    Text(
+                        text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        OutlinedButton(
+                            onClick = host::dismissParcelInspector,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.uri_dialog_close))
+                        }
+                    }
+                }
+            }
+            is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
+                val info = current.info
+                ThemedToolPanel(
+                    title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
+                    subtitle = buildString {
+                        append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                        append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                        append(" · ${info.maturityLabel}")
+                    },
+                    accentColor = cs.primary,
+                    onClose = host::dismissParcelInspector,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .testTag("uri_parcel_inspector_dialog"),
+                ) {
+                    Text(
+                        text = info.description.ifBlank { stringResource(R.string.uri_parcel_inspector_no_description) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) {
+                        if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
+                            OutlinedButton(
+                                onClick = {
+                                    val ownerId = info.ownerId
+                                    val ownerName = host.session.knownName(ownerId).orEmpty()
+                                    host.dismissParcelInspector()
+                                    host.openProfile(ownerId, ownerName)
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_parcel_inspector_owner"),
+                            ) {
+                                Text(stringResource(R.string.commerce_grid_search_owner_profile))
+                            }
+                        }
+                        if (info.simName.isNotBlank()) {
+                            Button(
+                                onClick = {
+                                    val dest = app.linkpoint.core.tools.SlurlDestination(
+                                        region = info.simName,
+                                        x = info.localX.toInt().coerceIn(0, 255),
+                                        y = info.localY.toInt().coerceIn(0, 255),
+                                        z = info.localZ.toInt().coerceIn(0, 4095),
+                                    )
+                                    host.dismissParcelInspector()
+                                    host.pendingTeleportPrompt.value = dest
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("uri_parcel_inspector_teleport"),
+                            ) {
+                                Text(stringResource(R.string.shell_root_teleport))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -82,6 +82,7 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -1938,9 +1939,14 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                Text(
-                    text = notice.body,
+                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { "Group Notice" }
+                LinkifiedMessageText(
+                    messageId = notice.id,
+                    rawText = notice.body,
+                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
                     style = MaterialTheme.typography.bodyMedium,
+                    resolveAgentName = { host.session.knownName(it) },
+                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                 )
             }
 

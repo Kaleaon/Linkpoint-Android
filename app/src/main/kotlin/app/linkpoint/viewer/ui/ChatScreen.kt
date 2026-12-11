@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -171,6 +172,9 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
                 else host.session.muteEntity(id, name, isObject = isObject)
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -316,7 +320,13 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
                 }
             }
         }
-        Transcript(lines, Modifier.weight(1f))
+        Transcript(
+            lines = lines,
+            modifier = Modifier.weight(1f),
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+        )
         if (peerIsTyping) {
             Text(
                 text = stringResource(R.string.social_chat_is_typing, openName),
@@ -564,6 +574,9 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             lines = lines,
             modifier = Modifier.weight(1f),
             onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+            resolveAgentName = { host.session.knownName(it) },
+            resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
         )
         Composer(
             text = text,
@@ -582,6 +595,9 @@ private fun GroupTranscript(
     lines: List<GroupChatEntry>,
     modifier: Modifier,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -609,11 +625,12 @@ private fun GroupTranscript(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = header,
                             fontWeight = FontWeight.Bold,
@@ -626,7 +643,13 @@ private fun GroupTranscript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(e.text)
+                    LinkifiedMessageText(
+                        messageId = e.id,
+                        rawText = e.text,
+                        onLinkClick = { uri -> onLinkClick?.invoke(uri, header) },
+                        resolveAgentName = resolveAgentName,
+                        resolveGroupName = resolveGroupName,
+                    )
                 }
                 if (onOpenProfile != null && speakerId != null) {
                     IconButton(
@@ -655,6 +678,9 @@ private fun Transcript(
     mutedIds: Set<UUID> = emptySet(),
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -676,11 +702,12 @@ private fun Transcript(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = senderHeader,
                             fontWeight = FontWeight.Bold,
@@ -693,7 +720,13 @@ private fun Transcript(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(bodyText)
+                    LinkifiedMessageText(
+                        messageId = e.id,
+                        rawText = bodyText,
+                        onLinkClick = { uri -> onLinkClick?.invoke(uri, senderHeader) },
+                        resolveAgentName = resolveAgentName,
+                        resolveGroupName = resolveGroupName,
+                    )
                 }
                 if (canOpenProfile) {
                     IconButton(

@@ -59,6 +59,9 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
@@ -467,6 +470,14 @@ class ViewerHost(
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+    /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
+    val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
+    /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
+    val groupInspectorState = MutableStateFlow<UriGroupInspectorState?>(null)
+    /** In-app parcel info inspector opened via a `secondlife:///app/parcel/<uuid>/about` URI. */
+    val parcelInspectorState = MutableStateFlow<UriParcelInspectorState?>(null)
+    private var groupInspectorJob: kotlinx.coroutines.Job? = null
+    private var parcelInspectorJob: kotlinx.coroutines.Job? = null
     /** Persisted + live recent teleport locations for the searchable dropdown picker (newest first). */
     val recentTeleportLocations = MutableStateFlow(prefs.loadRecentTeleportLocations(prefs.gridKey))
     /** Aurora-Viewer shader, god-rays, sky-aurora, fog, bloom, and progressive streaming config. */
@@ -626,6 +637,11 @@ class ViewerHost(
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
+                    pendingChatCommandPrompt.value = null
+                    groupInspectorJob?.cancel()
+                    groupInspectorState.value = null
+                    parcelInspectorJob?.cancel()
+                    parcelInspectorState.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
                     notificationDrawerOpen.value = false
@@ -1291,6 +1307,11 @@ class ViewerHost(
             paymentTarget.value = null
             profileTarget.value = null
             pendingTeleportPrompt.value = null
+            pendingChatCommandPrompt.value = null
+            groupInspectorJob?.cancel()
+            groupInspectorState.value = null
+            parcelInspectorJob?.cancel()
+            parcelInspectorState.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
             session.logout()
@@ -1349,26 +1370,143 @@ class ViewerHost(
         recentTeleportLocations.value = emptyList()
     }
 
-    /**
-     * Handles an external `ACTION_VIEW` SLurl deep link (`secondlife://`, `sl://`, `hop://`,
-     * `maps.secondlife.com/secondlife/`). Prefills the login start location when disconnected,
-     * or queues a confirmation dialog before triggering an in-session teleport when connected.
-     */
-    fun handleExternalSlurl(rawUri: String): Boolean {
-        val dest = SlurlParser.parseUrl(rawUri) ?: return false
-        bugReporter.recordBreadcrumb("slurl", "External SLurl received: ${dest.toDisplayLabel()}")
-        return when (session.state.value) {
-            ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> {
-                SlurlParser.matchKnownGridKey(dest.gridHost)?.let { prefs.gridKey = it }
-                prefs.startLocation = dest.toStartLocationUri()
-                pendingLoginDestination.value = dest
-                true
+    /** Central URI router shared by external `ACTION_VIEW` intents and inline chat/notice links. */
+    val uriRouter: ViewerUriRouter = ViewerUriRouter(
+        object : ViewerUriRouteTarget {
+            override val isConnected: Boolean
+                get() = when (session.state.value) {
+                    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> false
+                    ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> true
+                }
+
+            override val customGrids: List<Grid>
+                get() = this@ViewerHost.customGrids.value
+
+            override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
+                resolvedGridKey?.let { prefs.gridKey = it }
+                prefs.startLocation = destination.toStartLocationUri()
+                pendingLoginDestination.value = destination
             }
-            ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> {
-                pendingTeleportPrompt.value = dest
-                true
+
+            override fun onConfirmTeleport(destination: SlurlDestination) {
+                pendingTeleportPrompt.value = destination
+            }
+
+            override fun onOpenProfile(agentId: UUID) {
+                openProfile(agentId, session.knownName(agentId).orEmpty())
+            }
+
+            override fun onOpenIm(agentId: UUID) {
+                val label = session.knownName(agentId)?.takeIf { it.isNotBlank() } ?: "Resident"
+                imTarget.value = agentId to label
+            }
+
+            override fun onOpenGroupProfile(groupId: UUID) {
+                openGroupInspector(groupId)
+            }
+
+            override fun onOpenGroupChat(groupId: UUID) {
+                val label = session.groups.value.firstOrNull { it.id == groupId }?.name?.takeIf { it.isNotBlank() } ?: "Group"
+                groupTarget.value = groupId to label
+            }
+
+            override fun onOpenParcelInfo(parcelId: UUID) {
+                openParcelInspector(parcelId)
+            }
+
+            override fun onConfirmChatCommand(channel: Int, message: String) {
+                pendingChatCommandPrompt.value = PendingChatCommand(channel = channel, message = message)
+            }
+
+            override fun onOpenWebUrlCaution(url: String, host: String, sourceLabel: String?) {
+                val record = NotificationRecord(
+                    id = "uri-web-${System.currentTimeMillis()}",
+                    category = NotificationCategory.LINKS,
+                    kind = NotificationKind.WEB_LINK,
+                    title = "External Web Link",
+                    subtitle = sourceLabel.orEmpty(),
+                    body = "",
+                    timestampMs = System.currentTimeMillis(),
+                    requiresCaution = true,
+                    modal = true,
+                    url = url,
+                    host = host,
+                )
+                openWebLinkCaution(record)
+            }
+
+            override fun onRecordBreadcrumb(category: String, message: String) {
+                bugReporter.recordBreadcrumb(category, message)
+            }
+        },
+    )
+
+    /**
+     * Handles an external `ACTION_VIEW` deep link (`secondlife://`, `sl://`, `hop://`,
+     * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
+     */
+    fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
+
+    /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
+    fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean =
+        uriRouter.route(rawUri, sourceLabel = sourceLabel)
+
+    fun openGroupInspector(groupId: UUID) {
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = UriGroupInspectorState.Loading(groupId)
+        groupInspectorJob = scope.launch {
+            val result = runCatching { session.requestGroupProfileAsync(groupId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val profile = result.getOrNull()
+            groupInspectorState.value = if (profile != null) {
+                UriGroupInspectorState.Loaded(profile)
+            } else {
+                UriGroupInspectorState.Error(
+                    groupId = groupId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
             }
         }
+    }
+
+    fun dismissGroupInspector() {
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = null
+    }
+
+    fun openParcelInspector(parcelId: UUID) {
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = UriParcelInspectorState.Loading(parcelId)
+        parcelInspectorJob = scope.launch {
+            val result = runCatching { session.requestParcelInfo(parcelId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val info = result.getOrNull()
+            parcelInspectorState.value = if (info != null) {
+                UriParcelInspectorState.Loaded(info)
+            } else {
+                UriParcelInspectorState.Error(
+                    parcelId = parcelId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissParcelInspector() {
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = null
+    }
+
+    fun dismissPendingChatCommand() {
+        pendingChatCommandPrompt.value = null
+    }
+
+    fun confirmPendingChatCommand() {
+        val pending = pendingChatCommandPrompt.value ?: return
+        pendingChatCommandPrompt.value = null
+        session.sendChat(pending.message, chatType = 1, channel = pending.channel)
     }
 
     fun consumePendingLoginDestination() {
@@ -2569,6 +2707,11 @@ class ViewerHost(
         scope.launch {
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
+            pendingChatCommandPrompt.value = null
+            groupInspectorJob?.cancel()
+            groupInspectorState.value = null
+            parcelInspectorJob?.cancel()
+            parcelInspectorState.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
                 paymentTarget.value = null

@@ -213,9 +213,9 @@ fun LoginScreen(host: ViewerHost) {
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
 
-    LaunchedEffect(pendingLoginDest) {
+    LaunchedEffect(pendingLoginDest, customGrids) {
         val dest = pendingLoginDest ?: return@LaunchedEffect
-        SlurlParser.matchKnownGridKey(dest.gridHost)?.let { gridKey = it }
+        SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
         selectedDest = dest
         customStartMode = true
         customStartInput = dest.toCoordinatePath()
@@ -991,7 +991,7 @@ fun LoginScreen(host: ViewerHost) {
                             selectedDest = parsed
                             if (parsed != null) {
                                 start = parsed.toStartLocationUri()
-                                SlurlParser.matchKnownGridKey(parsed.gridHost)?.let { gridKey = it }
+                                SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
                             }
                             startMenu = false
                         },
@@ -1007,7 +1007,7 @@ fun LoginScreen(host: ViewerHost) {
                         selectedDest = parsed
                         if (parsed != null) {
                             start = parsed.toStartLocationUri()
-                            SlurlParser.matchKnownGridKey(parsed.gridHost)?.let { gridKey = it }
+                            SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
                         }
                     },
                     label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },
