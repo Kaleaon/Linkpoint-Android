@@ -5,6 +5,7 @@ import app.linkpoint.viewer.R
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,11 +34,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +49,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -63,9 +61,11 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -89,7 +89,7 @@ enum class BuildStudioTab(val label: String) {
  * - Face Texture & Material parameters (UUID, RGBA tint, repeat U/V, offset U/V, rotation, glow, fullbright)
  * - Contents (Task Inventory) + Script IDE launcher
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -261,14 +261,14 @@ fun BuildStudioSheet(
                         onValueChange = { name = it.take(63) },
                         label = { Text(stringResource(R.string.world_build_studio_name)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
                     OutlinedTextField(
                         value = desc,
                         onValueChange = { desc = it.take(127) },
                         label = { Text(stringResource(R.string.world_build_studio_description)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
                     OutlinedButton(
                         onClick = {
@@ -279,16 +279,30 @@ fun BuildStudioSheet(
                     ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 
                     ThemedSectionTitle("Position & Dimensions (m)")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(px, { px = it }, label = { Text("X") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(py, { py = it }, label = { Text("Y") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(pz, { pz = it }, label = { Text("Z") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(sx, { sx = it }, label = { Text(stringResource(R.string.world_build_studio_size_x)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(sy, { sy = it }, label = { Text(stringResource(R.string.world_build_studio_size_y)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(sz, { sz = it }, label = { Text(stringResource(R.string.world_build_studio_size_z)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                    }
+                    ResponsiveAxisTripleRow(
+                        firstValue = px,
+                        onFirstChange = { px = it },
+                        firstLabel = "X",
+                        secondValue = py,
+                        onSecondChange = { py = it },
+                        secondLabel = "Y",
+                        thirdValue = pz,
+                        onThirdChange = { pz = it },
+                        thirdLabel = "Z",
+                        host = host,
+                    )
+                    ResponsiveAxisTripleRow(
+                        firstValue = sx,
+                        onFirstChange = { sx = it },
+                        firstLabel = stringResource(R.string.world_build_studio_size_x),
+                        secondValue = sy,
+                        onSecondChange = { sy = it },
+                        secondLabel = stringResource(R.string.world_build_studio_size_y),
+                        thirdValue = sz,
+                        onThirdChange = { sz = it },
+                        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+                        host = host,
+                    )
                     Button(
                         onClick = {
                             session.editObjectTransform(
@@ -331,7 +345,7 @@ fun BuildStudioSheet(
                             enabled = saleType > 0,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                            modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                         )
                         OutlinedButton(
                             onClick = {
@@ -417,11 +431,11 @@ fun BuildStudioSheet(
                         onValueChange = { texUuidStr = it.trim() },
                         label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
+                        OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
                         OutlinedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.world_build_studio_blank)) }
                     }
                     ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
@@ -686,6 +700,38 @@ fun BuildStudioSheet(
 }
 
 @Composable
+private fun ResponsiveAxisTripleRow(
+    firstValue: String,
+    onFirstChange: (String) -> Unit,
+    firstLabel: String,
+    secondValue: String,
+    onSecondChange: (String) -> Unit,
+    secondLabel: String,
+    thirdValue: String,
+    onThirdChange: (String) -> Unit,
+    thirdLabel: String,
+    host: ViewerHost,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth >= 360.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                OutlinedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                OutlinedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                    OutlinedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                }
+                OutlinedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput))
+            }
+        }
+    }
+}
+
+@Composable
 private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -695,11 +741,11 @@ private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolea
 
 @Composable
 private fun ShapeSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onValueChange: (Float) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("%.2f".format(value), style = MaterialTheme.typography.labelSmall)
-        }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
-    }
+    ThemedLabeledSlider(
+        label = label,
+        value = value.coerceIn(range.start, range.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = range,
+        valueFormatter = { "%.2f".format(it) },
+    )
 }

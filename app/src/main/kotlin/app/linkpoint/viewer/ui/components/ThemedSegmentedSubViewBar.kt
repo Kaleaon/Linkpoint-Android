@@ -51,6 +51,8 @@ fun ThemedSegmentedSubViewBar(
     hideOnLcars: Boolean = true,
     scrollable: Boolean = entries.size > 3,
     labelProvider: @Composable (SubViewEntry) -> String = { it.label },
+    badgeCountProvider: (SubViewEntry) -> Int = { 0 },
+    badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
 ) {
     if (entries.isEmpty()) return
@@ -165,6 +167,8 @@ fun ThemedSegmentedSubViewBar(
                         .defaultMinSize(minHeight = 48.dp)
                 }
 
+                val badgeCount = badgeCountProvider(entry)
+                val badgeTag = badgeTagProvider(entry)
                 Box(
                     modifier = itemBaseModifier
                         .clip(segmentShape)
@@ -185,15 +189,23 @@ fun ThemedSegmentedSubViewBar(
                         .testTag(testTagProvider(entry)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = displayLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        letterSpacing = if (layout.uppercaseHeaders) 0.8.sp else 0.sp,
-                        color = segFg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = if (layout.uppercaseHeaders) 0.8.sp else 0.sp,
+                            color = segFg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (badgeCount > 0) {
+                            LinkpointBadge(count = badgeCount, tag = badgeTag)
+                        }
+                    }
                 }
             }
         }
