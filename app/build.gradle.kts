@@ -146,6 +146,8 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // androidx.lifecycle 2.9.1 bundles a lint.jar referencing removed Kotlin UAST APIs under AGP 9.5.3.
+        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
