@@ -33,7 +33,7 @@ class IncomingVoiceCallTest {
         val channel = FakeDataChannel()
         var closed = false
         override fun createDataChannel(label: String): VoiceDataChannel = channel
-        override fun addMicrophoneTrack() = Unit
+        override fun addMicrophoneTrack(): Boolean = true
         override suspend fun createOffer(): String = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
         override suspend fun setLocalDescription(sdp: String) = Unit
         override suspend fun setRemoteDescription(sdp: String) = Unit
