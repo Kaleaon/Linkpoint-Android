@@ -16,8 +16,8 @@ import java.io.File
  *  - settings.gradle.kts includes each module once, and every included
  *    module has its build.gradle.kts;
  *  - every libs.* alias referenced from a Gradle script is defined in
- *    gradle/libs.versions.toml, catalog keys are not duplicated, and the
- *    only defined-but-unused alias is the pinned allowlist below;
+ *    gradle/libs.versions.toml, catalog keys are not duplicated, and no
+ *    defined alias is left unreferenced;
  *  - AndroidManifest.xml declares no permission, feature, or component
  *    twice; every ".Component" it names exists as a source file; every
  *    @type/name resource it references resolves in res/;
@@ -102,11 +102,9 @@ class BuildManifestIntegrityTest {
             "libs.* references with no catalog definition",
             emptySet<String>(), referenced - defined,
         )
-        // Pinned: the one defined-but-unused alias at cycle 450. Using it or
-        // removing it must update this list deliberately, not drift silently.
         assertEquals(
-            "defined-but-unused catalog aliases changed",
-            setOf("androidx.lifecycle.viewmodel.compose"),
+            "defined-but-unused catalog aliases",
+            emptySet<String>(),
             defined.filterNot { it.startsWith("versions.") }.toSet() - referenced,
         )
     }
