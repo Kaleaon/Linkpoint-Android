@@ -21,10 +21,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -785,27 +783,14 @@ fun SkinSlider(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
-    val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
-    val sliderState = remember(steps, valueRange) {
-        SliderState(
-            value = clampedValue,
-            steps = steps,
-            trackRange = valueRange,
-        )
-    }
-    if (sliderState.value != clampedValue) {
-        sliderState.value = clampedValue
-    }
-
     Slider(
-        state = sliderState,
-        onValueChange = { newValue ->
-            sliderState.value = newValue
-            onValueChange(newValue)
-        },
-        modifier = modifier,
-        enabled = enabled,
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        steps = steps,
         onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        modifier = modifier,
         thumb = {
             when (navChrome) {
                 NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> {
@@ -927,8 +912,8 @@ fun SkinSlider(
             }
         },
         track = { state ->
-            val span = state.trackRange.endInclusive - state.trackRange.start
-            val frac = if (span > 0f) ((state.value - state.trackRange.start) / span).coerceIn(0f, 1f) else 0f
+            val span = state.valueRange.endInclusive - state.valueRange.start
+            val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
