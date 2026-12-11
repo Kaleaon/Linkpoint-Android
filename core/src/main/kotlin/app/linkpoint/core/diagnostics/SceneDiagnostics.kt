@@ -277,11 +277,11 @@ object SceneDiagnosticsAnalyzer {
     ): ScreenCoverageMetrics {
         val toCenter = center - eye
         val dist = toCenter.length()
-        val fwdDist = dot(toCenter, forward)
+        val fwdDist = toCenter.dot(forward)
         val safeRadius = radius.coerceAtLeast(0.02f)
 
         val insideBox = if (halfExtents != null && worldRot != null) {
-            val invRot = conjugate(worldRot)
+            val invRot = worldRot.inverse()
             val local = invRot.rotate(eye - center)
             abs(local.x) <= halfExtents.x + 0.05f &&
                 abs(local.y) <= halfExtents.y + 0.05f &&
@@ -501,12 +501,12 @@ object SceneDiagnosticsAnalyzer {
             val radiusSq = half.x * half.x + half.y * half.y + half.z * half.z
             val radius = sqrt(radiusSq)
             val toCenter = entity.worldCenter - ray.origin
-            val proj = dot(toCenter, ray.dir)
+            val proj = toCenter.dot(ray.dir)
             if (proj + radius < 0f || proj - radius > maxDistance) continue
-            val perpSq = dot(toCenter, toCenter) - proj * proj
+            val perpSq = toCenter.dot(toCenter) - proj * proj
             if (perpSq > radiusSq * 1.15f + 0.01f) continue
 
-            val invRot = conjugate(entity.worldRot)
+            val invRot = entity.worldRot.inverse()
             val localOrigin = invRot.rotate(ray.origin - entity.worldCenter)
             val localDir = invRot.rotate(ray.dir)
 
@@ -633,9 +633,6 @@ object SceneDiagnosticsAnalyzer {
         }
         return if (hit) bestT to bestFace else null
     }
-
-    private fun conjugate(q: Quat): Quat = Quat(-q.x, -q.y, -q.z, q.w)
-    private fun dot(a: Vec3, b: Vec3): Float = a.x * b.x + a.y * b.y + a.z * b.z
 }
 
 object SceneDiagnosticsFormatter {

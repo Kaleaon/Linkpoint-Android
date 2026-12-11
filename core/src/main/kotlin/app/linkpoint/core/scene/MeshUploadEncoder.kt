@@ -11,7 +11,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
@@ -280,7 +279,7 @@ object MeshUploadEncoder {
                 }
 
                 val posArr = outPos.toFloatArray()
-                val normArr = if (outNorm.size == posArr.size) outNorm.toFloatArray() else computeNormals(posArr, outIdx)
+                val normArr = if (outNorm.size == posArr.size) outNorm.toFloatArray() else computeSmoothNormals(posArr, outIdx)
                 val uvArr = if (outUv.size == (posArr.size / 3) * 2) outUv.toFloatArray() else FloatArray((posArr.size / 3) * 2)
                 submeshes += SubmeshInput("$geomName #$pIdx", posArr, normArr, uvArr, outIdx)
             }
@@ -404,7 +403,7 @@ object MeshUploadEncoder {
                 val indices = pObj["indices"]?.jsonPrimitive?.intOrNull?.let(::readIndices)
                     ?: IntArray(vertCount) { it }
                 val normals = attrs["NORMAL"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 3) }
-                    ?: computeNormals(positions, indices)
+                    ?: computeSmoothNormals(positions, indices)
                 val uvs = attrs["TEXCOORD_0"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 2) }
                     ?: FloatArray(vertCount * 2)
                 submeshes += SubmeshInput("$mName #$pIdx", positions, normals, uvs, indices)
@@ -477,27 +476,5 @@ object MeshUploadEncoder {
             tok.toIntOrNull()?.let { list += it }
         }
         return list.toIntArray()
-    }
-
-    private fun computeNormals(p: FloatArray, idx: IntArray): FloatArray {
-        val n = FloatArray(p.size)
-        var i = 0
-        while (i + 2 < idx.size) {
-            val a = idx[i] * 3; val b = idx[i + 1] * 3; val c = idx[i + 2] * 3
-            if (a + 2 < p.size && b + 2 < p.size && c + 2 < p.size) {
-                val ux = p[b] - p[a]; val uy = p[b + 1] - p[a + 1]; val uz = p[b + 2] - p[a + 2]
-                val vx = p[c] - p[a]; val vy = p[c + 1] - p[a + 1]; val vz = p[c + 2] - p[a + 2]
-                val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
-                for (q in intArrayOf(a, b, c)) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz }
-            }
-            i += 3
-        }
-        var k = 0
-        while (k + 2 < n.size) {
-            val l = sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2])
-            if (l > 1e-12f) { n[k] /= l; n[k + 1] /= l; n[k + 2] /= l } else n[k + 2] = 1f
-            k += 3
-        }
-        return n
     }
 }

@@ -94,7 +94,7 @@ object SharedSceneDiagnostics {
         val byId = HashMap<Long, SimObject>(all.size)
         for (o in all) byId[o.localId] = o
         val region = session.region.value
-        val fwd = normalize(pose.center - pose.eye)
+        val fwd = (pose.center - pose.eye).normalized(1e-5f, Vec3(1f, 0f, 0f))
         val maxDistSq = drawDist * drawDist
         val isMouselook = cameraModeLabel.equals("Mouselook", ignoreCase = true)
 
@@ -285,7 +285,7 @@ object SharedSceneDiagnostics {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
         for (o in all) byId[o.localId] = o
-        val fwd = normalize(pose.center - pose.eye)
+        val fwd = (pose.center - pose.eye).normalized(1e-5f, Vec3(1f, 0f, 0f))
         val targets = ArrayList<SharedPendingRayTarget>(drawn.size)
         for ((localId, d) in drawn) {
             val o = byId[localId] ?: continue
@@ -622,10 +622,5 @@ object SharedSceneDiagnostics {
             )
         }
         return out
-    }
-
-    private fun normalize(v: Vec3): Vec3 {
-        val len = v.length()
-        return if (len > 1e-5f) Vec3(v.x / len, v.y / len, v.z / len) else Vec3(1f, 0f, 0f)
     }
 }

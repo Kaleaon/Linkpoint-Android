@@ -470,7 +470,7 @@ object AvatarRig {
         // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
         if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
             for ((jointName, q) in blendedPose.rotations) {
-                localRot[jointName] = normalizeQuat(q)
+                localRot[jointName] = q.normalized()
             }
         }
 
@@ -478,7 +478,7 @@ object AvatarRig {
         if (poserOverrides.isNotEmpty()) {
             for ((jointName, delta) in poserOverrides) {
                 val base = localRot[jointName] ?: Quat.IDENTITY
-                localRot[jointName] = normalizeQuat(base * delta)
+                localRot[jointName] = (base * delta).normalized()
             }
         }
 
@@ -520,15 +520,15 @@ object AvatarRig {
                     val pPos = worldPos[pIdx]
                     val pRot = worldRot[pIdx]
                     pos = pPos + pRot.rotate(offset)
-                    rot = normalizeQuat(pRot * lRot)
+                    rot = (pRot * lRot).normalized()
                 }
                 worldPos[i] = pos
                 worldRot[i] = rot
                 val ms = shapeMorph?.scaleFor(j.name)
                 if (ms != null) {
-                    composeTRS(pos, rot, hScale * ms.x, hScale * ms.y, hScale * ms.z, worldMat[i])
+                    composeTrsMatrix(pos, rot, hScale * ms.x, hScale * ms.y, hScale * ms.z, worldMat[i])
                 } else {
-                    composeTRS(pos, rot, hScale, worldMat[i])
+                    composeTrsMatrix(pos, rot, hScale, worldMat[i])
                 }
             }
             return Triple(worldPos, worldRot, worldMat)
@@ -565,34 +565,12 @@ object AvatarRig {
         val cx = cos(rx * 0.5f); val sx = sin(rx * 0.5f)
         val cy = cos(ry * 0.5f); val sy = sin(ry * 0.5f)
         val cz = cos(rz * 0.5f); val sz = sin(rz * 0.5f)
-        return normalizeQuat(
-            Quat(
-                sx * cy * cz - cx * sy * sz,
-                cx * sy * cz + sx * cy * sz,
-                cx * cy * sz - sx * sy * cz,
-                cx * cy * cz + sx * sy * sz,
-            ),
-        )
-    }
-
-    private fun normalizeQuat(q: Quat): Quat {
-        val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
-        return if (len > 1e-6f) Quat(q.x / len, q.y / len, q.z / len, q.w / len) else Quat.IDENTITY
-    }
-
-    /** Write column-major T * R * uniformS into [out]. */
-    internal fun composeTRS(p: Vec3, q: Quat, s: Float, out: FloatArray) =
-        composeTRS(p, q, s, s, s, out)
-
-    /** Write column-major T * R * diag(sx, sy, sz) into [out]. */
-    internal fun composeTRS(p: Vec3, q: Quat, sx: Float, sy: Float, sz: Float, out: FloatArray) {
-        val xx = q.x * q.x; val yy = q.y * q.y; val zz = q.z * q.z
-        val xy = q.x * q.y; val xz = q.x * q.z; val yz = q.y * q.z
-        val wx = q.w * q.x; val wy = q.w * q.y; val wz = q.w * q.z
-        out[0] = (1f - 2f * (yy + zz)) * sx; out[1] = 2f * (xy + wz) * sx; out[2] = 2f * (xz - wy) * sx; out[3] = 0f
-        out[4] = 2f * (xy - wz) * sy; out[5] = (1f - 2f * (xx + zz)) * sy; out[6] = 2f * (yz + wx) * sy; out[7] = 0f
-        out[8] = 2f * (xz + wy) * sz; out[9] = 2f * (yz - wx) * sz; out[10] = (1f - 2f * (xx + yy)) * sz; out[11] = 0f
-        out[12] = p.x; out[13] = p.y; out[14] = p.z; out[15] = 1f
+        return Quat(
+            sx * cy * cz - cx * sy * sz,
+            cx * sy * cz + sx * cy * sz,
+            cx * cy * sz - sx * sy * cz,
+            cx * cy * cz + sx * sy * sz,
+        ).normalized()
     }
 }
 

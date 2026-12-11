@@ -98,9 +98,9 @@ object WorldPicker {
         fovYDegrees: Float = 60f,
         aspect: Float = 16f / 9f,
     ): Ray3 {
-        val fwd = normalize(lookAt - eye)
-        val right = normalize(cross(fwd, upHint))
-        val camUp = normalize(cross(right, fwd))
+        val fwd = (lookAt - eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val right = fwd.cross(upHint).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val camUp = right.cross(fwd).normalized(1e-6f, Vec3(1f, 0f, 0f))
 
         val ndcX = (normX * 2f - 1f).coerceIn(-1f, 1f)
         val ndcY = (1f - normY * 2f).coerceIn(-1f, 1f)
@@ -109,7 +109,7 @@ object WorldPicker {
         val dx = fwd.x + right.x * (ndcX * aspect * tanHalfFov) + camUp.x * (ndcY * tanHalfFov)
         val dy = fwd.y + right.y * (ndcX * aspect * tanHalfFov) + camUp.y * (ndcY * tanHalfFov)
         val dz = fwd.z + right.z * (ndcX * aspect * tanHalfFov) + camUp.z * (ndcY * tanHalfFov)
-        return Ray3(eye, normalize(Vec3(dx, dy, dz)))
+        return Ray3(eye, Vec3(dx, dy, dz).normalized(1e-6f, Vec3(1f, 0f, 0f)))
     }
 
     /** Cast a ray through the center of the viewport (used in Mouselook and with Gamepad Interact). */
@@ -173,15 +173,15 @@ object WorldPicker {
 
             // Quick bounding-sphere reject before transforming ray into local space.
             val toCenter = worldPos - ray.origin
-            val proj = dot(toCenter, ray.dir)
+            val proj = toCenter.dot(ray.dir)
             val boundRadiusSq = halfExtents.x * halfExtents.x + halfExtents.y * halfExtents.y + halfExtents.z * halfExtents.z
             val boundRadius = sqrt(boundRadiusSq)
             if (proj + boundRadius < MIN_PICK_DIST || proj - boundRadius > maxDistance) continue
-            val perpSq = dot(toCenter, toCenter) - proj * proj
+            val perpSq = toCenter.dot(toCenter) - proj * proj
             if (perpSq > boundRadiusSq * 1.05f) continue
 
-            // Transform ray into object's local frame using conjugate(worldRot).
-            val invRot = conjugate(worldRot)
+            // Transform ray into object's local frame using worldRot.inverse().
+            val invRot = worldRot.inverse()
             val localOrigin = invRot.rotate(ray.origin - worldPos)
             val localDir = invRot.rotate(ray.dir)
 
@@ -413,20 +413,5 @@ object WorldPicker {
             else Triple(4, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
         }
         return BoxHit(t, tMin, tMax, face, u, v)
-    }
-
-    private fun conjugate(q: Quat): Quat = Quat(-q.x, -q.y, -q.z, q.w)
-
-    private fun dot(a: Vec3, b: Vec3): Float = a.x * b.x + a.y * b.y + a.z * b.z
-
-    private fun cross(a: Vec3, b: Vec3): Vec3 = Vec3(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
-
-    private fun normalize(v: Vec3): Vec3 {
-        val len = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        return if (len > 1e-6f) Vec3(v.x / len, v.y / len, v.z / len) else Vec3(1f, 0f, 0f)
     }
 }
