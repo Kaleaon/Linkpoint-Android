@@ -357,15 +357,19 @@ private fun ToolPanelCloseButton(
     closeStyle: PanelCloseStyle,
     tint: Color,
     iconSize: Dp?,
+    closeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val tagModifier = Modifier
+        .testTag("tool_panel_close")
+        .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> IconButton(
             onClick = onClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
-                .testTag("tool_panel_close"),
+                .then(tagModifier),
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
@@ -379,7 +383,7 @@ private fun ToolPanelCloseButton(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clickable(role = Role.Button, onClick = onClose)
-                .testTag("tool_panel_close"),
+                .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -523,6 +527,8 @@ fun ThemedToolPanel(
     subtitle: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = null,
+    closeTestTag: String? = null,
+    showBody: Boolean = true,
     headerActions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -610,23 +616,26 @@ fun ThemedToolPanel(
                         closeStyle = style.closeStyle,
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
+                        closeTestTag = closeTestTag,
                     )
                 }
             }
-            PanelDividerRule(style)
-            if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
-                Text(
-                    text = style.formatSubtitle(subtitle),
-                    style = style.subtitleStyle,
-                    color = style.subtitleColor,
-                    modifier = Modifier.padding(style.subtitleBelowPadding),
+            if (showBody) {
+                PanelDividerRule(style)
+                if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+                    Text(
+                        text = style.formatSubtitle(subtitle),
+                        style = style.subtitleStyle,
+                        color = style.subtitleColor,
+                        modifier = Modifier.padding(style.subtitleBelowPadding),
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(style.bodyPadding),
+                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                    content = content,
                 )
             }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(style.bodyPadding),
-                verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                content = content,
-            )
         }
     }
 
