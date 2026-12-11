@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
@@ -896,7 +895,7 @@ class WorldRenderer(
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
-        sv.setOnTouchListener(Touch())
+        sv.setOnTouchListener(createTouchController())
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean {
@@ -4182,78 +4181,23 @@ class WorldRenderer(
 
     // ---- input ---------------------------------------------------------------------------------
 
-    private inner class Touch : android.view.View.OnTouchListener {
-        private val tapDetector = ViewportTapDetector(
-            touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
-            tapMaxDurationMs = TAP_MAX_MS,
-        )
-
-        private var lastDownTimeMs = 0L
-
-        override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
-            val worldSv = v as? WorldSurfaceView
-            val hudEditActive = displayedHudId != null && hudEditLayoutMode
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastDownTimeMs = e.eventTime
-                    tapDetector.onDown(e.x, e.y, e.eventTime)
-                    worldSv?.onViewportTouchDown?.invoke()
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (e.pointerCount == 2) {
-                        LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, hapticsEnabled)
-                    }
-                    if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val move = tapDetector.onMove(
-                        x = e.x,
-                        y = e.y,
-                        pointerCount = e.pointerCount,
-                        spreadPx = if (e.pointerCount >= 2) spread(e) else 0f,
-                    )
-                    if (move.isPinching) {
-                        if (hudEditActive) {
-                            hudScaleFactor = (hudScaleFactor * move.pinchRatio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-                        } else {
-                            distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
-                        }
-                    } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
-                        if (hudEditActive) {
-                            // Dragging pans the displayed HUD only while Adjust HUD mode is explicitly active.
-                            val unit = (v.height.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
-                            hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                            hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                        } else {
-                            cameraRig.handleTouchDrag(move.panDx, move.panDy)
-                        }
-                    }
-                }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    val remIdx = if (e.actionIndex == 0 && e.pointerCount > 1) 1 else 0
-                    tapDetector.onPointerUp(e.getX(remIdx), e.getY(remIdx))
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    tapDetector.onCancel()
-                }
-                MotionEvent.ACTION_UP -> {
-                    val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                    val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
-                    if (tapDetector.onUp(e.x, e.y, upTimeMs)) {
-                        if (worldSv != null) {
-                            worldSv.recordTapPosition(e.x, e.y)
-                            v.performClick()
-                        } else {
-                            v.performClick()
-                            dispatchViewportTap(v, e.x, e.y)
-                        }
-                    }
-                }
-            }
-            return true
-        }
-        private fun spread(e: MotionEvent): Float { val dx = e.getX(0) - e.getX(1); val dy = e.getY(0) - e.getY(1); return sqrt(dx * dx + dy * dy).coerceAtLeast(1f) }
-    }
+    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
+        cameraRig = cameraRig,
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
+        tapMaxDurationMs = TAP_MAX_MS,
+        isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
+        onHudPinch = { ratio ->
+            hudScaleFactor = (hudScaleFactor * ratio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        },
+        onHudPan = { panDx, panDy, viewHeight ->
+            // Dragging pans the displayed HUD only while Adjust HUD mode is explicitly active.
+            val unit = (viewHeight.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
+            hudOffsetX = (hudOffsetX - panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+            hudOffsetY = (hudOffsetY - panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        },
+        isHapticsEnabled = { hapticsEnabled },
+        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+    )
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
