@@ -64,7 +64,7 @@ class TextureFetcherConcurrencyTest {
         val httpCallCount = AtomicInteger(0)
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 httpCallCount.incrementAndGet()
                 stalledStarted.incrementAndGet()
                 releaseStalled.await()
@@ -77,6 +77,7 @@ class TextureFetcherConcurrencyTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
@@ -124,7 +125,7 @@ class TextureFetcherConcurrencyTest {
         val releaseFirstFastBatch = CompletableDeferred<Unit>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 if (stalledIds.any { url.contains(it.toString()) }) {
                     stalledEntered.incrementAndGet()
                     releaseStalled.await()
@@ -151,6 +152,7 @@ class TextureFetcherConcurrencyTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
@@ -201,7 +203,7 @@ class TextureFetcherConcurrencyTest {
         val releaseViewport = CompletableDeferred<Unit>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 if (preloadIds.any { url.contains(it.toString()) }) {
                     val active = preloadInFlight.incrementAndGet()
                     updateMax(peakPreloadInFlight, active)
@@ -228,6 +230,7 @@ class TextureFetcherConcurrencyTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
@@ -277,7 +280,7 @@ class TextureFetcherConcurrencyTest {
         val releaseDownload = CompletableDeferred<Unit>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 httpCalls.incrementAndGet()
                 firstCallEntered.complete(Unit)
                 releaseDownload.await()
@@ -290,6 +293,7 @@ class TextureFetcherConcurrencyTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
@@ -332,7 +336,7 @@ class TextureFetcherConcurrencyTest {
         val observedTimeouts = ConcurrentHashMap.newKeySet<Int>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 observedTimeouts.add(timeoutMs)
                 val id = listOf(transientIoId, transient503Id, permanent404Id, alwaysFailId)
                     .first { url.contains(it.toString()) }
@@ -351,6 +355,7 @@ class TextureFetcherConcurrencyTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
@@ -397,7 +402,7 @@ class TextureFetcherConcurrencyTest {
         try {
             val warmupCache = DiskByteCache(File(tempRoot, "warmup_disk"), initialMaxBytes = 16L * 1024 * 1024)
             val warmupHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
                     HttpResponse(200, rev5Bytes)
 
                 override suspend fun post(
@@ -406,6 +411,7 @@ class TextureFetcherConcurrencyTest {
                     contentType: String,
                     headers: Map<String, String>,
                     timeoutMs: Int,
+                    maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
             val warmupFetcher = TextureFetcher(
@@ -437,7 +443,7 @@ class TextureFetcherConcurrencyTest {
             val netScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val netHttp = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                         delay(40)
                         return HttpResponse(200, rev5Bytes)
                     }
@@ -448,6 +454,7 @@ class TextureFetcherConcurrencyTest {
                         contentType: String,
                         headers: Map<String, String>,
                         timeoutMs: Int,
+                        maxResponseBytes: Int,
                     ): HttpResponse = HttpResponse(404, ByteArray(0))
                 }
                 val netFetcher = TextureFetcher(
@@ -492,7 +499,7 @@ class TextureFetcherConcurrencyTest {
                 }
                 val slowIds = List(3) { UUID.randomUUID() }
                 val slowHttp = object : Http {
-                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                         delay(350)
                         return HttpResponse(200, rev5Bytes)
                     }
@@ -503,6 +510,7 @@ class TextureFetcherConcurrencyTest {
                         contentType: String,
                         headers: Map<String, String>,
                         timeoutMs: Int,
+                        maxResponseBytes: Int,
                     ): HttpResponse = HttpResponse(404, ByteArray(0))
                 }
                 val diskFetcher = TextureFetcher(
@@ -556,7 +564,7 @@ class TextureFetcherConcurrencyTest {
 
         val httpCalls = AtomicInteger(0)
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                 httpCalls.incrementAndGet()
                 return HttpResponse(200, padded)
             }
@@ -567,6 +575,7 @@ class TextureFetcherConcurrencyTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 

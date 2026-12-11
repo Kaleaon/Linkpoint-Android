@@ -404,8 +404,11 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     /** Saved Phototools camera bookmarks (versioned JSON, bounded to 50 entries). */
-    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
-        CameraBookmarkCodec.decode(sp.getString("camera_bookmarks_v1", null))
+    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> {
+        val rawV1 = sp.getString("camera_bookmarks_v1", null)
+        if (!rawV1.isNullOrBlank()) return CameraBookmarkCodec.decode(rawV1)
+        return CameraBookmarkCodec.decode(sp.getString("phototools_camera_bookmarks_json", null))
+    }
 
     fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
         sp.edit {
@@ -864,13 +867,6 @@ class Prefs(private val sp: SharedPreferences) {
     var savedLookPresetsJson: String
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
-
-    fun loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> =
-        app.linkpoint.core.scene.CameraBookmarkCodec.decode(cameraBookmarksJson)
-
-    fun saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
-        cameraBookmarksJson = app.linkpoint.core.scene.CameraBookmarkCodec.encode(bookmarks)
-    }
 
     fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings =
         app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
