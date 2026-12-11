@@ -328,7 +328,7 @@ internal class CofSyncCoordinator(
             for (linkId in deletableIds) {
                 val deleted =
                     try {
-                        val result = repo.deleteItemWithVersions(linkId.toString())
+                        val result = repo.deleteItemWithVersions(linkId.toString(), parentFolderId = cofId.toString())
                         onUpdatedCategoryVersions(result.updatedCategoryVersions)
                         result.value
                     } catch (e: CancellationException) {
