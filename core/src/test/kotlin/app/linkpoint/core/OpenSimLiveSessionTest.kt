@@ -110,8 +110,8 @@ class OpenSimLiveSessionTest {
         val name = l.s.region.value!!.name!!
         l.s.teleport(name, 100f, 100f, 50f)
         eventually(what = "local teleport notice") { l.notices.filterIsInstance<ViewerNotice.Teleport>().firstOrNull { it.text.contains("within the region") } }
-        eventually(what = "avatar moved") { l.s.region.value?.position?.takeIf { it[0] in 95f..105f } }
-        println("LIVE local teleport -> position ${l.s.region.value?.position?.toList()}")
+        eventually(what = "avatar moved") { l.s.agentPosition.value?.takeIf { it.x in 95f..105f } }
+        println("LIVE local teleport -> position ${l.s.agentPosition.value}")
     }
 
     @Test fun teleportToTheNeighbourAndBackByName() = withLive { l ->
@@ -126,7 +126,7 @@ class OpenSimLiveSessionTest {
         eventually(what = "capabilities of the new region") { s.capabilities.value.takeIf { "GetTexture" in it } }
         s.sendChat("hello from the neighbour")
         eventually(what = "chat echo in the new region") { s.chat.value.firstOrNull { it.text == "hello from the neighbour" } }
-        println("LIVE teleported to $neighbour at ${s.region.value?.position?.toList()}; errors=${l.notices.filterIsInstance<ViewerNotice.Error>()}")
+        println("LIVE teleported to $neighbour at ${s.agentPosition.value}; errors=${l.notices.filterIsInstance<ViewerNotice.Error>()}")
 
         s.teleport(home, 128f, 128f, 50f)
         eventually(60_000, "arrival back in $home") { s.region.value?.takeIf { it.name == home } }
@@ -156,7 +156,7 @@ class OpenSimLiveSessionTest {
         requireNeighbour()
         val s = l.s
         s.teleport(home, 245f, 128f, 60f)
-        eventually(60_000, "avatar near the east border of $home") { s.region.value?.takeIf { it.name == home }?.position?.takeIf { it[0] > 240f } }
+        eventually(60_000, "avatar near the east border of $home") { s.agentPosition.value?.takeIf { s.region.value?.name == home && it.x > 240f } }
         delay(3_000)
         s.setMovement(forward = 1, strafe = 0, yaw = 0f, fly = true) // yaw 0 faces +X (east)
         val crossed = try {
@@ -234,8 +234,7 @@ class OpenSimLiveSessionTest {
         // Spatialised: the speaker is 6 m behind-ish of the avatar (west of it). Facing north, west is on the left.
         val backend = Recorder()
         val scene = app.linkpoint.core.audio.SoundScene(backend, fetcher)
-        val me = s.region.value!!.position!!
-        val here = app.linkpoint.core.scene.Vec3(me[0], me[1], me[2])
+        val here = s.agentPosition.value!!
         val facingNorth = app.linkpoint.core.audio.Listener.atYaw(here, (Math.PI / 2).toFloat())
         scene.tick(facingNorth, s.scene)
         val heard = backend.plays.singleOrNull { it.loop }

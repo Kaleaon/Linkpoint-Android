@@ -1873,7 +1873,6 @@ fun ParcelScreen(host: ViewerHost) {
 @Composable
 fun ObjectsScreen(host: ViewerHost) {
     val session = host.session
-    val region by session.region.collectAsState()
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
@@ -1893,7 +1892,12 @@ fun ObjectsScreen(host: ViewerHost) {
         selfId?.let { id -> objects.firstOrNull { it.isAvatar && it.fullId == id } }
             ?.let { session.scene.worldTransform(it)?.first }
     }
-    val me = ownAvatarPos ?: region?.position?.let { Vec3(it[0], it[1], it[2]) }
+    val me = remember(objects, ownAvatarPos) {
+        ownAvatarPos ?: session.agentPosition.value
+    }
+    val (avatarCount, meshCount) = remember(objects) {
+        objects.count { it.isAvatar } to objects.count { it.sculpt?.kind == SculptKind.MESH }
+    }
 
     val rows = remember(objects, me) {
         objects
@@ -1921,7 +1925,7 @@ fun ObjectsScreen(host: ViewerHost) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "${rows.size} nearby objects · ${objects.count { it.isAvatar }} avatars · ${objects.count { it.sculpt?.kind == SculptKind.MESH }} meshes",
+                "${rows.size} nearby objects · $avatarCount avatars · $meshCount meshes",
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f),
             )

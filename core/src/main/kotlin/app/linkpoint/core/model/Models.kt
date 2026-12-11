@@ -35,7 +35,6 @@ data class RegionInfo(
     val name: String?,
     val access: Int?,
     val handle: Long,
-    val position: FloatArray?,
     /** Region water level in metres, from the region handshake. */
     val waterHeight: Float? = null,
     val terrain: TerrainInfo? = null,

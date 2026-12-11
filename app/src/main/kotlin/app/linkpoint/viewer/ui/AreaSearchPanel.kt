@@ -67,7 +67,6 @@ fun AreaSearchPanel(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val region by session.region.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val cs = MaterialTheme.colorScheme
 
@@ -87,9 +86,8 @@ fun AreaSearchPanel(
         }
     }
 
-    val refPos = remember(region, tick) {
-        val p = region?.position
-        if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 30f)
+    val refPos = remember(tick) {
+        session.agentPosition.value ?: Vec3(128f, 128f, 30f)
     }
 
     val results = remember(

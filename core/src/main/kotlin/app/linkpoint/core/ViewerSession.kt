@@ -188,6 +188,8 @@ class ViewerSession(
     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
     private val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
+    private val _agentPosition = MutableStateFlow<Vec3?>(null)
+    val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
     val balance: StateFlow<Int?> = _balance
     private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
@@ -854,7 +856,7 @@ class ViewerSession(
     suspend fun connect(result: LoginResult) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         _state.value = ConnectionState.CONNECTING
-        _chat.value = emptyList(); _region.value = null; _balance.value = null; scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version
+        _chat.value = emptyList(); _region.value = null; _agentPosition.value = null; _balance.value = null; scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
@@ -1217,8 +1219,8 @@ class ViewerSession(
         mediaImpls.clear(); mediaFrameQueue.clear()
         startedGroupSessions.clear()
 
-        if (initialPosition != null) {
-            _region.update { it?.copy(position = initialPosition) }
+        if (initialPosition != null && initialPosition.size >= 3) {
+            _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
         }
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
@@ -1297,10 +1299,10 @@ class ViewerSession(
         if (!root.rebind()) return@withLock false
         lastRebindStartedAt = clock()
         val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
-        val p = _region.value?.position
-        val x = p?.get(0) ?: 128f
-        val y = p?.get(1) ?: 128f
-        val z = p?.get(2) ?: 30f
+        val p = _agentPosition.value
+        val x = p?.x ?: 128f
+        val y = p?.y ?: 128f
+        val z = p?.z ?: 30f
         root.send(Messages.useCircuitCode(code, sessionId, agentId))
         sendAgentUpdate()
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
@@ -1924,12 +1926,15 @@ class ViewerSession(
                 circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode))
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
-                    RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, it?.position, m.waterHeight, t)
+                    RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t)
                 }
                 seedCurrentRegionMapBlock()
             }
             is Incoming.AgentMovementComplete -> {
-                _region.update { RegionInfo(it?.name, it?.access, m.regionHandle, m.position, it?.waterHeight, it?.terrain) }
+                _region.update { RegionInfo(it?.name, it?.access, m.regionHandle, it?.waterHeight, it?.terrain) }
+                if (m.position.size >= 3) {
+                    _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
+                }
                 seedCurrentRegionMapBlock()
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
@@ -2129,7 +2134,9 @@ class ViewerSession(
                 teleportDeadlineJob?.cancel()
                 teleportCancelled = false
                 teleportAskedAt = 0; lastTeleportRequest = null
-                _region.update { it?.copy(position = m.position) }
+                if (m.position.size >= 3) {
+                    _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
+                }
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -2707,10 +2714,10 @@ class ViewerSession(
         requireConnected()
         val cur = _region.value ?: return false
         val simName = cur.name?.takeIf { it.isNotBlank() } ?: return false
-        val pos = cur.position
-        val px = pos?.getOrNull(0) ?: 128f
-        val py = pos?.getOrNull(1) ?: 128f
-        val pz = pos?.getOrNull(2) ?: 30f
+        val pos = _agentPosition.value
+        val px = pos?.x ?: 128f
+        val py = pos?.y ?: 128f
+        val pz = pos?.z ?: 30f
         val lookAt = Vec3(kotlin.math.cos(bodyYaw), kotlin.math.sin(bodyYaw), 0f)
         circuit!!.send(
             Messages.setStartLocationRequest(
@@ -2733,10 +2740,10 @@ class ViewerSession(
         requireConnected()
         val cur = _region.value ?: return null
         val simName = cur.name?.takeIf { it.isNotBlank() } ?: "Region"
-        val pos = cur.position
-        val px = (pos?.getOrNull(0) ?: 128f).toInt()
-        val py = (pos?.getOrNull(1) ?: 128f).toInt()
-        val pz = (pos?.getOrNull(2) ?: 30f).toInt()
+        val pos = _agentPosition.value
+        val px = (pos?.x ?: 128f).toInt()
+        val py = (pos?.y ?: 128f).toInt()
+        val pz = (pos?.z ?: 30f).toInt()
         val parcelName = _parcel.value?.name?.takeIf { it.isNotBlank() }
         val defaultName = if (parcelName != null) "$parcelName, $simName ($px, $py, $pz)" else "$simName ($px, $py, $pz)"
         val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
@@ -2988,8 +2995,7 @@ class ViewerSession(
 
     private suspend fun executeGestureSteps(gesture: ActiveGesture) {
         val c = circuit ?: return
-        val pos = _region.value?.position
-        val here = Vec3(pos?.getOrNull(0) ?: 128f, pos?.getOrNull(1) ?: 128f, pos?.getOrNull(2) ?: 30f)
+        val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
         val regionHandle = _region.value?.handle ?: 0L
         for (step in gesture.steps) {
             if (_state.value != ConnectionState.CONNECTED) break
@@ -3131,10 +3137,10 @@ class ViewerSession(
     fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
         requireConnected()
         val localId = _parcel.value?.localId ?: -1
-        val pos = _region.value?.position ?: floatArrayOf(128f, 128f, 25f)
-        val x = pos.getOrNull(0) ?: 128f
-        val y = pos.getOrNull(1) ?: 128f
-        val z = pos.getOrNull(2) ?: 25f
+        val pos = _agentPosition.value
+        val x = pos?.x ?: 128f
+        val y = pos?.y ?: 128f
+        val z = pos?.z ?: 25f
         val r = radiusMeters.coerceIn(1f, 16f)
         circuit!!.send(
             Messages.modifyLand(
@@ -4756,10 +4762,10 @@ class ViewerSession(
     /** Rez an inventory object 2 meters in front of our avatar. */
     fun rezInventoryItem(item: InventoryItem) {
         requireConnected()
-        val p = _region.value?.position
-        val ox = p?.getOrNull(0) ?: 128f
-        val oy = p?.getOrNull(1) ?: 128f
-        val oz = p?.getOrNull(2) ?: 30f
+        val p = _agentPosition.value
+        val ox = p?.x ?: 128f
+        val oy = p?.y ?: 128f
+        val oz = p?.z ?: 30f
         val dx = kotlin.math.cos(bodyYaw) * 2.0f
         val dy = kotlin.math.sin(bodyYaw) * 2.0f
         circuit!!.send(
@@ -5837,10 +5843,10 @@ class ViewerSession(
     /** Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters. */
     fun rezPrim(preset: PrimPreset) {
         requireConnected()
-        val p = _region.value?.position
-        val ox = p?.getOrNull(0) ?: 128f
-        val oy = p?.getOrNull(1) ?: 128f
-        val oz = p?.getOrNull(2) ?: 30f
+        val p = _agentPosition.value
+        val ox = p?.x ?: 128f
+        val oy = p?.y ?: 128f
+        val oz = p?.z ?: 30f
         val dx = kotlin.math.cos(bodyYaw) * 2.0f
         val dy = kotlin.math.sin(bodyYaw) * 2.0f
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
@@ -6153,10 +6159,10 @@ class ViewerSession(
         val handle = reg?.handle ?: 0L
         val regOriginX = ((handle ushr 32) and 0xFFFFFFFFL).toDouble()
         val regOriginY = (handle and 0xFFFFFFFFL).toDouble()
-        val pos = reg?.position
-        val lx = (pos?.getOrNull(0) ?: 128f).toDouble()
-        val ly = (pos?.getOrNull(1) ?: 128f).toDouble()
-        val lz = (pos?.getOrNull(2) ?: 25f).toDouble()
+        val pos = _agentPosition.value
+        val lx = (pos?.x ?: 128f).toDouble()
+        val ly = (pos?.y ?: 128f).toDouble()
+        val lz = (pos?.z ?: 25f).toDouble()
         return Triple(regOriginX + lx, regOriginY + ly, lz)
     }
 
@@ -7136,10 +7142,10 @@ class ViewerSession(
     private fun currentLocationSnapshot(): TeleportHistoryEntry? {
         val cur = _region.value ?: return null
         if (cur.handle == 0L) return null
-        val pos = cur.position
-        val x = pos?.getOrNull(0) ?: 128f
-        val y = pos?.getOrNull(1) ?: 128f
-        val z = pos?.getOrNull(2) ?: 30f
+        val pos = _agentPosition.value
+        val x = pos?.x ?: 128f
+        val y = pos?.y ?: 128f
+        val z = pos?.z ?: 30f
         return TeleportHistoryEntry(
             regionName = cur.name?.takeIf { it.isNotBlank() } ?: "Region",
             regionHandle = cur.handle,
@@ -7266,16 +7272,16 @@ class ViewerSession(
             coarseAv != null -> {
                 tx = coarseAv.x.toFloat()
                 ty = coarseAv.y.toFloat()
-                tz = coarseAv.z.toFloat().coerceAtLeast(_region.value?.position?.getOrNull(2) ?: 25f)
+                tz = coarseAv.z.toFloat().coerceAtLeast(_agentPosition.value?.z ?: 25f)
             }
             else -> {
                 _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
                 return false
             }
         }
-        val myPos = _region.value?.position
-        val mx = myPos?.getOrNull(0) ?: 128f
-        val my = myPos?.getOrNull(1) ?: 128f
+        val myPos = _agentPosition.value
+        val mx = myPos?.x ?: 128f
+        val my = myPos?.y ?: 128f
         val dx = mx - tx
         val dy = my - ty
         val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -7458,10 +7464,10 @@ class ViewerSession(
         stopDistanceMeters: Float = 2.0f,
     ): Boolean {
         requireConnected()
-        val curPos = _region.value?.position
-        val myX = curPos?.getOrNull(0) ?: 128f
-        val myY = curPos?.getOrNull(1) ?: 128f
-        val myZ = curPos?.getOrNull(2) ?: 30f
+        val curPos = _agentPosition.value
+        val myX = curPos?.x ?: 128f
+        val myY = curPos?.y ?: 128f
+        val myZ = curPos?.z ?: 30f
         val tx = x.coerceIn(0f, 256f)
         val ty = y.coerceIn(0f, 256f)
         val tz = (z ?: myZ).coerceIn(0f, 4096f)
@@ -7498,10 +7504,10 @@ class ViewerSession(
     }
 
     private fun computeDistanceToAvatar(targetId: UUID): Float? {
-        val myPos = _region.value?.position
-        val mx = myPos?.getOrNull(0) ?: 128f
-        val my = myPos?.getOrNull(1) ?: 128f
-        val mz = myPos?.getOrNull(2) ?: 30f
+        val myPos = _agentPosition.value
+        val mx = myPos?.x ?: 128f
+        val my = myPos?.y ?: 128f
+        val mz = myPos?.z ?: 30f
         val sceneObj = scene.findByFullId(targetId)
         val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
         val tx: Float
@@ -7533,10 +7539,10 @@ class ViewerSession(
             _autoPilot.value = AutoPilotState.Idle
             return
         }
-        val myPos = _region.value?.position ?: return
-        val mx = myPos.getOrNull(0) ?: 128f
-        val my = myPos.getOrNull(1) ?: 128f
-        val mz = myPos.getOrNull(2) ?: 30f
+        val myPos = _agentPosition.value ?: return
+        val mx = myPos.x
+        val my = myPos.y
+        val mz = myPos.z
 
         val tx: Float
         val ty: Float
@@ -7651,6 +7657,7 @@ class ViewerSession(
         circuit?.close(); circuit = null
         closeChildren()
         _nearby.value = emptyList()
+        _agentPosition.value = null
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
         _objectOwners.value = emptyMap()
@@ -7774,8 +7781,8 @@ class ViewerSession(
 
     /** Keep the camera at our avatar so the simulator streams the objects around us. */
     private fun sendAgentUpdate() {
-        val p = _region.value?.position
-        val x = p?.get(0) ?: 128f; val y = p?.get(1) ?: 128f; val z = p?.get(2) ?: 30f
+        val p = _agentPosition.value
+        val x = p?.x ?: 128f; val y = p?.y ?: 128f; val z = p?.z ?: 30f
         var effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
         if (_presenceConfig.value.status == PresenceStatus.AWAY) {
             effectiveFlags = effectiveFlags or AgentControl.AWAY
@@ -7805,10 +7812,10 @@ class ViewerSession(
             _locomotion.update { it.copy(isSeated = _isSeated.value) }
         }
         if (_isSeated.value || parented) return
-        val p = _region.value?.position
+        val p = _agentPosition.value
         val x = me.position.x; val y = me.position.y; val z = me.position.z
-        if (p != null && kotlin.math.abs(p[0] - x) < 0.01f && kotlin.math.abs(p[1] - y) < 0.01f && kotlin.math.abs(p[2] - z) < 0.01f) return
-        _region.update { it?.copy(position = floatArrayOf(x, y, z)) }
+        if (p != null && kotlin.math.abs(p.x - x) < 0.01f && kotlin.math.abs(p.y - y) < 0.01f && kotlin.math.abs(p.z - z) < 0.01f) return
+        _agentPosition.value = Vec3(x, y, z)
     }
 
     companion object {
