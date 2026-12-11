@@ -27,6 +27,7 @@ material {
     blending : transparent,
     culling : none,
     depthWrite : false,
+    depthCulling : true,
     variables : [
         world
     ],
@@ -81,9 +82,9 @@ fragment {
         float kd = materialParams.uFogDensity;
         float ks = materialParams.uFogKS;
         float t1 = -kd * pow(0.98, ks * e0);
-        float t2 = kd + ks * es;
+        float t2 = max(kd + ks * es, 1e-4);
         float t3 = pow(0.98, t2 * l) - 1.0;
-        float fogL = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
+        float fogL = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);
         float fogD = pow(0.98, l * kd);
         vec3 fogLinear = pow(materialParams.uFogColor, vec3(2.2));
         // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
@@ -113,6 +114,7 @@ fragment {
         // and the surface is nearly opaque — the fog colour dominates.
         float facing = max(viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
-        material.baseColor = vec4(color, opacity);
+        // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
+        material.baseColor = vec4(color * opacity, opacity);
     }
 }

@@ -11,6 +11,7 @@ material {
     blending : transparent,
     culling : none,
     depthWrite : false,
+    depthCulling : true,
     variables : [
         world
     ],
@@ -369,11 +370,14 @@ fragment {
             }
             float refractOff = materialParams.uRefractionOffset;
             float refractDisp = materialParams.uRefractionDispersion;
+            vec2 uvR = clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998));
+            vec2 uvG = clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));
+            vec2 uvB = clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998));
             vec3 sampled;
-            sampled.r = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 + refractDisp)).r;
-            sampled.g = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff).g;
-            sampled.b = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 - refractDisp)).b;
-            float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * materialParams.uRefractionDepth);
+            sampled.r = texture(materialParams_uRefractionMap, uvR).r;
+            sampled.g = texture(materialParams_uRefractionMap, uvG).g;
+            sampled.b = texture(materialParams_uRefractionMap, uvB).b;
+            float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * max(materialParams.uRefractionDepth, 0.01));
             refracted = mix(sampled, refracted, refractFog);
         }
         // Caustics (Killer Frost water prims, spec §3 `C`, 0-10; Phase 5
@@ -427,6 +431,8 @@ fragment {
         // opacity from the fog density along the view path; reflections stay opaque
         float facing = max(viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);
-        material.baseColor = vec4(color, max(opacity, reflectance));
+        float alpha = clamp(max(opacity, reflectance), 0.0, 1.0);
+        // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
+        material.baseColor = vec4(color * alpha, alpha);
     }
 }

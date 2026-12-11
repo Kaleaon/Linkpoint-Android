@@ -34,7 +34,7 @@ check_exec_file() {
 
 check_exec_file "gradlew"
 check_exec_file ".githooks/pre-commit"
-check_exec_file ".githooks/pre-push"
+check_exec_file "tools/compile_materials.sh"
 ./tools/ci/check_pinned_actions.sh
 
 # 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
