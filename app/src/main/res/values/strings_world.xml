@@ -54,6 +54,10 @@
     <string name="world_build_studio_repeat_v">Repeat V</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_apply_texture_color">Apply Texture &amp; Color</string>
+    <string name="world_build_studio_copy_to_inventory">Copy to Inventory</string>
+    <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
+    <string name="world_build_studio_remove_from_object_message">Permanently remove \"%1$s\" from this object\'s contents?</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Loading object contents from simulator…</string>
     <string name="world_build_studio_object_contains_no_items">Object contains no items.</string>
     <string name="world_build_studio_edit">Edit</string>
