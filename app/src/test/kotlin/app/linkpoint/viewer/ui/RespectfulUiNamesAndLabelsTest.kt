@@ -119,7 +119,9 @@ class RespectfulUiNamesAndLabelsTest {
         assertFalse("ParcelAdminScreen must not demand raw Resident UUID to add", src.contains("Resident UUID to add"))
         assertTrue("ParcelAdminScreen must call session.searchPeople", src.contains("host.session.searchPeople("))
         assertTrue("ParcelAdminScreen must call session.requestAvatarNames", src.contains("host.session.requestAvatarNames("))
-        assertTrue("ParcelAdminScreen must show Loading resident... fallback", src.contains("Loading resident..."))
+        val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ResidentPicker.kt")
+        assertTrue("ParcelAdminScreen must use resolveResidentDisplayName", src.contains("resolveResidentDisplayName("))
+        assertTrue("ResidentPicker must show Loading resident... fallback", pickerSrc.contains("Loading resident..."))
         assertTrue("ParcelAdminScreen must keep advanced UUID fallback", src.contains("parcel_resident_uuid_fallback"))
     }
 

@@ -26,8 +26,8 @@ import java.io.File
  *    .kt/.java file in the repo lives under a src/<set>/ tree where a
  *    source set compiles it — nothing on disk is silently uncompiled;
  *  - files the build scripts name directly (lint baseline, ProGuard
- *    rules, shared debug keystore, git hook, MockGrid entry points)
- *    exist;
+ *    rules, git hook, MockGrid entry points) exist, and no debug.keystore
+ *    is committed to the repo;
  *  - version/release metadata has one canonical source (cycle 452):
  *    publish.yml stamps versionName 2.0.<run-102>, versionCode
  *    1000 + <run>, tag v2.0.0.<run> without pushing README commits to
@@ -267,8 +267,10 @@ class BuildManifestIntegrityTest {
             !Regex("""const val \w+ = "2\.0\.0\.\d""").containsMatchIn(identity),
         )
         val loopJson = File(root, ".stitch/loop.json").readText()
+        assertTrue("loop.json must reference Stitch Loop URL", loopJson.contains("https://stitch.google.com/loop/"))
         assertTrue("loop.json versionName must be the local default", loopJson.contains("\"versionName\": \"2.0.0\""))
         assertTrue("loop.json versionCode must be the local default", loopJson.contains("\"versionCode\": 1"))
+        assertTrue("loop.json must reference Kaleaon/Linkpoint-Android", loopJson.contains("Kaleaon/Linkpoint-Android"))
         // Release metadata lives on GitHub Releases (the updater reads
         // releases/latest); there is no update.json to keep in sync.
         assertTrue("unexpected update.json at repo root", !File(root, "update.json").exists())
@@ -280,7 +282,6 @@ class BuildManifestIntegrityTest {
         for (rel in listOf(
             "app/lint-baseline.xml",
             "app/proguard-rules.pro",
-            "debug.keystore",
             ".githooks/pre-commit",
             ".githooks/pre-push",
             "mockgrid/src/main/kotlin/MockGridMain.kt",
@@ -288,5 +289,15 @@ class BuildManifestIntegrityTest {
         )) {
             assertTrue("$rel named by a build script but missing", File(root, rel).isFile)
         }
+        assertTrue(
+            "debug.keystore must not be committed to the repository",
+            !File(root, "debug.keystore").exists(),
+        )
+        val gitignore = File(root, ".gitignore").readText()
+        assertTrue(
+            ".gitignore must ignore *.keystore without a !debug.keystore exception",
+            gitignore.lines().any { it.trim() == "*.keystore" } &&
+                gitignore.lines().none { it.trim() == "!debug.keystore" },
+        )
     }
 }

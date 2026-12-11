@@ -29,9 +29,11 @@ class AisCapabilityUnavailableException(
 data class AisEmbeddedItem(
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val asset_id: String? = null,
-    val name: String? = null
+    val name: String? = null,
+    val version: Int? = null,
 )
 
 @Serializable
@@ -53,7 +55,16 @@ data class AisEmbeddedResponse(
     val _embedded: AisEmbeddedPayload? = null,
     val item_id: String? = null,
     val category_id: String? = null,
-    val id: String? = null
+    val folder_id: String? = null,
+    val id: String? = null,
+    val version: Int? = null,
+    val _updated_category_versions: Map<String, Int>? = null,
+)
+
+/** Result of an AISv3 mutation carrying both the operation value and any updated folder versions. */
+data class AisMutationResult<T>(
+    val value: T,
+    val updatedCategoryVersions: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -99,6 +110,20 @@ interface AisOperations {
     ): String {
         throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
     }
+
+    suspend fun createLinkWithVersions(
+        folderId: String,
+        targetId: String,
+        assetType: Int = 24,
+        invType: Int = 18,
+        name: String,
+        description: String = "",
+    ): AisMutationResult<String> = AisMutationResult(
+        createLink(folderId, targetId, assetType, invType, name, description),
+    )
+
+    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> =
+        AisMutationResult(deleteItem(itemId))
 }
 
 interface AisTransport {
@@ -180,7 +205,8 @@ class HttpAisTransport(
 
 class AisClient(
     private val transport: AisTransport,
-    capabilityUrl: String
+    capabilityUrl: String,
+    private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
 
     private val baseUrl: String = capabilityUrl.trimEnd('/')
@@ -196,6 +222,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -205,6 +232,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -221,6 +249,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body, parentId)
         val createdId = extractIdFromResponse(response.body, "")
         if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
             throw AisHttpException(response.statusCode, "AIS folder creation response did not include a new folder ID")
@@ -238,6 +267,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -251,6 +281,7 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body)
         return extractIdFromResponse(response.body, itemId)
     }
 
@@ -260,6 +291,7 @@ class AisClient(
             url = "$baseUrl/item/$itemId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         val resolvedId = extractIdFromResponse(response.body, itemId)
         if (newName.isNotBlank()) {
             renameItem(resolvedId, newName)
@@ -273,6 +305,7 @@ class AisClient(
             url = "$baseUrl/item/$itemId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
         )
+        notifyFolderVersions(response.body, targetFolderId)
         val copiedId = extractIdFromResponse(response.body, "")
         val resolvedId = copiedId.ifBlank { itemId }
         if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
@@ -286,6 +319,7 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId"
         )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
@@ -294,15 +328,23 @@ class AisClient(
             method = "DELETE",
             url = "$baseUrl/category/$folderId/children"
         )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
-    override suspend fun deleteItem(itemId: String): Boolean {
+    override suspend fun deleteItem(itemId: String): Boolean =
+        deleteItemWithVersions(itemId).value
+
+    override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
         val response = transport.execute(
             method = "DELETE",
             url = "$baseUrl/item/$itemId"
         )
-        return response.statusCode in 200..299
+        val versions = extractUpdatedCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
+        return AisMutationResult(response.statusCode in 200..299, versions)
     }
 
     override suspend fun postInventory(folderId: String, jsonPayload: String): String {
@@ -312,6 +354,7 @@ class AisClient(
             body = jsonPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -322,7 +365,16 @@ class AisClient(
         invType: Int,
         name: String,
         description: String,
-    ): String {
+    ): String = createLinkWithVersions(folderId, targetId, assetType, invType, name, description).value
+
+    override suspend fun createLinkWithVersions(
+        folderId: String,
+        targetId: String,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String,
+    ): AisMutationResult<String> {
         val linkEntry = buildJsonObject {
             put("linked_id", targetId)
             put("type", assetType)
@@ -339,7 +391,30 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
-        return extractIdFromResponse(response.body, targetId)
+        val versions = extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
+        val linkId = extractLinkIdFromResponse(response.body, folderId, "")
+        if (linkId.isBlank() || linkId.equals(targetId, ignoreCase = true)) {
+            throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
+        }
+        return AisMutationResult(linkId, versions)
+    }
+
+    /**
+     * Extract folder UUID -> version mappings from an AISv3 JSON or LLSD XML response body.
+     * Delegates to [extractUpdatedCategoryVersions].
+     */
+    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> =
+        extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+
+    private fun notifyFolderVersions(responseBody: String, fallbackFolderId: String? = null) {
+        val cb = onFolderVersionsUpdated ?: return
+        val versions = extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+        if (versions.isNotEmpty()) {
+            cb(versions)
+        }
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {
@@ -439,4 +514,177 @@ class AisClient(
         }
         null
     }.getOrNull()
+
+    /**
+     * Extract updated folder versions from an AISv3 JSON or LLSD XML response body.
+     * Supports `_updated_category_versions`, top-level `version` (paired with `category_id`/`folder_id`
+     * or [defaultFolderId]), and `_embedded.categories` entries carrying `version`.
+     */
+    fun extractUpdatedCategoryVersions(
+        responseBody: String,
+        defaultFolderId: String? = null,
+    ): Map<String, Int> {
+        if (responseBody.isBlank()) return emptyMap()
+        val trimmed = responseBody.trimStart()
+        return if (trimmed.startsWith("<")) {
+            extractUpdatedCategoryVersionsFromLlsdXml(trimmed, defaultFolderId)
+        } else {
+            extractUpdatedCategoryVersionsFromJson(trimmed, defaultFolderId)
+        }
+    }
+
+    private fun extractLinkIdFromResponse(responseBody: String, folderId: String, fallbackId: String): String {
+        if (responseBody.isBlank()) return fallbackId
+        val trimmed = responseBody.trimStart()
+        if (trimmed.startsWith("<")) {
+            try {
+                val root = Llsd.parseXml(trimmed.toByteArray(Charsets.UTF_8)).asLlsdMap()
+                val embedded = root?.get("_embedded").asLlsdMap()
+                val links = embedded?.get("links")
+                when (links) {
+                    is List<*> -> {
+                        val first = links.firstOrNull().asLlsdMap()
+                        for (key in listOf("item_id", "id")) {
+                            first?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                        }
+                    }
+                    is Map<*, *> -> {
+                        for ((mapKey, entryVal) in links) {
+                            val entry = entryVal.asLlsdMap()
+                            for (key in listOf("item_id", "id")) {
+                                entry?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                            }
+                            mapKey?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to generic ID extraction below.
+            }
+        } else {
+            val decoded = parseEmbeddedPayload(responseBody)
+            decoded._embedded?.links?.firstOrNull()?.let { link ->
+                link.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
+                link.id?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
+        }
+        val extracted = extractIdFromResponse(responseBody, fallbackId)
+        return if (extracted.equals(folderId, ignoreCase = true)) fallbackId else extracted
+    }
+
+    private fun extractUpdatedCategoryVersionsFromJson(
+        body: String,
+        defaultFolderId: String?,
+    ): Map<String, Int> {
+        val result = LinkedHashMap<String, Int>()
+        val decoded = parseEmbeddedPayload(body)
+        decoded._updated_category_versions?.forEach { (id, ver) ->
+            if (id.isNotBlank()) result[id] = ver
+        }
+        decoded._embedded?.categories?.forEach { cat ->
+            val catId = cat.category_id ?: cat.id
+            val ver = cat.version
+            if (!catId.isNullOrBlank() && ver != null) {
+                result[catId] = ver
+            }
+        }
+        if (decoded.version != null) {
+            val targetFolder = decoded.category_id?.takeIf { it.isNotBlank() }
+                ?: defaultFolderId?.takeIf { it.isNotBlank() }
+            if (targetFolder != null && targetFolder !in result) {
+                result[targetFolder] = decoded.version
+            }
+        }
+        // Fallback for dynamic JSON object shapes (e.g. `_embedded.categories` as a UUID-keyed map).
+        try {
+            val root = json.parseToJsonElement(body).jsonObject
+            (root["_updated_category_versions"] as? kotlinx.serialization.json.JsonObject)?.forEach { (id, elem) ->
+                val ver = elem.jsonPrimitive.content.toIntOrNull()
+                if (id.isNotBlank() && ver != null) result[id] = ver
+            }
+            val topVersion = root["version"]?.jsonPrimitive?.content?.toIntOrNull()
+            if (topVersion != null) {
+                val targetFolder = root["category_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: root["folder_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: defaultFolderId?.takeIf { it.isNotBlank() }
+                if (targetFolder != null && targetFolder !in result) {
+                    result[targetFolder] = topVersion
+                }
+            }
+            val embedded = root["_embedded"] as? kotlinx.serialization.json.JsonObject
+            when (val cats = embedded?.get("categories")) {
+                is JsonArray -> {
+                    for (entry in cats) {
+                        val obj = entry as? kotlinx.serialization.json.JsonObject ?: continue
+                        val catId = obj["category_id"]?.jsonPrimitive?.content
+                            ?: obj["folder_id"]?.jsonPrimitive?.content
+                            ?: obj["id"]?.jsonPrimitive?.content
+                        val ver = obj["version"]?.jsonPrimitive?.content?.toIntOrNull()
+                        if (!catId.isNullOrBlank() && ver != null) result[catId] = ver
+                    }
+                }
+                is kotlinx.serialization.json.JsonObject -> {
+                    for ((key, child) in cats) {
+                        val obj = child as? kotlinx.serialization.json.JsonObject ?: continue
+                        val catId = obj["category_id"]?.jsonPrimitive?.content
+                            ?: obj["folder_id"]?.jsonPrimitive?.content
+                            ?: obj["id"]?.jsonPrimitive?.content
+                            ?: key
+                        val ver = obj["version"]?.jsonPrimitive?.content?.toIntOrNull()
+                        if (catId.isNotBlank() && ver != null) result[catId] = ver
+                    }
+                }
+                else -> Unit
+            }
+        } catch (_: Exception) {
+            // Keep any versions extracted by typed decoding above.
+        }
+        return result
+    }
+
+    private fun extractUpdatedCategoryVersionsFromLlsdXml(
+        xml: String,
+        defaultFolderId: String?,
+    ): Map<String, Int> = runCatching {
+        val result = LinkedHashMap<String, Int>()
+        val root = Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)).asLlsdMap() ?: return emptyMap()
+        root["_updated_category_versions"].asLlsdMap()?.forEach { (id, v) ->
+            val ver = (v as? Number)?.toInt() ?: v?.toString()?.toIntOrNull()
+            if (id.isNotBlank() && ver != null) result[id] = ver
+        }
+        val embedded = root["_embedded"].asLlsdMap()
+        when (val cats = embedded?.get("categories")) {
+            is List<*> -> {
+                for (entryVal in cats) {
+                    val entry = entryVal.asLlsdMap() ?: continue
+                    val catId = entry["category_id"]?.toString()
+                        ?: entry["folder_id"]?.toString()
+                        ?: entry["id"]?.toString()
+                    val ver = (entry["version"] as? Number)?.toInt() ?: entry["version"]?.toString()?.toIntOrNull()
+                    if (!catId.isNullOrBlank() && ver != null) result[catId] = ver
+                }
+            }
+            is Map<*, *> -> {
+                for ((mapKey, entryVal) in cats) {
+                    val entry = entryVal.asLlsdMap() ?: continue
+                    val catId = entry["category_id"]?.toString()
+                        ?: entry["folder_id"]?.toString()
+                        ?: entry["id"]?.toString()
+                        ?: mapKey?.toString()
+                    val ver = (entry["version"] as? Number)?.toInt() ?: entry["version"]?.toString()?.toIntOrNull()
+                    if (!catId.isNullOrBlank() && ver != null) result[catId] = ver
+                }
+            }
+        }
+        val topVersion = (root["version"] as? Number)?.toInt() ?: root["version"]?.toString()?.toIntOrNull()
+        if (topVersion != null) {
+            val targetFolder = root["category_id"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: root["folder_id"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: defaultFolderId?.takeIf { it.isNotBlank() }
+            if (targetFolder != null && targetFolder !in result) {
+                result[targetFolder] = topVersion
+            }
+        }
+        result
+    }.getOrDefault(emptyMap())
 }
