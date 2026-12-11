@@ -3615,6 +3615,89 @@ class ViewerSession(
         moveInventoryItemAsync(itemId, trash)
     }
 
+    suspend fun createInventoryLinkAsync(
+        itemId: UUID,
+        targetFolderId: UUID,
+        name: String = "",
+    ): UUID {
+        requireConnected()
+        val source = _inventory.value.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        require(!source.isLink) { "Cannot create a link to an existing link." }
+        val cleanName = name.trim().ifBlank { source.name }.take(63)
+        val linkAssetType = 24
+        val linkInvType = source.invType
+        val returnedIdStr = buildInventoryRepository().createLink(
+            folderId = targetFolderId.toString(),
+            targetId = source.id.toString(),
+            assetType = linkAssetType,
+            invType = linkInvType,
+            name = cleanName,
+            description = source.description,
+        )
+        val parsedId = runCatching { UUID.fromString(returnedIdStr) }.getOrNull()
+        val linkId = if (parsedId != null && parsedId != source.id) parsedId else UUID.randomUUID()
+        val linkItem = InventoryItem(
+            id = linkId,
+            parentId = targetFolderId,
+            name = cleanName,
+            assetType = linkAssetType,
+            invType = linkInvType,
+            description = source.description,
+            assetId = source.id,
+            flags = source.flags,
+            creatorId = source.creatorId,
+            ownerId = source.ownerId,
+            lastOwnerId = source.lastOwnerId,
+            groupId = source.groupId,
+            groupOwned = source.groupOwned,
+        )
+        _inventory.update { st ->
+            val dest = (st.items[targetFolderId].orEmpty() + linkItem).sortedBy { it.name.lowercase() }
+            st.copy(items = st.items + (targetFolderId to dest))
+        }
+        return linkId
+    }
+
+    suspend fun restoreFromTrashAsync(itemId: UUID): UUID {
+        requireConnected()
+        val state = _inventory.value
+        val item = state.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        require(state.isItemInTrash(item)) { "Item \"${item.name}\" is not in Trash." }
+        val rootId = state.rootId ?: throw IllegalStateException("Inventory root is unavailable.")
+        val trashId = state.trashFolderId()
+        val candidateDest = defaultFolderForAssetType(state.effectiveAssetType(item))
+        val destFolderId = if (
+            candidateDest != UUID(0, 0) &&
+            (trashId == null || !state.isInSubtree(candidateDest, trashId))
+        ) {
+            candidateDest
+        } else {
+            rootId
+        }
+        moveInventoryItemAsync(itemId, destFolderId)
+        return destFolderId
+    }
+
+    suspend fun restoreFolderFromTrashAsync(folderId: UUID): UUID {
+        requireConnected()
+        val state = _inventory.value
+        val folder = requireMutableFolder(folderId)
+        require(state.isFolderInTrash(folderId)) { "Folder \"${folder.name}\" is not in Trash." }
+        val rootId = state.rootId ?: throw IllegalStateException("Inventory root is unavailable.")
+        val trashId = state.trashFolderId()
+        val outfitsFolderId = if (folder.typeDefault == 47) {
+            state.folders.values.firstOrNull { it.typeDefault == 48 }?.id
+                ?.takeIf { trashId == null || !state.isInSubtree(it, trashId) }
+        } else {
+            null
+        }
+        val destFolderId = outfitsFolderId ?: rootId
+        moveInventoryFolderAsync(folderId, destFolderId)
+        return destFolderId
+    }
+
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
         buildInventoryRepository().deleteItem(itemId.toString())
@@ -7636,7 +7719,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
