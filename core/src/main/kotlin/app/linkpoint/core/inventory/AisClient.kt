@@ -30,6 +30,7 @@ class AisCapabilityUnavailableException(
 data class AisEmbeddedItem(
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val asset_id: String? = null,
     val name: String? = null,
@@ -55,6 +56,7 @@ data class AisEmbeddedResponse(
     val _embedded: AisEmbeddedPayload? = null,
     val item_id: String? = null,
     val category_id: String? = null,
+    val folder_id: String? = null,
     val id: String? = null,
     val version: Int? = null,
     val _updated_category_versions: Map<String, Int>? = null,
@@ -244,6 +246,7 @@ class HttpAisTransport(
 class AisClient(
     private val transport: AisTransport,
     capabilityUrl: String,
+    private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
     private val baseUrl: String = capabilityUrl.trimEnd('/')
 
@@ -253,51 +256,40 @@ class AisClient(
             isLenient = true
         }
 
-    override suspend fun copyCategory(
-        folderId: String,
-        targetFolderId: String,
-    ): String {
-        val response =
-            transport.execute(
-                method = "COPY",
-                url = "$baseUrl/category/$folderId",
-                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
-            )
+    override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
+        val response = transport.execute(
+            method = "COPY",
+            url = "$baseUrl/category/$folderId",
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
-    override suspend fun moveCategory(
-        folderId: String,
-        targetFolderId: String,
-    ): String {
-        val response =
-            transport.execute(
-                method = "MOVE",
-                url = "$baseUrl/category/$folderId",
-                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
-            )
+    override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+        val response = transport.execute(
+            method = "MOVE",
+            url = "$baseUrl/category/$folderId",
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        )
+        notifyFolderVersions(response.body, targetFolderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
-    override suspend fun createFolder(
-        parentId: String,
-        name: String,
-        folderType: Int,
-    ): String {
-        val bodyPayload =
-            buildJsonObject {
-                put("name", name)
-                put("folder_type", folderType)
-                put("type_default", folderType)
-                put("parent_id", parentId)
-            }.toString()
-        val response =
-            transport.execute(
-                method = "POST",
-                url = "$baseUrl/category/$parentId",
-                body = bodyPayload,
-                headers = mapOf("Content-Type" to "application/json"),
-            )
+    override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
+        val bodyPayload = buildJsonObject {
+            put("name", name)
+            put("folder_type", folderType)
+            put("type_default", folderType)
+            put("parent_id", parentId)
+        }.toString()
+        val response = transport.execute(
+            method = "POST",
+            url = "$baseUrl/category/$parentId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to "application/json")
+        )
+        notifyFolderVersions(response.body, parentId)
         val createdId = extractIdFromResponse(response.body, "")
         if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
             throw AisHttpException(response.statusCode, "AIS folder creation response did not include a new folder ID")
@@ -305,39 +297,31 @@ class AisClient(
         return createdId
     }
 
-    override suspend fun renameFolder(
-        folderId: String,
-        newName: String,
-    ): String {
-        val bodyPayload =
-            buildJsonObject {
-                put("name", newName)
-            }.toString()
-        val response =
-            transport.execute(
-                method = "PATCH",
-                url = "$baseUrl/category/$folderId",
-                body = bodyPayload,
-                headers = mapOf("Content-Type" to "application/json"),
-            )
+    override suspend fun renameFolder(folderId: String, newName: String): String {
+        val bodyPayload = buildJsonObject {
+            put("name", newName)
+        }.toString()
+        val response = transport.execute(
+            method = "PATCH",
+            url = "$baseUrl/category/$folderId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to "application/json")
+        )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
-    override suspend fun renameItem(
-        itemId: String,
-        newName: String,
-    ): String {
-        val bodyPayload =
-            buildJsonObject {
-                put("name", newName)
-            }.toString()
-        val response =
-            transport.execute(
-                method = "PATCH",
-                url = "$baseUrl/item/$itemId",
-                body = bodyPayload,
-                headers = mapOf("Content-Type" to "application/json"),
-            )
+    override suspend fun renameItem(itemId: String, newName: String): String {
+        val bodyPayload = buildJsonObject {
+            put("name", newName)
+        }.toString()
+        val response = transport.execute(
+            method = "PATCH",
+            url = "$baseUrl/item/$itemId",
+            body = bodyPayload,
+            headers = mapOf("Content-Type" to "application/json")
+        )
+        notifyFolderVersions(response.body)
         return extractIdFromResponse(response.body, itemId)
     }
 
@@ -384,20 +368,17 @@ class AisClient(
                 body = bodyPayload,
                 headers = mapOf("Content-Type" to "application/json"),
             )
+        notifyFolderVersions(response.body)
         return extractIdFromResponse(response.body, itemId)
     }
 
-    override suspend fun moveItem(
-        itemId: String,
-        targetFolderId: String,
-        newName: String,
-    ): String {
-        val response =
-            transport.execute(
-                method = "MOVE",
-                url = "$baseUrl/item/$itemId",
-                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
-            )
+    override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {
+        val response = transport.execute(
+            method = "MOVE",
+            url = "$baseUrl/item/$itemId",
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        )
+        notifyFolderVersions(response.body, targetFolderId)
         val resolvedId = extractIdFromResponse(response.body, itemId)
         if (newName.isNotBlank()) {
             renameItem(resolvedId, newName)
@@ -405,17 +386,13 @@ class AisClient(
         return resolvedId
     }
 
-    override suspend fun copyItem(
-        itemId: String,
-        targetFolderId: String,
-        newName: String,
-    ): String {
-        val response =
-            transport.execute(
-                method = "COPY",
-                url = "$baseUrl/item/$itemId",
-                headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
-            )
+    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
+        val response = transport.execute(
+            method = "COPY",
+            url = "$baseUrl/item/$itemId",
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+        )
+        notifyFolderVersions(response.body, targetFolderId)
         val copiedId = extractIdFromResponse(response.body, "")
         val resolvedId = copiedId.ifBlank { itemId }
         if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
@@ -425,20 +402,20 @@ class AisClient(
     }
 
     override suspend fun deleteFolder(folderId: String): Boolean {
-        val response =
-            transport.execute(
-                method = "DELETE",
-                url = "$baseUrl/category/$folderId",
-            )
+        val response = transport.execute(
+            method = "DELETE",
+            url = "$baseUrl/category/$folderId"
+        )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
     override suspend fun purgeFolder(folderId: String): Boolean {
-        val response =
-            transport.execute(
-                method = "DELETE",
-                url = "$baseUrl/category/$folderId/children",
-            )
+        val response = transport.execute(
+            method = "DELETE",
+            url = "$baseUrl/category/$folderId/children"
+        )
+        notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
@@ -451,20 +428,20 @@ class AisClient(
             url = "$baseUrl/item/$itemId",
         )
         val versions = extractUpdatedCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
         return AisMutationResult(response.statusCode in 200..299, versions)
     }
 
-    override suspend fun postInventory(
-        folderId: String,
-        jsonPayload: String,
-    ): String {
-        val response =
-            transport.execute(
-                method = "POST",
-                url = "$baseUrl/category/$folderId",
-                body = jsonPayload,
-                headers = mapOf("Content-Type" to "application/json"),
-            )
+    override suspend fun postInventory(folderId: String, jsonPayload: String): String {
+        val response = transport.execute(
+            method = "POST",
+            url = "$baseUrl/category/$folderId",
+            body = jsonPayload,
+            headers = mapOf("Content-Type" to "application/json")
+        )
+        notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
     }
 
@@ -502,11 +479,29 @@ class AisClient(
             headers = mapOf("Content-Type" to "application/json"),
         )
         val versions = extractUpdatedCategoryVersions(response.body, defaultFolderId = folderId)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
         val linkId = extractLinkIdFromResponse(response.body, folderId, "")
         if (linkId.isBlank() || linkId.equals(targetId, ignoreCase = true)) {
             throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
         }
         return AisMutationResult(linkId, versions)
+    }
+
+    /**
+     * Extract folder UUID -> version mappings from an AISv3 JSON or LLSD XML response body.
+     * Delegates to [extractUpdatedCategoryVersions].
+     */
+    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> =
+        extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+
+    private fun notifyFolderVersions(responseBody: String, fallbackFolderId: String? = null) {
+        val cb = onFolderVersionsUpdated ?: return
+        val versions = extractUpdatedCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+        if (versions.isNotEmpty()) {
+            cb(versions)
+        }
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {

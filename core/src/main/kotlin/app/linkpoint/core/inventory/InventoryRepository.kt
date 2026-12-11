@@ -6,6 +6,7 @@ import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource,
+    private val onUdpFolderMutated: ((folderId: String) -> Unit)? = null,
 ) {
     suspend fun copyCategory(
         folderId: String,
@@ -13,7 +14,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.copyCategory(folderId, targetFolderId) },
-            udpCall = { udpDataSource.copyFolder(folderId, targetFolderId) },
+            udpCall = { udpDataSource.copyFolder(folderId, targetFolderId).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
     suspend fun moveCategory(
@@ -22,7 +23,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.moveCategory(folderId, targetFolderId) },
-            udpCall = { udpDataSource.moveFolder(folderId, targetFolderId) },
+            udpCall = { udpDataSource.moveFolder(folderId, targetFolderId).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
     suspend fun createFolder(
@@ -32,7 +33,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.createFolder(parentId, name, folderType) },
-            udpCall = { udpDataSource.createFolder(parentId, name, folderType) },
+            udpCall = { udpDataSource.createFolder(parentId, name, folderType).also { onUdpFolderMutated?.invoke(parentId) } },
         )
 
     suspend fun renameFolder(
@@ -43,7 +44,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.renameFolder(folderId, newName) },
-            udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType) },
+            udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType).also { onUdpFolderMutated?.invoke(folderId) } },
         )
 
     suspend fun deleteFolder(folderId: String): Boolean =
@@ -55,7 +56,7 @@ class InventoryRepository(
     suspend fun purgeFolder(folderId: String): Boolean =
         withFallback(
             aisCall = { it.purgeFolder(folderId) },
-            udpCall = { udpDataSource.purgeFolder(folderId) },
+            udpCall = { udpDataSource.purgeFolder(folderId).also { if (it) onUdpFolderMutated?.invoke(folderId) } },
         )
 
     suspend fun moveItem(
@@ -65,7 +66,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.moveItem(itemId, targetFolderId, newName) },
-            udpCall = { udpDataSource.moveItem(itemId, targetFolderId, newName) },
+            udpCall = { udpDataSource.moveItem(itemId, targetFolderId, newName).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
     suspend fun copyItem(
@@ -75,7 +76,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.copyItem(itemId, targetFolderId, newName) },
-            udpCall = { udpDataSource.copyItem(itemId, targetFolderId, newName) },
+            udpCall = { udpDataSource.copyItem(itemId, targetFolderId, newName).also { onUdpFolderMutated?.invoke(targetFolderId) } },
         )
 
     suspend fun renameItem(
@@ -85,7 +86,7 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.renameItem(itemId, newName) },
-            udpCall = { udpDataSource.renameItem(itemId, currentFolderId, newName) },
+            udpCall = { udpDataSource.renameItem(itemId, currentFolderId, newName).also { onUdpFolderMutated?.invoke(currentFolderId) } },
         )
 
     suspend fun updateItemProperties(
@@ -94,19 +95,31 @@ class InventoryRepository(
     ): String =
         withFallback(
             aisCall = { it.updateItemProperties(updatedItem.id.toString(), update) },
-            udpCall = { udpDataSource.updateItemProperties(updatedItem) },
+            udpCall = {
+                udpDataSource.updateItemProperties(updatedItem).also {
+                    onUdpFolderMutated?.invoke(updatedItem.parentId.toString())
+                }
+            },
         )
 
-    suspend fun deleteItem(itemId: String): Boolean =
+    suspend fun deleteItem(itemId: String, parentFolderId: String? = null): Boolean =
         withFallback(
             aisCall = { it.deleteItem(itemId) },
-            udpCall = { udpDataSource.deleteItem(itemId) },
+            udpCall = {
+                udpDataSource.deleteItem(itemId).also { deleted ->
+                    if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                }
+            },
         )
 
-    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> =
+    suspend fun deleteItemWithVersions(itemId: String, parentFolderId: String? = null): AisMutationResult<Boolean> =
         withFallback(
             aisCall = { it.deleteItemWithVersions(itemId) },
-            udpCall = { AisMutationResult(udpDataSource.deleteItem(itemId)) },
+            udpCall = {
+                val deleted = udpDataSource.deleteItem(itemId)
+                if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                AisMutationResult(deleted)
+            },
         )
 
     suspend fun createLink(
@@ -119,7 +132,10 @@ class InventoryRepository(
     ): String? =
         withFallback(
             aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
-            udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },
+            udpCall = {
+                udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
+                    .also { onUdpFolderMutated?.invoke(folderId) }
+            },
         )
 
     suspend fun createLinkWithVersions(
@@ -135,7 +151,11 @@ class InventoryRepository(
                 val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
                 AisMutationResult(res.value, res.updatedCategoryVersions)
             },
-            udpCall = { AisMutationResult(udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)) },
+            udpCall = {
+                val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
+                onUdpFolderMutated?.invoke(folderId)
+                AisMutationResult(created)
+            },
         )
 
     private suspend inline fun <T> withFallback(

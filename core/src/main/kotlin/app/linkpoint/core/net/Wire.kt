@@ -102,6 +102,8 @@ object Msg {
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
+    /** RebakeAvatarTextures: Low 87, Trusted, Unencoded (message_template.msg). Simulator request to rebake a specific baked texture UUID. */
+    val RebakeAvatarTextures = low(87)
     val SetAlwaysRun = low(88)
     val ObjectDelete = low(89)
     val ObjectDuplicate = low(90)
@@ -235,6 +237,8 @@ object Msg {
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
     val AgentCachedTexture = low(384)
+    /** AgentCachedTextureResponse: Low 385, Trusted, Zerocoded (message_template.msg). Simulator reply with cached baked texture UUIDs per bake index. */
+    val AgentCachedTextureResponse = low(385)
     val AgentDataUpdateRequest = low(386)
     val AgentGroupDataUpdate = low(389)
     val LeaveGroupRequest = low(393)
