@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.StatFs
-import androidx.compose.runtime.Stable
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -43,7 +42,6 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.core.scene.WaypointTarget
@@ -87,9 +85,6 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
-import app.linkpoint.core.tools.LovenseApiResult
-import app.linkpoint.core.tools.LovenseConfig
-import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
@@ -100,6 +95,8 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -110,6 +107,10 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
+import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -129,10 +130,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -166,8 +169,6 @@ sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    /** Copy confirmation timed out; temporary rezzed box is kept in-world so no-copy items are not lost. */
-    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
@@ -175,7 +176,6 @@ sealed class UnpackProgressState {
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
  */
-@Stable
 class ViewerHost(
     private val app: Application,
     val prefs: Prefs = Prefs(app),
@@ -194,7 +194,8 @@ class ViewerHost(
         return File(base, "linkpoint_cache").apply { mkdirs() }
     }
 
-    private var streamingCacheRef: StreamingCacheController? = null
+    lateinit var streamingCache: StreamingCacheController
+        private set
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -204,20 +205,18 @@ class ViewerHost(
             autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
         ),
         externalBytesProvider = { bucket ->
-            val sc = streamingCacheRef
-            if (sc == null) 0L
+            if (!::streamingCache.isInitialized) 0L
             else when (bucket) {
-                CacheBucket.STREAMING -> sc.streamingBytesUsed()
-                CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
+                CacheBucket.STREAMING -> streamingCache.streamingBytesUsed()
+                CacheBucket.DOWNLOADS -> streamingCache.downloadsExtraBytesUsed()
                 else -> 0L
             }
         },
         externalClearer = { bucket ->
-            val sc = streamingCacheRef
-            if (sc != null) {
+            if (::streamingCache.isInitialized) {
                 when (bucket) {
-                    CacheBucket.STREAMING -> sc.clearStreamingCache()
-                    CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
+                    CacheBucket.STREAMING -> streamingCache.clearStreamingCache()
+                    CacheBucket.DOWNLOADS -> streamingCache.clearDownloadsExtraCache()
                     else -> Unit
                 }
             }
@@ -234,16 +233,15 @@ class ViewerHost(
         for (bucket in CacheBucket.entries) {
             manager.setBucketEnabled(bucket, prefs.isCacheBucketEnabled(bucket))
         }
+        streamingCache = StreamingCacheController(
+            context = app,
+            initialRootDir = manager.rootDirectory(),
+            initialStreamingLimitBytes = manager.bucketLimitBytes(CacheBucket.STREAMING),
+            initialDownloadsLimitBytes = manager.bucketLimitBytes(CacheBucket.DOWNLOADS),
+            initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
+            initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        )
     }
-
-    val streamingCache: StreamingCacheController = StreamingCacheController(
-        context = app,
-        initialRootDir = caches.rootDirectory(),
-        initialStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-        initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-        initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
-        initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
-    ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
@@ -337,6 +335,20 @@ class ViewerHost(
     val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
+    /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
+    val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
+    private val layoutPackController = LayoutPackStateController(
+        initialPackKey = layout.value,
+        initialPaletteKey = palette.value,
+        loadOverrides = { prefs.layoutPackOverrides },
+        saveOverrides = { prefs.layoutPackOverrides = it },
+        switcher = layoutPackSwitcher,
+    )
+    /** Active structural [LayoutPack] synchronized with [layout] and [layoutPackSwitcher]. */
+    private val _activeLayoutPack = MutableStateFlow(LayoutPacks.byKey(layout.value))
+    val activeLayoutPack: StateFlow<LayoutPack> = _activeLayoutPack.asStateFlow()
+    /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
+    val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
     /** Shadow detail (design §6, E-3 spot shadows): 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors. */
@@ -345,15 +357,12 @@ class ViewerHost(
     val glowOn = MutableStateFlow(prefs.glowOn)
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
-    /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
-    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
-    val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
-    /** Per-avatar JellyDoll / Always-Render overrides. */
-    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(emptyMap())
+    /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
+    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
     /** Hardware GPU bone skinning toggle (default on). */
@@ -430,8 +439,8 @@ class ViewerHost(
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
-    /** Saved Phototools camera bookmarks (persisted in Prefs). */
-    val cameraBookmarks = MutableStateFlow(prefs.loadCameraBookmarks())
+    /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
+    val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
@@ -477,12 +486,8 @@ class ViewerHost(
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
-    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops (persisted in Prefs). */
-    val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
-    /** User-saved named Phototools look presets (persisted in Prefs). */
-    val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
-    /** Live Phototools drawer sky preset, sun angle, and active section state preserved across drawer unmounts / Hide HUD. */
-    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
+    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
+    val cinematicLook = MutableStateFlow(CinematicLookSettings.DEFAULT)
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -530,7 +535,6 @@ class ViewerHost(
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
         session.setRlvaEnabled(prefs.rlvaEnabled)
-        session.configureLovense(lovenseConfig.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -739,13 +743,14 @@ class ViewerHost(
             }
         }
         scope.launch {
-            // Breadcrumb only distinct non-blank (handle, name) region entries.
+            // RegionInfo.position is a FloatArray (reference equality), so every
+            // ~1 s position sync re-emits an "unequal" region. Breadcrumb only
+            // actual region changes, not position updates (issue #50).
             session.region
-                .map { r -> r?.takeIf { !it.name.isNullOrBlank() }?.let { it.handle to it.name!! } }
+                .map { r -> r?.let { it.handle to it.name } }
                 .distinctUntilChanged()
-                .collect { entry ->
-                    if (entry != null) {
-                        val name = entry.second
+                .collect { r ->
+                    r?.second?.takeIf { it.isNotBlank() }?.let { name ->
                         lastKnownRegionName = name
                         bugReporter.recordBreadcrumb("region", "Entered region $name")
                     }
@@ -1287,7 +1292,6 @@ class ViewerHost(
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
-            phototoolsSkyState.value = PhototoolsSkyState()
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
@@ -1323,35 +1327,6 @@ class ViewerHost(
         if (target.isEmpty()) return
         scope.launch {
             runCatching { session.teleport(target, x, y, z) }
-        }
-    }
-
-    /** Launch a coordinate teleport by 64-bit [regionHandle] on [scope] so closing a dialog does not cancel it. */
-    fun teleportByRegionHandle(
-        regionHandle: Long,
-        x: Float,
-        y: Float,
-        z: Float,
-        destinationLabel: String = "Map Destination",
-    ) {
-        if (regionHandle == 0L) return
-        scope.launch {
-            runCatching {
-                session.teleportByRegionHandle(
-                    regionHandle = regionHandle,
-                    x = x,
-                    y = y,
-                    z = z,
-                    destinationLabel = destinationLabel,
-                )
-            }
-        }
-    }
-
-    /** Resolve a directory parcel UUID and teleport on [scope] so closing a dialog does not cancel it. */
-    fun teleportToParcel(parcelId: UUID) {
-        scope.launch {
-            runCatching { session.teleportToParcel(parcelId) }
         }
     }
 
@@ -1433,12 +1408,19 @@ class ViewerHost(
         val resolved = Palettes.byKey(key).key
         prefs.paletteKey = resolved
         palette.value = resolved
+        layoutPackController.updatePalette(resolved)
     }
 
     fun setLayout(key: String) {
-        val resolved = LayoutPacks.byKey(key).key
-        prefs.layoutKey = resolved
-        layout.value = resolved
+        val pack = LayoutPacks.byKey(key)
+        layoutPackController.switchPack(pack.key, palette.value)
+        prefs.layoutKey = pack.key
+        layout.value = pack.key
+        _activeLayoutPack.value = pack
+    }
+
+    fun setLayoutPanelVisible(panelId: String, visible: Boolean) {
+        layoutPackController.setPanelVisible(panelId, visible)
     }
 
     fun setCrtEffectsEnabled(enabled: Boolean) {
@@ -1461,78 +1443,6 @@ class ViewerHost(
         session.setRlvaEnabled(on)
     }
 
-    fun setLovenseEnabled(on: Boolean) {
-        prefs.lovenseEnabled = on
-        val updated = lovenseConfig.value.copy(enabled = on).normalized()
-        lovenseConfig.value = updated
-        session.configureLovense(updated)
-    }
-
-    fun updateLovenseEndpoint(
-        host: String,
-        httpPort: Int,
-        httpsPort: Int,
-        useHttps: Boolean,
-    ) {
-        val cleanHost = host.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
-        val cleanHttpPort = httpPort.coerceIn(1, 65535)
-        val cleanHttpsPort = httpsPort.coerceIn(1, 65535)
-        prefs.lovenseHost = cleanHost
-        prefs.lovenseHttpPort = cleanHttpPort
-        prefs.lovenseHttpsPort = cleanHttpsPort
-        prefs.lovenseUseHttps = useHttps
-        val updated = lovenseConfig.value.copy(
-            host = cleanHost,
-            httpPort = cleanHttpPort,
-            httpsPort = cleanHttpsPort,
-            useHttps = useHttps,
-        ).normalized()
-        lovenseConfig.value = updated
-        session.configureLovense(updated)
-    }
-
-    fun setLovenseIntensityCap(cap: Int) {
-        val clamped = cap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP)
-        prefs.lovenseIntensityCap = clamped
-        val updated = lovenseConfig.value.copy(intensityCap = clamped).normalized()
-        lovenseConfig.value = updated
-        session.configureLovense(updated)
-    }
-
-    suspend fun discoverLovenseToys(): LovenseApiResult = session.discoverLovenseToys()
-
-    suspend fun sendLovenseTestPulse(): LovenseApiResult = session.sendLovenseTestPulse()
-
-    fun panicStopLovense() = session.panicStopLovense()
-
-    fun resumeLovense() = session.resumeLovense()
-
-    fun approveLovensePrompt(
-        objectId: UUID,
-        approveOwnerForSession: Boolean = false,
-        trustOwnerPermanently: Boolean = false,
-    ) {
-        val updatedTrusted = session.approveLovensePrompt(
-            objectId = objectId,
-            approveOwnerForSession = approveOwnerForSession,
-            trustOwnerPermanently = trustOwnerPermanently,
-        )
-        if (trustOwnerPermanently) {
-            prefs.saveLovenseTrustedOwners(updatedTrusted)
-            lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
-        }
-    }
-
-    fun denyLovensePrompt(objectId: UUID) = session.denyLovensePrompt(objectId)
-
-    fun revokeLovenseObject(objectId: UUID) = session.revokeLovenseObject(objectId)
-
-    fun revokeLovenseOwner(ownerId: UUID) {
-        val updatedTrusted = session.revokeLovenseOwner(ownerId)
-        prefs.saveLovenseTrustedOwners(updatedTrusted)
-        lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
-    }
-
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
@@ -1545,9 +1455,10 @@ class ViewerHost(
     }
 
     fun setAvatarOverride(avatarId: UUID, override: AvatarRenderOverride) {
-        avatarOverrides.update { map ->
-            if (override == AvatarRenderOverride.AUTO) map - avatarId else map + (avatarId to override)
+        val updated = avatarOverrides.updateAndGet { map ->
+            AvatarOverrideCodec.applyLruUpdate(map, avatarId, override)
         }
+        prefs.saveAvatarOverrides(updated)
     }
 
     fun setStereoPreviewEnabled(on: Boolean) {
@@ -1644,64 +1555,11 @@ class ViewerHost(
     }
 
     fun updateCinematicLook(next: CinematicLookSettings) {
-        val sanitized = next.sanitized()
-        cinematicLook.value = sanitized
-        prefs.saveCinematicLook(sanitized)
+        cinematicLook.value = next
     }
 
     fun resetCinematicLook() {
         cinematicLook.value = CinematicLookSettings.DEFAULT
-        prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
-    }
-
-    fun saveLookPreset(name: String, settings: CinematicLookSettings = cinematicLook.value) {
-        val trimmed = name.trim().take(SavedLookPreset.MAX_NAME_LENGTH)
-        if (trimmed.isEmpty()) return
-        val preset = SavedLookPreset(
-            id = UUID.randomUUID().toString(),
-            name = trimmed,
-            settings = settings.sanitized(),
-        ).sanitized()
-        val updated = (savedLookPresets.value.filterNot { it.name.equals(preset.name, ignoreCase = true) } + preset)
-            .takeLast(SavedLookPreset.MAX_SAVED_LOOK_PRESETS)
-        savedLookPresets.value = updated
-        prefs.saveSavedLookPresets(updated)
-    }
-
-    fun removeLookPreset(idOrName: String) {
-        val updated = savedLookPresets.value.filterNot {
-            it.id == idOrName || it.name.equals(idOrName, ignoreCase = true)
-        }
-        savedLookPresets.value = updated
-        prefs.saveSavedLookPresets(updated)
-    }
-
-    fun applyLookPreset(preset: SavedLookPreset) {
-        updateCinematicLook(preset.settings)
-    }
-
-    fun setPhototoolsSection(section: PhototoolsSection) {
-        phototoolsSkyState.update { it.copy(activeSection = section) }
-    }
-
-    fun setPhototoolsSkyPreset(preset: String, azimuthDeg: Float? = null, elevationDeg: Float? = null) {
-        phototoolsSkyState.update { cur ->
-            cur.copy(
-                activePreset = preset,
-                sunAzimuthDeg = azimuthDeg?.coerceIn(0f, 360f) ?: cur.sunAzimuthDeg,
-                sunElevationDeg = elevationDeg?.coerceIn(-35f, 88f) ?: cur.sunElevationDeg,
-            )
-        }
-    }
-
-    fun setPhototoolsCustomSun(azimuthDeg: Float, elevationDeg: Float) {
-        phototoolsSkyState.update { cur ->
-            cur.copy(
-                activePreset = "Custom",
-                sunAzimuthDeg = azimuthDeg.coerceIn(0f, 360f),
-                sunElevationDeg = elevationDeg.coerceIn(-35f, 88f),
-            )
-        }
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
@@ -1754,6 +1612,7 @@ class ViewerHost(
     fun setMiniMapVisible(visible: Boolean) {
         prefs.miniMapVisible = visible
         miniMapState.update { it.copy(visible = visible) }
+        layoutPackController.setPanelVisible("map", visible)
     }
 
     fun cycleMiniMapZoom() {
@@ -1767,7 +1626,7 @@ class ViewerHost(
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
-        val targetZ = z ?: session.agentPosition.value?.z ?: 25f
+        val targetZ = z ?: session.region.value?.position?.getOrNull(2) ?: 25f
         val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
         if (ok) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
@@ -1955,6 +1814,7 @@ class ViewerHost(
 
     fun reportZenMode(enabled: Boolean) {
         zenModeActive.value = enabled
+        layoutPackController.setZen(enabled)
     }
 
     fun consumeZenModeRequest(requestId: Long) {
@@ -2211,16 +2071,16 @@ class ViewerHost(
     }
 
     fun addCameraBookmark(bookmark: CameraBookmark) {
-        val safe = bookmark.sanitized()
-        val updated = (cameraBookmarks.value.filterNot { it.name == safe.name } + safe)
-            .takeLast(CameraBookmark.MAX_SAVED_BOOKMARKS)
-        cameraBookmarks.value = updated
+        val updated = cameraBookmarks.updateAndGet { list ->
+            CameraBookmarkCodec.addOrReplace(list, bookmark)
+        }
         prefs.saveCameraBookmarks(updated)
     }
 
     fun removeCameraBookmark(name: String) {
-        val updated = cameraBookmarks.value.filterNot { it.name == name }
-        cameraBookmarks.value = updated
+        val updated = cameraBookmarks.updateAndGet { list ->
+            list.filterNot { it.name == name }
+        }
         prefs.saveCameraBookmarks(updated)
     }
 
@@ -2820,72 +2680,22 @@ class ViewerHost(
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { parentId }
 
-                val preExistingIds = session.inventory.value.items[destFolderId].orEmpty().map { it.id }.toSet()
-                val confirmedIds = java.util.Collections.synchronizedSet(LinkedHashSet<UUID>())
-                val deliveryCollector = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    session.inventoryDeliveries.collect { event ->
-                        for (delivered in event.items) {
-                            if (delivered.parentId == destFolderId && delivered.id !in preExistingIds) {
-                                confirmedIds += delivered.id
-                            }
-                        }
-                    }
+                var copied = 0
+                for (entry in contents) {
+                    session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
+                    copied++
+                    delay(60L)
                 }
 
-                try {
-                    var copied = 0
-                    for (entry in contents) {
-                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                        copied++
-                        delay(60L)
-                    }
+                unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
+                delay(350L)
+                runCatching { session.deleteObject(targetObj.localId) }
+                runCatching { session.fetchInventoryFolder(destFolderId) }
 
-                    unpackProgress.value = UnpackProgressState.Working(
-                        boxName,
-                        "Verifying $copied copied item${if (copied == 1) "" else "s"} from simulator…",
-                    )
-
-                    val expectedCount = copied
-                    val deadlineMs = System.currentTimeMillis() + 8_000L
-                    var lastArrivalCount = 0
-                    var stableTicks = 0
-                    while (System.currentTimeMillis() < deadlineMs) {
-                        val arrived = confirmedIds.size
-                        if (arrived >= expectedCount) break
-                        if (arrived > 0) {
-                            if (arrived == lastArrivalCount) {
-                                stableTicks++
-                                if (stableTicks >= 3) break
-                            } else {
-                                lastArrivalCount = arrived
-                                stableTicks = 0
-                            }
-                        }
-                        delay(250L)
-                    }
-
-                    val confirmedCount = confirmedIds.size
-                    if (confirmedCount == 0) {
-                        // Never delete a temporary rezzed box unless simulator confirms item arrival in destFolderId.
-                        unpackProgress.value = UnpackProgressState.Unconfirmed(
-                            itemName = boxName,
-                            reason = "Simulator did not confirm delivery into \"$boxName\" yet. Kept the box in-world so no-copy items are safe.",
-                            boxLocalId = targetObj.localId,
-                        )
-                        return@launch
-                    }
-
-                    unpackProgress.value = UnpackProgressState.Working(boxName, "Cleaning up temporary box…")
-                    runCatching { session.deleteObject(targetObj.localId) }
-                    runCatching { session.fetchInventoryFolder(destFolderId) }
-
-                    unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        "Verified $confirmedCount of $copied item${if (copied == 1) "" else "s"} in \"$boxName\".",
-                    )
-                } finally {
-                    deliveryCollector.cancel()
-                }
+                unpackProgress.value = UnpackProgressState.Done(
+                    boxName,
+                    "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\".",
+                )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2896,27 +2706,4 @@ class ViewerHost(
             }
         }
     }
-
-    /** Manually delete a temporary rezzed box that was kept in-world after an unconfirmed unpack. */
-    fun deleteUnpackedBox(localId: Long) {
-        if (session.state.value == ConnectionState.CONNECTED) {
-            runCatching { session.deleteObject(localId) }
-        }
-        unpackProgress.value = UnpackProgressState.Idle
-    }
 }
-
-/** Active section tab inside the Phototools Studio drawer. */
-enum class PhototoolsSection(val label: String) {
-    CAMERA("Camera"),
-    LOOK_GRADE("Look & Grade"),
-    SKY("Sky"),
-}
-
-/** Session-scoped Phototools sky & section state preserved across drawer unmounts and Hide HUD. */
-data class PhototoolsSkyState(
-    val activePreset: String = "Region",
-    val sunAzimuthDeg: Float = 45f,
-    val sunElevationDeg: Float = 55f,
-    val activeSection: PhototoolsSection = PhototoolsSection.LOOK_GRADE,
-)
