@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -27,6 +28,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -6022,7 +6024,9 @@ class ViewerSession(
 
     /**
      * Two-step SL inventory asset upload via the region's `NewFileAgentInventory` capability:
-     * (1) POST LLSD metadata to obtain an `uploader` URL; (2) POST raw asset bytes.
+     * (1) POST LLSD metadata to obtain an `uploader` URL; (2) POST asset bytes, validate the
+     * step-2 completion state and returned UUIDs, insert an optimistic [InventoryItem], and
+     * refresh the target folder to reconcile full server metadata.
      */
     private suspend fun uploadNewFileAgentInventory(
         assetType: String,
@@ -6034,21 +6038,23 @@ class ViewerSession(
         expectedCost: Int = 10,
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
+    ): UploadedAssetResult {
         requireConnected()
         val cap = _capabilities.value["NewFileAgentInventory"]
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
         val targetFolder = targetFolderId
             ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
-            ?: UUID(0, 0)
+            ?: Messages.NULL_UUID
+        val cleanName = name.take(63)
+        val cleanDesc = description.take(127)
         val reqBody = Llsd.toXml(
             mapOf(
                 "asset_type" to assetType,
                 "inventory_type" to inventoryType,
                 "folder_id" to targetFolder,
-                "name" to name.take(63),
-                "description" to description.take(127),
+                "name" to cleanName,
+                "description" to cleanDesc,
                 "everyone_mask" to 0,
                 "group_mask" to 0,
                 "next_owner_mask" to nextOwnerMask,
@@ -6068,7 +6074,59 @@ class ViewerSession(
         val step2 = http.post(uploader, payload, "application/octet-stream", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
         val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-        return (m2?.get("new_asset") as? UUID) ?: (m2?.get("new_inventory_item") as? UUID) ?: UUID(0, 0)
+            ?: throw java.io.IOException("Malformed upload completion response")
+        val state2 = m2["state"]?.toString().orEmpty()
+        if (state2 != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload failed (${state2.ifBlank { "incomplete" }})"
+            throw java.io.IOException(err)
+        }
+        val rawAssetId = (m2["new_asset"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        val rawItemId = (m2["new_inventory_item"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        if (rawAssetId == null && rawItemId == null) {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload completed without returning an asset or inventory item ID"
+            throw java.io.IOException(err)
+        }
+        val resolvedAssetId = rawAssetId ?: rawItemId!!
+        val resolvedItemId = rawItemId ?: rawAssetId!!
+
+        if (targetFolder != Messages.NULL_UUID) {
+            val assetTypeCode = inventoryAssetType(assetType)
+            val invTypeCode = inventoryType(inventoryType).takeIf { it >= 0 } ?: defaultInventoryType(assetTypeCode)
+            val optimisticItem = InventoryItem(
+                id = resolvedItemId,
+                parentId = targetFolder,
+                name = cleanName,
+                assetType = assetTypeCode,
+                invType = invTypeCode,
+                description = cleanDesc,
+                assetId = resolvedAssetId,
+                creatorId = agentId,
+                ownerId = agentId,
+                nextOwnerMask = nextOwnerMask.toLong() and 0xFFFFFFFFL,
+                creationDate = (System.currentTimeMillis() / 1000L).toInt(),
+            )
+            _inventory.update { st ->
+                val existing = st.items[targetFolder].orEmpty()
+                val updated = existing.filterNot { it.id == optimisticItem.id } + optimisticItem
+                st.copy(items = st.items + (targetFolder to updated))
+            }
+            try {
+                fetchInventoryFolder(targetFolder)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
+            }
+        }
+
+        return UploadedAssetResult(
+            assetId = resolvedAssetId,
+            inventoryItemId = resolvedItemId,
+            folderId = targetFolder,
+        )
     }
 
     /**
@@ -6080,8 +6138,8 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val result = uploadNewFileAgentInventory(
             assetType = "texture",
             inventoryType = "texture",
             typeDefaultFolder = 0,
@@ -6093,21 +6151,21 @@ class ViewerSession(
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded texture \"$name\"")
-        return newAsset
+        return result
     }
 
-    /** Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`. */
+    /** Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory` into the `Objects` folder (`typeDefault == 6`). */
     suspend fun uploadMeshModel(
         name: String,
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val result = uploadNewFileAgentInventory(
             assetType = "mesh",
             inventoryType = "mesh",
-            typeDefaultFolder = 49,
+            typeDefaultFolder = 6,
             name = name,
             payload = llMeshBytes,
             description = description,
@@ -6116,18 +6174,35 @@ class ViewerSession(
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded 3D mesh \"$name\"")
-        return newAsset
+        return result
     }
 
-    /** Upload a WAV/OGG sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
+    /** Upload a validated 44.1 kHz Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
     suspend fun uploadSoundAsset(
         name: String,
         wavBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val info = try {
+            OggInfo.parse(wavBytes)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(
+                "Sound upload requires validated 44.1 kHz Ogg Vorbis (.ogg) audio (${e.message ?: "invalid header"}).",
+                e,
+            )
+        }
+        require(info.sampleRate == 44_100) {
+            "Sound sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis audio."
+        }
+        require(info.totalSamples > 0L) {
+            "Ogg Vorbis sound clip has zero duration."
+        }
+        require(info.durationSeconds <= 30.05f) {
+            "Sound clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(info.durationSeconds)
+        }
+        val result = uploadNewFileAgentInventory(
             assetType = "sound",
             inventoryType = "sound",
             typeDefaultFolder = 1,
@@ -6139,30 +6214,31 @@ class ViewerSession(
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded sound \"$name\"")
-        return newAsset
+        return result
     }
 
-    /** Upload a BVH/anim animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
+    /** Upload a `.bvh` (compiled to SL `.anim` v1.0) or binary `.anim` asset (`asset_type = animation`) via `NewFileAgentInventory`. */
     suspend fun uploadAnimationAsset(
         name: String,
         animBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val preparedPayload = BvhToAnimCompiler.prepareForUpload(animBytes)
+        val result = uploadNewFileAgentInventory(
             assetType = "animation",
             inventoryType = "animation",
             typeDefaultFolder = 20,
             name = name,
-            payload = animBytes,
+            payload = preparedPayload,
             description = description,
             expectedCost = 10,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded animation \"$name\"")
-        return newAsset
+        return result
     }
 
     /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
@@ -6172,8 +6248,8 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val result = uploadNewFileAgentInventory(
             assetType = "material",
             inventoryType = "material",
             typeDefaultFolder = 57,
@@ -6185,30 +6261,31 @@ class ViewerSession(
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded PBR material \"$name\"")
-        return newAsset
+        return result
     }
 
-    /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
+    /** Upload a plain-text or Linden-formatted notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
     suspend fun uploadNotecardAsset(
         name: String,
         notecardBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val preparedPayload = NotecardParser.ensureLindenNotecard(notecardBytes)
+        val result = uploadNewFileAgentInventory(
             assetType = "notecard",
             inventoryType = "notecard",
             typeDefaultFolder = 7,
             name = name,
-            payload = notecardBytes,
+            payload = preparedPayload,
             description = description,
             expectedCost = 0,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded notecard \"$name\"")
-        return newAsset
+        return result
     }
 
     /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
@@ -6218,8 +6295,8 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
-    ): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    ): UploadedAssetResult {
+        val result = uploadNewFileAgentInventory(
             assetType = "lsltext",
             inventoryType = "script",
             typeDefaultFolder = 10,
@@ -6231,12 +6308,12 @@ class ViewerSession(
             nextOwnerMask = nextOwnerMask,
         )
         system("Uploaded LSL script \"$name\"")
-        return newAsset
+        return result
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UUID {
-        val newAsset = uploadNewFileAgentInventory(
+    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult {
+        val result = uploadNewFileAgentInventory(
             assetType = "settings",
             inventoryType = "settings",
             typeDefaultFolder = 56,
@@ -6246,7 +6323,7 @@ class ViewerSession(
             expectedCost = 0,
         )
         system("Saved EEP settings \"$name\" to inventory")
-        return newAsset
+        return result
     }
 
     /**
@@ -7169,7 +7246,7 @@ class ViewerSession(
         "bodypart" -> 13
         "snapshot" -> 15
         "jpeg" -> 19
-        "animatn" -> 20
+        "animatn", "animation" -> 20
         "gesture" -> 21
         "simstate" -> 22
         "link" -> 24

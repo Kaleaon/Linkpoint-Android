@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
@@ -29,8 +30,8 @@ enum class UploadAssetKind(
         extensionsLabel = ".dae, .glb, .gltf",
         hint = "Collada (.dae) models are automatically converted to spec-compliant glTF 2.0 (.glb) and validated before uploading to the grid.",
         expectedUploadCostLinden = 10,
-        defaultFolderType = 49,
-        defaultFolderLabel = "Objects / Meshes",
+        defaultFolderType = 6,
+        defaultFolderLabel = "Objects",
     ),
     IMAGE(
         shortLabel = "Image",
@@ -53,8 +54,8 @@ enum class UploadAssetKind(
     SOUND(
         shortLabel = "Sound",
         title = "Audio Clip",
-        extensionsLabel = ".wav, .ogg",
-        hint = "Uncompressed 16-bit PCM .wav or .ogg clips (44.1 kHz, up to 30 seconds on Second Life / OpenSim).",
+        extensionsLabel = ".ogg",
+        hint = "Validated Ogg Vorbis (.ogg) audio clips (44.1 kHz, up to 30 seconds). Unencoded .wav files must be converted to .ogg before upload.",
         expectedUploadCostLinden = 10,
         defaultFolderType = 1,
         defaultFolderLabel = "Sounds",
@@ -126,6 +127,7 @@ sealed class AssetInspection {
         val durationSec: Float?,
         val warning: String?,
         val byteSize: Int,
+        val isGridUploadable: Boolean = false,
     ) : AssetInspection()
 
     data class Material(
@@ -331,18 +333,43 @@ object AssetUploadLogic {
         )
     }
 
-    /** Inspect `.wav` PCM or `.ogg` audio headers. */
+    /** Inspect `.ogg` Vorbis (validated via [OggInfo.parse]) or `.wav` PCM audio headers. */
     fun inspectSound(bytes: ByteArray, fileName: String): AssetInspection.Sound {
-        if (bytes.size >= 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "OggS") {
-            return AssetInspection.Sound(
-                formatLabel = "Ogg Vorbis (.ogg)",
-                channels = null,
-                sampleRateHz = null,
-                bitsPerSample = null,
-                durationSec = null,
-                warning = null,
-                byteSize = bytes.size,
-            )
+        val isOggMagic = bytes.size >= 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "OggS"
+        if (isOggMagic || fileName.lowercase().endsWith(".ogg")) {
+            return try {
+                val info = OggInfo.parse(bytes)
+                val warning = when {
+                    info.sampleRate != 44_100 ->
+                        "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio."
+                    info.totalSamples <= 0L ->
+                        "Ogg Vorbis clip has zero duration."
+                    info.durationSeconds > 30.05f ->
+                        "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(info.durationSeconds)
+                    else -> null
+                }
+                AssetInspection.Sound(
+                    formatLabel = "Ogg Vorbis (.ogg)",
+                    channels = info.channels,
+                    sampleRateHz = info.sampleRate,
+                    bitsPerSample = null,
+                    durationSec = info.durationSeconds,
+                    warning = warning,
+                    byteSize = bytes.size,
+                    isGridUploadable = warning == null,
+                )
+            } catch (e: IllegalArgumentException) {
+                AssetInspection.Sound(
+                    formatLabel = "Ogg Vorbis (.ogg)",
+                    channels = null,
+                    sampleRateHz = null,
+                    bitsPerSample = null,
+                    durationSec = null,
+                    warning = "Invalid Ogg Vorbis file: ${e.message ?: "malformed header"}.",
+                    byteSize = bytes.size,
+                    isGridUploadable = false,
+                )
+            }
         }
         if (bytes.size >= 44 &&
             String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
@@ -373,11 +400,11 @@ object AssetUploadLogic {
                 pos = dataStart + chunkSize + (chunkSize and 1)
             }
             val duration = if (byteRate > 0 && dataBytes > 0) dataBytes.toFloat() / byteRate.toFloat() else null
-            val warning = when {
-                audioFormat != -1 && audioFormat != 1 -> "WAV audio format $audioFormat is not uncompressed PCM (format 1)."
-                duration != null && duration > 30.05f -> "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(duration)
-                sampleRate != null && sampleRate != 44100 -> "Sample rate is ${sampleRate} Hz (44,100 Hz PCM is recommended)."
-                else -> null
+            val detail = when {
+                audioFormat != -1 && audioFormat != 1 -> "WAV audio format $audioFormat is not uncompressed PCM. "
+                duration != null && duration > 30.05f -> "Clip is %.1fs (max 30s). ".format(duration)
+                sampleRate != null && sampleRate != 44_100 -> "Sample rate is ${sampleRate} Hz (44,100 Hz required). "
+                else -> ""
             }
             return AssetInspection.Sound(
                 formatLabel = "RIFF WAVE (.wav)",
@@ -385,8 +412,9 @@ object AssetUploadLogic {
                 sampleRateHz = sampleRate,
                 bitsPerSample = bitsPerSample,
                 durationSec = duration,
-                warning = warning,
+                warning = "${detail}Unencoded .wav files cannot be uploaded directly; convert to 44.1 kHz Ogg Vorbis (.ogg, max 30 seconds) before uploading.",
                 byteSize = bytes.size,
+                isGridUploadable = false,
             )
         }
         return AssetInspection.Sound(
@@ -395,8 +423,9 @@ object AssetUploadLogic {
             sampleRateHz = null,
             bitsPerSample = null,
             durationSec = null,
-            warning = "Unrecognized audio header; Second Life requires 16-bit PCM .wav or .ogg.",
+            warning = "Unrecognized audio header; Second Life requires validated 44.1 kHz Ogg Vorbis (.ogg) audio.",
             byteSize = bytes.size,
+            isGridUploadable = false,
         )
     }
 
@@ -506,7 +535,11 @@ object AssetUploadLogic {
                 stageOk && mesh.llMeshBytes.isNotEmpty()
             }
             UploadAssetKind.MATERIAL -> inspection is AssetInspection.Material && rawBytes?.isNotEmpty() == true
-            UploadAssetKind.IMAGE, UploadAssetKind.ANIMATION, UploadAssetKind.SOUND, UploadAssetKind.TEXT ->
+            UploadAssetKind.SOUND -> {
+                val sound = inspection as? AssetInspection.Sound ?: return false
+                sound.isGridUploadable && rawBytes?.isNotEmpty() == true
+            }
+            UploadAssetKind.IMAGE, UploadAssetKind.ANIMATION, UploadAssetKind.TEXT ->
                 rawBytes?.isNotEmpty() == true
         }
     }

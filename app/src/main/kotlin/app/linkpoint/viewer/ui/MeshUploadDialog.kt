@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -350,7 +351,7 @@ fun AssetUploadScreen(
                     val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
                     val cleanDesc = assetDesc.take(127)
                     val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
-                    val assetId = when (kind) {
+                    val result = when (kind) {
                         UploadAssetKind.MESH -> {
                             val mesh = currentInspection as? AssetInspection.Mesh
                                 ?: error("Mesh conversion incomplete")
@@ -362,13 +363,18 @@ fun AssetUploadScreen(
                                 nextOwnerMask = permMask,
                             )
                         }
-                        UploadAssetKind.IMAGE -> host.session.uploadTexture(
-                            name = cleanName,
-                            imageBytes = bytes,
-                            description = cleanDesc,
-                            targetFolderId = targetFolderId,
-                            nextOwnerMask = permMask,
-                        )
+                        UploadAssetKind.IMAGE -> {
+                            val j2kBytes = withContext(Dispatchers.Default) {
+                                ImageUploadEncoder.encodeToJ2k(bytes)
+                            }
+                            host.session.uploadTexture(
+                                name = cleanName,
+                                imageBytes = j2kBytes,
+                                description = cleanDesc,
+                                targetFolderId = targetFolderId,
+                                nextOwnerMask = permMask,
+                            )
+                        }
                         UploadAssetKind.ANIMATION -> host.session.uploadAnimationAsset(
                             name = cleanName,
                             animBytes = bytes,
@@ -416,11 +422,14 @@ fun AssetUploadScreen(
                         UploadedAssetReceipt(
                             kind = kind,
                             name = cleanName,
-                            assetId = assetId,
+                            assetId = result.assetId,
                             convertedFromCollada = wasCollada,
                         ),
                     ) + receipts.take(9)
-                    statusNotice = "Uploaded \"$cleanName\" to $targetFolderName."
+                    val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
+                    statusNotice = "Uploaded \"$cleanName\" to $resolvedFolderLabel."
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     uploadError = e.message ?: "Asset upload failed"
                 } finally {
