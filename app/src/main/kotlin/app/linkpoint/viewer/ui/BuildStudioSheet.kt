@@ -66,11 +66,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class BuildStudioTab(val label: String) {
@@ -124,6 +126,8 @@ fun BuildStudioSheet(
         mutableStateOf(if (initialTab in availableTabs) initialTab else availableTabs.first())
     }
     var statusMsg by remember { mutableStateOf<String?>(null) }
+    var copyingContents by remember { mutableStateOf(false) }
+    var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -456,6 +460,7 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.CONTENTS -> if (selectedObject != null) {
                     val items = objId?.let { taskInventories[it] }
+                    val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -469,9 +474,88 @@ fun BuildStudioSheet(
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
                         }
                     }
+                    if (!items.isNullOrEmpty()) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                enabled = !copyingContents,
+                                onClick = {
+                                    scope.launch {
+                                        copyingContents = true
+                                        runCatching {
+                                            val parentId = session.receivedItemsOrObjectsFolderId()
+                                            val destFolderId = runCatching {
+                                                session.createInventoryFolderAsync(parentId, boxName)
+                                            }.getOrElse { parentId }
+                                            for (entry in items) {
+                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
+                                                delay(40L)
+                                            }
+                                            runCatching { session.fetchInventoryFolder(destFolderId) }
+                                            statusMsg = "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
+                                        }.onFailure { err ->
+                                            statusMsg = err.message ?: "Failed to copy contents to inventory"
+                                        }
+                                        copyingContents = false
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_copy_to_inventory"),
+                            ) {
+                                Text("Copy to Inventory")
+                            }
+                            Button(
+                                enabled = !copyingContents,
+                                onClick = {
+                                    scope.launch {
+                                        copyingContents = true
+                                        runCatching {
+                                            val parentId = session.receivedItemsOrObjectsFolderId()
+                                            val destFolderId = runCatching {
+                                                session.createInventoryFolderAsync(parentId, boxName)
+                                            }.getOrElse { parentId }
+                                            for (entry in items) {
+                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
+                                                delay(40L)
+                                            }
+                                            delay(350L)
+                                            runCatching { session.fetchInventoryFolder(destFolderId) }
+                                            val worn = runCatching { session.wearFolderOutfitItems(destFolderId) }.getOrDefault(0)
+                                            statusMsg = if (worn > 0) {
+                                                "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
+                                            } else {
+                                                "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
+                                            }
+                                        }.onFailure { err ->
+                                            statusMsg = err.message ?: "Failed to copy & wear contents"
+                                        }
+                                        copyingContents = false
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_copy_and_wear"),
+                            ) {
+                                Text("Copy & Wear")
+                            }
+                        }
+                    }
                     when {
-                        items == null -> Text(stringResource(R.string.world_build_studio_loading_object_contents_from_simulator), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        items.isEmpty() -> Text(stringResource(R.string.world_build_studio_object_contains_no_items), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        items == null -> Text(
+                            stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                        items.isEmpty() -> Text(
+                            stringResource(R.string.world_build_studio_object_contains_no_items),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
                         else -> for (item in items) {
                             val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
                             Surface(
@@ -513,9 +597,20 @@ fun BuildStudioSheet(
                                     }
                                     IconButton(
                                         onClick = {
-                                            session.removeTaskInventoryItem(selectedObject.localId, objId, item.itemId)
-                                            statusMsg = "Removed ${item.name}"
+                                            val destFolderId = session.receivedItemsOrObjectsFolderId()
+                                            runCatching {
+                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, item.itemId)
+                                                statusMsg = "Copied ${item.name} to Inventory"
+                                            }.onFailure { err ->
+                                                statusMsg = err.message ?: "Failed to copy ${item.name}"
+                                            }
                                         },
+                                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_copy_item"),
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy item to inventory", tint = cs.primary)
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDeleteItem = item },
                                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_delete_item"),
                                     ) {
                                         Icon(Icons.Filled.Delete, contentDescription = "Remove item", tint = cs.error)
@@ -529,8 +624,42 @@ fun BuildStudioSheet(
         }
 
         statusMsg?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
         }
+    }
+
+    val deleteTarget = pendingDeleteItem
+    if (deleteTarget != null && selectedObject != null && objId != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteItem = null },
+            title = { Text("Remove from object?") },
+            text = { Text("Permanently remove \"${deleteTarget.name}\" from this object's contents?") },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { pendingDeleteItem = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_close))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                        statusMsg = "Removed ${deleteTarget.name}"
+                        pendingDeleteItem = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_confirm"),
+                ) {
+                    Text(stringResource(R.string.shell_more_remove))
+                }
+            },
+        )
     }
 
     val openScript = editingScript
