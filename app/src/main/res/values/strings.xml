@@ -41,5 +41,12 @@
     <string name="camera_snap_set_angle">Set Angle</string>
     <string name="camera_snap_my_angle">My Angle</string>
     <string name="camera_snap_reset_default">Reset Default</string>
+    <string name="phototools_backend_filament_full">Filament · Full Parity</string>
+    <string name="phototools_backend_gles_full">%1$s · Full Parity</string>
+    <string name="phototools_backend_gles2_direct">%1$s · Direct Mode</string>
+    <string name="phototools_backend_battery_saver">%1$s · Battery Saver</string>
+    <string name="phototools_offscreen_disabled_es2">Color grading and bokeh require OpenGL ES 3.0+. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_offscreen_disabled_battery_saver">Color grading and bokeh are paused while Battery Saver is enabled. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_dof_summary">Real-time lens blur for portraits</string>
 </resources>
 
