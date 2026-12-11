@@ -11,15 +11,6 @@
     <string name="upload_perm_copy">Copy</string>
     <string name="upload_perm_transfer">Transfer</string>
     <string name="upload_progress_label">Uploading %1$s to grid…</string>
-    <plurals name="upload_cost_linden">
-        <item quantity="one">L$%1$d</item>
-        <item quantity="other">L$%1$d</item>
-    </plurals>
-    <string name="upload_cost_free">Free</string>
-    <string name="upload_btn_convert_first">Convert .dae to glTF Before Upload</string>
-    <string name="upload_btn_converting">Converting Collada → glTF 2.0…</string>
-    <string name="upload_btn_converted_mesh">Upload Converted Mesh to Grid (%1$s)</string>
-    <string name="upload_btn_generic">Upload %1$s to Grid (%2$s)</string>
     <string name="upload_panel_title">Local Asset Upload Studio</string>
     <string name="upload_panel_subtitle">Meshes (.dae → glTF 2.0), Images, Animations, Sounds, Materials &amp; Scripts</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…</string>
@@ -89,4 +80,8 @@
     <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_balance_pill">Balance: %1$s</string>
+    <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
+    <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
+    <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
+    <string name="commerce_object_buy_insufficient_balance">Insufficient balance: you need %1$s but have %2$s.</string>
 </resources>
