@@ -1650,30 +1650,118 @@ internal class GlesUniformBuffers {
 
 /**
  * Compiles, links, and caches all OpenGL ES shader programs with automatic ES 3.0 -> ES 2.0
- * per-program fallback, canonical attribute slot binding, ES 3.0 UBO binding, and
- * [MaterialCompileRecord] diagnostics tracking.
+ * per-program fallback, canonical attribute slot binding, ES 3.0 UBO binding, staged core vs.
+ * deferred compilation, and [MaterialCompileRecord] diagnostics tracking.
  */
-internal class GlesShaderLibrary(private val preferEs3: Boolean) {
+internal class GlesShaderLibrary(
+    private val preferEs3: Boolean,
+    private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
+) {
     private val programs = HashMap<GlesShaderProgramId, GlesProgram>()
-    private val records = ArrayList<MaterialCompileRecord>()
+    private val attempted = HashSet<GlesShaderProgramId>()
+    private val records = LinkedHashMap<GlesShaderProgramId, MaterialCompileRecord>()
+    private var frameCompileBudget: Int = Int.MAX_VALUE
+    private var compilesThisFrame: Int = 0
 
-    fun compileAll() {
-        records.clear()
-        for (id in GlesShaderProgramId.entries) {
-            compileProgram(id)
+    /** True while any deferred shader program has not yet been compiled or attempted. */
+    val hasPendingDeferredPrograms: Boolean
+        get() = DEFERRED_PROGRAMS.any { it !in attempted }
+
+    /**
+     * Compile only the 4 core first-frame shaders (`SKY`, `TERRAIN`, `PRIM_LIT`, `PRIM_UNLIT`)
+     * during `surfaceCreated` so GL initialization completes without multi-shader frame stalls.
+     */
+    fun compileCore() {
+        for (id in CORE_PROGRAMS) {
+            if (id !in attempted) {
+                compileProgram(id)
+            }
         }
     }
 
-    operator fun get(id: GlesShaderProgramId): GlesProgram? = programs[id]
+    /** Eagerly compile any remaining unattempted shader programs. */
+    fun compileAll() {
+        for (id in GlesShaderProgramId.entries) {
+            if (id !in attempted) {
+                compileProgram(id)
+            }
+        }
+    }
 
-    fun compileRecords(): List<MaterialCompileRecord> = records.toList()
+    /**
+     * Reset the per-frame lazy compilation budget at the start of a GL frame.
+     * Limits on-demand + warmup compiles to [maxCompilesPerFrame] (default 2) so deferred
+     * shaders stream in smoothly without dropping frames.
+     */
+    fun beginFrame(maxCompilesPerFrame: Int = DEFAULT_FRAME_COMPILE_BUDGET) {
+        frameCompileBudget = maxCompilesPerFrame.coerceAtLeast(0)
+        compilesThisFrame = 0
+    }
+
+    /**
+     * Compile up to [maxPrograms] unattempted deferred shaders within the current frame's
+     * compile budget. Returns the number of programs compiled in this call.
+     */
+    fun warmUpNext(maxPrograms: Int = DEFAULT_WARMUP_PER_FRAME): Int {
+        if (!hasPendingDeferredPrograms || maxPrograms <= 0) return 0
+        val remainingBudget = (frameCompileBudget - compilesThisFrame).coerceAtLeast(0)
+        val limit = minOf(maxPrograms, remainingBudget)
+        if (limit <= 0) return 0
+        var compiled = 0
+        for (id in DEFERRED_PROGRAMS) {
+            if (compiled >= limit) break
+            if (id !in attempted) {
+                compileProgram(id)
+                compilesThisFrame++
+                compiled++
+            }
+        }
+        return compiled
+    }
+
+    /** Non-compiling lookup for capability checks or diagnostics. */
+    fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
+
+    /** Expected max bone count for GPU skinning without forcing premature shader compilation. */
+    fun maxBonesForRiggedMesh(): Int =
+        programs[GlesShaderProgramId.RIGGED_MESH]?.maxBones
+            ?: if (preferEs3) GlesShaderCatalog.MAX_GPU_BONES_ES3 else GlesShaderCatalog.MAX_GPU_BONES_ES2
+
+    /**
+     * Return the compiled program for [id], compiling it lazily on demand if it has not yet
+     * been attempted and the current frame's compile budget allows.
+     */
+    operator fun get(id: GlesShaderProgramId): GlesProgram? {
+        programs[id]?.let { return it }
+        if (id in attempted) return null
+        if (compilesThisFrame < frameCompileBudget) {
+            compileProgram(id)
+            compilesThisFrame++
+        }
+        return programs[id]
+    }
+
+    fun compileRecords(): List<MaterialCompileRecord> = records.values.toList()
 
     fun destroy() {
         for (p in programs.values) p.destroy()
         programs.clear()
+        attempted.clear()
+        records.clear()
     }
 
     private fun compileProgram(id: GlesShaderProgramId) {
+        attempted += id
+        val delegate = compilerDelegate
+        if (delegate != null) {
+            val (program, record) = delegate(id)
+            if (program != null) {
+                programs[id] = program
+            }
+            records[id] = record
+            return
+        }
+
         val t0 = SystemClock.elapsedRealtime()
         if (preferEs3) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
@@ -1699,7 +1787,7 @@ internal class GlesShaderLibrary(private val preferEs3: Boolean) {
                     usesFrameUbo = usesFrameUbo,
                     usesBoneUbo = usesBoneUbo,
                 )
-                records += MaterialCompileRecord(
+                records[id] = MaterialCompileRecord(
                     name = id.programName,
                     source = es3.glslVersionLabel,
                     sizeBytes = es3.vertexSource.length + es3.fragmentSource.length,
@@ -1713,7 +1801,7 @@ internal class GlesShaderLibrary(private val preferEs3: Boolean) {
             val (fallbackHandle, fallbackErr) = linkPair(id, es2)
             if (fallbackHandle != 0) {
                 programs[id] = GlesProgram(id, fallbackHandle, "${es2.glslVersionLabel}_fallback", GlesShaderCatalog.MAX_GPU_BONES_ES2)
-                records += MaterialCompileRecord(
+                records[id] = MaterialCompileRecord(
                     name = id.programName,
                     source = "${es2.glslVersionLabel}_fallback",
                     sizeBytes = es2.vertexSource.length + es2.fragmentSource.length,
@@ -1722,7 +1810,7 @@ internal class GlesShaderLibrary(private val preferEs3: Boolean) {
                 )
                 return
             }
-            records += MaterialCompileRecord(
+            records[id] = MaterialCompileRecord(
                 name = id.programName,
                 source = es2.glslVersionLabel,
                 sizeBytes = es2.vertexSource.length + es2.fragmentSource.length,
@@ -1737,12 +1825,37 @@ internal class GlesShaderLibrary(private val preferEs3: Boolean) {
         if (handle != 0) {
             programs[id] = GlesProgram(id, handle, es2.glslVersionLabel, GlesShaderCatalog.MAX_GPU_BONES_ES2)
         }
-        records += MaterialCompileRecord(
+        records[id] = MaterialCompileRecord(
             name = id.programName,
             source = es2.glslVersionLabel,
             sizeBytes = es2.vertexSource.length + es2.fragmentSource.length,
             compileMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L),
             error = err,
+        )
+    }
+
+    companion object {
+        const val DEFAULT_FRAME_COMPILE_BUDGET: Int = 2
+        const val DEFAULT_WARMUP_PER_FRAME: Int = 1
+
+        /** Core shaders compiled synchronously in `surfaceCreated` for immediate first-frame geometry. */
+        val CORE_PROGRAMS: List<GlesShaderProgramId> = listOf(
+            GlesShaderProgramId.SKY,
+            GlesShaderProgramId.TERRAIN,
+            GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.PRIM_UNLIT,
+        )
+
+        /** Remaining 8 shaders compiled lazily on demand or budgeted across early frames. */
+        val DEFERRED_PROGRAMS: List<GlesShaderProgramId> = listOf(
+            GlesShaderProgramId.WATER,
+            GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.HUD,
+            GlesShaderProgramId.PARTICLE,
+            GlesShaderProgramId.SHADOW_DEPTH,
+            GlesShaderProgramId.SHADOW_RIGGED,
+            GlesShaderProgramId.POST_BLOOM,
+            GlesShaderProgramId.GOD_RAYS,
         )
     }
 

@@ -69,8 +69,8 @@ class EnvironmentRenderer(
     val currentRegionWaterHeight: Float get() = lastRegionWaterHeight
     private val cloudMi: MaterialInstance = materials.clouds.createInstance()
     private val starsMi: MaterialInstance = materials.stars.createInstance()
-    private val auroraSkyMi: MaterialInstance? = materials.auroraSky?.createInstance()
-    private val godRaysMi: MaterialInstance? = materials.godRays?.createInstance()
+    private var auroraSkyMi: MaterialInstance? = materials.auroraSky?.createInstance()
+    private var godRaysMi: MaterialInstance? = materials.godRays?.createInstance()
     private var skyEntity = 0
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
@@ -421,6 +421,24 @@ class EnvironmentRenderer(
         godRaysEntity = e; godRaysVb = vb; godRaysIb = ib
     }
 
+    private fun ensureAuroraSkyReady(): MaterialInstance? {
+        auroraSkyMi?.let { return it }
+        val mat = materials.auroraSky ?: return null
+        val mi = mat.createInstance()
+        auroraSkyMi = mi
+        buildAuroraSky()
+        return mi
+    }
+
+    private fun ensureGodRaysReady(): MaterialInstance? {
+        godRaysMi?.let { return it }
+        val mat = materials.godRays ?: return null
+        val mi = mat.createInstance()
+        godRaysMi = mi
+        buildGodRays()
+        return mi
+    }
+
     /** Update per-frame sky aurora curtains and sun/moon radial god-ray uniforms + visibility. */
     fun updateAurora(
         aurora: AuroraAtmosphereFrame,
@@ -430,8 +448,9 @@ class EnvironmentRenderer(
         effectiveAuroraStrength: Float = aurora.auroraStrength,
         effectiveGodRaysStrength: Float = aurora.godRaysStrength,
     ) {
-        val auroraMi = auroraSkyMi
-        if (showSky && skyLayerVisible && auroraMi != null && auroraSkyEntity != 0 && effectiveAuroraStrength > 0.005f) {
+        val wantAurora = showSky && skyLayerVisible && effectiveAuroraStrength > 0.005f
+        val auroraMi = if (wantAurora) ensureAuroraSkyReady() else auroraSkyMi
+        if (wantAurora && auroraMi != null && auroraSkyEntity != 0) {
             if (!auroraSkyInScene) {
                 scene.addEntity(auroraSkyEntity)
                 auroraSkyInScene = true
@@ -446,8 +465,9 @@ class EnvironmentRenderer(
             auroraSkyInScene = false
         }
 
-        val raysMi = godRaysMi
-        if (showSky && skyLayerVisible && raysMi != null && godRaysEntity != 0 && effectiveGodRaysStrength > 0.005f) {
+        val wantGodRays = showSky && skyLayerVisible && effectiveGodRaysStrength > 0.005f
+        val raysMi = if (wantGodRays) ensureGodRaysReady() else godRaysMi
+        if (wantGodRays && raysMi != null && godRaysEntity != 0) {
             if (!godRaysInScene) {
                 scene.addEntity(godRaysEntity)
                 godRaysInScene = true

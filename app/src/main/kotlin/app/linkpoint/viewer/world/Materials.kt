@@ -223,12 +223,27 @@ internal object TextureRebindLogic {
 }
 
 /** Loads the precompiled materials from assets (built from the .mat files in android-kotlin/materials with matc). */
-class Materials(private val engine: Engine, private val context: Context) {
+class Materials(
+    private val engine: Engine,
+    private val context: Context,
+    private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
+    deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
+) {
+    private var destroyed: Boolean = false
+
     private fun load(name: String): Material {
+        val preloaded = preloadedCorePayloads?.get(name)
+        val preloadedBytes = preloaded?.bytes
+        if (preloadedBytes != null && preloadedBytes.isNotEmpty()) {
+            val startNs = System.nanoTime()
+            return MobileMaterialCompiler.buildMaterialFromBytes(engine, preloadedBytes).also {
+                val buildMs = (System.nanoTime() - startNs) / 1_000_000L
+                MobileMaterialCompiler.recordAssetLoad(name, preloadedBytes.size, preloaded.elapsedMs + buildMs)
+            }
+        }
         val startNs = System.nanoTime()
         val bytes = context.assets.open("materials/$name.filamat").use { it.readBytes() }
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
-        return Material.Builder().payload(buf, buf.remaining()).build(engine).also {
+        return MobileMaterialCompiler.buildMaterialFromBytes(engine, bytes).also {
             MobileMaterialCompiler.recordAssetLoad(name, bytes.size, (System.nanoTime() - startNs) / 1_000_000L)
         }
     }
@@ -262,19 +277,56 @@ class Materials(private val engine: Engine, private val context: Context) {
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
     val stars = load("stars")
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
-    val beacon: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
+    var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
+        private set
     /** GPU-skinned PBR lit material (precompiled .filamat asset, with runtime compiler fallback). */
-    val primLitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
+    var primLitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
+        private set
     /** GPU-skinned PBR lit masked material for alpha-cutout, BoM cutout, and hidden faces. */
-    val primLitSkinnedMask: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask")
+    var primLitSkinnedMask: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask")
+        private set
     /** GPU-skinned unlit transparent material for alpha-blended and fullbright rigged faces. */
-    val primUnlitSkinned: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned")
+    var primUnlitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned")
+        private set
     /** Night/twilight sky aurora curtains (precompiled .filamat asset, with runtime compiler fallback). */
-    val auroraSky: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
+    var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
+        private set
     /** Sun/moon screen-space radial god rays (precompiled .filamat asset, with runtime compiler fallback). */
-    val godRays: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
+    var godRays: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
+        private set
     /** World-space GPU precipitation volume (rain/snow/sleet) (precompiled .filamat asset, with runtime compiler fallback). */
-    val weatherPrecip: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip")
+    var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip")
+        private set
+
+    /**
+     * Attach a background-prepared optional material on the Filament main thread.
+     * Returns true when a new non-null [Material] was built and bound.
+     */
+    fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean {
+        if (destroyed) return false
+        val alreadyLoaded = when (name) {
+            "beacon" -> beacon != null
+            "prim_lit_skinned" -> primLitSkinned != null
+            "prim_lit_skinned_mask" -> primLitSkinnedMask != null
+            "prim_unlit_skinned" -> primUnlitSkinned != null
+            "aurora_sky" -> auroraSky != null
+            "god_rays" -> godRays != null
+            "weather_precip" -> weatherPrecip != null
+            else -> return false
+        }
+        if (alreadyLoaded) return false
+        val mat = MobileMaterialCompiler.buildPreparedMaterial(engine, payload) ?: return false
+        when (name) {
+            "beacon" -> beacon = mat
+            "prim_lit_skinned" -> primLitSkinned = mat
+            "prim_lit_skinned_mask" -> primLitSkinnedMask = mat
+            "prim_unlit_skinned" -> primUnlitSkinned = mat
+            "aurora_sky" -> auroraSky = mat
+            "god_rays" -> godRays = mat
+            "weather_precip" -> weatherPrecip = mat
+        }
+        return true
+    }
 
     /** A 1x1 white texture bound to every sampler that has no real texture, so shaders can always sample. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
@@ -1055,6 +1107,7 @@ class Materials(private val engine: Engine, private val context: Context) {
     }
 
     fun destroy() {
+        destroyed = true
         textureBindings.clear()
         currentProjectorTexture = null
         val allInstances = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
@@ -1091,5 +1144,42 @@ class Materials(private val engine: Engine, private val context: Context) {
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
+        beacon = null
+        primLitSkinned = null
+        primLitSkinnedMask = null
+        primUnlitSkinned = null
+        auroraSky = null
+        godRays = null
+        weatherPrecip = null
+    }
+
+    companion object {
+        /** Core materials required for first-frame world rendering. */
+        val CORE_MATERIAL_NAMES: List<String> = listOf(
+            "prim",
+            "prim_blend",
+            "prim_lit",
+            "prim_lit_mask",
+            "particle",
+            "particle_add",
+            "flat",
+            "terrain",
+            "sky",
+            "water",
+            "underwater",
+            "clouds",
+            "stars",
+        )
+
+        /** Optional materials compiled/loaded asynchronously and attached incrementally. */
+        val OPTIONAL_MATERIAL_NAMES: List<String> = listOf(
+            "beacon",
+            "prim_lit_skinned",
+            "prim_lit_skinned_mask",
+            "prim_unlit_skinned",
+            "aurora_sky",
+            "god_rays",
+            "weather_precip",
+        )
     }
 }

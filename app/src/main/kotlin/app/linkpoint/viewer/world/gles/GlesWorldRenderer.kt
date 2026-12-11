@@ -523,7 +523,7 @@ class GlesWorldRenderer(
             it.budgetBytes = pendingVramBudgetBytes
             it.initFallbacks()
         }
-        val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileAll() }
+        val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileCore() }
         if (glContext.isEs3) {
             uniformBuffers.init()
         }
@@ -793,7 +793,7 @@ class GlesWorldRenderer(
 
         var created = 0
         var gpuSkinnedCount = 0
-        val maxBonesSupported = shaders?.get(GlesShaderProgramId.RIGGED_MESH)?.maxBones ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
+        val maxBonesSupported = shaders?.maxBonesForRiggedMesh() ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
         val canGpuSkin = gpuSkinningEnabled && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
 
@@ -1609,6 +1609,7 @@ class GlesWorldRenderer(
 
     private fun renderFrame() {
         val lib = shaders ?: return
+        lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
         val tex = textures ?: return
         val env = envPasses ?: return
         val post = postBloomPass
@@ -1705,6 +1706,9 @@ class GlesWorldRenderer(
             if (hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY) == true) {
                 attachedSurface?.invalidateVirtualNodes()
             }
+        }
+        if (lib.hasPendingDeferredPrograms) {
+            lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         }
     }
 
