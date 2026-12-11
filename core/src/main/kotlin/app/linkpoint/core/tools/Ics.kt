@@ -129,7 +129,7 @@ object Ics {
             val hh = m.groupValues[4].toIntOrNull() ?: 12
             val mm = m.groupValues[5].toIntOrNull() ?: 0
             if (y != null && mo in 1..12 && d in 1..31 && hh in 0..23 && mm in 0..59) {
-                runCatching { return LocalDateTime.of(y, mo!!, d!!, hh, mm).atZone(zone).toInstant() }
+                runCatching { return LocalDateTime.of(y, mo!!, d!!, hh, mm).atZone(zone).toInstant() }.getOrNull()
             }
         }
         US_DATE_TIME.find(text)?.let { m ->
@@ -141,7 +141,7 @@ object Ics {
             val ampm = m.groupValues[6]
             val hh = if (rawHour != null) to24Hour(rawHour, ampm) else 12
             if (y != null && mo in 1..12 && d in 1..31 && hh in 0..23 && mm in 0..59) {
-                runCatching { return LocalDateTime.of(y, mo!!, d!!, hh, mm).atZone(zone).toInstant() }
+                runCatching { return LocalDateTime.of(y, mo!!, d!!, hh, mm).atZone(zone).toInstant() }.getOrNull()
             }
         }
         TIME_AMPM.find(text)?.let { m ->

@@ -4,6 +4,16 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /** Active camera control mode in the 3D world viewport. */
 enum class CameraMode(val label: String) {
@@ -123,7 +133,113 @@ data class CameraBookmark(
     val distance: Float,
     val fovDegrees: Float = 60f,
     val mode: CameraMode = CameraMode.ORBIT,
-)
+    /** Orbit anchor restored in [CameraMode.FOCUS]; null orbits the avatar. */
+    val focusTarget: Vec3? = null,
+    /** Pan offset restored in [CameraMode.FREE_PAN]. */
+    val freeOffset: Vec3 = Vec3.ZERO,
+    /** Camera roll in degrees, restored on apply. */
+    val rollDegrees: Float = 0f,
+) {
+    companion object {
+        const val MAX_SAVED_BOOKMARKS = 50
+        const val MAX_NAME_LENGTH = 64
+    }
+}
+
+/**
+ * JSON codec for [CameraBookmark] persistence. Malformed payloads decode to an empty list,
+ * blank-named entries are dropped, numeric fields are clamped to rig limits, and the list is
+ * capped at [CameraBookmark.MAX_SAVED_BOOKMARKS].
+ */
+object CameraBookmarkCodec {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    fun encode(bookmarks: List<CameraBookmark>): String {
+        val arr = buildJsonArray {
+            for (b in bookmarks.take(CameraBookmark.MAX_SAVED_BOOKMARKS)) {
+                val name = b.name.trim().take(CameraBookmark.MAX_NAME_LENGTH)
+                if (name.isEmpty()) continue
+                add(
+                    buildJsonObject {
+                        put("id", b.id)
+                        put("name", name)
+                        put("yaw", b.yaw.toDouble())
+                        put("pitch", b.pitch.toDouble())
+                        put("distance", b.distance.toDouble())
+                        put("fovDegrees", b.fovDegrees.toDouble())
+                        put("mode", b.mode.name)
+                        b.focusTarget?.let { put("focusTarget", vecToJson(it)) }
+                        put("freeOffset", vecToJson(b.freeOffset))
+                        put("rollDegrees", b.rollDegrees.toDouble())
+                    },
+                )
+            }
+        }
+        return arr.toString()
+    }
+
+    fun decode(raw: String?): List<CameraBookmark> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val root = runCatching { json.parseToJsonElement(raw.trim()) }.getOrNull() ?: return emptyList()
+        val arr = when (root) {
+            is JsonArray -> root
+            is JsonObject -> root["items"] as? JsonArray ?: return emptyList()
+            else -> return emptyList()
+        }
+        val out = ArrayList<CameraBookmark>(minOf(arr.size, CameraBookmark.MAX_SAVED_BOOKMARKS))
+        for (elem in arr) {
+            if (out.size >= CameraBookmark.MAX_SAVED_BOOKMARKS) break
+            val obj = elem as? JsonObject ?: continue
+            val name = obj.stringOrNull("name")?.trim()?.take(CameraBookmark.MAX_NAME_LENGTH)
+            if (name.isNullOrEmpty()) continue
+            val yaw = obj.floatOrNull("yaw") ?: continue
+            val pitch = obj.floatOrNull("pitch") ?: continue
+            val distance = obj.floatOrNull("distance") ?: continue
+            out += CameraBookmark(
+                id = obj.stringOrNull("id")?.trim()?.take(64).orEmpty().ifEmpty { name },
+                name = name,
+                yaw = CameraRig.wrapAngle(yaw),
+                pitch = pitch.coerceIn(-1.42f, 1.42f),
+                distance = distance.coerceIn(CameraRig.MIN_DISTANCE, CameraRig.MAX_DISTANCE),
+                fovDegrees = (obj.floatOrNull("fovDegrees") ?: obj.floatOrNull("fov") ?: 60f)
+                    .coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES),
+                mode = CameraMode.entries.firstOrNull { it.name == obj.stringOrNull("mode") }
+                    ?: CameraMode.ORBIT,
+                focusTarget = (obj["focusTarget"] as? JsonObject)?.let { vecFromJson(it) },
+                freeOffset = (obj["freeOffset"] as? JsonObject)?.let { vecFromJson(it) } ?: Vec3.ZERO,
+                rollDegrees = (obj.floatOrNull("rollDegrees") ?: 0f)
+                    .coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES),
+            )
+        }
+        return out
+    }
+
+    private fun vecToJson(v: Vec3): JsonObject = buildJsonObject {
+        put("x", v.x.toDouble())
+        put("y", v.y.toDouble())
+        put("z", v.z.toDouble())
+    }
+
+    private fun vecFromJson(obj: JsonObject): Vec3? {
+        val x = obj.floatOrNull("x") ?: return null
+        val y = obj.floatOrNull("y") ?: return null
+        val z = obj.floatOrNull("z") ?: return null
+        return Vec3(
+            x.coerceIn(-MAX_COORD, MAX_COORD),
+            y.coerceIn(-MAX_COORD, MAX_COORD),
+            z.coerceIn(-MAX_COORD, MAX_COORD),
+        )
+    }
+
+    private fun JsonObject.stringOrNull(key: String): String? =
+        runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()
+
+    private fun JsonObject.floatOrNull(key: String): Float? =
+        runCatching { this[key]?.jsonPrimitive?.doubleOrNull?.toFloat() }.getOrNull()
+            ?.takeIf { it.isFinite() }
+
+    private const val MAX_COORD = 4096f
+}
 
 /** OpenXR-ready stereo camera configuration (dual-eye IPD + pose offsets). */
 data class StereoConfig(
@@ -146,6 +262,17 @@ data class CameraPose(
     val fovYDegrees: Float = 60f,
 )
 
+/** Resolved eye pose and normalized local viewport coordinates for mono or split side-by-side stereo rendering. */
+data class EyeViewportMapping(
+    val pose: CameraPose,
+    val normX: Float,
+    val normY: Float,
+    val aspect: Float,
+    val viewportOffsetX: Int,
+    val viewportWidth: Int,
+    val isRightEye: Boolean,
+)
+
 /**
  * Unified multi-mode, stereo-ready, and 360°-cubemap-ready camera rig.
  *
@@ -161,6 +288,11 @@ class CameraRig {
     var pitch: Float = DEFAULT_PITCH
     var distance: Float = DEFAULT_DISTANCE
     var fovDegrees: Float = 60f
+    /** Camera roll in degrees around the forward axis (0 = Z-up); ignored by cubemap poses. */
+    var rollDegrees: Float = 0f
+        set(value) {
+            field = if (value.isFinite()) value.coerceIn(MIN_ROLL_DEGREES, MAX_ROLL_DEGREES) else 0f
+        }
     var focusTarget: Vec3? = null
     var freeOffset: Vec3 = Vec3.ZERO
     /** Relative yaw offset maintained while in coupled follow mode (0f = directly behind avatar head). */
@@ -170,6 +302,38 @@ class CameraRig {
     var minDistanceLimit: Float? = null
     /** Optional RLVa `@camdistmax` upper orbit-distance limit in meters, or null when unrestricted. */
     var maxDistanceLimit: Float? = null
+    /** Optional simulator-supplied sit camera eye offset (from `AvatarSitResponse`). */
+    var sitEyeOffset: Vec3? = null
+    /** Optional simulator-supplied sit camera look-at offset (from `AvatarSitResponse`). */
+    var sitAtOffset: Vec3? = null
+
+    /** Apply simulator-supplied sit camera offsets and optional forced mouselook from `AvatarSitResponse`. */
+    fun applySitCamera(eyeOffset: Vec3, atOffset: Vec3, forceMouselook: Boolean) {
+        if (forceMouselook) {
+            sitEyeOffset = null
+            sitAtOffset = null
+            mode = CameraMode.MOUSELOOK
+            lockedYawOffset = 0f
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            pitch = pitch.coerceIn(-1.2f, 1.2f)
+        } else if (eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO) {
+            sitEyeOffset = eyeOffset
+            sitAtOffset = atOffset
+            mode = CameraMode.ORBIT
+            focusTarget = null
+            freeOffset = Vec3.ZERO
+            lockedYawOffset = 0f
+        } else {
+            clearSitCamera()
+        }
+    }
+
+    /** Clear any active sit camera overrides so standard orbit/follow camera resumes. */
+    fun clearSitCamera() {
+        sitEyeOffset = null
+        sitAtOffset = null
+    }
 
     /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
     fun effectiveMinDistance(): Float {
@@ -203,15 +367,19 @@ class CameraRig {
         pitch = other.pitch
         distance = other.distance
         fovDegrees = other.fovDegrees
+        rollDegrees = other.rollDegrees
         focusTarget = other.focusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
         stereo = other.stereo
         minDistanceLimit = other.minDistanceLimit
         maxDistanceLimit = other.maxDistanceLimit
+        sitEyeOffset = other.sitEyeOffset
+        sitAtOffset = other.sitAtOffset
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
+        clearSitCamera()
         yaw = wrapAngle(yaw + deltaYaw)
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
@@ -235,6 +403,7 @@ class CameraRig {
     }
 
     fun zoom(deltaMeters: Float) {
+        clearSitCamera()
         val lo = effectiveMinDistance()
         val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
@@ -254,6 +423,7 @@ class CameraRig {
     }
 
     fun pan(deltaRight: Float, deltaUp: Float) {
+        clearSitCamera()
         if (mode != CameraMode.FREE_PAN) {
             mode = CameraMode.FREE_PAN
             freeOffset = Vec3.ZERO
@@ -399,10 +569,13 @@ class CameraRig {
         if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
     fun resetToDefault(avatarYaw: Float? = null) {
+        clearSitCamera()
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
         lockedYawOffset = 0f
+        rollDegrees = 0f
+        fovDegrees = 60f
         distance = DEFAULT_DISTANCE
         clampDistance()
         pitch = DEFAULT_PITCH
@@ -411,21 +584,22 @@ class CameraRig {
 
     fun applyBookmark(b: CameraBookmark) {
         mode = b.mode
-        focusTarget = null
-        freeOffset = Vec3.ZERO
+        focusTarget = if (b.mode == CameraMode.FOCUS) b.focusTarget else null
+        freeOffset = if (b.mode == CameraMode.FREE_PAN) b.freeOffset else Vec3.ZERO
         lockedYawOffset = 0f
         yaw = wrapAngle(b.yaw)
         pitch = b.pitch
         distance = b.distance.coerceIn(MIN_DISTANCE, MAX_DISTANCE)
         clampDistance()
-        fovDegrees = b.fovDegrees.coerceIn(25f, 110f)
+        fovDegrees = b.fovDegrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES)
+        rollDegrees = b.rollDegrees
     }
 
     /** Resolve the primary mono camera pose in region space given the resident's avatar anchor. */
     fun resolveMono(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): CameraPose {
         clampDistance()
         val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + avatarEyeHeight)
-        return when (mode) {
+        val pose = when (mode) {
             CameraMode.MOUSELOOK -> {
                 val cp = cos(pitch)
                 val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, -sin(pitch))
@@ -440,8 +614,37 @@ class CameraRig {
                 val anchor = head + freeOffset
                 orbitPoseAround(anchor)
             }
-            CameraMode.ORBIT -> orbitPoseAround(head)
+            CameraMode.ORBIT -> {
+                val eyeOff = sitEyeOffset
+                val atOff = sitAtOffset
+                if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
+                    val eye = avatarPos + eyeOff
+                    val center = if (atOff != Vec3.ZERO) avatarPos + atOff else head
+                    CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
+                } else {
+                    orbitPoseAround(head)
+                }
+            }
         }
+        return pose.withRoll(rollDegrees)
+    }
+
+    /** Rotate the pose up vector around its forward axis by [roll] degrees. */
+    private fun CameraPose.withRoll(roll: Float): CameraPose {
+        if (roll == 0f) return this
+        val fwd = (center - eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val right = fwd.cross(Vec3(0f, 0f, 1f)).normalized(1e-6f, Vec3(0f, -1f, 0f))
+        val up0 = right.cross(fwd)
+        val rad = roll * (PI.toFloat() / 180f)
+        val c = cos(rad)
+        val s = sin(rad)
+        return copy(
+            up = Vec3(
+                up0.x * c + right.x * s,
+                up0.y * c + right.y * s,
+                up0.z * c + right.z * s,
+            ),
+        )
     }
 
     private fun orbitPoseAround(anchor: Vec3): CameraPose {
@@ -458,10 +661,18 @@ class CameraRig {
      * Resolve stereo Left & Right eye poses for OpenXR / side-by-side stereo rendering,
      * offsetting each eye by `±ipd/2` along the camera's local right vector.
      */
-    fun resolveStereoEyes(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): Pair<CameraPose, CameraPose> {
+    fun resolveStereoEyes(
+        avatarPos: Vec3,
+        avatarEyeHeight: Float = 1.62f,
+        headTrackingPaused: Boolean = false,
+    ): Pair<CameraPose, CameraPose> {
         val mono = resolveMono(avatarPos, avatarEyeHeight)
         val fwd = (mono.center - mono.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val rotatedFwd = if (stereo.headRotation != Quat.IDENTITY) stereo.headRotation.rotate(fwd) else fwd
+        val rotatedFwd = if (!headTrackingPaused && stereo.headRotation != Quat.IDENTITY) {
+            stereo.headRotation.rotate(fwd)
+        } else {
+            fwd
+        }
         val right = rotatedFwd.cross(mono.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val halfIpd = stereo.ipdMeters * 0.5f
         val leftEye = Vec3(mono.eye.x - right.x * halfIpd, mono.eye.y - right.y * halfIpd, mono.eye.z - right.z * halfIpd)
@@ -471,6 +682,60 @@ class CameraRig {
         val rightCenter = rightEye + rotatedFwd * convergence
         return CameraPose(leftEye, leftCenter, mono.up, mono.fovYDegrees) to
             CameraPose(rightEye, rightCenter, mono.up, mono.fovYDegrees)
+    }
+
+    /**
+     * Map a screen-space tap `(xPx, yPx)` onto either the mono viewport or the active left/right
+     * stereo eye viewport when side-by-side stereo preview is active.
+     */
+    fun resolveEyeViewport(
+        xPx: Float,
+        yPx: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        stereoEnabled: Boolean,
+        monoPose: CameraPose,
+        stereoEyes: Pair<CameraPose, CameraPose>?,
+    ): EyeViewportMapping {
+        val safeW = viewWidth.coerceAtLeast(1)
+        val safeH = viewHeight.coerceAtLeast(1)
+        val normY = (yPx / safeH.toFloat()).coerceIn(0f, 1f)
+        if (!stereoEnabled || stereoEyes == null || viewWidth < 2) {
+            return EyeViewportMapping(
+                pose = monoPose,
+                normX = (xPx / safeW.toFloat()).coerceIn(0f, 1f),
+                normY = normY,
+                aspect = safeW.toFloat() / safeH.toFloat(),
+                viewportOffsetX = 0,
+                viewportWidth = safeW,
+                isRightEye = false,
+            )
+        }
+        val halfW = viewWidth / 2
+        val isRight = xPx >= halfW.toFloat()
+        return if (isRight) {
+            val rightW = (viewWidth - halfW).coerceAtLeast(1)
+            EyeViewportMapping(
+                pose = stereoEyes.second,
+                normX = ((xPx - halfW.toFloat()) / rightW.toFloat()).coerceIn(0f, 1f),
+                normY = normY,
+                aspect = rightW.toFloat() / safeH.toFloat(),
+                viewportOffsetX = halfW,
+                viewportWidth = rightW,
+                isRightEye = true,
+            )
+        } else {
+            val leftW = halfW.coerceAtLeast(1)
+            EyeViewportMapping(
+                pose = stereoEyes.first,
+                normX = (xPx / leftW.toFloat()).coerceIn(0f, 1f),
+                normY = normY,
+                aspect = leftW.toFloat() / safeH.toFloat(),
+                viewportOffsetX = 0,
+                viewportWidth = leftW,
+                isRightEye = false,
+            )
+        }
     }
 
     /**
@@ -489,12 +754,21 @@ class CameraRig {
     companion object {
         const val MIN_DISTANCE = 1.2f
         const val MAX_DISTANCE = 64f
+        const val MIN_FOV_DEGREES = 10f
+        const val MAX_FOV_DEGREES = 150f
+        const val MIN_ROLL_DEGREES = -180f
+        const val MAX_ROLL_DEGREES = 180f
         const val DEFAULT_DISTANCE = 7.5f
         const val DEFAULT_PITCH = 0.32f
 
         /** Wrap an angle in radians into `(-PI, PI]`. */
+        fun clampFovDegrees(degrees: Float): Float =
+            if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else 60f
+
         fun wrapAngle(radians: Float): Float {
             if (!radians.isFinite()) return 0f
+            // Identity inside (-PI, PI] so bookmark round-trips stay exact.
+            if (radians > -PI.toFloat() && radians <= PI.toFloat()) return radians
             val twoPi = (2.0 * PI).toFloat()
             var a = (radians + PI.toFloat()) % twoPi
             if (a < 0f) a += twoPi
