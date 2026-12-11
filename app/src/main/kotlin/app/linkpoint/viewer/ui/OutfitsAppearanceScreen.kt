@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddBox
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
@@ -84,6 +87,23 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
+ * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`.
+ * Falls back to [fallback] (`"Attachment"`) when the scene object has not arrived yet.
+ */
+internal fun resolveWornAttachmentLabel(
+    item: InventoryItem,
+    scene: SceneStore,
+    fallback: String,
+): String {
+    val targetId = item.assetId ?: item.id
+    val liveObj = scene.findByAttachItemId(targetId)
+        ?: if (item.id != targetId) scene.findByAttachItemId(item.id) else null
+    val pt = liveObj?.attachmentPoint ?: 0
+    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+}
 
 /**
  * **Outfits, Inventory Actions & Body Shape Studio**:
@@ -367,6 +387,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             }
         }
         items(wornAttachments, key = { "worn_${it.id}" }) { item ->
+            val fallbackLabel = stringResource(R.string.settings_outfits_appearance_attachment)
+            val resolvedSlotLabel = resolveWornAttachmentLabel(item, host.session.scene, fallbackLabel)
+            val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -385,18 +408,19 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(R.string.settings_outfits_appearance_attachment),
+                            text = resolvedSlotLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("cof_attachment_slot_${item.id}"),
                         )
                     }
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
-                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id)
+                            val ok = host.session.detachInventoryItem(item.assetId ?: item.id, resolvedPointName)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
                         modifier = Modifier.testTag("cof_detach_${item.id}"),
@@ -618,20 +642,41 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
 
     val pendingAttach = attachPickerItem
     if (pendingAttach != null) {
+        var stackAttachment by remember(pendingAttach.id) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { attachPickerItem = null },
             title = { Text(stringResource(R.string.settings_outfits_appearance_attach, pendingAttach.name)) },
             text = {
-                LazyColumn(modifier = Modifier.height(300.dp)) {
-                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                        SafeListItem(
-                            headlineContent = { Text(ptName) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                val ok = host.session.attachInventoryItem(pendingAttach, ptId)
-                                status = if (ok) "Attached ${pendingAttach.name} to $ptName" else "Blocked by RLVa"
-                                attachPickerItem = null
-                            },
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = stackAttachment,
+                            onClick = { stackAttachment = true },
+                            label = { Text("Add (Stack)") },
+                            modifier = Modifier.testTag("attach_picker_mode_add"),
                         )
+                        FilterChip(
+                            selected = !stackAttachment,
+                            onClick = { stackAttachment = false },
+                            label = { Text("Wear (Replace)") },
+                            modifier = Modifier.testTag("attach_picker_mode_wear"),
+                        )
+                    }
+                    LazyColumn(modifier = Modifier.height(260.dp)) {
+                        items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                            SafeListItem(
+                                headlineContent = { Text(ptName) },
+                                modifier = Modifier.clickable(role = Role.Button) {
+                                    val ok = host.session.attachInventoryItem(pendingAttach, ptId, add = stackAttachment)
+                                    val verb = if (stackAttachment) "Added" else "Wore"
+                                    status = if (ok) "$verb ${pendingAttach.name} on $ptName" else "Blocked by RLVa"
+                                    attachPickerItem = null
+                                },
+                            )
+                        }
                     }
                 }
             },

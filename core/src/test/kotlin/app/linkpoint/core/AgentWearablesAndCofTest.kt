@@ -97,6 +97,21 @@ class AgentWearablesAndCofTest {
                         r.uuid(); r.uuid()
                         rezzedAttachments += r.uuid()
                     }
+                    Msg.RezMultipleAttachmentsFromInv -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid() // AgentID, SessionID
+                        r.uuid() // CompoundMsgID
+                        r.u8() // TotalObjects
+                        r.bool() // FirstDetachAll
+                        val count = r.u8()
+                        repeat(count) {
+                            rezzedAttachments += r.uuid() // ItemID
+                            r.uuid() // OwnerID
+                            r.u8() // AttachmentPt
+                            r.u32(); r.u32(); r.u32(); r.u32() // Flags & masks
+                            r.str1(); r.str1() // Name, Description
+                        }
+                    }
                     Msg.DetachAttachmentIntoInv -> {
                         val r = WireReader(p.body)
                         r.uuid()

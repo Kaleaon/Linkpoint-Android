@@ -1334,12 +1334,32 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_OBJECT -> {
                         SafeListItem(
-                            headlineContent = { Text("Wear / Attach") },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.attachInventoryItem(item)
+                            headlineContent = { Text("Add (Stack)") },
+                            supportingContent = { Text("Attach without replacing existing items on the same point") },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Filled.Layers,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
                             },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.attachInventoryItem(item, attachmentPt = 0, add = true)
+                                }
+                                .testTag("inventory_sheet_add_attachment"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text("Wear (Replace)") },
+                            supportingContent = { Text("Replace existing attachment on the default point") },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.attachInventoryItem(item, attachmentPt = 0, add = false)
+                                }
+                                .testTag("inventory_sheet_wear_attachment"),
                         )
                         SafeListItem(
                             headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },

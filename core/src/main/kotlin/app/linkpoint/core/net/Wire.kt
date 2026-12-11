@@ -107,6 +107,10 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+    /** ObjectAttach: Low 112, NotTrusted, Zerocoded (message_template.msg). Attach rezzed world objects to the avatar. */
+    val ObjectAttach = low(112)
+    /** ObjectDetach: Low 113, NotTrusted, Unencoded (message_template.msg). Detach worn scene objects by local ID. */
+    val ObjectDetach = low(113)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
     val ObjectGrab = low(117)
@@ -223,6 +227,8 @@ object Msg {
     val LeaveGroupRequest = low(393)
     val LeaveGroupReply = low(394)
     val RezSingleAttachmentFromInv = low(395)
+    /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
+    val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)

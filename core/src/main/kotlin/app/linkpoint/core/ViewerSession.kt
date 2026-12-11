@@ -38,6 +38,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -4893,8 +4894,27 @@ class ViewerSession(
             transmitWornWearables(updatedWearables)
         }
 
-        for (att in attachmentItems) {
-            attachInventoryItem(att, 0x80)
+        if (attachmentItems.isNotEmpty()) {
+            val rezItems = attachmentItems.map { att ->
+                val targetId = inv.linkTargetId(att)
+                val resolved = inv.resolveItem(att)
+                attachedItemIds += targetId
+                attachedItemIds += att.id
+                Messages.AttachmentRezItem(
+                    itemId = targetId,
+                    ownerId = agentId,
+                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    itemFlags = resolved.flags.toLong(),
+                    groupMask = resolved.groupMask,
+                    everyoneMask = resolved.everyoneMask,
+                    nextOwnerMask = resolved.nextOwnerMask,
+                    name = resolved.name,
+                    description = resolved.description,
+                )
+            }
+            for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+                circuit!!.send(pkt)
+            }
         }
 
         val folder = _inventory.value.folders[folderId]
@@ -5040,9 +5060,15 @@ class ViewerSession(
 
     /**
      * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`.
+     * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) to stack without replacing
+     * existing attachments on that point, and syncs a link into the Current Outfit Folder.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItem].
      */
-    fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0): Boolean {
+    fun attachInventoryItem(
+        item: InventoryItem,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+    ): Boolean {
         requireConnected()
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
@@ -5050,10 +5076,14 @@ class ViewerSession(
         if (effType == 5 || effType == 13) {
             return wearItem(resolved)
         }
-        if (!rlva.canAddOutfit()) {
+        val basePt = attachmentPt and 0x7F
+        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
+        val allowed = if (add) rlva.canAddOutfit() else (rlva.canModifyOutfit() && rlva.canDetach(ptName))
+        if (!allowed) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
         }
+        val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
         val targetId = inv.linkTargetId(resolved)
         circuit!!.send(
             Messages.rezSingleAttachmentFromInv(
@@ -5061,13 +5091,20 @@ class ViewerSession(
                 sessionId = sessionId,
                 itemId = targetId,
                 ownerId = agentId,
-                attachmentPt = attachmentPt,
+                attachmentPt = wirePt,
                 name = resolved.name,
                 description = resolved.description,
             ),
         )
         attachedItemIds += targetId
         attachedItemIds += item.id
+        scope.launch {
+            try {
+                syncCofAddItems(itemsToLink = listOf(resolved))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
         system("Attaching ${resolved.name}…")
         return true
     }
@@ -5105,6 +5142,80 @@ class ViewerSession(
                 scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) } }
             }
         }
+        return true
+    }
+
+    /**
+     * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
+     * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) so existing items on the
+     * target point remain worn. Respects RLVa `@addoutfit` / `@detach` restrictions.
+     */
+    fun attachWorldObject(
+        localId: Long,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+        rotation: Quat = Quat.IDENTITY,
+    ): Boolean {
+        requireConnected()
+        val basePt = attachmentPt and 0x7F
+        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
+        val allowed = if (add) rlva.canAddOutfit() else (rlva.canModifyOutfit() && rlva.canDetach(ptName))
+        if (!allowed) {
+            _notices.tryEmit(ViewerNotice.Error("Attaching objects is restricted by RLVa"))
+            return false
+        }
+        val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
+        circuit!!.send(
+            Messages.objectAttach(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                attachmentPt = wirePt,
+                rotationX = rotation.x,
+                rotationY = rotation.y,
+                rotationZ = rotation.z,
+            ),
+        )
+        system("Attaching world object #$localId…")
+        return true
+    }
+
+    /**
+     * Detach a worn scene attachment by [localId] via `ObjectDetach` (Low 113).
+     * Resolves linkset child prims to their attachment root, enforces RLVa `@detach`, and removes
+     * any matching Current Outfit Folder link when [SimObject.attachItemId] is present.
+     */
+    fun detachSceneObject(localId: Long): Boolean {
+        requireConnected()
+        val obj = scene.get(localId)
+        val root = obj?.let { scene.attachmentRoot(it) } ?: obj
+        val targetLocalId = root?.localId ?: localId
+        val ptName = root?.attachmentPoint?.takeIf { it > 0 }?.let { AttachmentPoints.nameOf(it).lowercase() }.orEmpty()
+        if (!rlva.canDetach(ptName)) {
+            _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
+            return false
+        }
+        circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
+        val attachItemId = root?.attachItemId
+        if (attachItemId != null) {
+            attachedItemIds.remove(attachItemId)
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                val staleLinks = _inventory.value.items[cofId].orEmpty()
+                    .filter { it.id == attachItemId || (it.assetType == AT_LINK && it.assetId == attachItemId) }
+                    .map { it.id }
+                if (staleLinks.isNotEmpty()) {
+                    scope.launch {
+                        try {
+                            removeCofLinkItems(cofId, staleLinks)
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                        }
+                    }
+                }
+            }
+        }
+        system("Detaching scene object #$targetLocalId…")
         return true
     }
 
@@ -5192,18 +5303,28 @@ class ViewerSession(
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
         }
-        for (att in attachments) {
-            circuit!!.send(
-                Messages.rezSingleAttachmentFromInv(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    itemId = att.id,
+        if (attachments.isNotEmpty()) {
+            val inv = _inventory.value
+            val rezItems = attachments.map { att ->
+                val targetId = inv.linkTargetId(att)
+                val resolved = inv.resolveItem(att)
+                attachedItemIds += targetId
+                attachedItemIds += att.id
+                Messages.AttachmentRezItem(
+                    itemId = targetId,
                     ownerId = agentId,
-                    attachmentPt = 0,
-                    name = att.name,
-                    description = att.description,
-                ),
-            )
+                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    itemFlags = resolved.flags.toLong(),
+                    groupMask = resolved.groupMask,
+                    everyoneMask = resolved.everyoneMask,
+                    nextOwnerMask = resolved.nextOwnerMask,
+                    name = resolved.name,
+                    description = resolved.description,
+                )
+            }
+            for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+                circuit!!.send(pkt)
+            }
         }
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
@@ -7636,7 +7757,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
