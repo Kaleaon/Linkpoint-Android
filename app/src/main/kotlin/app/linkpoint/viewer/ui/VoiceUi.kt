@@ -29,11 +29,9 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,11 +59,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 /**
  * Compact theme-adapted WebRTC voice pill for the 3D HUD cockpit.
@@ -82,12 +82,12 @@ fun VoiceCockpitPill(
     val voiceState by host.session.voice.state.collectAsState()
     val participants by host.session.voice.participants.collectAsState()
     val micMuted by host.session.voice.microphoneMuted.collectAsState()
+    val listenOnly by host.session.voice.listenOnly.collectAsState()
+    val moderatorMuted by host.session.voice.moderatorMuted.collectAsState()
     val cs = MaterialTheme.colorScheme
 
-    fun joinVoice(listenOnly: Boolean) {
-        if (listenOnly) {
-            host.session.voice.setMicrophoneMuted(true)
-        }
+    fun joinVoice(listenOnlyJoin: Boolean) {
+        host.session.voice.setMicrophoneMuted(listenOnlyJoin)
         scope.launch {
             runCatching { host.session.voice.joinLocal() }
         }
@@ -96,7 +96,13 @@ fun VoiceCockpitPill(
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        joinVoice(listenOnly = !granted)
+        if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING) {
+            if (granted) {
+                scope.launch { runCatching { host.session.voice.rejoinActiveWithMicrophone() } }
+            }
+        } else {
+            joinVoice(listenOnlyJoin = !granted)
+        }
     }
 
     val activeSpeakers = participants.values.count { it.speaking }
@@ -106,13 +112,15 @@ fun VoiceCockpitPill(
         VoiceSessionState.CLOSING -> "Leaving…"
         VoiceSessionState.FAILED -> "Voice Err"
         VoiceSessionState.CONNECTED -> when {
+            moderatorMuted -> "Mod Muted"
+            listenOnly -> "Listen"
             activeSpeakers > 0 -> "Live ($activeSpeakers)"
             micMuted -> "Muted"
             else -> "Live"
         }
     }
     val icon = when (voiceState) {
-        VoiceSessionState.CONNECTED -> if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic
+        VoiceSessionState.CONNECTED -> if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else Icons.Filled.Mic
         VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
         else -> Icons.Filled.RecordVoiceOver
     }
@@ -130,7 +138,19 @@ fun VoiceCockpitPill(
             onClick = {
                 when (voiceState) {
                     VoiceSessionState.CONNECTED -> {
-                        host.session.voice.setMicrophoneMuted(!micMuted)
+                        if (listenOnly) {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                ctx,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                scope.launch { runCatching { host.session.voice.rejoinActiveWithMicrophone() } }
+                            } else {
+                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        } else {
+                            host.session.voice.setMicrophoneMuted(!micMuted)
+                        }
                     }
                     VoiceSessionState.CONNECTING -> Unit
                     else -> {
@@ -139,7 +159,7 @@ fun VoiceCockpitPill(
                             Manifest.permission.RECORD_AUDIO,
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            joinVoice(listenOnly = false)
+                            joinVoice(listenOnlyJoin = false)
                         } else {
                             micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
@@ -178,19 +198,29 @@ fun VoiceControlsSheet(
     val participants by voice.participants.collectAsState()
     val processing by host.session.voiceProcessingSettings.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
+    val listenOnly by voice.listenOnly.collectAsState()
+    val moderatorMuted by voice.moderatorMuted.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (!granted) {
-            voice.setMicrophoneMuted(true)
+        if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
+            if (granted) {
+                scope.launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+            }
+        } else {
+            voice.setMicrophoneMuted(!granted)
+            scope.launch { runCatching { voice.joinLocal() } }
         }
-        scope.launch { runCatching { voice.joinLocal() } }
     }
 
     val statusSubtitle = when (state) {
-        VoiceSessionState.CONNECTED -> "WebRTC Spatial Voice Connected · ${participants.size} active"
+        VoiceSessionState.CONNECTED -> buildString {
+            append("WebRTC Spatial Voice Connected · ${participants.size} active")
+            if (listenOnly) append(" · Listen-only")
+            if (moderatorMuted) append(" · Moderator muted")
+        }
         VoiceSessionState.CONNECTING -> "Negotiating WebRTC SDP & ICE…"
         VoiceSessionState.FAILED -> failure ?: "Voice connection failed"
         else -> when (val av = availability) {
@@ -212,12 +242,30 @@ fun VoiceControlsSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
+                val micButtonLabel = when {
+                    listenOnly -> "Enable Mic"
+                    moderatorMuted -> "Mod Muted"
+                    micMuted -> "Unmute Mic"
+                    else -> "Mute Mic"
+                }
                 ThemedHudChip(
-                    label = if (micMuted) "Unmute Mic" else "Mute Mic",
-                    icon = if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                    active = !micMuted,
+                    label = micButtonLabel,
+                    icon = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                    active = !micMuted && !listenOnly && !moderatorMuted,
                     onClick = {
-                        voice.setMicrophoneMuted(!micMuted)
+                        if (listenOnly) {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                ctx,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                scope.launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                            } else {
+                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        } else {
+                            voice.setMicrophoneMuted(!micMuted)
+                        }
                     },
                     modifier = Modifier.weight(1f).testTag("voice_toggle_mic_button"),
                 )
@@ -300,13 +348,13 @@ fun VoiceControlsSheet(
         ThemedSwitchRow(
             title = "Echo Cancellation (AEC)",
             checked = processing.echoCancellation,
-            onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(echoCancellation = it)) },
+            onCheckedChange = { host.updateVoiceProcessingSettings(processing.copy(echoCancellation = it)) },
             modifier = Modifier.testTag("voice_aec_toggle"),
         )
         ThemedSwitchRow(
             title = "Automatic Gain Control (AGC)",
             checked = processing.automaticGainControl,
-            onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(automaticGainControl = it)) },
+            onCheckedChange = { host.updateVoiceProcessingSettings(processing.copy(automaticGainControl = it)) },
             modifier = Modifier.testTag("voice_agc_toggle"),
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -322,9 +370,9 @@ fun VoiceControlsSheet(
                     VoiceProcessingSettings.NS_HIGH to "High",
                     VoiceProcessingSettings.NS_VERY_HIGH to "Max",
                 )) {
-                    FilterChip(
+                    ThemedChip(
                         selected = processing.noiseSuppressionLevel == lvl,
-                        onClick = { host.session.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
+                        onClick = { host.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
                         label = { Text(lbl) },
                     )
                 }
@@ -357,14 +405,13 @@ private fun ParticipantMixerRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                LinearProgressIndicator(
-                    progress = { participant.level.coerceIn(0f, 1f) },
+                ThemedLinearTrack(
+                    progress = participant.level.coerceIn(0f, 1f),
+                    fillColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+                    height = 6.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
                         .padding(top = 2.dp)
                         .semantics { contentDescription = "$displayName audio level" },
-                    color = if (participant.speaking) cs.primary else cs.outlineVariant,
                 )
             }
             IconButton(

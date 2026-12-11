@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -45,6 +44,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 enum class GridSplashTab(val label: String) {
     SPLASH("Splash"),
@@ -163,7 +164,7 @@ fun GridSplashPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(onClick = onClearDestination) { Text(stringResource(R.string.shell_bug_report_clear)) }
+                    ThemedButton(onClick = onClearDestination, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_bug_report_clear)) }
                 }
             }
         }
@@ -300,9 +301,10 @@ private fun GridInfoDetails(
         if (!info?.helpUrl.isNullOrBlank()) InfoKeyValue("Help", info.helpUrl)
         if (!info?.registerUrl.isNullOrBlank()) InfoKeyValue("Sign Up", info.registerUrl)
 
-        OutlinedButton(
+        ThemedButton(
             onClick = onRefresh,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
@@ -369,16 +371,17 @@ private fun SlurlWebView(
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = {
                             lastLoaded = ""
                             retryCount++
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.shell_grid_splash_reload))
                     }
-                    Button(
+                    ThemedButton(
                         onClick = {
                             runCatching {
                                 context.startActivity(
@@ -402,9 +405,7 @@ private fun SlurlWebView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewRef = this
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
-                    }
+                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -431,9 +432,7 @@ private fun SlurlWebView(
                             error: WebResourceError?,
                         ) {
                             if (request?.isForMainFrame == true) {
-                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    error?.description?.toString().orEmpty()
-                                } else ""
+                                val desc = error?.description?.toString().orEmpty()
                                 crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
                             }
                         }

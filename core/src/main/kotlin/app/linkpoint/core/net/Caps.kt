@@ -53,6 +53,7 @@ object Caps {
         "ReadOfflineMsgs",
         "SimulatorFeatures",
         "UpdateAvatarAppearance",
+        "UploadBakedTexture",
     )
 
     data class SeedResult(
@@ -97,6 +98,8 @@ class EventQueue(
     private val isOnline: StateFlow<Boolean>? = null,
     private val maxTransientFailures: Int = 15,
     private val baseBackoffMs: Long = 1_000L,
+    private val initialAck: Int? = null,
+    private val pollTimeoutMs: Int = 45_000,
 ) {
     suspend fun run(
         scope: CoroutineScope,
@@ -104,8 +107,11 @@ class EventQueue(
         onError: (String) -> Unit = {},
         onPollSuccess: () -> Unit = {},
         onTransientFailure: (failures: Int, message: String?) -> Unit = { _, _ -> },
+        onAck: (Int) -> Unit = {},
+        onStatus: (Int) -> Unit = {},
+        onEventError: (messageName: String, error: Throwable) -> Unit = { _, _ -> },
     ): EventQueueExit {
-        var ack: Int? = null
+        var ack: Int? = initialAck
         var failures = 0
         while (scope.isActive) {
             if (isOnline != null && !isOnline.value) {
@@ -119,12 +125,13 @@ class EventQueue(
                     req.toByteArray(),
                     "application/llsd+xml",
                     mapOf("Accept" to "application/llsd+xml"),
-                    100_000,
+                    pollTimeoutMs,
                     maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
                 )
+                onStatus(r.status)
                 when {
-                    r.status == 404 -> {
-                        onError("The event queue is gone (HTTP 404)")
+                    r.status == 404 || r.status == 410 -> {
+                        onError("The event queue is gone (HTTP ${r.status})")
                         return EventQueueExit.GONE_404
                     }
                     r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
@@ -138,11 +145,20 @@ class EventQueue(
                 failures = 0
                 onPollSuccess()
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
-                (root["id"] as? Int)?.let { ack = it }
+                (root["id"] as? Number)?.toInt()?.let {
+                    ack = it
+                    onAck(it)
+                }
                 for (e in root["events"].asLlsdList().orEmpty()) {
                     val m = e.asLlsdMap() ?: continue
                     val name = m["message"] as? String ?: continue
-                    onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
+                    try {
+                        onEvent(SimEvent(name, m["body"].asLlsdMap() ?: emptyMap()))
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (err: Exception) {
+                        onEventError(name, err)
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

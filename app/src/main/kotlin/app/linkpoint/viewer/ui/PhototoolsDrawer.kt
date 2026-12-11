@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +49,7 @@ import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -59,12 +59,14 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Tune
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 /**
  * **Phototools Studio** floating/docked drawer offering live EEP sky presets, sun azimuth &
@@ -164,7 +166,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SnapshotFormat.entries.forEach { fmt ->
-                        FilterChip(
+                        ThemedChip(
                             selected = selectedFormat == fmt,
                             onClick = { onSelectFormat(fmt) },
                             label = { Text(fmt.label) },
@@ -177,7 +179,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SnapshotResolution.entries.forEach { res ->
-                        FilterChip(
+                        ThemedChip(
                             selected = selectedResolution == res,
                             onClick = { onSelectResolution(res) },
                             label = { Text(res.label) },
@@ -191,14 +193,18 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Saving…" else "2D Photo",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                    ),
                     icon = Icons.Filled.CameraAlt,
                     active = true,
                     onClick = { if (!capturing) onCapture2d() },
                     modifier = Modifier.weight(1f).testTag("phototools_capture_2d"),
                 )
                 ThemedHudChip(
-                    label = if (capturing) "Stitching…" else "360° Pano",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_stitching else R.string.phototools_action_360_pano,
+                    ),
                     icon = Icons.Filled.PanoramaPhotosphere,
                     active = true,
                     accent = cs.tertiary,
@@ -211,13 +217,15 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = if (capturing) "Uploading…" else "Upload to SL",
+                    label = stringResource(
+                        if (capturing) R.string.phototools_action_uploading else R.string.phototools_action_upload_sl,
+                    ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
                 )
                 ThemedHudChip(
-                    label = "Hide HUD",
+                    label = stringResource(R.string.phototools_action_hide_hud),
                     icon = Icons.Filled.VisibilityOff,
                     onClick = onHideHud,
                     modifier = Modifier.weight(1f).testTag("phototools_hide_hud"),
@@ -234,7 +242,9 @@ fun PhototoolsDrawer(
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
-                    label = if (envLockedByRlva) "Locked (RLVa)" else "Full EEP Studio",
+                    label = stringResource(
+                        if (envLockedByRlva) R.string.phototools_action_locked_rlva else R.string.phototools_action_full_eep_studio,
+                    ),
                     icon = Icons.Filled.Tune,
                     active = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
@@ -257,11 +267,11 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
-                    FilterChip(
+                    ThemedChip(
                         selected = activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
-                            if (envLockedByRlva) return@FilterChip
+                            if (envLockedByRlva) return@ThemedChip
                             when (preset) {
                                 "Region" -> {
                                     host.setPhototoolsSkyPreset("Region")
@@ -320,7 +330,7 @@ fun PhototoolsDrawer(
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedSectionTitle("Atmosphere & Aurora")
-            FilterChip(
+            ThemedChip(
                 selected = auroraSettings.skyAuroraForcePreview,
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
                 label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
@@ -382,7 +392,7 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (preset in WeatherPreset.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = weatherSettings.preset == preset,
                         onClick = { host.setWeatherPreset(preset) },
                         label = { Text(preset.label) },
@@ -448,7 +458,7 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (filter in PhotoLookFilter.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = cinematicLook.lookFilter == filter,
                         onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
                         label = { Text(filter.label) },
@@ -464,7 +474,7 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (tm in ToneMapperCurve.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = cinematicLook.toneMapper == tm,
                         onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
                         label = { Text(stringResource(R.string.world_phototools_tone, tm.label)) },
@@ -536,7 +546,7 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (backdrop in StudioBackdropMode.entries) {
-                    FilterChip(
+                    ThemedChip(
                         selected = cinematicLook.studioBackdrop == backdrop,
                         onClick = { host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
                         label = { Text(backdrop.label) },
@@ -557,7 +567,7 @@ fun PhototoolsDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (m in CameraMode.entries) {
-                        FilterChip(
+                        ThemedChip(
                             selected = camMode == m,
                             onClick = {
                                 camMode = m
@@ -766,3 +776,73 @@ private fun midnightSky(): Sky = buildPhototoolsSky(
     hazeHorizon = 0.20,
     starBrightness = 500.0,
 )
+
+internal fun canOpenEepEditor(
+    rlvaEnabled: Boolean,
+    canSetEnvironment: Boolean,
+): Boolean = !rlvaEnabled || canSetEnvironment
+
+internal suspend fun runPhototools2dSnapshot(
+    format: SnapshotFormat,
+    resolution: SnapshotResolution,
+    saveSnapshot: suspend (SnapshotFormat, SnapshotResolution) -> String?,
+    onCapturingChanged: (Boolean) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    onStatus: (String) -> Unit,
+    statusCapturing: String,
+    statusSaved: (String) -> String,
+    statusFailed: String,
+) {
+    onCapturingChanged(true)
+    onStatus(statusCapturing)
+    try {
+        val saved = saveSnapshot(format, resolution)
+        onHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
+        onStatus(if (saved != null) statusSaved(saved) else statusFailed)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        onHaptic(HapticEffect.REJECT)
+        onStatus(statusFailed)
+    } finally {
+        onCapturingChanged(false)
+    }
+}
+
+internal suspend fun runPhototoolsUploadSnapshot(
+    format: SnapshotFormat,
+    resolution: SnapshotResolution,
+    captureBytes: suspend (SnapshotFormat, SnapshotResolution) -> ByteArray?,
+    uploadTexture: suspend (String, ByteArray) -> UUID,
+    assetNameFactory: () -> String,
+    onCapturingChanged: (Boolean) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    onStatus: (String) -> Unit,
+    statusUploading: String,
+    statusCaptureFailed: String,
+    statusUploaded: (UUID) -> String,
+    statusUploadFailed: (String) -> String,
+    unknownError: String,
+) {
+    onCapturingChanged(true)
+    onStatus(statusUploading)
+    try {
+        val bytes = captureBytes(format, resolution)
+        if (bytes == null) {
+            onHaptic(HapticEffect.REJECT)
+            onStatus(statusCaptureFailed)
+            return
+        }
+        val assetId = uploadTexture(assetNameFactory(), bytes)
+        onHaptic(HapticEffect.CONFIRM)
+        onStatus(statusUploaded(assetId))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onHaptic(HapticEffect.REJECT)
+        val reason = e.message?.takeIf { it.isNotBlank() } ?: unknownError
+        onStatus(statusUploadFailed(reason))
+    } finally {
+        onCapturingChanged(false)
+    }
+}
