@@ -679,7 +679,7 @@ private fun OfferSheetContent(
                         modifier = Modifier.weight(1f),
                     )
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
@@ -713,7 +713,7 @@ private fun OfferSheetContent(
                 )
                 val paid = offer.membershipFee > 0
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.testTag("group_invite_fee_badge"),

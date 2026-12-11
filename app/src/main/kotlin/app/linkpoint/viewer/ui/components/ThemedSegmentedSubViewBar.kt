@@ -67,7 +67,7 @@ fun ThemedSegmentedSubViewBar(
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.WIN95_CLASSIC,
         NavChrome.WINAMP_CLASSIC, NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL,
         -> RectangleShape
-        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> RoundedCornerShape(4.dp)
+        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> MaterialTheme.shapes.extraSmall
         NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.ORBITAL_HUD,
         NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
         -> CircleShape
@@ -80,7 +80,7 @@ fun ThemedSegmentedSubViewBar(
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.WIN95_CLASSIC,
         NavChrome.WINAMP_CLASSIC, NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL,
         -> RectangleShape
-        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> RoundedCornerShape(3.dp)
+        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> MaterialTheme.shapes.extraSmall
         NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.ORBITAL_HUD,
         NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
         -> CircleShape
@@ -104,7 +104,7 @@ fun ThemedSegmentedSubViewBar(
         NavChrome.STARGATE_COMMAND ->
             BorderStroke(1.dp, cs.primary.copy(alpha = 0.50f))
         NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO ->
-            BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
+            BorderStroke(1.dp, lp.specularHighlight.copy(alpha = 0.28f))
         NavChrome.WIN95_CLASSIC, NavChrome.WINAMP_CLASSIC ->
             BorderStroke(1.5.dp, cs.outline)
         else -> BorderStroke(1.dp, cs.outlineVariant)
