@@ -104,6 +104,7 @@ fun McpControlCenterScreen(
     val relayUrlStored by host.mcpRelayUrl.collectAsState()
     val port by host.mcpPort.collectAsState()
     val token by host.mcpBearerToken.collectAsState()
+    val relayToken by host.mcpRelayToken.collectAsState()
     val permissions by host.mcpPermissions.collectAsState()
     val pending by host.mcpPendingApprovals.collectAsState()
     val auditLog by host.mcpAuditLog.collectAsState()
@@ -130,7 +131,7 @@ fun McpControlCenterScreen(
         McpAccessScope.INTERNET_RELAY -> relayUrlStored.ifBlank { "wss://your-relay.example.com/mcp-relay" }
         McpAccessScope.REMOTE_PUBLIC -> running?.publicEndpointUrl?.takeIf { it.isNotBlank() }
             ?: publicUrlStored.ifBlank { "https://your-tunnel.example.com/mcp" }
-        McpAccessScope.LAN -> running?.endpointUrl ?: "http://0.0.0.0:$port/mcp"
+        McpAccessScope.LAN -> running?.endpointUrl ?: "https://<wifi-ip>:$port/mcp"
         McpAccessScope.LOOPBACK -> running?.endpointUrl ?: "http://127.0.0.1:$port/mcp"
     }
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
@@ -321,7 +322,10 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
 
-                    if (accessScope == McpAccessScope.REMOTE_PUBLIC || accessScope == McpAccessScope.INTERNET_RELAY) {
+                    if (accessScope == McpAccessScope.LAN ||
+                        accessScope == McpAccessScope.REMOTE_PUBLIC ||
+                        accessScope == McpAccessScope.INTERNET_RELAY
+                    ) {
                         Surface(
                             color = cs.tertiaryContainer.copy(alpha = 0.45f),
                             shape = MaterialTheme.shapes.small,
@@ -444,6 +448,40 @@ fun McpControlCenterScreen(
                         }
                     }
 
+                    val tlsFingerprint = running?.tlsCertFingerprintSha256
+                    if (!tlsFingerprint.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.settings_mcp_control_center_tls_cert_fingerprint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Surface(
+                            color = cs.surfaceContainerHighest,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = tlsFingerprint,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .testTag("mcp_tls_fingerprint_text"),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { copyText("TLS SHA-256 Fingerprint", tlsFingerprint) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_copy_tls_fingerprint_button"),
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_copy_tls_fingerprint))
+                            }
+                        }
+                    }
+
                     Text(stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                     Surface(
                         color = cs.surfaceContainerHighest,
@@ -455,6 +493,60 @@ fun McpControlCenterScreen(
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             modifier = Modifier.padding(10.dp),
                         )
+                    }
+
+                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        Text(
+                            text = stringResource(R.string.settings_mcp_control_center_relay_registration_token),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Surface(
+                            color = cs.surfaceContainerHighest,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_mcp_control_center_relay_token_separation_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { copyText("Relay Registration Token", relayToken) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_copy_relay_token_button"),
+                            ) {
+                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    host.rotateMcpRelayToken()
+                                    copiedNotice = "Relay registration token rotated"
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_rotate_relay_token_button"),
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_rotate_relay_token))
+                            }
+                        }
                     }
 
                     Row(
@@ -493,19 +585,25 @@ fun McpControlCenterScreen(
                                           "type": "websocket-relay",
                                           "relayUrl": "$primaryDisplayUrl",
                                           "headers": {
-                                            "Authorization": "Bearer $token"
+                                            "Authorization": "Bearer $relayToken"
+                                          },
+                                          "envelope": {
+                                            "bearerToken": "$token"
                                           }
                                         }
                                       }
                                     }
                                     """.trimIndent()
                                 } else {
+                                    val tlsLine = running?.tlsCertFingerprintSha256?.let { fp ->
+                                        ",\n          \"tlsFingerprintSha256\": \"$fp\""
+                                    }.orEmpty()
                                     """
                                     {
                                       "mcpServers": {
                                         "linkpoint": {
                                           "type": "streamable-http",
-                                          "url": "$primaryDisplayUrl",
+                                          "url": "$primaryDisplayUrl"$tlsLine,
                                           "headers": {
                                             "Authorization": "Bearer $token"
                                           }

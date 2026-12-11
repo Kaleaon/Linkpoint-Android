@@ -332,7 +332,7 @@ fun ProfileExtrasDialog(
                                                     onClick = { host.openProfile(pid, pName) },
                                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                                     modifier = Modifier
-                                                        .defaultMinSize(minHeight = 40.dp)
+                                                        .defaultMinSize(minHeight = 48.dp)
                                                         .testTag("profile_partner_btn"),
                                                 ) {
                                                     Text(
@@ -361,7 +361,7 @@ fun ProfileExtrasDialog(
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                                 modifier = Modifier
-                                                    .defaultMinSize(minHeight = 40.dp)
+                                                    .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("profile_copy_uuid_btn"),
                                             ) {
                                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))

@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 
 /**
@@ -150,9 +151,7 @@ fun PoserDrawer(
                             )
                             IconButton(
                                 onClick = { pendingDeletePreset = preset },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("poser_delete_preset_${preset.id}"),
+                                modifier = Modifier.size(48.dp).testTag("poser_delete_preset_${preset.id}"),
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = "Delete preset ${preset.name}", modifier = Modifier.size(18.dp))
                             }
@@ -271,6 +270,7 @@ fun PoserDrawer(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("poser_save_name_input"),
                 )
                 OutlinedButton(
