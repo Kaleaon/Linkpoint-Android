@@ -138,6 +138,46 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun outfitFoldersAreEditableWhileSystemOutfitContainersRemainProtected() {
+        val currentOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000048")
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val trashedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000147")
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                currentOutfitId to InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+                myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                outfitFolderId to InventoryFolder(outfitFolderId, myOutfitsId, "Evening Wear", 47, 1),
+                trashedOutfitId to InventoryFolder(trashedOutfitId, trashId, "Old Outfit", 47, 1),
+            ),
+        )
+
+        for (sysId in listOf(currentOutfitId, myOutfitsId)) {
+            val caps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[sysId]!!))
+            assertTrue("System outfit container $sysId must stay protected", caps.isProtectedSystemFolder)
+            assertFalse(caps.canRename)
+            assertFalse(caps.canMove)
+            assertFalse(caps.canMoveToTrash)
+            assertFalse(caps.canDeletePermanentlyWithConfirm)
+        }
+
+        val activeOutfitCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[outfitFolderId]!!))
+        assertFalse("FT_OUTFIT (47) folder must not be protected", activeOutfitCaps.isProtectedSystemFolder)
+        assertTrue(activeOutfitCaps.canRename)
+        assertTrue(activeOutfitCaps.canMove)
+        assertTrue(activeOutfitCaps.canMoveToTrash)
+        assertFalse(activeOutfitCaps.canDeletePermanentlyWithConfirm)
+
+        val trashedOutfitCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[trashedOutfitId]!!))
+        assertFalse(trashedOutfitCaps.isProtectedSystemFolder)
+        assertTrue(trashedOutfitCaps.canRename)
+        assertTrue(trashedOutfitCaps.canMove)
+        assertFalse(trashedOutfitCaps.canMoveToTrash)
+        assertTrue(trashedOutfitCaps.canDeletePermanentlyWithConfirm)
+    }
+
+    @Test
     fun itemsAndUserFoldersMoveToTrashFirstAndRequireTrashBeforePermanentDelete() {
         val state = sampleState()
 

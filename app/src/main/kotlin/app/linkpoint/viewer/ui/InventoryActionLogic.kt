@@ -354,8 +354,8 @@ object InventoryActionLogic {
 
     /**
      * Computes which organization, sharing, and properties actions are permitted for [target]:
-     * - Protected system folders (`typeDefault != -1` or `rootId`) can NEVER be renamed, moved,
-     *   deleted, or shared.
+     * - Protected system folders (`typeDefault != -1 && typeDefault != 47`, or `rootId`) can NEVER
+     *   be renamed, moved, deleted, or shared.
      * - Items require `PERM_TRANSFER` (`0x00002000L`) and must not be links or in Trash to share;
      *   no-copy transferable items flag [InventoryActionCapabilities.requiresNoCopyTransferConfirm].
      * - Deleting user folders or items moves them to Trash first when Trash exists and they are not
