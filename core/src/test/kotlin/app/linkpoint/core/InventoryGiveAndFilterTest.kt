@@ -261,13 +261,22 @@ class InventoryGiveAndFilterTest {
         )
         assertEquals(listOf("Alpha Boots", "Cyberpunk Jacket"), recentAlpha.map { it.name })
 
-        // Search with type filter and newest-first sort
+        // Search with type filter and newest-first sort (excludes Trash by default)
         val searchNeonClothing = state.searchItems(
             query = "neon",
             assetTypes = setOf(5),
             sortOrder = InventorySortOrder.NEWEST_FIRST,
         )
-        assertEquals(listOf("Deleted Hat", "Cyberpunk Jacket", "Alpha Boots"), searchNeonClothing.map { it.name })
+        assertEquals(listOf("Cyberpunk Jacket", "Alpha Boots"), searchNeonClothing.map { it.name })
+
+        // Search with includeTrash = true includes trashed items sorted newest first
+        val searchNeonClothingWithTrash = state.searchItems(
+            query = "neon",
+            assetTypes = setOf(5),
+            includeTrash = true,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+        )
+        assertEquals(listOf("Deleted Hat", "Cyberpunk Jacket", "Alpha Boots"), searchNeonClothingWithTrash.map { it.name })
 
         val searchNeonLandmark = state.searchItems(
             query = "neon",

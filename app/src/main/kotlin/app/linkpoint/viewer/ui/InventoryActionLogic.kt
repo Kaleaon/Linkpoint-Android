@@ -25,6 +25,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_LANDMARK_TELEPORT_CONFIRM,
     OPEN_NOTECARD_READER,
     OPEN_TEXTURE_PREVIEW,
+    OPEN_SCRIPT_EDITOR,
     OPEN_ACTION_SHEET,
 }
 
@@ -57,6 +58,16 @@ data class AssetTypeFilterChip(
     val assetType: Int,
 )
 
+enum class InventoryAssetFilter(
+    val label: String,
+    val assetTypes: Set<Int>,
+) {
+    CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART)),
+    OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH)),
+    LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK)),
+    NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD)),
+    TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE)),
+}
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
     val isTrashRootFolder: Boolean,
@@ -66,6 +77,8 @@ data class InventoryActionCapabilities(
     val canCopy: Boolean,
     val canGive: Boolean,
     val isNoCopy: Boolean,
+    val canCreateLink: Boolean,
+    val canRestoreFromTrash: Boolean,
     val canMoveToTrash: Boolean,
     val canDeletePermanentlyWithConfirm: Boolean,
     val canEmptyTrashWithConfirm: Boolean,
@@ -167,14 +180,49 @@ object InventoryActionLogic {
     }
 
     /**
+     * Validates full parent ancestry for [path] starting from [InventoryState.rootId].
+     * - Returns [path] unchanged when every segment exists and its `parentId` matches the prior segment.
+     * - If an ancestor or leaf folder was moved, follows the deepest existing folder reachable from `rootId`.
+     * - If folders were deleted or orphaned, truncates safely to the deepest valid ancestor (or empty list).
+     */
+    fun reconcileNavigationPath(state: InventoryState, path: List<UUID>): List<UUID> {
+        val rootId = state.rootId ?: return emptyList()
+        if (path.isEmpty()) return emptyList()
+
+        fun isValidChain(chain: List<UUID>): Boolean {
+            var expectedParent = rootId
+            val visited = HashSet<UUID>(chain.size)
+            for (folderId in chain) {
+                if (!visited.add(folderId)) return false
+                val folder = state.folders[folderId] ?: return false
+                if (folder.parentId != expectedParent) return false
+                expectedParent = folderId
+            }
+            return true
+        }
+
+        if (isValidChain(path)) return path
+
+        for (i in path.lastIndex downTo 0) {
+            val folderId = path[i]
+            if (folderId !in state.folders) continue
+            val candidate = state.navigationPathTo(folderId)
+            if (candidate.isNotEmpty() && isValidChain(candidate)) {
+                return candidate
+            }
+        }
+        return emptyList()
+    }
+
+    /**
      * Resolves visible folders and items:
      * - When [viewMode] is [InventoryViewMode.RECENT], shows loaded non-trashed items matching
-     *   [minCreationDateSec], [selectedAssetTypes], and optional [query], sorted by [sortOrder].
+     *   [minCreationDateSec], [selectedAssetTypes] (or [assetFilter]), and optional [query], sorted by [sortOrder].
      * - When [viewMode] is [InventoryViewMode.ALL] and [query] is blank, shows the direct children
-     *   (unless [selectedAssetTypes] filters to specific item types) and filtered/sorted items of
-     *   [currentFolderId].
+     *   (unless type filters are active) and filtered/sorted items of [currentFolderId].
      * - When [viewMode] is [InventoryViewMode.ALL] and [query] is non-blank, searches across ALL
-     *   loaded folders (unless [selectedAssetTypes] is non-empty) and items in [state].
+     *   loaded folders (unless type filters are active) and items in [state], excluding Trash by
+     *   default unless [includeTrash] is true.
      */
     fun resolveVisibleEntries(
         state: InventoryState,
@@ -184,16 +232,23 @@ object InventoryActionLogic {
         selectedAssetTypes: Set<Int> = emptySet(),
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        assetFilter: InventoryAssetFilter? = null,
+        includeTrash: Boolean = false,
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val unloadedCount = state.unloadedFolderCount
+        val effectiveAssetTypes = if (selectedAssetTypes.isNotEmpty()) {
+            selectedAssetTypes
+        } else {
+            assetFilter?.assetTypes.orEmpty()
+        }
         if (viewMode == InventoryViewMode.RECENT) {
             return InventoryVisibleEntries(
                 isGlobalSearch = false,
                 folders = emptyList(),
                 items = state.recentItems(
                     minCreationDateSec = minCreationDateSec,
-                    assetTypes = selectedAssetTypes,
+                    assetTypes = effectiveAssetTypes,
                     query = trimmed,
                     sortOrder = sortOrder,
                 ),
@@ -204,10 +259,10 @@ object InventoryActionLogic {
         return if (trimmed.isEmpty()) {
             InventoryVisibleEntries(
                 isGlobalSearch = false,
-                folders = if (selectedAssetTypes.isEmpty()) state.children(currentFolderId) else emptyList(),
+                folders = if (effectiveAssetTypes.isEmpty()) state.children(currentFolderId) else emptyList(),
                 items = state.filterAndSortItems(
                     source = state.items[currentFolderId].orEmpty(),
-                    assetTypes = selectedAssetTypes,
+                    assetTypes = effectiveAssetTypes,
                     sortOrder = sortOrder,
                 ),
                 isRecentView = false,
@@ -216,10 +271,15 @@ object InventoryActionLogic {
         } else {
             InventoryVisibleEntries(
                 isGlobalSearch = true,
-                folders = if (selectedAssetTypes.isEmpty()) state.searchFolders(trimmed) else emptyList(),
+                folders = if (effectiveAssetTypes.isEmpty()) {
+                    state.searchFolders(trimmed, includeTrash = includeTrash)
+                } else {
+                    emptyList()
+                },
                 items = state.searchItems(
                     query = trimmed,
-                    assetTypes = selectedAssetTypes,
+                    assetTypes = effectiveAssetTypes.ifEmpty { null },
+                    includeTrash = includeTrash,
                     sortOrder = sortOrder,
                 ),
                 isRecentView = false,
@@ -240,6 +300,7 @@ object InventoryActionLogic {
         ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
+        ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
 
@@ -260,15 +321,18 @@ object InventoryActionLogic {
                 val protected = state.isProtectedFolder(folder.id)
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
+                val inTrashSubtree = isTrashRoot || inTrash
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
-                    canCreateSubfolder = !isTrashRoot,
+                    canCreateSubfolder = !inTrashSubtree,
                     canRename = !protected,
                     canMove = !protected,
                     canCopy = false,
                     canGive = false,
                     isNoCopy = false,
+                    canCreateLink = false,
+                    canRestoreFromTrash = !protected && inTrash,
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
@@ -286,6 +350,8 @@ object InventoryActionLogic {
                     canCopy = !inTrash && !item.isLink,
                     canGive = !inTrash && !item.isLink && item.canTransfer,
                     isNoCopy = !item.canCopy,
+                    canCreateLink = !inTrash && !item.isLink,
+                    canRestoreFromTrash = inTrash,
                     canMoveToTrash = trashId != null && !inTrash,
                     canDeletePermanentlyWithConfirm = inTrash || trashId == null,
                     canEmptyTrashWithConfirm = false,
