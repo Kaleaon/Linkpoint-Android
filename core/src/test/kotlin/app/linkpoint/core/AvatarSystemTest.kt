@@ -622,7 +622,8 @@ class AvatarSystemTest {
         assertEquals(headTex, mergedNonAuth.face(AvatarTextureSlots.HEAD_BAKED).textureId)
         assertEquals(upperTex, mergedNonAuth.face(AvatarTextureSlots.UPPER_BAKED).textureId)
 
-        // Authoritative AvatarAppearance updates concrete slots (including IMG_INVISIBLE) while keeping known slots over placeholders.
+        // Authoritative AvatarAppearance replaces the full snapshot: concrete slots update,
+        // and omitted slots or slots reset to NULL_ID / IMG_DEFAULT_AVATAR clear stale textures.
         val rebakeTe = TextureEntry(
             face(FaceAppearance.BLANK_ID),
             mapOf(
@@ -638,8 +639,10 @@ class AvatarSystemTest {
         )!!
         assertEquals(AvatarTextureSlots.IMG_INVISIBLE, mergedAuth.face(AvatarTextureSlots.HEAD_BAKED).textureId)
         assertEquals(newUpperTex, mergedAuth.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+        assertEquals(AvatarTextureSlots.IMG_DEFAULT_AVATAR, mergedAuth.face(AvatarTextureSlots.LOWER_BAKED).textureId)
 
-        // End-to-end SceneStore: applyAvatarAppearance merges across packets and KillObject cleans up stale state.
+        // End-to-end SceneStore: authoritative applyAvatarAppearance replaces previous snapshot
+        // (clearing slots omitted from the new snapshot) and KillObject cleans up stale state.
         store.putForTest(
             SimObject(
                 localId = 50L,
@@ -653,13 +656,16 @@ class AvatarSystemTest {
             simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.HEAD_BAKED, headTex),
             ByteArray(0), 1, 1, Vec3.ZERO,
         )
+        val afterFirstPacket = store.avatarAppearance(avatarId)!!
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterFirstPacket, null))
+
         store.applyAvatarAppearance(
             avatarId,
             simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, newUpperTex),
             ByteArray(0), 2, 2, Vec3.ZERO,
         )
         val afterSecondPacket = store.avatarAppearance(avatarId)!!
-        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterSecondPacket, null))
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterSecondPacket, null))
         assertEquals(newUpperTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterSecondPacket, null))
 
         // KillObject removes both the avatar object and its cached avatarAppearance entry.
@@ -854,5 +860,160 @@ class AvatarSystemTest {
                 assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
             }
         }
+    }
+
+    @Test
+    fun authoritativeMergeClearsRemovedAlphaMasksAndResetSlotsWhileNonAuthoritativePreservesThem() {
+        val avatarId = UUID.randomUUID()
+        val headTex = UUID.randomUUID()
+        val lowerTex = UUID.randomUUID()
+
+        val withAlphaMask = TextureEntry(
+            face(FaceAppearance.NULL_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(headTex),
+                AvatarTextureSlots.UPPER_BAKED to face(AvatarTextureSlots.IMG_INVISIBLE),
+                AvatarTextureSlots.LOWER_BAKED to face(lowerTex),
+            ),
+        )
+
+        // Authoritative snapshot omits UPPER_BAKED (alpha mask removed) and resets LOWER_BAKED to NULL_ID.
+        val afterRemoval = TextureEntry(
+            face(FaceAppearance.NULL_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(headTex),
+                AvatarTextureSlots.LOWER_BAKED to face(FaceAppearance.NULL_ID),
+            ),
+        )
+        val replaced = AvatarAppearanceResolver.mergeTextureEntries(
+            previous = withAlphaMask,
+            incoming = afterRemoval,
+            authoritative = true,
+        )!!
+        val replacedState = AvatarAppearanceState(avatarId, textures = replaced)
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, replacedState, null))
+        assertNull("Omitted alpha-masked slot must be cleared on authoritative update",
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, replacedState, null))
+        assertNull("Slot reset to NULL_ID must be cleared on authoritative update",
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, replacedState, null))
+
+        // Non-authoritative update with unset placeholders must preserve all concrete slots.
+        val nonAuth = AvatarAppearanceResolver.mergeTextureEntries(
+            previous = withAlphaMask,
+            incoming = afterRemoval,
+            authoritative = false,
+        )!!
+        val nonAuthState = AvatarAppearanceState(avatarId, textures = nonAuth)
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, nonAuthState, null))
+        assertEquals(AvatarTextureSlots.IMG_INVISIBLE, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, nonAuthState, null))
+        assertEquals(lowerTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, nonAuthState, null))
+    }
+
+    @Test
+    fun bakedTextureForFallsBackToConcreteDefaultTexture() {
+        val avatarId = UUID.randomUUID()
+        val headTex = UUID.randomUUID()
+
+        // Compact TextureEntry where default is IMG_INVISIBLE and only HEAD_BAKED differs.
+        val compactInvisible = TextureEntry(
+            face(AvatarTextureSlots.IMG_INVISIBLE),
+            mapOf(AvatarTextureSlots.HEAD_BAKED to face(headTex)),
+        )
+        val invisibleState = AvatarAppearanceState(avatarId, textures = compactInvisible)
+        assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, invisibleState, null))
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, invisibleState, null),
+        )
+        val resolvedUpper = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_UPPER, invisibleState, null)
+        assertTrue(resolvedUpper.isBom)
+        assertTrue(resolvedUpper.isInvisible)
+        assertNull(resolvedUpper.textureId)
+
+        // Unset defaults (NULL_ID, IMG_DEFAULT_AVATAR, BLANK_ID) return null when slot is absent.
+        for (unsetDefault in listOf(FaceAppearance.NULL_ID, AvatarTextureSlots.IMG_DEFAULT_AVATAR, FaceAppearance.BLANK_ID)) {
+            val te = TextureEntry(face(unsetDefault), emptyMap())
+            val state = AvatarAppearanceState(avatarId, textures = te)
+            assertNull(
+                "Unset default $unsetDefault must not resolve as concrete baked texture",
+                AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, state, null),
+            )
+        }
+    }
+
+    @Test
+    fun hiddenClassicSlotsInspectsGltfPbrBaseColorAndOverridesWhenReady() {
+        val baseMatId = UUID.randomUUID()
+        val meshHead = SimObject(
+            localId = 401L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(FaceAppearance.BLANK_ID), emptyMap()),
+            materialIds = listOf(baseMatId),
+            attachmentPoint = 2,
+        )
+        val meshBodyOverrideOnly = SimObject(
+            localId = 402L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = null,
+            materialIds = emptyList(),
+            attachmentPoint = 1,
+        )
+
+        val headPbr = ResolvedPbr.resolve(
+            base = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_HEAD)),
+            override = null,
+        )
+        val bodyOverridePbr = ResolvedPbr.resolve(
+            base = null,
+            override = MaterialOverride(textures = listOf(AvatarTextureSlots.BOM_UPPER)),
+        )
+        val resolver: (SimObject, Int) -> ResolvedPbr? = { obj, faceIdx ->
+            when {
+                obj.localId == 401L && faceIdx == 0 -> headPbr
+                obj.localId == 402L && faceIdx == 2 -> bodyOverridePbr
+                else -> null
+            }
+        }
+
+        // Before attachments finish loading, classic slots remain visible.
+        assertTrue(
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = emptySet(),
+                pbrResolver = resolver,
+            ).isEmpty(),
+        )
+
+        // Once head is ready, only HEAD_BAKED hides.
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = setOf(401L),
+                pbrResolver = resolver,
+            ),
+        )
+
+        // Once both are ready, both PBR base material and material override hide matching classic slots.
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_BAKED, AvatarTextureSlots.UPPER_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = setOf(401L, 402L),
+                pbrResolver = resolver,
+            ),
+        )
+
+        // Without a pbrResolver, legacy 2-arg signature remains source-compatible and returns empty.
+        assertTrue(
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                listOf(meshHead, meshBodyOverrideOnly),
+                readyAttachmentIds = setOf(401L, 402L),
+            ).isEmpty(),
+        )
     }
 }

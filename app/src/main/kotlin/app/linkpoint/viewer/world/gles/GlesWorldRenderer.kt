@@ -605,6 +605,7 @@ class GlesWorldRenderer(
             ownAvatarId = selfId,
             cameraPos = pose.eye,
             readyAttachmentIds = drawn.keys,
+            pbrResolver = ::resolvePbrNoFetch,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -791,7 +792,7 @@ class GlesWorldRenderer(
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys)
+        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch)
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
@@ -811,6 +812,13 @@ class GlesWorldRenderer(
             waterPrims = waterPrimMeshes.size,
             engineLabel = glContext.engineLabel,
         )
+    }
+
+    private fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? {
+        val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (matId == null && matOverride == null) return null
+        return ResolvedPbr.resolve(matId?.let { materialFetcher?.peek(it) }, matOverride)
     }
 
     private fun buildDrawnObject(

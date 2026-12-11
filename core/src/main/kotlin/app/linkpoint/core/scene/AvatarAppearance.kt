@@ -145,9 +145,8 @@ object AvatarAppearanceResolver {
     ): UUID? {
         fun lookup(te: TextureEntry?, faceIndex: Int): UUID? {
             if (te == null) return null
-            if (faceIndex !in te.explicitFaces) return null
             val id = te.face(faceIndex).textureId
-            return if (AvatarTextureSlots.isUnsetTexture(id)) null else id
+            return if (AvatarTextureSlots.isUnsetTexture(id) || id == FaceAppearance.BLANK_ID) null else id
         }
 
         // 1. Primary baked slot from AvatarAppearance, then avatar ObjectUpdate TE.
@@ -191,40 +190,60 @@ object AvatarAppearanceResolver {
 
     /**
      * Official Bakes on Mesh auto-hide rule: if any worn non-HUD attachment on an avatar
-     * references a `IMG_USE_BAKED_*` sentinel on any face, the corresponding classic system
-     * body mesh slot is hidden so the mesh body/head renders cleanly without poke-through.
+     * references a `IMG_USE_BAKED_*` sentinel on any face (either via its legacy `TextureEntry`
+     * or via a glTF PBR `BASE_COLOR` texture / material override), the corresponding classic
+     * system body mesh slot is hidden so the mesh body/head renders cleanly without poke-through.
      *
      * When [readyAttachmentIds] is supplied, only attachments whose geometry has finished
      * loading (`obj.localId in readyAttachmentIds`) hide classic body slots — preventing
      * headless or invisible avatars while mesh bodies/heads are still streaming in.
+     *
+     * When [pbrResolver] is supplied, each face's resolved glTF PBR material is inspected via
+     * [effectiveBaseColorTexture] in addition to the attachment's `TextureEntry`.
      */
     fun hiddenClassicSlots(
         attachments: List<SimObject>,
         readyAttachmentIds: Set<Long>? = null,
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
     ): Set<Int> {
         if (attachments.isEmpty()) return emptySet()
         val hidden = HashSet<Int>()
         for (obj in attachments) {
             if (readyAttachmentIds != null && obj.localId !in readyAttachmentIds) continue
-            val te = obj.textures ?: continue
-            AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
-            for (faceIdx in te.explicitFaces) {
-                AvatarTextureSlots.BOM_UUID_TO_SLOT[te.face(faceIdx).textureId]?.let { hidden += it }
+            val te = obj.textures
+            if (te != null) {
+                AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
+            }
+            if (pbrResolver == null) {
+                if (te == null) continue
+                for (faceIdx in te.explicitFaces) {
+                    AvatarTextureSlots.BOM_UUID_TO_SLOT[te.face(faceIdx).textureId]?.let { hidden += it }
+                }
+            } else {
+                val maxExplicit = te?.explicitFaces?.maxOrNull() ?: -1
+                val faceCount = maxOf(8, obj.materialIds.size, maxExplicit + 1)
+                for (faceIdx in 0 until faceCount) {
+                    val faceTexId = te?.face(faceIdx)?.let { if (it.hasTexture) it.textureId else null }
+                    val pbr = pbrResolver(obj, faceIdx)
+                    val effectiveId = effectiveBaseColorTexture(pbr, faceTexId)
+                    AvatarTextureSlots.BOM_UUID_TO_SLOT[effectiveId]?.let { hidden += it }
+                }
             }
         }
         return hidden
     }
 
     /**
-     * Merge an [incoming] avatar `TextureEntry` onto [previous] without wiping already-known
-     * baked textures when a terse motion update or mid-rebake packet carries unset placeholders.
+     * Merge an [incoming] avatar `TextureEntry` onto [previous].
      *
-     * When [authoritative] is true (`AvatarAppearance` Low 158), concrete incoming textures
-     * (including `IMG_INVISIBLE`) replace previous entries, while unset placeholders
-     * (`NULL_ID` / `IMG_DEFAULT_AVATAR`) preserve any previously known baked texture.
-     * When [authoritative] is false (`ObjectUpdate` / `ImprovedTerseObjectUpdate`), existing
-     * concrete slots from [previous] are preserved unless [incoming] explicitly supplies a
-     * concrete replacement.
+     * When [authoritative] is true (`AvatarAppearance` Low 158), [incoming] is the simulator's
+     * complete baked-appearance snapshot and replaces [previous] directly so omitted slots and
+     * slots reset to `NULL_ID` or `IMG_DEFAULT_AVATAR` immediately clear stale textures and
+     * removed alpha masks.
+     *
+     * When [authoritative] is false (`ObjectUpdate` / `ImprovedTerseObjectUpdate`), defensive
+     * merging preserves existing concrete slots from [previous] so terse motion updates or
+     * mid-rebake packets carrying unset placeholders never wipe known baked textures.
      */
     fun mergeTextureEntries(
         previous: TextureEntry?,
@@ -232,10 +251,10 @@ object AvatarAppearanceResolver {
         authoritative: Boolean,
     ): TextureEntry? {
         if (incoming == null) return previous
-        if (previous == null) return incoming
+        if (authoritative || previous == null) return incoming
         val mergedDefault = when {
             !AvatarTextureSlots.isUnsetTexture(incoming.default.textureId) &&
-                (authoritative || AvatarTextureSlots.isUnsetTexture(previous.default.textureId)) -> incoming.default
+                AvatarTextureSlots.isUnsetTexture(previous.default.textureId) -> incoming.default
             else -> previous.default
         }
         val mergedFaces = HashMap<Int, FaceAppearance>()
@@ -245,11 +264,9 @@ object AvatarAppearanceResolver {
         for (slot in incoming.explicitFaces) {
             val nextFace = incoming.face(slot)
             val prevFace = mergedFaces[slot]
-            val incomingUnset = AvatarTextureSlots.isUnsetTexture(nextFace.textureId)
             val prevConcrete = prevFace != null && !AvatarTextureSlots.isUnsetTexture(prevFace.textureId)
-            when {
-                !incomingUnset && (authoritative || !prevConcrete) -> mergedFaces[slot] = nextFace
-                !prevConcrete -> mergedFaces[slot] = nextFace
+            if (!prevConcrete) {
+                mergedFaces[slot] = nextFace
             }
         }
         return TextureEntry(mergedDefault, mergedFaces)
