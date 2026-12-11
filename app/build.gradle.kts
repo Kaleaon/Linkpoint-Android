@@ -131,6 +131,13 @@ android {
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
+            // Never stamp the live bug-report key into debug/unit-test
+            // builds: publish.yml exports the secret into the same Gradle
+            // invocation that runs testDebugUnitTest + assembleRelease, so
+            // the defaultConfig field alone leaks it into debug BuildConfig
+            // (AutoBugReporterTest pins blank-in-debug). Release keeps the
+            // resolved key from defaultConfig.
+            buildConfigField("String", "BUG_REPORT_KEY", "\"\"")
         }
         release {
             val releaseBugReportKey =
