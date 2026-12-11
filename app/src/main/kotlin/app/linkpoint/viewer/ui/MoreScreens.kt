@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
@@ -50,14 +52,14 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
@@ -103,6 +105,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlinx.coroutines.launch
 
 private enum class MoreSection(@param:StringRes val titleRes: Int) {
     AVATAR_CREATION(R.string.more_section_avatar_creation),
@@ -151,13 +154,6 @@ private enum class MoreScreen(
         icon = Icons.Filled.Checkroom,
         isQuickTile = true,
     ),
-    GROUPS(
-        labelRes = R.string.more_groups_label,
-        shortTitleRes = R.string.more_groups_label,
-        subtitleRes = R.string.more_groups_subtitle,
-        icon = Icons.Filled.Groups,
-        isQuickTile = true,
-    ),
     GRID_SEARCH(
         labelRes = R.string.more_grid_search_label,
         shortTitleRes = R.string.more_grid_search_short,
@@ -199,12 +195,6 @@ private enum class MoreScreen(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
         icon = Icons.AutoMirrored.Filled.VolumeUp,
-        section = MoreSection.WORLD_SOCIAL,
-    ),
-    CONTACTS(
-        labelRes = R.string.more_contacts_label,
-        subtitleRes = R.string.more_contacts_subtitle,
-        icon = Icons.Filled.Contacts,
         section = MoreSection.WORLD_SOCIAL,
     ),
     BLOCKED(
@@ -635,11 +625,9 @@ fun MoreScreen(
             MoreScreen.GESTURES -> GesturesScreen(host)
             MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
             MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
-            MoreScreen.GROUPS -> GroupsScreen(host)
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
             MoreScreen.SOUND -> SoundScreen(host)
             MoreScreen.BLOCKED -> BlockedListScreen(host)
-            MoreScreen.CONTACTS -> ContactsScreen(host)
             MoreScreen.CALENDAR -> CalendarScreen()
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
@@ -658,7 +646,7 @@ fun MoreScreen(
 }
 
 @Composable
-private fun ContactsScreen(host: ViewerHost) {
+internal fun ContactsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     var editing by remember { mutableStateOf<Contact?>(null) }
     val ctx = LocalContext.current
@@ -686,13 +674,26 @@ private fun ContactsScreen(host: ViewerHost) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (contactUuid != null) {
                             IconButton(
+                                onClick = { host.imTarget.value = contactUuid to c.name },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("contact_im_${c.id}"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Send IM to ${c.name}")
+                            }
+                            IconButton(
                                 onClick = { host.openProfile(contactUuid, c.name) },
-                                modifier = Modifier.testTag("contact_open_profile_${c.id}"),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("contact_open_profile_${c.id}"),
                             ) {
                                 Icon(Icons.Filled.Person, contentDescription = "Open profile for ${c.name}")
                             }
                         }
-                        IconButton({ host.deleteContact(c.id) }) { Icon(Icons.Filled.Delete, "Delete") }
+                        IconButton(
+                            onClick = { host.deleteContact(c.id) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) { Icon(Icons.Filled.Delete, "Delete") }
                     }
                 },
                 modifier = Modifier.clickable(role = Role.Button) { editing = c },
@@ -1124,7 +1125,8 @@ internal fun SettingsScreen(
 @Composable
 private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.Color) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val prefs = remember(context) { Prefs(context) }
     val status by LocalGridRuntime.status.collectAsState()
     var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
@@ -1193,14 +1195,32 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                ThemedButton(onClick = { clipboard.setText(AnnotatedString(loginUrl)) }, variant = ThemedButtonVariant.TEXT) {
+                ThemedButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("Local region login URL", loginUrl).toClipEntry(),
+                            )
+                        }
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
                     Text(stringResource(R.string.shell_more_copy))
                 }
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    ThemedButton(onClick = { clipboard.setText(AnnotatedString(inviteCode)) }, variant = ThemedButtonVariant.TEXT) {
+                    ThemedButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText("Local region invite code", inviteCode).toClipEntry(),
+                                )
+                            }
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
                         Text(stringResource(R.string.shell_more_copy))
                     }
                 }

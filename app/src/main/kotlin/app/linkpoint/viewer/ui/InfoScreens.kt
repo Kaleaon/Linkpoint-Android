@@ -1677,6 +1677,7 @@ fun GroupsScreen(host: ViewerHost) {
         val isActive = current.id == activeGroupId
 
         LaunchedEffect(current.id) {
+            host.session.markGroupNoticesRead(current.id)
             runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupNotices(current.id)

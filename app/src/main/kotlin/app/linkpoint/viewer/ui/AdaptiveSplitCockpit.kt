@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
@@ -37,7 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 /** Switchable docked supporting pane tabs for Tablets & Foldables (>= 840dp). */
 enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     CHAT("Chat", Icons.AutoMirrored.Filled.Chat),
-    RADAR("Radar", Icons.Filled.Radar),
+    PEOPLE("People", Icons.Filled.People),
     SEARCH("Search", Icons.Filled.Search),
     OUTFITS("Outfits", Icons.Filled.Checkroom),
     VOICE("Voice", Icons.Filled.RecordVoiceOver),
@@ -105,7 +105,7 @@ fun AdaptiveSplitCockpitPane(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selected) {
                 SplitCockpitPane.CHAT -> ChatScreen(host)
-                SplitCockpitPane.RADAR -> RadarScreen(host)
+                SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
                 SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }

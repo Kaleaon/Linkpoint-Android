@@ -4,7 +4,11 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.Build
+import android.os.PersistableBundle
+import app.linkpoint.core.diagnostics.BugReportSanitizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -170,7 +174,19 @@ fun WorldDiagnosticsPanel(
 
     fun copyToClipboard(label: String, text: String) {
         val cm = ctx.getSystemService(ClipboardManager::class.java)
-        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        val clip = ClipData.newPlainText(label, BugReportSanitizer.sanitize(text)).apply {
+            description.extras = PersistableBundle().apply {
+                putBoolean(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ClipDescription.EXTRA_IS_SENSITIVE
+                    } else {
+                        "android.content.extra.IS_SENSITIVE"
+                    },
+                    true,
+                )
+            }
+        }
+        cm?.setPrimaryClip(clip)
     }
 
     fun runSelfDiagnosticAndExport() {
