@@ -595,11 +595,11 @@ internal fun GraphicsSettingsPanel(
                     modifier = Modifier.testTag("settings_auto_reconnect_toggle"),
                 )
                 NotificationCategorySettingRow(
-                    title = "Private IM Notifications in Background",
+                    title = stringResource(R.string.settings_notify_private_im_title),
                     summary = if (notifyPrivateIm) {
-                        "Active — direct IMs and object IMs notify on the Private IMs channel while backgrounded"
+                        stringResource(R.string.settings_notify_private_im_summary_on)
                     } else {
-                        "Off — private IMs stay quiet while backgrounded"
+                        stringResource(R.string.settings_notify_private_im_summary_off)
                     },
                     checked = notifyPrivateIm,
                     onCheckedChange = { host.setNotifyPrivateIm(it) },
@@ -616,11 +616,11 @@ internal fun GraphicsSettingsPanel(
                     channelButtonTag = "settings_notify_private_im_channel_button",
                 )
                 NotificationCategorySettingRow(
-                    title = "Group Chat Notifications in Background",
+                    title = stringResource(R.string.settings_notify_group_chat_title),
                     summary = if (notifyGroupChat) {
-                        "Active — incoming group chat notifies on the Group Chat channel while backgrounded"
+                        stringResource(R.string.settings_notify_group_chat_summary_on)
                     } else {
-                        "Off — group chat stays quiet while backgrounded"
+                        stringResource(R.string.settings_notify_group_chat_summary_off)
                     },
                     checked = notifyGroupChat,
                     onCheckedChange = { host.setNotifyGroupChat(it) },
@@ -637,11 +637,11 @@ internal fun GraphicsSettingsPanel(
                     channelButtonTag = "settings_notify_group_chat_channel_button",
                 )
                 NotificationCategorySettingRow(
-                    title = "Local Chat Notifications in Background",
+                    title = stringResource(R.string.settings_notify_local_chat_title),
                     summary = if (notifyLocalChat) {
-                        "Active — nearby local chat notifies on the Local Chat channel while backgrounded"
+                        stringResource(R.string.settings_notify_local_chat_summary_on)
                     } else {
-                        "Off — nearby chat stays quiet in the background"
+                        stringResource(R.string.settings_notify_local_chat_summary_off)
                     },
                     checked = notifyLocalChat,
                     onCheckedChange = { host.setNotifyLocalChat(it) },
@@ -658,11 +658,11 @@ internal fun GraphicsSettingsPanel(
                     channelButtonTag = "settings_notify_local_chat_channel_button",
                 )
                 NotificationCategorySettingRow(
-                    title = "World Alert Notifications in Background",
+                    title = stringResource(R.string.settings_notify_world_alerts_title),
                     summary = if (notifyWorldAlerts) {
-                        "Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on"
+                        stringResource(R.string.settings_notify_world_alerts_summary_on)
                     } else {
-                        "Off — world alerts stay inside the Notification Center drawer"
+                        stringResource(R.string.settings_notify_world_alerts_summary_off)
                     },
                     checked = notifyWorldAlerts,
                     onCheckedChange = { host.setNotifyWorldAlerts(it) },
