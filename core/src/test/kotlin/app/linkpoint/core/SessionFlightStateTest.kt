@@ -1,0 +1,408 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.core.tools.AoSlot
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Verifies session-owned flight state (`ViewerSession.isFlying`), movement halting that preserves
+ * `AgentControl.FLY`, simulator `AvatarAnimation` reconciliation with transition grace window,
+ * sit / teleport / teardown clearing, `ParcelFlags.ALLOW_FLY` advisory, and AutoPilot propagation.
+ */
+class SessionFlightStateTest {
+    private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+
+    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
+        agentId = agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 77,
+        simIp = "127.0.0.1",
+        simPort = port,
+        seedCapability = seed,
+        firstName = "Flight",
+        lastName = "Tester",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private fun controlFlagsOf(agentUpdateBody: ByteArray): Long =
+        ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+    private fun avatarAnimationPacket(avatarId: UUID, vararg animIds: UUID): Outgoing {
+        val w = WireWriter()
+        w.uuid(avatarId)
+        w.u8(animIds.size)
+        animIds.forEachIndexed { idx, id ->
+            w.uuid(id)
+            w.s32(idx + 1)
+        }
+        w.u8(0)
+        w.u8(0)
+        return Outgoing(Msg.AvatarAnimation, w.toByteArray(), reliable = true)
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5_000, f: () -> T?): T {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(20)
+        }
+        throw AssertionError("condition not met in ${timeoutMs}ms")
+    }
+
+    @Test
+    fun avatarAnimationsInferFlightStateDistinguishesFlyGroundedAndCustomUuids() {
+        val hover = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
+        val fly = UUID.fromString("aec4610c-757f-bc4e-c092-c6e9caf18daf")
+        val stand = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+        val walk = UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")
+        val run = UUID.fromString("05ddbff8-aaa9-92a1-2b74-8fe77a29b445")
+        val sit = UUID.fromString("1a5fe8ac-a804-8a5d-7cbd-56bd83184568")
+        val customGesture = UUID.randomUUID()
+
+        assertEquals(true, AvatarAnimations.inferFlightState(listOf(hover)))
+        assertEquals(true, AvatarAnimations.inferFlightState(listOf(fly, customGesture)))
+        assertEquals(false, AvatarAnimations.inferFlightState(listOf(stand)))
+        assertEquals(false, AvatarAnimations.inferFlightState(listOf(walk)))
+        assertEquals(false, AvatarAnimations.inferFlightState(listOf(run)))
+        assertEquals(false, AvatarAnimations.inferFlightState(listOf(sit)))
+        assertNull(AvatarAnimations.inferFlightState(emptyList()))
+        assertNull(AvatarAnimations.inferFlightState(listOf(customGesture)))
+    }
+
+    @Test
+    fun haltMovementZeroesDirectionalAxesWhilePreservingActiveFlight() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+
+                s.setMovement(forward = 1, strafe = 1, up = 1, fly = true, fast = true)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.takeIf {
+                        val f = controlFlagsOf(it)
+                        (f and AgentControl.FLY) != 0L && (f and AgentControl.AT_POS) != 0L
+                    }
+                }
+
+                // Simulates tab switch / app pause / dispose: directional inputs stop, flight stays active.
+                s.haltMovement()
+                assertTrue("isFlying must stay true after haltMovement", s.isFlying.value)
+                assertTrue("locomotion.isFlying must stay true after haltMovement", s.locomotion.value.isFlying)
+                assertEquals(AoSlot.HOVER, s.locomotion.value.detectSlot())
+                assertEquals(0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.strafe)
+                assertEquals(0, s.locomotion.value.up)
+                assertEquals(0, s.locomotion.value.turn)
+
+                val haltedFlags = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.AT_POS) == 0L &&
+                            (f and AgentControl.LEFT_POS) == 0L &&
+                            (f and AgentControl.UP_POS) == 0L
+                    }
+                }
+                assertTrue("AgentControl.FLY must remain set after haltMovement", (haltedFlags and AgentControl.FLY) != 0L)
+                assertEquals(AgentControl.FLY, haltedFlags)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitOnFollowOwnAvatarSeatingTeleportAndTeardownClearFlightAndResetDefaults() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val nowMs = AtomicLong(10_000L)
+            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() })
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. sitOn clears flight upon AvatarSitResponse approval and transitions to seated when parented.
+                val seatId = UUID.randomUUID()
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                assertTrue(s.sitOn(seatId))
+                val sitResp = WireWriter()
+                    .uuid(seatId)
+                    .bool(false)
+                    .vec3(0f, 0f, 0.5f)
+                    .quat(0f, 0f, 0f)
+                    .vec3(0f, 0f, 0f)
+                    .vec3(0f, 0f, 0f)
+                    .bool(false)
+                sim.inject(Outgoing(Msg.AvatarSitResponse, sitResp.toByteArray(), reliable = true))
+                eventually { if (!s.isFlying.value && !s.locomotion.value.isFlying) true else null }
+                assertFalse("sitOn approval must clear isFlying", s.isFlying.value)
+                assertFalse("sitOn approval must clear locomotion.isFlying", s.locomotion.value.isFlying)
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (s.isSeated.value) true else null }
+                assertTrue(s.isSeated.value)
+                assertEquals(AoSlot.SIT, s.locomotion.value.detectSlot())
+
+                // Stand up and unparent so we can test simulator-reported seating in followOwnAvatar.
+                s.standUp()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                nowMs.addAndGet(4_000L)
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+
+                // 2. Simulator-reported seating (avatar parented in SceneStore) clears flight in followOwnAvatar.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (s.isSeated.value && !s.isFlying.value) true else null }
+                assertFalse("followOwnAvatar seating must clear isFlying", s.isFlying.value)
+                assertFalse("followOwnAvatar seating must clear locomotion.isFlying", s.locomotion.value.isFlying)
+
+                // Unparent avatar for teleport test.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (!s.isSeated.value) true else null }
+
+                // 3. TeleportLocal arrival clears flight.
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                val tpLocal = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(140f, 140f, 22f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal.toByteArray(), reliable = true))
+                eventually { if (!s.isFlying.value) true else null }
+                assertFalse("TeleportLocal must clear isFlying", s.isFlying.value)
+                assertFalse("TeleportLocal must clear locomotion.isFlying", s.locomotion.value.isFlying)
+
+                // 4. teardown() resets isFlying, locomotion, alwaysRun, and parcelAllowsFly.
+                s.setFlying(true)
+                s.setAlwaysRun(true)
+                s.setMovement(forward = 1, strafe = 0, up = 1, fly = true, fast = true)
+                assertTrue(s.isFlying.value)
+                assertTrue(s.alwaysRun.value)
+                assertTrue(s.locomotion.value.isFlying)
+                assertTrue(s.locomotion.value.isRunning)
+
+                s.logout()
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                assertFalse("teardown must reset isFlying", s.isFlying.value)
+                assertFalse("teardown must reset alwaysRun", s.alwaysRun.value)
+                assertEquals(AoLocomotionState(), s.locomotion.value)
+                assertTrue("teardown must reset parcelAllowsFly", s.parcelAllowsFly.value)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun ownAvatarAnimationReconcilesGroundedStateAfterGraceWindow() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val nowMs = AtomicLong(20_000L)
+            val s = ViewerSession(noHttp, sc, clock = { nowMs.get() })
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            val hoverUuid = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
+            val otherAvatar = UUID.randomUUID()
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+
+                // Inside the 3s transition grace window, an in-flight STAND packet must NOT flip flight off.
+                nowMs.addAndGet(500L)
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                delay(150)
+                assertTrue("Stale grounded animation during grace window must not clear isFlying", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+
+                // Another avatar's grounded animation must never affect our flight state even after grace expires.
+                nowMs.addAndGet(4_000L)
+                sim.inject(avatarAnimationPacket(otherAvatar, standUuid))
+                delay(150)
+                assertTrue("Other avatar animation must not affect own isFlying", s.isFlying.value)
+
+                // Once the grace window has expired, own-avatar grounded animation clears flight and AgentControl.FLY.
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                eventually { if (!s.isFlying.value && !s.locomotion.value.isFlying) true else null }
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // Next AgentUpdate must not send AgentControl.FLY anymore.
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) == 0L }
+                }
+
+                // Simulator-initiated hover animation reconciles flight back on.
+                sim.inject(avatarAnimationPacket(sim.agent, hoverUuid))
+                eventually { if (s.isFlying.value && s.locomotion.value.isFlying) true else null }
+                assertEquals(AoSlot.HOVER, s.locomotion.value.detectSlot())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun parcelPropertiesUpdatesAdvisoryWithoutForceLandingAndAutoPilotSyncsIsFlying() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val events = ConcurrentLinkedQueue<Map<String, Any?>>()
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                    )
+                    url.endsWith("/eq") -> events.poll()?.let {
+                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(it))).toByteArray())
+                    } ?: run {
+                        Thread.sleep(25)
+                        HttpResponse(499, ByteArray(0))
+                    }
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val s = ViewerSession(http, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                assertTrue(s.parcelAllowsFly.value)
+
+                // Start flying, then receive ParcelProperties with ALLOW_FLY unset (0L).
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+                events.add(
+                    mapOf(
+                        "message" to "ParcelProperties",
+                        "body" to mapOf(
+                            "ParcelData" to listOf(
+                                mapOf(
+                                    "LocalID" to 5,
+                                    "Name" to "No-Fly Sandbox",
+                                    "ParcelFlags" to 0L,
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                eventually { if (!s.parcelAllowsFly.value) true else null }
+                assertFalse("parcelAllowsFly should reflect ALLOW_FLY=0", s.parcelAllowsFly.value)
+                assertTrue("ParcelFlags.ALLOW_FLY alone must not force-land an active flyer", s.isFlying.value)
+
+                // Receiving a parcel with ALLOW_FLY set restores the advisory.
+                events.add(
+                    mapOf(
+                        "message" to "ParcelProperties",
+                        "body" to mapOf(
+                            "ParcelData" to listOf(
+                                mapOf(
+                                    "LocalID" to 6,
+                                    "Name" to "Fly Plaza",
+                                    "ParcelFlags" to ParcelFlags.ALLOW_FLY,
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                eventually { if (s.parcelAllowsFly.value) true else null }
+
+                // AutoPilot flying to a high altitude updates ViewerSession.isFlying = true, and stopping clears it.
+                s.setFlying(false)
+                assertFalse(s.isFlying.value)
+                s.startAutoPilotTo(x = 140f, y = 140f, z = 120f, label = "Sky Platform")
+                eventually { if (s.isFlying.value && s.locomotion.value.isFlying) true else null }
+                assertTrue(s.isFlying.value)
+
+                s.stopAutoPilot("Test stop")
+                assertFalse("Stopping AutoPilot must clear isFlying", s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -50,15 +51,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +71,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -294,8 +296,7 @@ fun MapScreen(host: ViewerHost) {
     val terrainVersion by host.session.terrainVersion.collectAsState()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var destination by rememberSaveable { mutableStateOf("") }
     val r = region
     if (r == null || r.handle == 0L) {
@@ -810,7 +811,7 @@ fun MapScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { destination = it },
-                        modifier = Modifier.weight(1f).testTag("map_destination_input"),
+                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("map_destination_input"),
                         label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
                         placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
                         isError = destination.isNotBlank() && parsedDestination == null,
@@ -827,8 +828,12 @@ fun MapScreen(host: ViewerHost) {
                                         val sz = pos?.z?.toInt() ?: 30
                                         "${r.name ?: "Region"}/$sx/$sy/$sz"
                                     }
-                                    clipboard.setText(AnnotatedString(slurlToCopy))
-                                    scope.launch { snack.showSnackbar("Copied SLurl: $slurlToCopy") }
+                                    scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
+                                        )
+                                        snack.showSnackbar("Copied SLurl: $slurlToCopy")
+                                    }
                                 },
                                 modifier = Modifier.testTag("map_copy_slurl"),
                             ) {
