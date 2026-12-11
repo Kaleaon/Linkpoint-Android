@@ -22,9 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.DirPeopleResult
-import app.linkpoint.core.model.Friend
-import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
@@ -185,7 +182,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                            resolveResidentDisplayName(knownNames[oid].orEmpty(), "Loading resident...")
+                            resolveResidentDisplayName(knownNames[oid].orEmpty(), null)
                         } ?: "—"
                         Text(
                             stringResource(R.string.settings_parcel_admin_owner_uuid, ownerLabel),

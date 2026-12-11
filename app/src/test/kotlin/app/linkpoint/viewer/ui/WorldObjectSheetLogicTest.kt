@@ -4,11 +4,23 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import java.io.File
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorldObjectSheetLogicTest {
+
+    private fun readAppSource(relativePath: String): String {
+        val candidates = listOf(
+            File("src/main/kotlin/$relativePath"),
+            File("app/src/main/kotlin/$relativePath"),
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        return file.readText()
+    }
 
     @Test
     fun resolveObjectOwnerNameShowsEmDashWhenUnknownOrZeroUuid() {
@@ -52,6 +64,33 @@ class WorldObjectSheetLogicTest {
         assertEquals(
             "Sculpt",
             objectGeometryKindLabel(SimObject(localId = 3L, pcode = PCode.PRIM, sculpt = SculptInfo(UUID(1, 2), type = 1))),
+        )
+    }
+
+    @Test
+    fun standUpFeedbackChecksBooleanResultAndShowsRlvaBlockedMessage() {
+        val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val standBlockedCountInSheet = Regex("""Stand blocked by RLVa""").findAll(actionSheetSrc).count()
+        assertEquals(
+            "Both WorldActionSheet and ObjectDetailsDialog must show 'Stand blocked by RLVa' when standUp() returns false",
+            2,
+            standBlockedCountInSheet,
+        )
+        assertTrue(
+            "WorldActionSheet and ObjectDetailsDialog must pass local sit offset derived from hit",
+            Regex("""WorldPicker\.localSitOffset\(hit,\s*session\.scene\)""").findAll(actionSheetSrc).count() >= 2,
+        )
+
+        val areaSearchSrc = readAppSource("app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        assertTrue(
+            "AreaSearchPanel Stand action must show 'Stand blocked by RLVa' when standUp() returns false",
+            areaSearchSrc.contains("Stand blocked by RLVa"),
+        )
+
+        val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue(
+            "WorldScreen SIT_OR_STAND must pass local sit offset derived from hit",
+            worldScreenSrc.contains("WorldPicker.localSitOffset(hit, host.session.scene)"),
         )
     }
 }

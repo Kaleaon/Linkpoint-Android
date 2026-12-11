@@ -50,7 +50,8 @@ internal class AvatarRenderer(
         ownAvatarId: UUID? = null,
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
-    ) = coordinator.updatePoses(scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds)
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+    ) = coordinator.updatePoses(scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds, pbrResolver)
 
     fun updatePoses(
         all: List<SimObject>,
@@ -60,7 +61,8 @@ internal class AvatarRenderer(
         ownAvatarId: UUID? = null,
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
-    ) = coordinator.updatePoses(all, scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds)
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+    ) = coordinator.updatePoses(all, scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds, pbrResolver)
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? =
         coordinator.stateFor(avatarLocalId)
@@ -78,13 +80,15 @@ internal class AvatarRenderer(
     fun refreshHiddenClassicSlots(
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
-    ): Set<Long> = coordinator.refreshHiddenClassicSlots(scene, readyAttachmentIds)
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+    ): Set<Long> = coordinator.refreshHiddenClassicSlots(scene, readyAttachmentIds, pbrResolver)
 
     fun refreshHiddenClassicSlots(
         all: List<SimObject>,
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
-    ): Set<Long> = coordinator.refreshHiddenClassicSlots(all, scene, readyAttachmentIds)
+        pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+    ): Set<Long> = coordinator.refreshHiddenClassicSlots(all, scene, readyAttachmentIds, pbrResolver)
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
     fun buildAvatarBodyFaces(avatarLocalId: Long, fallbackScaleZ: Float): List<GpuFace> {
