@@ -216,6 +216,7 @@ class GlesWorldRenderer(
 
     private var ownLocalId: Long? = null
     private var targetX = 128f; private var targetY = 128f; private var targetZ = 30f
+    private var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
     private val camPos = FloatArray(3)
     @Volatile private var lastCameraPose: CameraPose = CameraPose(Vec3(122f, 128f, 32f), Vec3(128f, 128f, 30f), Vec3(0f, 0f, 1f))
     @Volatile private var frustumCuller: FrustumCuller? = null
@@ -557,7 +558,11 @@ class GlesWorldRenderer(
         ownLocalId = selfAv?.localId
         if (selfAv != null) {
             session.scene.worldTransform(selfAv)?.first?.let { pos ->
-                targetX = pos.x; targetY = pos.y; targetZ = pos.z + 0.6f
+                targetX = pos.x; targetY = pos.y; targetZ = pos.z
+            }
+        } else {
+            session.agentPosition.value?.let { rp ->
+                targetX = rp.x; targetY = rp.y; targetZ = rp.z
             }
         }
         cameraRig.applyDistanceLimits(
@@ -565,7 +570,9 @@ class GlesWorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
         val avatarPos = Vec3(targetX, targetY, targetZ)
-        val pose = cameraRig.resolveMono(avatarPos)
+        val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
+        lastAvatarEyeHeight = eyeHeight
+        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         camPos[0] = pose.eye.x; camPos[1] = pose.eye.y; camPos[2] = pose.eye.z
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
@@ -1573,7 +1580,10 @@ class GlesWorldRenderer(
             GLES20.glDepthFunc(GLES20.GL_LESS)
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
-            val (leftEye, rightEye) = cameraRig.resolveStereoEyes(Vec3(targetX, targetY, targetZ))
+            val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                avatarEyeHeight = lastAvatarEyeHeight,
+            )
             renderWorldViewport(0, 0, halfW, viewportHeight, leftEye, fovDegrees, stereoAspect, lib, tex, env, buckets, aurora, post, directToneMap = true)
             renderWorldViewport(halfW, 0, viewportWidth - halfW, viewportHeight, rightEye, fovDegrees, stereoAspect, lib, tex, env, buckets, aurora, post, directToneMap = true)
         } else {

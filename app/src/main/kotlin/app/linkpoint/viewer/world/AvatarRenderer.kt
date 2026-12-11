@@ -66,6 +66,8 @@ internal class AvatarRenderer(
         coordinator.stateFor(avatarLocalId)
 
     fun poseFor(avatarLocalId: Long): AvatarPose? = coordinator.poseFor(avatarLocalId)
+    fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float =
+        coordinator.eyeOffsetZ(avatar, scene, isSeated)
     fun animeshPoseRevision(objectLocalId: Long): Long = coordinator.animeshPoseRevision(objectLocalId)
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()

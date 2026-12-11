@@ -17,6 +17,8 @@ import kotlin.math.sqrt
 object AvatarRig {
     const val REST_HEIGHT = 1.90f
     const val SOLE_TO_PELVIS = 1.09f
+    /** Rest-pose vertical chain from `mPelvis` to `mEyeLeft`/`mEyeRight` (`0.084 + 0.205 + 0.251 + 0.076 + 0.079`). */
+    const val PELVIS_TO_EYE = 0.695f
 
     data class JointDef(
         val name: String,
@@ -446,6 +448,29 @@ object AvatarRig {
             AvatarMotionPose.CROUCH -> -0.32f * hScale
             else -> 0f
         }
+    }
+
+    /**
+     * Parametric vertical offset (meters) from the avatar's bounding-box center to eye level
+     * in avatar-root space, matching [computePose] for standing, sitting, and crouching postures
+     * without transient locomotion bobbing.
+     */
+    fun eyeOffsetZ(
+        avatarScaleZ: Float,
+        hoverZ: Float = 0f,
+        motion: AvatarMotionPose = AvatarMotionPose.STAND,
+    ): Float {
+        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+        val hScale = clampedH / REST_HEIGHT
+        val clampedHover = if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f
+        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + clampedHover
+        val staticPostureOffsetZ = when (motion) {
+            AvatarMotionPose.SIT -> -0.30f * hScale
+            AvatarMotionPose.CROUCH -> -0.32f * hScale
+            AvatarMotionPose.SIT_GROUND -> -0.58f * hScale
+            else -> 0f
+        }
+        return pelvisBaseZ + staticPostureOffsetZ + PELVIS_TO_EYE * hScale
     }
 
     /** Compute a live posed skeleton in avatar-root space. */

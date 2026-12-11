@@ -333,8 +333,7 @@ private fun applyQuickCameraPreset(rig: CameraRig, preset: String, avatarYaw: Fl
         "Overhead" -> rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw)
         "Mouselook" -> {
             if (rig.mode != CameraMode.MOUSELOOK) {
-                rig.yaw = CameraRig.wrapAngle(avatarYaw)
-                rig.toggleMouselook()
+                rig.toggleMouselook(avatarYaw)
             }
         }
     }

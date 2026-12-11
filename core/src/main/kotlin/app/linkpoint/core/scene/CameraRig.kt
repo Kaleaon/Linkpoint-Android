@@ -273,6 +273,12 @@ data class CameraPose(
  */
 class CameraRig {
     var mode: CameraMode = CameraMode.ORBIT
+        set(value) {
+            if (field != value) {
+                mouselookZoomOutAccum = 0f
+                field = value
+            }
+        }
     var yaw: Float = 0f
     var pitch: Float = DEFAULT_PITCH
     var distance: Float = DEFAULT_DISTANCE
@@ -291,6 +297,7 @@ class CameraRig {
     var minDistanceLimit: Float? = null
     /** Optional RLVa `@camdistmax` upper orbit-distance limit in meters, or null when unrestricted. */
     var maxDistanceLimit: Float? = null
+    private var mouselookZoomOutAccum: Float = 0f
 
     /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
     fun effectiveMinDistance(): Float {
@@ -331,6 +338,7 @@ class CameraRig {
         stereo = other.stereo
         minDistanceLimit = other.minDistanceLimit
         maxDistanceLimit = other.maxDistanceLimit
+        mouselookZoomOutAccum = 0f
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
@@ -352,31 +360,47 @@ class CameraRig {
             val panScale = (distance * 0.0022f).coerceIn(0.006f, 0.09f)
             pan(deltaRight = -deltaXPx * panScale, deltaUp = deltaYPx * panScale)
         } else {
-            orbit(deltaYaw = -deltaXPx * 0.006f, deltaPitch = deltaYPx * 0.004f)
+            val pitchDelta = if (mode == CameraMode.MOUSELOOK) -deltaYPx * 0.004f else deltaYPx * 0.004f
+            orbit(deltaYaw = -deltaXPx * 0.006f, deltaPitch = pitchDelta)
         }
     }
 
     fun zoom(deltaMeters: Float) {
+        if (!deltaMeters.isFinite()) return
         val lo = effectiveMinDistance()
         val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
-            if (deltaMeters > 0.2f && hi > 0.05f) {
-                mode = CameraMode.ORBIT
-                lockedYawOffset = 0f
-                distance = 2.5f.coerceIn(lo, hi)
+            if (deltaMeters > 0f) {
+                if (hi > 0.05f) {
+                    mouselookZoomOutAccum += deltaMeters
+                    if (mouselookZoomOutAccum > 0.2f) {
+                        mouselookZoomOutAccum = 0f
+                        mode = CameraMode.ORBIT
+                        lockedYawOffset = 0f
+                        distance = 2.5f.coerceIn(lo, hi)
+                        pitch = (-pitch).coerceIn(-0.45f, 1.42f)
+                    }
+                } else {
+                    mouselookZoomOutAccum = 0f
+                }
+            } else if (deltaMeters < 0f) {
+                mouselookZoomOutAccum = 0f
             }
             return
         }
         distance = (distance + deltaMeters).coerceIn(lo, hi)
         val allowMouselook = minDistanceLimit == null || minDistanceLimit!! <= MIN_DISTANCE
         if (allowMouselook && distance <= MIN_DISTANCE + 0.05f && deltaMeters < 0f && mode == CameraMode.ORBIT) {
+            mouselookZoomOutAccum = 0f
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
+            pitch = (-pitch).coerceIn(-1.2f, 1.2f)
         }
     }
 
     fun pan(deltaRight: Float, deltaUp: Float) {
         if (mode != CameraMode.FREE_PAN) {
+            if (mode == CameraMode.MOUSELOOK) pitch = (-pitch).coerceIn(-0.45f, 1.42f)
             mode = CameraMode.FREE_PAN
             freeOffset = Vec3.ZERO
         }
@@ -390,6 +414,7 @@ class CameraRig {
     }
 
     fun focusOn(target: Vec3, focusDistance: Float = 4.5f) {
+        if (mode == CameraMode.MOUSELOOK) pitch = (-pitch).coerceIn(-0.45f, 1.42f)
         mode = CameraMode.FOCUS
         focusTarget = target
         distance = focusDistance.coerceIn(1.2f, 48f)
@@ -398,6 +423,7 @@ class CameraRig {
 
     /** Switch to movement follow mode locked directly behind the avatar's head. */
     fun enterMovementFollow(avatarYaw: Float) {
+        if (mode == CameraMode.MOUSELOOK) pitch = (-pitch).coerceIn(-0.45f, 1.42f)
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -407,6 +433,7 @@ class CameraRig {
 
     /** Switch to camera-only free orbit around the avatar without moving or turning the avatar. */
     fun enterCameraOnlyOrbit() {
+        if (mode == CameraMode.MOUSELOOK) pitch = (-pitch).coerceIn(-0.45f, 1.42f)
         mode = CameraMode.FOCUS
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -415,30 +442,35 @@ class CameraRig {
     /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
     fun enterCameraOnlyPan() {
         if (mode != CameraMode.FREE_PAN) {
+            if (mode == CameraMode.MOUSELOOK) pitch = (-pitch).coerceIn(-0.45f, 1.42f)
             mode = CameraMode.FREE_PAN
             focusTarget = null
             freeOffset = Vec3.ZERO
         }
     }
 
-    fun toggleMouselook() {
+    fun toggleMouselook(avatarYaw: Float? = null) {
+        mouselookZoomOutAccum = 0f
         if (mode == CameraMode.MOUSELOOK) {
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
             distance = distance.coerceAtLeast(4.5f)
-            pitch = pitch.coerceIn(-0.45f, 1.42f)
+            clampDistance()
+            pitch = (-pitch).coerceIn(-0.45f, 1.42f)
         } else {
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
-            pitch = pitch.coerceIn(-1.2f, 1.2f)
+            if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+            pitch = (-pitch).coerceIn(-1.2f, 1.2f)
         }
     }
 
     fun cycleMode(avatarYaw: Float? = null) {
+        val prevMode = mode
         mode = when (mode) {
             CameraMode.ORBIT -> CameraMode.FOCUS
             CameraMode.FOCUS -> CameraMode.FREE_PAN
@@ -451,13 +483,14 @@ class CameraRig {
                 freeOffset = Vec3.ZERO
                 lockedYawOffset = 0f
                 if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+                if (prevMode == CameraMode.MOUSELOOK) pitch = (-pitch).coerceIn(-0.45f, 1.42f)
             }
             CameraMode.MOUSELOOK -> {
                 focusTarget = null
                 freeOffset = Vec3.ZERO
                 lockedYawOffset = 0f
                 if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
-                pitch = pitch.coerceIn(-1.2f, 1.2f)
+                pitch = (-pitch).coerceIn(-1.2f, 1.2f)
             }
             CameraMode.FOCUS -> {
                 focusTarget = null
@@ -472,6 +505,7 @@ class CameraRig {
 
     /** Snap camera cleanly to a preset angle relative to [avatarYaw] without cumulative drift. */
     fun snapToPreset(preset: CameraSnapPreset, avatarYaw: Float) {
+        mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
         if (preset.decouplesAvatar) {
@@ -489,6 +523,7 @@ class CameraRig {
 
     /** Snap camera to a user-saved custom angle relative to [avatarYaw]. */
     fun snapToCustomAngle(angle: CameraSnapAngle, avatarYaw: Float) {
+        mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
         if (angle.decouplesAvatar) {
@@ -521,6 +556,7 @@ class CameraRig {
         if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
     fun resetToDefault(avatarYaw: Float? = null) {
+        mouselookZoomOutAccum = 0f
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -534,6 +570,7 @@ class CameraRig {
     }
 
     fun applyBookmark(b: CameraBookmark) {
+        mouselookZoomOutAccum = 0f
         mode = b.mode
         focusTarget = if (b.mode == CameraMode.FOCUS) b.focusTarget else null
         freeOffset = if (b.mode == CameraMode.FREE_PAN) b.freeOffset else Vec3.ZERO
@@ -553,7 +590,7 @@ class CameraRig {
         val pose = when (mode) {
             CameraMode.MOUSELOOK -> {
                 val cp = cos(pitch)
-                val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, -sin(pitch))
+                val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, sin(pitch))
                 val eye = head + stereo.headOffset
                 CameraPose(eye = eye, center = eye + lookDir, fovYDegrees = fovDegrees)
             }
