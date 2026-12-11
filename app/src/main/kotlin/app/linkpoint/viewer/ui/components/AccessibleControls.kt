@@ -300,7 +300,8 @@ object AccessibleControlsDefaults {
         tonalFloating: Boolean = false,
     ): MasterAudioMuteColors {
         val rawContainer = when {
-            !muted -> primaryContainer
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = 0.88f)
+            !muted -> primaryContainer.copy(alpha = 0.25f)
             tonalFloating -> surface.copy(alpha = 0.82f)
             else -> surfaceContainer
         }
@@ -309,7 +310,7 @@ object AccessibleControlsDefaults {
         } else {
             rawContainer
         }
-        val rawIcon = if (muted) error else onPrimaryContainer
+        val rawIcon = if (muted) error else primary
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = ColorContrast.ensureMinContrast(
