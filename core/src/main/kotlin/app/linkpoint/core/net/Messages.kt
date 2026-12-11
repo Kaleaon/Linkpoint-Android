@@ -39,6 +39,7 @@ object ImDialog {
     const val TASK_INVENTORY_ACCEPTED = 10
     const val TASK_INVENTORY_DECLINED = 11
     const val SESSION_GROUP_START = 15
+    const val SESSION_INVITE = 16
     const val SESSION_SEND = 17
     const val SESSION_LEAVE = 18
     const val MESSAGE_FROM_OBJECT = 19

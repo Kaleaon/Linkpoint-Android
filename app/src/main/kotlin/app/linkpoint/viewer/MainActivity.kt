@@ -79,6 +79,12 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_OPEN_VOICE_UI ||
+            intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
+        ) {
+            host.openVoiceCallUi()
+            return
+        }
         if (intent.action == android.content.Intent.ACTION_VIEW) {
             intent.dataString?.let { host.handleExternalSlurl(it) }
         }

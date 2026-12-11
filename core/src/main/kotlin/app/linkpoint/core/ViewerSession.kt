@@ -1787,7 +1787,8 @@ class ViewerSession(
             }
             "ChatterBoxInvitation" -> {
                 val gid = e.body["session_id"] as? UUID ?: return
-                (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }?.let { applyGroupNames(mapOf(gid to it)) }
+                val sessionName = (e.body["session_name"] as? String)?.takeIf { it.isNotBlank() }
+                sessionName?.let { applyGroupNames(mapOf(gid to it)) }
                 val imParams = e.body["instantmessage"].asLlsdMap()?.get("message_params").asLlsdMap()
                 val senderName = (imParams?.get("from_name") ?: e.body["from_name"])?.toString().orEmpty().ifBlank { "—" }
                 val senderId = (imParams?.get("from_id") as? UUID)?.takeIf { it != UUID(0, 0) }
@@ -1804,6 +1805,37 @@ class ViewerSession(
                     if (msgText.isNotEmpty()) {
                         appendGroupChatEntry(gid, senderId, senderName, msgText, outgoing = senderId == agentId)
                     }
+                }
+                val sessionInfo = e.body["session_info"].asLlsdMap()
+                val voiceCreds = (
+                    e.body["voice_credentials"].asLlsdMap()
+                        ?: e.body["voice_info"].asLlsdMap()
+                        ?: sessionInfo?.get("voice_credentials").asLlsdMap()
+                        ?: sessionInfo?.get("voice_info").asLlsdMap()
+                    )
+                val channelUri = (voiceCreds?.get("channel_uri") ?: e.body["channel_uri"])?.toString().orEmpty().trim()
+                val channelCredentials = (voiceCreds?.get("channel_credentials") ?: e.body["channel_credentials"])?.toString().orEmpty()
+                val voiceFlagged = (sessionInfo?.get("voice_enabled") == true) ||
+                    (e.body["voice_enabled"] == true) ||
+                    (e.body["voice_call"] == true) ||
+                    channelUri.isNotEmpty()
+                val voiceSenderMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.VOICE_CHAT)
+                val voiceGroupMuted = isMuted(gid, propertyFlag = MuteFlags.VOICE_CHAT)
+                if (voiceFlagged && senderId != agentId && !voiceSenderMuted && !voiceGroupMuted) {
+                    val isGroupCall = _groups.value.any { it.id == gid } || (imParams?.get("from_group") == true)
+                    voice.onIncomingCallInvite(
+                        app.linkpoint.core.voice.IncomingVoiceCall(
+                            callId = gid.toString(),
+                            sessionId = gid,
+                            callerId = senderId,
+                            callerName = senderName,
+                            sessionName = sessionName ?: senderName,
+                            channelUri = channelUri,
+                            channelCredentials = channelCredentials,
+                            isGroupCall = isGroupCall,
+                            receivedAtMs = clock(),
+                        ),
+                    )
                 }
             }
             "ChatterBoxSessionStartReply", "ChatterBoxSessionEventReply" -> {
@@ -3061,17 +3093,59 @@ class ViewerSession(
         }
     }
 
-    private suspend fun postChatSessionRequest(capUrl: String, method: String, groupSessionId: UUID): Boolean {
+    private suspend fun postChatSessionRequest(capUrl: String, method: String, groupSessionId: UUID): Boolean =
+        postChatSessionRequestWithReply(capUrl, method, groupSessionId) != null
+
+    private suspend fun postChatSessionRequestWithReply(
+        capUrl: String,
+        method: String,
+        groupSessionId: UUID,
+    ): Map<String, Any?>? {
         val payload = Llsd.toXml(mapOf("method" to method, "session-id" to groupSessionId))
         return try {
             val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
-            r.ok
+            if (!r.ok) return null
+            runCatching { Llsd.parseXml(r.body).asLlsdMap() }.getOrNull() ?: emptyMap()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            false
+            null
         }
     }
+
+    /**
+     * Accept a pending incoming WebRTC voice call/session invite. Sends `ChatSessionRequest`
+     * (`"accept invitation"`) when advertised to notify the simulator (and fetch `voice_credentials`
+     * if they were not embedded in the invite), then joins the multiagent WebRTC voice channel.
+     */
+    suspend fun acceptIncomingVoiceCall(callId: String? = null): Boolean {
+        val pending = voice.incomingCall.value ?: return false
+        if (callId != null && pending.callId != callId) return false
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+        if (pending.channelUri.isNotBlank() && capUrl != null) {
+            scope.launch { postChatSessionRequest(capUrl, "accept invitation", pending.sessionId) }
+        }
+        return voice.acceptIncomingCall(callId) { call ->
+            val url = _capabilities.value["ChatSessionRequest"] ?: return@acceptIncomingCall null
+            val reply = postChatSessionRequestWithReply(url, "accept invitation", call.sessionId)
+                ?: return@acceptIncomingCall null
+            val creds = reply["voice_credentials"].asLlsdMap() ?: reply["voice_info"].asLlsdMap()
+            val uri = (creds?.get("channel_uri") ?: reply["channel_uri"])?.toString().orEmpty().trim()
+            val cred = (creds?.get("channel_credentials") ?: reply["channel_credentials"])?.toString().orEmpty()
+            if (uri.isNotEmpty()) uri to cred else null
+        }
+    }
+
+    /**
+     * Reject a pending incoming WebRTC voice call/session invite and notify the simulator via
+     * `ChatSessionRequest` (`"decline invitation"`) when advertised.
+     */
+    fun rejectIncomingVoiceCall(callId: String? = null): Boolean =
+        voice.rejectIncomingCall(callId) { call ->
+            _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+                scope.launch { postChatSessionRequest(capUrl, "decline invitation", call.sessionId) }
+            }
+        }
 
     // ---- actions ---------------------------------------------------------------------------------
 

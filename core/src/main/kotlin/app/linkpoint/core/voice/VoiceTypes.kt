@@ -130,6 +130,19 @@ data class VoiceParticipant(
     val gain: Int? = null,
 )
 
+/** An incoming WebRTC voice call/session invite awaiting user Accept or Reject. */
+data class IncomingVoiceCall(
+    val callId: String,
+    val sessionId: UUID,
+    val callerId: UUID?,
+    val callerName: String,
+    val sessionName: String,
+    val channelUri: String,
+    val channelCredentials: String,
+    val isGroupCall: Boolean = false,
+    val receivedAtMs: Long = System.currentTimeMillis(),
+)
+
 /** Notable voice happenings an app may want to surface; state flows carry the rest. */
 sealed interface VoiceEvent {
     /** ICE trickle POST failed; the session stays up (the viewer retries the whole session from its own policy layer). */
@@ -148,6 +161,12 @@ sealed interface VoiceEvent {
      * viewer (`setMutedInfo` + `setUserPTTState(false)`).
      */
     data class SelfModeratorMuted(val muted: Boolean) : VoiceEvent
+
+    /** An incoming call invite was not answered before the ring timeout elapsed. */
+    data class IncomingCallTimedOut(val call: IncomingVoiceCall) : VoiceEvent
+
+    /** An incoming call invite was explicitly rejected by the local user. */
+    data class IncomingCallRejected(val call: IncomingVoiceCall) : VoiceEvent
 }
 
 class VoiceException(message: String) : Exception(message)

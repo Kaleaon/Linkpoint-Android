@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.launch
 class VoiceController(
     http: Http,
     private val scope: CoroutineScope,
+    private val incomingCallTimeoutMs: Long = DEFAULT_INCOMING_CALL_TIMEOUT_MS,
     private val capabilities: () -> Map<String, String>,
 ) {
     private val signaling = VoiceSignaling(http)
@@ -90,10 +92,20 @@ class VoiceController(
     /** Whether the active channel is the spatial (proximal) one — set at join (U-62: moderation is spatial-only). */
     val isSpatialChannel: StateFlow<Boolean> = _isSpatialChannel
 
+    private val _incomingCall = MutableStateFlow<IncomingVoiceCall?>(null)
+    /** Pending incoming WebRTC voice call/session invite awaiting Accept or Reject, or null. */
+    val incomingCall: StateFlow<IncomingVoiceCall?> = _incomingCall
+
+    private val _activeCallLabel = MutableStateFlow<String?>(null)
+    /** Human-readable label for the current voice channel/call (e.g. "Spatial Voice" or caller/group name). */
+    val activeCallLabel: StateFlow<String?> = _activeCallLabel
+
     @Volatile
     private var session: VoiceChannelSession? = null
     private var mirrorJobs = mutableListOf<Job>()
     private var iceRetryJob: Job? = null
+    private var incomingCallTimeoutJob: Job? = null
+    private val incomingCallLock = Any()
 
     @Volatile
     private var cachedIceServers: List<IceServerConfig> = emptyList()
@@ -180,6 +192,7 @@ class VoiceController(
         spatialJoinDesired = false
         pendingParcelForRejoin = null
         cachedIceServers = emptyList()
+        clearIncomingCall()
         scope.launch {
             try {
                 leaveInternal(clearSpatialIntent = true)
@@ -224,16 +237,119 @@ class VoiceController(
 
     /** Join spatial (region/parcel) voice. [primary] marks this the rendered channel. */
     suspend fun joinLocal(parcelLocalId: Int? = null, primary: Boolean = true) =
-        join(VoiceChannelSpec.Local(parcelLocalId), primary)
+        join(VoiceChannelSpec.Local(parcelLocalId), primary, callLabel = "Spatial Voice")
 
     /** Join a group / conference / P2P call whose channel + credentials came from ChatSessionRequest. */
-    suspend fun joinMultiagent(channel: String, credentials: String) =
-        join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true)
+    suspend fun joinMultiagent(channel: String, credentials: String, callLabel: String? = null) =
+        join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true, callLabel = callLabel)
 
-    suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true) {
+    suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true, callLabel: String? = null) {
         spatialJoinDesired = spec is VoiceChannelSpec.Local
         pendingParcelForRejoin = null
+        val resolvedLabel = callLabel?.takeIf { it.isNotBlank() } ?: when (spec) {
+            is VoiceChannelSpec.Local -> "Spatial Voice"
+            is VoiceChannelSpec.Multiagent -> "Voice Call"
+        }
+        _activeCallLabel.value = resolvedLabel
         joinInternal(spec, primary, isIceRetry = false)
+    }
+
+    // ------------------------------------------------------------------
+    // Incoming call lifecycle (P2P / group / conference WebRTC invites)
+    // ------------------------------------------------------------------
+
+    /**
+     * Record an incoming WebRTC voice call/session invite and start the ring timeout.
+     * Replacing an existing invite cancels the previous timeout cleanly.
+     */
+    fun onIncomingCallInvite(call: IncomingVoiceCall) {
+        synchronized(incomingCallLock) {
+            incomingCallTimeoutJob?.cancel()
+            _incomingCall.value = call
+            if (incomingCallTimeoutMs > 0L) {
+                incomingCallTimeoutJob = scope.launch {
+                    delay(incomingCallTimeoutMs)
+                    val expired = synchronized(incomingCallLock) {
+                        val current = _incomingCall.value
+                        if (current?.callId == call.callId) {
+                            _incomingCall.value = null
+                            incomingCallTimeoutJob = null
+                            current
+                        } else {
+                            null
+                        }
+                    }
+                    if (expired != null) {
+                        _events.tryEmit(VoiceEvent.IncomingCallTimedOut(expired))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Accept the pending incoming voice call (optionally matched by [callId]), dismiss the
+     * ringing state immediately, and join the multiagent WebRTC voice channel.
+     * If the invite did not carry inline `channelUri`/`channelCredentials`, [resolveCredentials]
+     * is invoked to obtain them (e.g. via `ChatSessionRequest`).
+     */
+    suspend fun acceptIncomingCall(
+        callId: String? = null,
+        resolveCredentials: (suspend (IncomingVoiceCall) -> Pair<String, String>?)? = null,
+    ): Boolean {
+        val call = synchronized(incomingCallLock) {
+            val current = _incomingCall.value ?: return false
+            if (callId != null && current.callId != callId) return false
+            _incomingCall.value = null
+            incomingCallTimeoutJob?.cancel()
+            incomingCallTimeoutJob = null
+            current
+        }
+        val (channelUri, credentials) = if (call.channelUri.isNotBlank()) {
+            call.channelUri to call.channelCredentials
+        } else {
+            val resolved = resolveCredentials?.invoke(call) ?: return false
+            if (resolved.first.isBlank()) return false
+            resolved
+        }
+        val label = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> "Voice Call"
+        }
+        joinMultiagent(channelUri, credentials, callLabel = label)
+        return true
+    }
+
+    /**
+     * Reject the pending incoming voice call (optionally matched by [callId]), dismiss the
+     * ringing state immediately, emit [VoiceEvent.IncomingCallRejected], and invoke [onReject].
+     */
+    fun rejectIncomingCall(
+        callId: String? = null,
+        onReject: ((IncomingVoiceCall) -> Unit)? = null,
+    ): Boolean {
+        val call = synchronized(incomingCallLock) {
+            val current = _incomingCall.value ?: return false
+            if (callId != null && current.callId != callId) return false
+            _incomingCall.value = null
+            incomingCallTimeoutJob?.cancel()
+            incomingCallTimeoutJob = null
+            current
+        }
+        _events.tryEmit(VoiceEvent.IncomingCallRejected(call))
+        onReject?.invoke(call)
+        return true
+    }
+
+    /** Dismiss any ringing incoming call without joining or emitting rejection. */
+    fun clearIncomingCall() {
+        synchronized(incomingCallLock) {
+            _incomingCall.value = null
+            incomingCallTimeoutJob?.cancel()
+            incomingCallTimeoutJob = null
+        }
     }
 
     private suspend fun applyParcelVoiceForSpatial(info: ParcelVoiceInfo, gen: Long) {
@@ -354,12 +470,18 @@ class VoiceController(
         activeSpec = null
         activeChannelUri = null
         _isSpatialChannel.value = false
+        if (clearSpatialIntent) {
+            _activeCallLabel.value = null
+        }
         mirrorJobs.forEach { it.cancel() }
         mirrorJobs.clear()
         if (s != null) {
             s.leave()
             _state.value = VoiceSessionState.IDLE
             _participants.value = emptyMap()
+            if (clearSpatialIntent) {
+                _activeCallLabel.value = null
+            }
         }
     }
 
@@ -412,5 +534,10 @@ class VoiceController(
         lp: SlData.GlobalPos, lh: SlData.Heading,
     ) {
         session?.updateSpatial(sp, sh, lp, lh)
+    }
+
+    companion object {
+        /** Default incoming voice call ringing timeout before automatic dismissal (45 seconds). */
+        const val DEFAULT_INCOMING_CALL_TIMEOUT_MS: Long = 45_000L
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
@@ -178,6 +179,7 @@ fun VoiceControlsSheet(
     val participants by voice.participants.collectAsState()
     val processing by host.session.voiceProcessingSettings.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
+    val incomingCall by voice.incomingCall.collectAsState()
     val cs = MaterialTheme.colorScheme
 
     val micPermLauncher = rememberLauncherForActivityResult(
@@ -207,6 +209,47 @@ fun VoiceControlsSheet(
         onClose = onClose,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
+        incomingCall?.let { call ->
+            val callLabel = if (call.isGroupCall && call.sessionName.isNotBlank()) {
+                call.sessionName
+            } else {
+                call.callerName.ifBlank { call.sessionName.ifBlank { stringResource(R.string.voice_incoming_call_title) } }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().testTag("voice_incoming_call_card"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = if (call.isGroupCall) {
+                        "${stringResource(R.string.voice_incoming_group_call_title)}: $callLabel"
+                    } else {
+                        "${stringResource(R.string.voice_incoming_call_title)}: $callLabel"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.primary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.voice_action_accept),
+                        icon = Icons.Filled.Call,
+                        active = true,
+                        onClick = { host.acceptIncomingVoiceCall(call.callId) },
+                        modifier = Modifier.weight(1f).testTag("voice_incoming_accept_button"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.voice_action_reject),
+                        icon = Icons.Filled.CallEnd,
+                        accent = cs.error,
+                        onClick = { host.rejectIncomingVoiceCall(call.callId) },
+                        modifier = Modifier.weight(1f).testTag("voice_incoming_reject_button"),
+                    )
+                }
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
