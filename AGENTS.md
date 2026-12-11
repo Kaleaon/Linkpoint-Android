@@ -9,21 +9,22 @@ published APKs and report they work well).
 
 ## Run the tests, lint, and guardrails
 
-CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
+CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, `:mockgrid:runOar` OAR archive generation check, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
 - Full CI check suite (all modules + AAR metadata + lint + debug APK):
   `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
 - Individual checks:
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
-  - MockGrid compilation: `./gradlew :mockgrid:classes`
+  - MockGrid compilation & OAR archive generation check (exercises `/mock/` classpath assets and writes a non-empty `.oar`): `./gradlew :mockgrid:classes` and `./gradlew :mockgrid:runOar --args=/tmp/linkpoint-test.oar`
   - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
   - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
   - Debug APK: `./gradlew :app:assembleDebug`
-- Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
-  `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up).
-  Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
-- Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
+- Against a REAL OpenSim, fully automated (downloads and configures OpenSim `0.9.3.0`, creates two accounts, builds and loads the generated OAR via `:mockgrid:runOar`, exports `OPENSIM_REGION="Test Isle"` alongside `OPENSIM_LOGIN_URL`, runs all four `*OpenSimLive*` suites, and stops it):
+  `python3 tools/opensim/live.py` (add `--big` for the 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up, `--no-tests` to boot without running tests, or `--tests PATTERN` to filter).
+  Needs `dotnet-sdk-8.0` (or .NET 8 runtime) and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
+- CI runs `tools/opensim/live.py` in `.github/workflows/opensim-live.yml` on pull requests and `main` pushes touching `core/`, `mockgrid/`, `tools/opensim/`, Gradle build configs, or the workflow file (with an always-running `OpenSim Live Gate` job so skipped UI/docs PRs still pass), and runs `--big` nightly and on manual dispatch (`big_oar: true`).
+- Live tests live in `core/src/test/kotlin/app/linkpoint/core/*OpenSimLive*.kt` (`OpenSimLiveTest`, `OpenSimLiveSessionTest`, `OpenSimLiveSocialTest`, `MaterialIdsOpenSimLiveTest`) and skip themselves unless `OPENSIM_LOGIN_URL` is set (`OPENSIM_REGION` defaults to `Test Isle` via `tools/opensim/live.py`).
 
 ## Pre-commit hook
 
