@@ -156,7 +156,7 @@ object StreamUrlResolver {
                 val shoutcastUrl = if (trimmed.endsWith("/")) "${trimmed};" else "$trimmed/;"
                 fallbacks += shoutcastUrl
             }
-        }
+        }.getOrNull()
         return ResolvedStream(
             streamUrl = trimmed,
             isHls = isHlsUrl(trimmed),

@@ -36,7 +36,7 @@ class UpdateChecker(
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching null
-                val body = response.body?.string() ?: return@runCatching null
+                val body = response.body.string()
                 parseReleaseJson(body)
             }
         }.getOrNull()
@@ -61,7 +61,7 @@ class UpdateChecker(
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("Download failed (HTTP ${response.code})")
-                val body = response.body ?: error("Download failed (empty response)")
+                val body = response.body
                 val total = if (asset.sizeBytes > 0) asset.sizeBytes else body.contentLength()
                 destFile.parentFile?.mkdirs()
                 val digest = asset.sha256?.let { MessageDigest.getInstance("SHA-256") }
