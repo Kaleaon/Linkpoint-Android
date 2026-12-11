@@ -20,6 +20,7 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.GitHubIssuePayload
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -80,6 +81,7 @@ class AutoBugReporter(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appVersion = AppVersion.read(context)
 
     private val breadcrumbLock = Any()
     private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
@@ -169,7 +171,7 @@ class AutoBugReporter(
                 title = "Mobile .filamat compile failed: $name",
             )
         }
-        recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${BuildConfig.VERSION_NAME})")
+        recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${appVersion.versionName})")
         // Launch flush first so any crash queue persisted by a previous run uploads in the background.
         if (shouldAutoUpload()) {
             uploadPendingReportsAsync("launch")
@@ -487,7 +489,7 @@ class AutoBugReporter(
         snapshotMimeType: String? = null,
         snapshotThumbnailDataUri: String? = null,
     ): GitHubIssuePayload {
-        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${BuildConfig.VERSION_NAME}" }
+        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${appVersion.versionName}" }
         val cleanNotes = notes.trim()
         val created = captureEvent(
             severity = BugReportSeverity.USER_FEEDBACK,
@@ -746,7 +748,7 @@ class AutoBugReporter(
         val headers = mapOf(
             "Content-Type" to "application/json; charset=utf-8",
             "Authorization" to "Bearer $appKey",
-            "User-Agent" to "Linkpoint-Android/${BuildConfig.VERSION_NAME}",
+            "User-Agent" to "Linkpoint-Android/${appVersion.versionName}",
             "X-Linkpoint-Fingerprint" to clean.fingerprint,
             "X-Linkpoint-Severity" to clean.severity.name,
         )
@@ -944,7 +946,7 @@ class AutoBugReporter(
         val markdown = buildString {
             appendLine("# Linkpoint Session & Developer Log")
             appendLine()
-            appendLine("- **Version:** ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("- **Version:** ${appVersion.versionName} (${appVersion.versionCode})")
             appendLine("- **Grid:** ${ctxSnapshot.gridName}")
             appendLine("- **Region:** ${ctxSnapshot.regionName}")
             appendLine("- **Connection:** ${ctxSnapshot.connectionState}")
@@ -997,7 +999,7 @@ class AutoBugReporter(
         snapshotMimeType: String? = null,
         snapshotThumbnailDataUri: String? = null,
     ): Pair<BugReport, BugReportSaveResult> {
-        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${BuildConfig.VERSION_NAME}" }
+        val cleanSummary = summary.trim().ifBlank { "Bug report from Linkpoint v${appVersion.versionName}" }
         val cleanNotes = notes.trim()
         val created = captureEvent(
             severity = BugReportSeverity.USER_FEEDBACK,
@@ -1345,7 +1347,7 @@ class AutoBugReporter(
         return BugReportSanitizer.sanitizeReport(rawReport)
     }
 
-    private fun currentAppVersionLabel(): String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+    private fun currentAppVersionLabel(): String = "${appVersion.versionName} (${appVersion.versionCode})"
 
     private fun persistAndPublish(incoming: BugReport, syncToDisk: Boolean): BugReport {
         val saved: BugReport

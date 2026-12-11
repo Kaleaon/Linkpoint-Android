@@ -15,18 +15,16 @@ android {
         applicationId = "app.linkpoint.viewer"
         minSdk = 26
         targetSdk = 35
-        // The auto-publish workflow (.github/workflows/publish.yml) passes a
-        // unique, ever-increasing version on every run so each published APK
-        // installs over the previous one:
-        //   -PlinkpointVersionCode=<int> -PlinkpointVersionName=<string>
-        // Plain local builds keep the defaults below.
-        versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
-        versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
+        // Keep defaultConfig version fields static so BuildConfig stays stable
+        // and Gradle configuration/compilation caches are reused across CI runs.
+        // Per-run release versions are injected lazily into release variant
+        // outputs via androidComponents below.
+        versionCode = 1
+        versionName = "2.0.0"
 
-        fun readDotEnvValue(envFile: java.io.File, key: String): String? {
-            if (!envFile.isFile) return null
-            return envFile.readLines(Charsets.UTF_8)
-                .asSequence()
+        fun readDotEnvValue(dotEnvContent: String?, key: String): String? {
+            if (dotEnvContent == null) return null
+            return dotEnvContent.lineSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() && !it.startsWith("#") }
                 .mapNotNull { line ->
@@ -48,18 +46,18 @@ android {
         fun escapeBuildConfigString(value: String): String =
             "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-        val dotEnvFile = file("${rootDir}/.env")
+        val dotEnvContent = providers.fileContents(layout.projectDirectory.file("../.env")).asText.orNull
         val rawBugReportKey = (
             providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
                 ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() }
+                ?: readDotEnvValue(dotEnvContent, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() }
                 ?: ""
             ).trim()
         val bugReportKey = if (rawBugReportKey == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else rawBugReportKey
         val bugReportEndpoint = (
             providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
                 ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
+                ?: readDotEnvValue(dotEnvContent, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
                 ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
             ).trim()
         buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(bugReportKey))
@@ -120,6 +118,62 @@ android {
         checkReleaseBuilds = true
         informational += "LintBaseline"
         baseline = file("lint-baseline.xml")
+    }
+}
+
+abstract class StampReleaseManifestTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mergedManifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @get:Input
+    abstract val versionCode: Property<Int>
+
+    @get:Input
+    abstract val versionName: Property<String>
+
+    @TaskAction
+    fun stamp() {
+        val code = versionCode.get()
+        val name = versionName.get()
+        var manifest = mergedManifest.get().asFile.readText(Charsets.UTF_8)
+        manifest = manifest.replace(
+            Regex("""android:versionCode="[^"]*""""),
+            """android:versionCode="$code"""",
+        )
+        manifest = manifest.replace(
+            Regex("""android:versionName="[^"]*""""),
+            """android:versionName="$name"""",
+        )
+        updatedManifest.get().asFile.writeText(manifest, Charsets.UTF_8)
+    }
+}
+
+val releaseVersionCode = providers.environmentVariable("LINKPOINT_VERSION_CODE")
+    .orElse(providers.gradleProperty("linkpointVersionCode"))
+    .map { it.toIntOrNull() ?: 1 }
+    .orElse(1)
+val releaseVersionName = providers.environmentVariable("LINKPOINT_VERSION_NAME")
+    .orElse(providers.gradleProperty("linkpointVersionName"))
+    .orElse("2.0.0")
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val taskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestVersion"
+        val stampTask = tasks.register<StampReleaseManifestTask>(taskName) {
+            versionCode.set(releaseVersionCode)
+            versionName.set(releaseVersionName)
+        }
+        variant.artifacts
+            .use(stampTask)
+            .wiredWithFiles(
+                StampReleaseManifestTask::mergedManifest,
+                StampReleaseManifestTask::updatedManifest,
+            )
+            .toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
 }
 

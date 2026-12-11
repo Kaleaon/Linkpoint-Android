@@ -28,12 +28,14 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,7 +56,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -615,13 +617,15 @@ fun LoginScreen(host: ViewerHost) {
             ) {
                 LinkpointLogo(modifier = Modifier.size(78.dp))
                 Column(Modifier.weight(1f)) {
+                    val context = LocalContext.current
+                    val appVersion = remember(context) { AppVersion.read(context) }
                     Text(
                         text = brandHeader,
                         style = MaterialTheme.typography.headlineMedium,
                         color = cs.primary,
                     )
                     Text(
-                        text = "${ViewerIdentity.CHANNEL} ${BuildConfig.VERSION_NAME}",
+                        text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )

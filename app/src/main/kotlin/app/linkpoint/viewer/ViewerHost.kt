@@ -866,7 +866,7 @@ class ViewerHost(
                     deviceId = prefs.deviceId,
                     platformVersion = "Android ${Build.VERSION.RELEASE}",
                     // The real CI-stamped build version, so the grid sees the actual build.
-                    viewerVersion = BuildConfig.VERSION_NAME,
+                    viewerVersion = AppVersion.read(app).versionName,
                     tosAccepted = true,
                     criticalRead = criticalMessageSeenGridKey == grid.key,
                 )

@@ -9,10 +9,12 @@ published APKs and report they work well).
 
 ## Run the tests, lint, and guardrails
 
-CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
+Pull requests are verified by `.github/workflows/ci.yml` (`pull_request` and `workflow_dispatch`, skipping SDK and Gradle steps on docs-only PRs while still reporting passing checks), and code pushes to `main` are verified and published once by `.github/workflows/publish.yml` (skipping Markdown and `docs/` pushes). Run the same verification suite locally before committing or opening a PR:
 
 - Full CI check suite (all modules + AAR metadata + lint + debug APK):
   `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
+- Pure-JVM check suite (no Android SDK required; matches `core-and-mockgrid` in CI):
+  `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --build-cache`
 - Individual checks:
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`

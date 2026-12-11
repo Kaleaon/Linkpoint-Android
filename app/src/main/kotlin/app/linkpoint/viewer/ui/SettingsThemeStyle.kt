@@ -25,12 +25,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerIdentity
-import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -253,13 +255,15 @@ fun SettingsHeroBanner(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val context = LocalContext.current
+                val appVersion = remember(context) { AppVersion.read(context) }
                 Text(
                     text = SettingsThemeStyle.formatTitle("Linkpoint Viewer", layout),
                     style = MaterialTheme.typography.titleMedium,
                     color = cs.primary,
                 )
                 Text(
-                    text = "${ViewerIdentity.CHANNEL} · v${BuildConfig.VERSION_NAME}",
+                    text = "${ViewerIdentity.CHANNEL} · v${appVersion.versionName}",
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )

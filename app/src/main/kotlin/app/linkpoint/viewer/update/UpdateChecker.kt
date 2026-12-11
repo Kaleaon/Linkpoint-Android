@@ -17,13 +17,14 @@ import okhttp3.Request
 class UpdateChecker(
     private val client: OkHttpClient = OkHttpClient(),
     private val latestUrl: String = LATEST_RELEASE_URL,
+    private val versionName: String = BuildConfig.VERSION_NAME,
 ) {
+    private val userAgent: String =
+        "Linkpoint-Android/$versionName (self-update check)"
+
     companion object {
         const val LATEST_RELEASE_URL =
             "https://api.github.com/repos/Kaleaon/Linkpoint-Android/releases/latest"
-
-        private val userAgent: String =
-            "Linkpoint-Android/${BuildConfig.VERSION_NAME} (self-update check)"
     }
 
     /** The latest published release, or null when unreachable / unparsable. */

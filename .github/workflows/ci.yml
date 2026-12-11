@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -21,8 +19,35 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed files
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only --no-renames HEAD^1 HEAD || true)"
+          if [ -z "$CHANGED" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NON_DOC="$(printf '%s\n' "$CHANGED" | grep -vE '(\.md$|^docs/)' || true)"
+          if [ -z "$NON_DOC" ]; then
+            echo "Docs-only pull request detected; skipping JVM Gradle checks."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Verify executable permissions on gradlew and pre-commit hook
+        if: steps.changes.outputs.code == 'true'
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
@@ -30,50 +55,21 @@ jobs:
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
+        if: steps.changes.outputs.code == 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Locate Android SDK
-        id: android-sdk
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
-            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
-          fi
-          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
-        id: cache-android-sdk
-        uses: actions/cache@v5
-        with:
-          path: |
-            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
-            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
-          key: android-sdk-linux-37.0-37.0.0
-
-      - name: Accept Android SDK licenses and install SDK 37 packages
-        env:
-          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
-          echo "sdkmanager: $SDKMANAGER"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.0" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
-            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
-          else
-            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
-          fi
-
       - name: Set up Gradle
+        if: steps.changes.outputs.code == 'true'
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run core unit tests and compile mockgrid
-        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+        if: steps.changes.outputs.code == 'true'
+        run: ./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --continue --build-cache --no-daemon --stacktrace
 
       - name: Upload core JUnit XML test reports
         if: failure()
@@ -92,8 +88,35 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed files
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only --no-renames HEAD^1 HEAD || true)"
+          if [ -z "$CHANGED" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NON_DOC="$(printf '%s\n' "$CHANGED" | grep -vE '(\.md$|^docs/)' || true)"
+          if [ -z "$NON_DOC" ]; then
+            echo "Docs-only pull request detected; skipping Android SDK and Gradle checks."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Verify executable permissions on gradlew and pre-commit hook
+        if: steps.changes.outputs.code == 'true'
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
@@ -101,6 +124,7 @@ jobs:
       # Filament 1.81.0 AAR classes target Java 21 bytecode (class file version 65),
       # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
+        if: steps.changes.outputs.code == 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -108,16 +132,28 @@ jobs:
 
       - name: Locate Android SDK
         id: android-sdk
+        if: steps.changes.outputs.code == 'true'
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
-            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/platforms" "$SDK_DIR/build-tools" 2>/dev/null || true
+            sudo mkdir -p \
+              "$SDK_DIR/platforms/android-37.0" \
+              "$SDK_DIR/build-tools/37.0.0" \
+              "$SDK_DIR/licenses" 2>/dev/null || true
+            sudo chown "$(id -u):$(id -g)" \
+              "$SDK_DIR" \
+              "$SDK_DIR/platforms" \
+              "$SDK_DIR/build-tools" \
+              "$SDK_DIR/platforms/android-37.0" \
+              "$SDK_DIR/build-tools/37.0.0" \
+              "$SDK_DIR/licenses" \
+              "$SDK_DIR/licenses"/* 2>/dev/null || true
           fi
           echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
         id: cache-android-sdk
+        if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v5
         with:
           path: |
@@ -126,6 +162,7 @@ jobs:
           key: android-sdk-linux-37.0-37.0.0
 
       - name: Accept Android SDK licenses and install SDK 37 packages
+        if: steps.changes.outputs.code == 'true'
         env:
           SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
         run: |
@@ -134,16 +171,21 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -d "$SDK_DIR/platforms/android-37.0" ] || [ ! -d "$SDK_DIR/build-tools/37.0.0" ]; then
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_DIR/build-tools/37.0.0/aapt2" ]; then
+            rmdir "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
             "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
           else
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
       - name: Set up Gradle
+        if: steps.changes.outputs.code == 'true'
         uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug APK
+        if: steps.changes.outputs.code == 'true'
         run: >-
           ./gradlew
           :app:testDebugUnitTest

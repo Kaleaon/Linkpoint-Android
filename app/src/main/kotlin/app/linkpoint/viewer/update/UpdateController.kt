@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.update
 
 import android.app.Application
-import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.data.Prefs
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +42,7 @@ class UpdateController(
     private val app: Application,
     private val prefs: Prefs,
     private val scope: CoroutineScope,
-    private val checker: UpdateChecker = UpdateChecker(),
+    private val checker: UpdateChecker = UpdateChecker(versionName = AppVersion.read(app).versionName),
 ) {
     private val _state = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val state: StateFlow<UpdateUiState> = _state
@@ -52,7 +52,12 @@ class UpdateController(
         const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     }
 
-    private fun currentRun(): Int = installedRun(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+    private fun currentVersion() = AppVersion.read(app)
+
+    private fun currentRun(): Int {
+        val version = currentVersion()
+        return installedRun(version.versionName, version.versionCode)
+    }
 
     private fun busy(): Boolean =
         _state.value is UpdateUiState.Checking || _state.value is UpdateUiState.Downloading
@@ -69,7 +74,7 @@ class UpdateController(
         scope.launch {
             val release = checker.fetchLatest() ?: return@launch
             if (isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag)) {
-                _state.value = UpdateUiState.Available(release, BuildConfig.VERSION_NAME)
+                _state.value = UpdateUiState.Available(release, currentVersion().versionName)
             }
         }
     }
@@ -90,8 +95,8 @@ class UpdateController(
                     "Couldn't check for updates — GitHub didn't answer. Check your connection and try again.",
                 )
                 isUpdateAvailable(release, currentRun(), skippedTag = null) ->
-                    UpdateUiState.Available(release, BuildConfig.VERSION_NAME)
-                else -> UpdateUiState.UpToDate(BuildConfig.VERSION_NAME)
+                    UpdateUiState.Available(release, currentVersion().versionName)
+                else -> UpdateUiState.UpToDate(currentVersion().versionName)
             }
         }
     }

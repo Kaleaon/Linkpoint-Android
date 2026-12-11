@@ -217,20 +217,29 @@ class BuildManifestIntegrityTest {
             "publish.yml README updater tag formula changed",
             publish.contains("tag = \"v2.0.0.\" + os.environ[\"RUN_NUMBER\"]"),
         )
-        // The workflow passes the stamp through these Gradle properties;
-        // plain local builds keep the dev defaults (run 0).
+        // defaultConfig keeps static local defaults (run 0) so BuildConfig
+        // stays cacheable; release builds inject per-run Gradle properties
+        // lazily through androidComponents variant outputs.
         val appBuild = File(root, "app/build.gradle.kts").readText()
         assertTrue(
-            "app versionCode default/property changed",
-            appBuild.contains(
-                "versionCode = (findProperty(\"linkpointVersionCode\") as? String)?.toIntOrNull() ?: 1",
-            ),
+            "app defaultConfig versionCode default changed",
+            appBuild.contains("versionCode = 1"),
         )
         assertTrue(
-            "app versionName default/property changed",
-            appBuild.contains(
-                "versionName = (findProperty(\"linkpointVersionName\") as? String) ?: \"2.0.0\"",
-            ),
+            "app defaultConfig versionName default changed",
+            appBuild.contains("versionName = \"2.0.0\""),
+        )
+        assertTrue(
+            "app releaseVersionCode lazy property wiring missing",
+            appBuild.contains("providers.gradleProperty(\"linkpointVersionCode\")"),
+        )
+        assertTrue(
+            "app releaseVersionName lazy property wiring missing",
+            appBuild.contains("providers.gradleProperty(\"linkpointVersionName\")"),
+        )
+        assertTrue(
+            "app androidComponents release manifest stamping missing",
+            appBuild.contains("androidComponents") && appBuild.contains("SingleArtifact.MERGED_MANIFEST"),
         )
         // README is the one static file naming the current release (the
         // publish workflow rewrites it). Pin only the arithmetic, not the
