@@ -160,6 +160,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderFallbackReason
@@ -1236,14 +1237,24 @@ fun WorldScreen(
                 }
             }
 
-            // Subtle center reticle crosshair in Mouselook or when using a game controller.
+            // Dual-ring center reticle crosshair in Mouselook or when using a game controller
+            // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
             if (!capturing360 && (renderer.cameraRig.mode == CameraMode.MOUSELOOK || axes.hardwareActive)) {
+                val lp = LocalLinkpoint.current
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(16.dp)
-                        .border(1.5.dp, cs.primary.copy(alpha = 0.78f), CircleShape),
-                )
+                        .size(20.dp)
+                        .border(2.dp, lp.reticleHalo, CircleShape)
+                        .testTag("world_mouselook_reticle"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .border(1.5.dp, cs.primary, CircleShape),
+                    )
+                }
             }
 
             Box(
