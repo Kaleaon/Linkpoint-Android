@@ -592,7 +592,7 @@ object GlesShaderCatalog {
                         in vec3 aPosition;
                         in vec3 aNormal;
                         in vec2 aUv;
-                        ${frameUniformsBlock("                ")}
+                        ${frameUniformsBlock("                        ")}
                         uniform mat4 uModel;
                         uniform vec4 uUvTransform;
                         uniform vec2 uUvRot;
@@ -634,7 +634,7 @@ object GlesShaderCatalog {
                         in vec3 aPosition;
                         in vec3 aNormal;
                         in vec2 aUv;
-                        ${frameUniformsBlock("                ")}
+                        ${frameUniformsBlock("                        ")}
                         uniform mat4 uModel;
                         uniform vec4 uUvTransform;
                         uniform vec2 uUvRot;
@@ -658,7 +658,7 @@ object GlesShaderCatalog {
                         precision mediump float;
                         in vec3 vWorldPos;
                         in vec2 vUv;
-                        ${frameUniformsBlock("                ")}
+                        ${frameUniformsBlock("                        ")}
                         uniform sampler2D uTex;
                         uniform vec4 uColor;
                         uniform float uAlphaCutoff;
@@ -698,7 +698,7 @@ object GlesShaderCatalog {
                         in vec2 aUv;
                         in vec4 aJoints;
                         in vec4 aWeights;
-                        ${frameUniformsBlock("                ")}
+                        ${frameUniformsBlock("                        ")}
                         layout(std140) uniform BoneUniforms {
                             mat4 uBones[$MAX_GPU_BONES_ES3];
                         };

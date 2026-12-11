@@ -1380,6 +1380,7 @@ internal class GlesHudPass(
     private var builtFingerprint: Int = 0
     private var incomplete: Boolean = false
     private var extents: HudExtents? = null
+
     @Volatile private var a11ySnapshot: HudAccessibilitySnapshot? = null
     private val members = ArrayList<HudMember>()
     private val orthoProj = FloatArray(16)
@@ -1537,15 +1538,17 @@ internal class GlesHudPass(
         viewHeight: Int,
     ): List<VirtualWorldNode> {
         if (displayedHudId == null || viewWidth <= 0 || viewHeight <= 0) return emptyList()
-        val snap = a11ySnapshot ?: run {
-            val root = session.scene.get(displayedHudId) ?: return emptyList()
-            val ms = session.scene.members(root)
-            val pls = ms.mapNotNull { o ->
-                session.scene.relativeTransform(o, root)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
+        val snap =
+            a11ySnapshot ?: run {
+                val root = session.scene.get(displayedHudId) ?: return emptyList()
+                val ms = session.scene.members(root)
+                val pls =
+                    ms.mapNotNull { o ->
+                        session.scene.relativeTransform(o, root)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
+                    }
+                val ext = HudLayout.extents(pls) ?: return emptyList()
+                HudAccessibilitySnapshot(root, pls, ext)
             }
-            val ext = HudLayout.extents(pls) ?: return emptyList()
-            HudAccessibilitySnapshot(root, pls, ext)
-        }
         if (snap.rootObj.localId != displayedHudId) return emptyList()
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
         val fit = HudLayout.fitMatrix(snap.extents, hudScaleFactor, hudOffsetX, hudOffsetY)

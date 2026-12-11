@@ -67,9 +67,9 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CancellationException
 
 internal enum class PhototoolsCapabilityMode {
     FILAMENT_FULL,
@@ -319,18 +319,24 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = stringResource(
-                        if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                    ),
+                    label =
+                        stringResource(
+                            if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                        ),
                     icon = Icons.Filled.CameraAlt,
                     active = true,
                     onClick = { if (!capturing) onCapture2d() },
                     modifier = Modifier.weight(1f).testTag("phototools_capture_2d"),
                 )
                 ThemedHudChip(
-                    label = stringResource(
-                        if (capturing) R.string.phototools_action_stitching else R.string.phototools_action_360_pano,
-                    ),
+                    label =
+                        stringResource(
+                            if (capturing) {
+                                R.string.phototools_action_stitching
+                            } else {
+                                R.string.phototools_action_360_pano
+                            },
+                        ),
                     icon = Icons.Filled.PanoramaPhotosphere,
                     active = true,
                     accent = cs.tertiary,
@@ -343,9 +349,14 @@ fun PhototoolsDrawer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedHudChip(
-                    label = stringResource(
-                        if (capturing) R.string.phototools_action_uploading else R.string.phototools_action_upload_sl,
-                    ),
+                    label =
+                        stringResource(
+                            if (capturing) {
+                                R.string.phototools_action_uploading
+                            } else {
+                                R.string.phototools_action_upload_sl
+                            },
+                        ),
                     icon = Icons.Filled.CloudUpload,
                     onClick = { if (!capturing) onUploadSnapshotToSl() },
                     modifier = Modifier.weight(1f).testTag("phototools_upload_sl"),
@@ -368,9 +379,14 @@ fun PhototoolsDrawer(
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
                 ThemedHudChip(
-                    label = stringResource(
-                        if (envLockedByRlva) R.string.phototools_action_locked_rlva else R.string.phototools_action_full_eep_studio,
-                    ),
+                    label =
+                        stringResource(
+                            if (envLockedByRlva) {
+                                R.string.phototools_action_locked_rlva
+                            } else {
+                                R.string.phototools_action_full_eep_studio
+                            },
+                        ),
                     icon = Icons.Filled.Tune,
                     active = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
