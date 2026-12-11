@@ -25,6 +25,16 @@ enum class NotificationKind {
     SIMULATOR_ALERT,
 }
 
+/** Specific offer subtype for [NotificationKind.OFFER] records so resolved/dismissed history cards retain their icon. */
+@Serializable
+enum class NotificationOfferSubtype {
+    LURE,
+    TELEPORT_REQUEST,
+    FRIEND,
+    INVENTORY,
+    GROUP_INVITATION,
+}
+
 /** Lifecycle status of a notification card in the Notification Center. */
 @Serializable
 enum class NotificationStatus {
@@ -67,6 +77,8 @@ data class NotificationRecord(
     val referenceId: String? = null,
     /** True for notifications tied to a live simulator session channel (e.g. script dialogs/permissions). */
     val sessionBound: Boolean = false,
+    /** Optional offer subtype for [NotificationKind.OFFER] entries so resolved/dismissed cards retain their original icon. */
+    val offerSubtype: NotificationOfferSubtype? = null,
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive
@@ -154,3 +166,50 @@ object LoadUrlValidator {
         )
     }
 }
+
+/**
+ * Second Life `EMeanCollisionType` values from `MeanCollisionAlert` (Low 136).
+ */
+enum class MeanCollisionType(val code: Int, val description: String) {
+    NONE(0, "collided with you"),
+    BUMP(1, "bumped into you"),
+    PUSH_OBJECT(2, "pushed you with llPushObject"),
+    SELECTED_OBJECT(3, "hit you with a selected object"),
+    SCRIPTED_OBJECT(4, "hit you with a scripted object"),
+    PHYSICAL_OBJECT(5, "hit you with a physical object"),
+    UNKNOWN(-1, "collided with you");
+
+    companion object {
+        fun fromCode(code: Int): MeanCollisionType = when (code) {
+            0 -> NONE
+            1 -> BUMP
+            2 -> PUSH_OBJECT
+            3 -> SELECTED_OBJECT
+            4 -> SCRIPTED_OBJECT
+            5 -> PHYSICAL_OBJECT
+            else -> UNKNOWN
+        }
+    }
+}
+
+/** One decoded entry from a `MeanCollisionAlert` (Low 136) `MeanCollision` variable block. */
+data class MeanCollisionEntry(
+    val perpetratorId: UUID,
+    val timeSeconds: Long,
+    val magnitude: Float,
+    val type: MeanCollisionType,
+    val rawType: Int,
+)
+
+/** Session-level structured collision alert record stored in [app.linkpoint.core.ViewerSession.meanCollisions]. */
+data class MeanCollisionEvent(
+    val id: Long,
+    val perpetratorId: UUID,
+    val perpetratorName: String?,
+    val timeSeconds: Long,
+    val magnitude: Float,
+    val type: MeanCollisionType,
+    val rawType: Int,
+    val receivedAtMs: Long,
+)
+
