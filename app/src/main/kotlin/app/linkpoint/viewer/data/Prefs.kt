@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -40,6 +41,16 @@ class Prefs(private val sp: SharedPreferences) {
             return Grid.LOCAL.key
         }
         set(v) = sp.edit().putString("grid", v).apply()
+
+    /**
+     * Active grid cache namespace key used to isolate per-agent cached preferences (mute lists,
+     * notification center history) across grids even when two grids share the same agent UUID.
+     */
+    @Volatile
+    var activeGridCacheKey: String = GridCacheKey.fromIdentity(gridKey)
+        set(value) {
+            field = GridCacheKey.sanitize(value)
+        }
     var rememberedName: String
         get() = sp.getString("name", "") ?: ""
         set(v) = sp.edit().putString("name", v).apply()
@@ -98,6 +109,12 @@ class Prefs(private val sp: SharedPreferences) {
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit().putBoolean("ears_at_camera", v).apply()
+    var voicePttEnabled: Boolean
+        get() = sp.getBoolean("voice_ptt_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
+    var voicePttToggleMode: Boolean
+        get() = sp.getBoolean("voice_ptt_toggle_mode", false)
+        set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
@@ -258,12 +275,26 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun removeCustomGrid(key: String): List<Grid> {
         val cleanKey = key.trim().lowercase()
-        val updated = loadCustomGrids().filterNot { it.key == cleanKey }
+        val existing = loadCustomGrids()
+        val removed = existing.firstOrNull { it.key == cleanKey }
+        val updated = existing.filterNot { it.key == cleanKey }
         val mfaPrefix = AccountKey.mfaCustomPrefix(cleanKey)
         val pwdPrefix = AccountKey.passwordCustomPrefix(cleanKey)
+        val gridScope = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val muteRawPrefix = "mute_raw_${gridScope}_"
+        val muteCrcPrefix = "mute_crc_${gridScope}_"
+        val notifPrefix = "notifications_${gridScope}_"
+        val safeTpKey = "recent_teleports_${cleanKey.replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }}"
         val editor = sp.edit().putString("custom_grids", Grid.encodeCustomList(updated))
         for (storedKey in sp.all.keys) {
-            if (storedKey.startsWith(mfaPrefix) || storedKey.startsWith(pwdPrefix)) {
+            if (
+                storedKey.startsWith(mfaPrefix) ||
+                storedKey.startsWith(pwdPrefix) ||
+                storedKey.startsWith(muteRawPrefix) ||
+                storedKey.startsWith(muteCrcPrefix) ||
+                storedKey.startsWith(notifPrefix) ||
+                storedKey == safeTpKey
+            ) {
                 editor.remove(storedKey)
             }
         }
@@ -618,46 +649,52 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL
         set(v) = sp.edit { putLong("last_mute_crc", v and 0xFFFFFFFFL) }
 
-    /** Cached `MuteCRC` for [agentId], or `0L` if none has been saved yet. */
-    fun cachedMuteCrc(agentId: UUID): Long =
-        sp.getLong("mute_crc_$agentId", 0L) and 0xFFFFFFFFL
+    /** Cached `MuteCRC` for [agentId] on [gridScope], or `0L` if none has been saved yet. */
+    fun cachedMuteCrc(agentId: UUID, gridScope: String = activeGridCacheKey): Long {
+        val scope = GridCacheKey.sanitize(gridScope)
+        return sp.getLong("mute_crc_${scope}_$agentId", 0L) and 0xFFFFFFFFL
+    }
 
-    /** Load the cached pipe-delimited mute list and CRC for [agentId], or null when uncached. */
-    fun loadCachedMuteList(agentId: UUID): app.linkpoint.core.model.CachedMuteList? {
-        val rawKey = "mute_raw_$agentId"
-        val crcKey = "mute_crc_$agentId"
+    /** Load the cached pipe-delimited mute list and CRC for [agentId] on [gridScope], or null when uncached. */
+    fun loadCachedMuteList(agentId: UUID, gridScope: String = activeGridCacheKey): app.linkpoint.core.model.CachedMuteList? {
+        val scope = GridCacheKey.sanitize(gridScope)
+        val rawKey = "mute_raw_${scope}_$agentId"
+        val crcKey = "mute_crc_${scope}_$agentId"
         if (!sp.contains(rawKey) && !sp.contains(crcKey)) return null
         val raw = sp.getString(rawKey, "") ?: ""
         val crc = sp.getLong(crcKey, app.linkpoint.core.model.MuteListCodec.crc32(raw)) and 0xFFFFFFFFL
         return app.linkpoint.core.model.CachedMuteList(raw, crc)
     }
 
-    /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId]. */
-    fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long) {
+    /** Persist the pipe-delimited mute list text and its `LLCRC` for [agentId] on [gridScope]. */
+    fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long, gridScope: String = activeGridCacheKey) {
+        val scope = GridCacheKey.sanitize(gridScope)
         val u32 = crc and 0xFFFFFFFFL
         sp.edit {
-            putString("mute_raw_$agentId", rawText)
-            putLong("mute_crc_$agentId", u32)
+            putString("mute_raw_${scope}_$agentId", rawText)
+            putLong("mute_crc_${scope}_$agentId", u32)
             putLong("last_mute_crc", u32)
         }
     }
 
-    /** [app.linkpoint.core.model.MuteCacheStore] backed by SharedPreferences. */
+    /** [app.linkpoint.core.model.MuteCacheStore] backed by SharedPreferences, isolated per active grid. */
     val muteCacheStore: app.linkpoint.core.model.MuteCacheStore = object : app.linkpoint.core.model.MuteCacheStore {
         override fun load(agentId: UUID) = loadCachedMuteList(agentId)
         override fun save(agentId: UUID, rawText: String, crc: Long) = saveCachedMuteList(agentId, rawText, crc)
     }
 
-    /** Load persisted per-agent Notification Center items and Do Not Disturb state. */
-    fun loadNotifications(agentId: UUID): app.linkpoint.core.model.PersistedNotifications? {
-        val raw = sp.getString("notifications_$agentId", null) ?: return null
+    /** Load persisted per-agent Notification Center items and Do Not Disturb state for [gridScope]. */
+    fun loadNotifications(agentId: UUID, gridScope: String = activeGridCacheKey): app.linkpoint.core.model.PersistedNotifications? {
+        val scope = GridCacheKey.sanitize(gridScope)
+        val raw = sp.getString("notifications_${scope}_$agentId", null) ?: return null
         return app.linkpoint.core.model.NotificationCodec.decode(raw)
     }
 
-    /** Persist per-agent Notification Center items (capped at 200) and Do Not Disturb state. */
-    fun saveNotifications(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications) {
+    /** Persist per-agent Notification Center items (capped at 200) and Do Not Disturb state for [gridScope]. */
+    fun saveNotifications(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications, gridScope: String = activeGridCacheKey) {
+        val scope = GridCacheKey.sanitize(gridScope)
         val encoded = app.linkpoint.core.model.NotificationCodec.encode(state)
-        sp.edit { putString("notifications_$agentId", encoded) }
+        sp.edit { putString("notifications_${scope}_$agentId", encoded) }
     }
 
     /** [app.linkpoint.core.model.NotificationStore] backed by SharedPreferences. */
@@ -735,6 +772,11 @@ class Prefs(private val sp: SharedPreferences) {
     var keepWorldSceneInBackground: Boolean
         get() = sp.getBoolean("keep_world_scene_in_background", true)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
+
+    /** Show the collapsible Favorites bar below the top header across main viewer tabs. */
+    var showFavoritesBar: Boolean
+        get() = sp.getBoolean("show_favorites_bar", true)
+        set(v) = sp.edit { putBoolean("show_favorites_bar", v) }
 
     /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
     var renderEngineBackendKey: String

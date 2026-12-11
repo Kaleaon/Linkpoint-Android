@@ -156,9 +156,8 @@ android {
         // androidx.lifecycle 2.9.1 bundles a lint.jar referencing removed Kotlin UAST APIs under AGP 9.5.3.
         disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
-        // Upstream androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a
-        // removed Kotlin UAST method under AGP 9.5.3 / Kotlin 2.5.0. Keep it informational so
-        // warningsAsErrors still enforces all app-owned lint checks.
+        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a Kotlin PSI
+        // API removed in AGP 9.5.3; treat third-party obsolete custom lint checks as informational.
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         // AGP 9.5.3 updated Kotlin UAST APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
