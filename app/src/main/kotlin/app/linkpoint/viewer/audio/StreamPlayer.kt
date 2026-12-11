@@ -253,10 +253,10 @@ internal class StreamPlayer(
                     } else if (StreamUrlResolver.looksLikePlaylistUrl(finalUrl) ||
                         StreamUrlResolver.looksLikePlaylistContentType(ct)
                     ) {
-                        val body = resp.body?.source()?.let { src ->
+                        val body = resp.body.source().let { src ->
                             src.request(65_536L)
                             src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
-                        }.orEmpty()
+                        }
                         val parsed = StreamUrlResolver.parsePlaylistBody(body, finalUrl, ct)
                         if (parsed != null) {
                             if (parsed.isHls) {
@@ -332,10 +332,10 @@ internal class StreamPlayer(
                 playlistHttp.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val ct = resp.header("Content-Type")
-                    val text = resp.body?.source()?.let { src ->
+                    val text = resp.body.source().let { src ->
                         src.request(65_536L)
                         src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
-                    }.orEmpty()
+                    }
                     text to ct
                 }
             }.getOrNull()
