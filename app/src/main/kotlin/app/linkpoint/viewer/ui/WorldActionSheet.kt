@@ -65,6 +65,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -133,6 +134,15 @@ fun WorldActionSheet(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowNames()
+    }
+    val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
+        if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
+    }
+    val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
@@ -158,7 +168,11 @@ fun WorldActionSheet(
     }
 
     val displayName = if (hit.isAvatar) {
-        targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+        if (hideNames) {
+            "Resident"
+        } else {
+            targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+        }
     } else {
         resolveObjectDisplayName(obj, props, knownNames)
     }
@@ -331,10 +345,14 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = touchLabel,
                     icon = Icons.Filled.TouchApp,
-                    active = true,
+                    active = !touchBlockedByRlva,
                     onClick = {
-                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                        statusMsg = "Touched face ${hit.faceIndex}"
+                        if (touchBlockedByRlva) {
+                            statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                        } else {
+                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            statusMsg = "Touched face ${hit.faceIndex}"
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
                 )
@@ -345,8 +363,8 @@ fun WorldActionSheet(
                         active = true,
                         accent = cs.tertiary,
                         onClick = {
-                            session.standUp()
-                            statusMsg = "Standing up"
+                            val ok = session.standUp()
+                            statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
                     )
@@ -355,7 +373,8 @@ fun WorldActionSheet(
                         label = sitLabel,
                         icon = Icons.Filled.EventSeat,
                         onClick = {
-                            val ok = session.sitOn(targetId)
+                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                            val ok = session.sitOn(targetId, sitOffset)
                             statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
@@ -508,40 +527,19 @@ fun WorldActionSheet(
             }
         }
 
-        // Inline Buy confirmation drawer
-        if (showBuyConfirm && props?.isForSale == true && !hit.isAvatar) {
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Surface(
-                color = cs.secondaryContainer.copy(alpha = 0.6f),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.world_world_action_buy, props.name.ifBlank { displayName }),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            "${props.saleTypeLabel} · L$${props.salePrice}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            session.buyObject(obj.localId, props.saleType, props.salePrice)
-                            statusMsg = "Purchase request sent (L$${props.salePrice})"
-                            showBuyConfirm = false
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_buy_confirm"),
-                    ) { Text(stringResource(R.string.world_world_action_confirm_l, props.salePrice)) }
-                }
-            }
+        // Dedicated purchase preview modal
+        if (showBuyConfirm && props != null && props.isForSale && !hit.isAvatar) {
+            ObjectBuySheet(
+                host = host,
+                hit = hit,
+                props = props,
+                displayName = displayName,
+                onDismiss = { showBuyConfirm = false },
+                onPurchased = { msg ->
+                    statusMsg = msg
+                    showBuyConfirm = false
+                },
+            )
         }
 
         // Inline Object Details inspection section
@@ -756,6 +754,7 @@ fun ObjectDetailsDialog(
         else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
     } ?: "—"
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
+    var showBuySheet by remember(hit) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -789,19 +788,43 @@ fun ObjectDetailsDialog(
                     if (isSeated) {
                         OutlinedButton(
                             onClick = {
-                                session.standUp()
-                                feedback = "Standing up"
+                                val ok = session.standUp()
+                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         ) { Text(stringResource(R.string.world_world_action_stand)) }
                     } else if (targetId != null) {
                         OutlinedButton(
                             onClick = {
-                                val ok = session.sitOn(targetId)
+                                val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                val ok = session.sitOn(targetId, sitOffset)
                                 feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
                         ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
+                    }
+
+                    if (props?.isForSale == true) {
+                        OutlinedButton(
+                            onClick = { showBuySheet = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
+                        ) { Text("Buy L$${props.salePrice}") }
+                    }
+
+                    if (targetId != null) {
+                        OutlinedButton(
+                            onClick = {
+                                host.openPaymentModal(
+                                    PaymentTarget.InWorldObject(
+                                        id = targetId,
+                                        name = displayName,
+                                        localId = obj.localId,
+                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
+                        ) { Text(stringResource(R.string.social_people_pay_l)) }
                     }
 
                     OutlinedButton(
@@ -823,6 +846,20 @@ fun ObjectDetailsDialog(
             }
         },
     )
+
+    if (showBuySheet && props != null && props.isForSale) {
+        ObjectBuySheet(
+            host = host,
+            hit = hit,
+            props = props,
+            displayName = displayName,
+            onDismiss = { showBuySheet = false },
+            onPurchased = { msg ->
+                feedback = msg
+                showBuySheet = false
+            },
+        )
+    }
 }
 
 private fun formatPermMask(mask: Long): String {

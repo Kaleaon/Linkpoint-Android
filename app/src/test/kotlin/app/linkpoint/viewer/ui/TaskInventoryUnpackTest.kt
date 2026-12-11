@@ -136,7 +136,7 @@ class TaskInventoryUnpackTest {
         assertTrue("unpackBoxItem must use selectRezzedBoxCandidate", unpackBody.contains("selectRezzedBoxCandidate"))
 
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
-        assertTrue(buildSrc.contains("Copy All to Inventory"))
+        assertTrue(buildSrc.contains("world_build_studio_copy_all_to_inventory"))
         assertTrue(buildSrc.contains("contents_copy_to_inventory"))
         assertTrue(buildSrc.contains("contents_copy_item"))
         assertTrue(buildSrc.contains("contents_error_banner"))
