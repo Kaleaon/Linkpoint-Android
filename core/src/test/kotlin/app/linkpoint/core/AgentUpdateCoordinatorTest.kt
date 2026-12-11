@@ -432,7 +432,11 @@ class AgentUpdateCoordinatorTest {
                         true,
                     ),
                 )
-                eventually { s.agentPosition.value?.takeIf { it.x == 60f && it.y == 70f } }
+                eventually {
+                    s.agentPosition.value?.takeIf {
+                        it.x == 60f && it.y == 70f && abs(s.bodyYawRadians - northYaw) < 1e-3f
+                    }
+                }
                 assertEquals(northYaw, s.bodyYawRadians, 1e-3f)
                 val afterMoveComplete =
                     eventually {
@@ -458,7 +462,11 @@ class AgentUpdateCoordinatorTest {
                         true,
                     ),
                 )
-                eventually { s.agentPosition.value?.takeIf { it.x == 210f && it.y == 45f } }
+                eventually {
+                    s.agentPosition.value?.takeIf {
+                        it.x == 210f && it.y == 45f && abs(s.bodyYawRadians - southYaw) < 1e-3f
+                    }
+                }
                 assertEquals(southYaw, s.bodyYawRadians, 1e-3f)
                 val afterLocalTp =
                     eventually {

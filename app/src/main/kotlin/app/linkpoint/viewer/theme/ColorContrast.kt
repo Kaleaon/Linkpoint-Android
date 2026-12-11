@@ -79,17 +79,27 @@ object ColorContrast {
         bg1: Color,
         bg2: Color,
         minRatio: Double = WCAG_AA_TEXT,
+    ): Color = ensureMinContrastAgainstAll(fg, listOf(bg1, bg2), minRatio)
+
+    /**
+     * Adjusts [fg] in lightness (blending toward white or black to preserve hue)
+     * until its contrast ratio against every surface in [backgrounds] is at least [minRatio].
+     */
+    fun ensureMinContrastAgainstAll(
+        fg: Color,
+        backgrounds: List<Color>,
+        minRatio: Double = WCAG_AA_TEXT,
     ): Color {
         val opaqueFg = fg.copy(alpha = 1f)
-        val b1 = bg1.copy(alpha = 1f)
-        val b2 = bg2.copy(alpha = 1f)
-        if (contrastRatio(opaqueFg, b1) >= minRatio && contrastRatio(opaqueFg, b2) >= minRatio) {
+        if (backgrounds.isEmpty()) return opaqueFg
+        val bgs = backgrounds.map { it.copy(alpha = 1f) }
+        if (bgs.all { contrastRatio(opaqueFg, it) >= minRatio }) {
             return opaqueFg
         }
 
-        val avgLum = (relativeLuminance(b1) + relativeLuminance(b2)) / 2.0
-        val towardWhite = searchTowardBoth(opaqueFg, Color.White, b1, b2, minRatio)
-        val towardBlack = searchTowardBoth(opaqueFg, Color.Black, b1, b2, minRatio)
+        val avgLum = bgs.sumOf { relativeLuminance(it) } / bgs.size.toDouble()
+        val towardWhite = searchTowardAll(opaqueFg, Color.White, bgs, minRatio)
+        val towardBlack = searchTowardAll(opaqueFg, Color.Black, bgs, minRatio)
 
         val preferLight = avgLum < 0.35
         val primaryCandidate = if (preferLight) towardWhite else towardBlack
@@ -98,8 +108,8 @@ object ColorContrast {
         if (primaryCandidate != null) return primaryCandidate
         if (fallbackCandidate != null) return fallbackCandidate
 
-        val whiteMin = min(contrastRatio(Color.White, b1), contrastRatio(Color.White, b2))
-        val blackMin = min(contrastRatio(Color.Black, b1), contrastRatio(Color.Black, b2))
+        val whiteMin = bgs.minOf { contrastRatio(Color.White, it) }
+        val blackMin = bgs.minOf { contrastRatio(Color.Black, it) }
         return if (whiteMin >= blackMin) Color.White else Color.Black
     }
 
@@ -135,14 +145,14 @@ object ColorContrast {
         return lerp(fg, target, hi).copy(alpha = 1f)
     }
 
-    private fun searchTowardBoth(fg: Color, target: Color, bg1: Color, bg2: Color, minRatio: Double): Color? {
-        if (contrastRatio(target, bg1) < minRatio || contrastRatio(target, bg2) < minRatio) return null
+    private fun searchTowardAll(fg: Color, target: Color, bgs: List<Color>, minRatio: Double): Color? {
+        if (bgs.any { contrastRatio(target, it) < minRatio }) return null
         var lo = 0f
         var hi = 1f
         repeat(16) {
             val mid = (lo + hi) * 0.5f
             val c = lerp(fg, target, mid).copy(alpha = 1f)
-            if (contrastRatio(c, bg1) >= minRatio && contrastRatio(c, bg2) >= minRatio) hi = mid else lo = mid
+            if (bgs.all { contrastRatio(c, it) >= minRatio }) hi = mid else lo = mid
         }
         return lerp(fg, target, hi).copy(alpha = 1f)
     }
