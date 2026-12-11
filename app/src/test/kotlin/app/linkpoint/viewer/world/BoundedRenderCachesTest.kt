@@ -476,14 +476,18 @@ class BoundedRenderCachesTest {
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val hud = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/HudRenderer.kt")
 
+        val pickingSupport = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedWorldPickingSupport.kt")
+
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))
         assertTrue("HudRenderer exposes collectActiveFaces", hud.contains("fun collectActiveFaces("))
         assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("private val pendingTrim = PendingTrimSignal()"))
         assertTrue("WorldRenderer evicts inactive caches on region change", worldRenderer.contains("evictInactiveCachesOnRegionChange()"))
+        assertTrue("WorldRenderer clears shared sculptFaceCache on trim/region change", worldRenderer.contains("pickingSupport.clearSculptFaceCache()"))
 
         assertTrue("GlesWorldRenderer uses BoundedGpuGeometryCache", glesRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>"))
-        assertTrue("GlesWorldRenderer bounds sculptFaceCache", glesRenderer.contains("MAX_SCULPT_FACE_CACHE_ENTRIES"))
+        assertTrue("SharedWorldPickingSupport bounds sculptFaceCache", pickingSupport.contains("sculptFaceCacheMaxEntries: Int = 64"))
+        assertTrue("GlesWorldRenderer clears shared sculptFaceCache on trim/region change", glesRenderer.contains("pickingSupport.clearSculptFaceCache()"))
         assertTrue("GlesWorldRenderer uses PendingTrimSignal", glesRenderer.contains("private val pendingTrim = PendingTrimSignal()"))
         assertTrue("GlesWorldRenderer evicts inactive caches on region change", glesRenderer.contains("evictInactiveCachesOnRegionChange()"))
 
