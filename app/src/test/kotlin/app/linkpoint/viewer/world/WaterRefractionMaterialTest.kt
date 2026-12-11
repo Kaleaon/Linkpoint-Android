@@ -104,8 +104,9 @@ class WaterRefractionMaterialTest {
         // SIMPLE mode: the offset direction is the post-wake wave normal.
         assertTrue("offset direction defaults to the wave normal",
             src.contains("vec2 offsetDir = normal.xy;"))
-        assertTrue("green channel sampled at the base offset",
-            src.contains("sampled.g = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff).g;"))
+        assertTrue("green channel sampled at the clamped base offset",
+            src.contains("vec2 uvG = clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));") &&
+                src.contains("sampled.g = texture(materialParams_uRefractionMap, uvG).g;"))
     }
 
     @Test fun iorModeRefractsViewRay() {
@@ -120,17 +121,19 @@ class WaterRefractionMaterialTest {
     @Test fun dispersionSpreadsChannels() {
         // Per-channel spread (1 + P, 1, 1 - P) — the resolver's
         // channelScales, applied at the sample.
-        assertTrue("red channel sampled at (1 + P) the offset",
-            src.contains("sampled.r = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 + refractDisp)).r;"))
-        assertTrue("blue channel sampled at (1 - P) the offset",
-            src.contains("sampled.b = texture(materialParams_uRefractionMap, refractUv + offsetDir * refractOff * (1.0 - refractDisp)).b;"))
+        assertTrue("red channel sampled at clamped (1 + P) the offset",
+            src.contains("vec2 uvR = clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998));") &&
+                src.contains("sampled.r = texture(materialParams_uRefractionMap, uvR).r;"))
+        assertTrue("blue channel sampled at clamped (1 - P) the offset",
+            src.contains("vec2 uvB = clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998));") &&
+                src.contains("sampled.b = texture(materialParams_uRefractionMap, uvB).b;"))
     }
 
     @Test fun depthFogsSampleTowardAnalyticTint() {
         // The sample is fogged toward the analytic tint by the refracted
         // ray's path through the water column (resolved depth D).
         assertTrue("fog factor from density and depth",
-            src.contains("float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * materialParams.uRefractionDepth);"))
+            src.contains("float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * max(materialParams.uRefractionDepth, 0.01));"))
         assertTrue("sample mixed toward the analytic tint by the fog factor",
             src.contains("refracted = mix(sampled, refracted, refractFog);"))
     }

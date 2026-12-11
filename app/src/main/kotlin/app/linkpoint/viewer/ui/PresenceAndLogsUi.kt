@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -155,7 +158,7 @@ fun PresenceSettingsDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("presence_settings_dialog"),
         icon = { Icon(presence.status.icon(), contentDescription = null) },
-        title = { Text("Presence & Auto-Response") },
+        title = { Text(stringResource(R.string.social_presence_and_logs_presence_auto_response)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -178,14 +181,14 @@ fun PresenceSettingsDialog(
                     }
                 }
                 Text(
-                    text = "Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.",
+                    text = stringResource(R.string.social_presence_and_logs_away_and_busy_trigger_simulator),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = awayDraft,
                     onValueChange = { awayDraft = it },
-                    label = { Text("Away auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -195,7 +198,7 @@ fun PresenceSettingsDialog(
                 OutlinedTextField(
                     value = busyDraft,
                     onValueChange = { busyDraft = it },
-                    label = { Text("Busy auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -225,7 +228,7 @@ fun PresenceSettingsDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("presence_settings_save"),
             ) {
-                Text("Save")
+                Text(stringResource(R.string.social_info_save))
             }
         },
         dismissButton = {
@@ -233,7 +236,7 @@ fun PresenceSettingsDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text("Close")
+                Text(stringResource(R.string.social_info_close))
             }
         },
     )
@@ -325,12 +328,12 @@ fun ChatLogHistorySheet(
                 Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Chat & IM Logs",
+                        text = stringResource(R.string.social_presence_and_logs_chat_im_logs),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "${host.activeAccountLabel()} · ${allRecords.size} stored lines",
+                        text = stringResource(R.string.social_presence_and_logs_stored_lines, host.activeAccountLabel(), allRecords.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -397,8 +400,8 @@ fun ChatLogHistorySheet(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("Search transcripts") },
-                placeholder = { Text("Filter by resident, channel, or keyword…") },
+                label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
+                placeholder = { Text(stringResource(R.string.social_presence_and_logs_filter_by_resident_channel_or)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -536,9 +539,9 @@ fun ChatLogHistorySheet(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear Chat Logs?") },
+            title = { Text(stringResource(R.string.social_presence_and_logs_clear_chat_logs)) },
             text = {
-                Text("Delete all stored local chat, IM, and group transcripts for ${host.activeAccountLabel()}? This cannot be undone.")
+                Text(stringResource(R.string.social_presence_and_logs_delete_all_stored_local_chat, host.activeAccountLabel()))
             },
             confirmButton = {
                 Button(
@@ -554,10 +557,10 @@ fun ChatLogHistorySheet(
                             statusMessage = "Cleared saved logs."
                         }
                     },
-                ) { Text("Clear") }
+                ) { Text(stringResource(R.string.social_presence_and_logs_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.social_info_cancel)) }
             },
         )
     }
@@ -587,7 +590,7 @@ fun AltAccountSwitcherDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("alt_account_switcher_dialog"),
         icon = { Icon(Icons.Filled.SwitchAccount, contentDescription = null) },
-        title = { Text("Presence & Switch Alt") },
+        title = { Text(stringResource(R.string.social_presence_and_logs_presence_switch_alt)) },
         text = {
             Column(
                 modifier = Modifier
@@ -610,7 +613,7 @@ fun AltAccountSwitcherDialog(
                     ) {
                         Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Auto-Reply")
+                        Text(stringResource(R.string.social_presence_and_logs_auto_reply))
                     }
                 }
                 FlowRow(
@@ -634,7 +637,7 @@ fun AltAccountSwitcherDialog(
 
                 if (accounts.isEmpty()) {
                     Text(
-                        text = "Sign in with Remember checked to add accounts here for quick switching.",
+                        text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -675,7 +678,7 @@ fun AltAccountSwitcherDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text("Close")
+                Text(stringResource(R.string.social_info_close))
             }
         },
     )
@@ -745,7 +748,7 @@ private fun SavedAccountRow(
                 ) {
                     Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Switch")
+                    Text(stringResource(R.string.social_presence_and_logs_switch))
                 }
             }
             IconButton(

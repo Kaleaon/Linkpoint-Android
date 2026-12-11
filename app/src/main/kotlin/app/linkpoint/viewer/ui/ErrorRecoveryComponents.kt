@@ -122,7 +122,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Connection Recovery",
+                    text = stringResource(R.string.shell_error_recovery_connection_recovery),
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = cs.onSurface,
                         fontWeight = FontWeight.Bold,
@@ -130,7 +130,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 )
 
                 Text(
-                    text = "Issue: ${err.code} (${err.category})",
+                    text = stringResource(R.string.shell_error_recovery_issue, err.code, err.category),
                     style = MaterialTheme.typography.labelMedium.copy(color = cs.error),
                 )
 
@@ -148,7 +148,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Tried ${err.attempts} of 3 times",
+                            text = stringResource(R.string.shell_error_recovery_tried_of_3_times, err.attempts),
                             style = MaterialTheme.typography.labelSmall.copy(color = cs.onSurfaceVariant),
                         )
                     }
@@ -205,7 +205,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                             contentColor = cs.onPrimary,
                         ),
                     ) {
-                        Text("Retry")
+                        Text(stringResource(R.string.shell_error_recovery_retry))
                     }
 
                     Button(
@@ -226,7 +226,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                             contentColor = extra.onOk,
                         ),
                     ) {
-                        Text("Safe Home")
+                        Text(stringResource(R.string.shell_error_recovery_safe_home))
                     }
                 }
 
@@ -238,7 +238,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("View Chat", color = cs.onSurface)
+                    Text(stringResource(R.string.shell_error_recovery_view_chat), color = cs.onSurface)
                 }
 
                 val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -304,7 +304,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Share Bug Report", color = cs.primary)
+                    Text(stringResource(R.string.shell_error_recovery_share_bug_report), color = cs.primary)
                 }
 
                 OutlinedButton(
@@ -315,7 +315,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text("Return to Login", color = cs.onSurface)
+                    Text(stringResource(R.string.shell_error_recovery_return_to_login), color = cs.onSurface)
                 }
             }
         }

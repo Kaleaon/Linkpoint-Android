@@ -150,13 +150,13 @@ class LightParamsTest {
             assertTrue(o.isLight)
             assertTrue(o.isSpotlight)
             assertEquals(1f, o.light!!.colorR, 0.001f)
-            assertEquals(128f / 255f, o.light!!.colorG, 0.001f)
-            assertEquals(204f / 255f, o.light!!.intensity, 0.001f)
-            assertEquals(10f, o.light!!.radius, 0.001f)
-            assertEquals(45f, o.light!!.cutoff, 0.001f)
-            assertEquals(0.75f, o.light!!.falloff, 0.001f)
+            assertEquals(128f / 255f, o.light.colorG, 0.001f)
+            assertEquals(204f / 255f, o.light.intensity, 0.001f)
+            assertEquals(10f, o.light.radius, 0.001f)
+            assertEquals(45f, o.light.cutoff, 0.001f)
+            assertEquals(0.75f, o.light.falloff, 0.001f)
             assertEquals(tex, o.lightImage!!.texture)
-            assertEquals(1.2f, o.lightImage!!.fov, 0.001f)
+            assertEquals(1.2f, o.lightImage.fov, 0.001f)
         }
     }
 

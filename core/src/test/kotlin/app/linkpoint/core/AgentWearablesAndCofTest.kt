@@ -554,7 +554,7 @@ class AgentWearablesAndCofTest {
         val fakeAisBase = "https://sim.example.test/ais"
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
                 HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
@@ -563,6 +563,7 @@ class AgentWearablesAndCofTest {
                 contentType: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse {
                 if (url.startsWith(fakeAisBase)) {
                     aisPosts += url to body.decodeToString()

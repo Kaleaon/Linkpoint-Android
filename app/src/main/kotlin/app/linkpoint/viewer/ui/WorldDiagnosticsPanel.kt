@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -406,7 +409,7 @@ fun WorldDiagnosticsPanel(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Send 3D Scene & Snapshot Bug Report",
+                        text = stringResource(R.string.world_world_diagnostics_send_3d_scene_snapshot_bug),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
@@ -414,7 +417,7 @@ fun WorldDiagnosticsPanel(
                     OutlinedTextField(
                         value = bugSummaryDraft,
                         onValueChange = { bugSummaryDraft = it.take(300) },
-                        label = { Text("Issue summary & notes (optional)") },
+                        label = { Text(stringResource(R.string.world_world_diagnostics_issue_summary_notes_optional)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -428,13 +431,13 @@ fun WorldDiagnosticsPanel(
                         FilterChip(
                             selected = includeFullScene,
                             onClick = { includeFullScene = !includeFullScene },
-                            label = { Text("Full 3D Scene") },
+                            label = { Text(stringResource(R.string.world_world_diagnostics_full_3d_scene)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_bug_include_scene_chip"),
                         )
                         FilterChip(
                             selected = includeLiveSnapshot,
                             onClick = { includeLiveSnapshot = !includeLiveSnapshot },
-                            label = { Text("Live Snapshot") },
+                            label = { Text(stringResource(R.string.world_world_diagnostics_live_snapshot)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_bug_include_snapshot_chip"),
                         )
                     }
@@ -464,7 +467,7 @@ fun WorldDiagnosticsPanel(
                         ) {
                             Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("GitHub")
+                            Text(stringResource(R.string.world_world_diagnostics_github))
                         }
                         OutlinedButton(
                             enabled = !sendingBugReport && (includeFullScene || includeLiveSnapshot || bugSummaryDraft.isNotBlank()),
@@ -476,7 +479,7 @@ fun WorldDiagnosticsPanel(
                         ) {
                             Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Save (.md + .jpg)")
+                            Text(stringResource(R.string.world_world_diagnostics_save_md_jpg))
                         }
                     }
                 }
@@ -573,7 +576,7 @@ private fun ObjectsTabContent(
     OutlinedTextField(
         value = searchQuery,
         onValueChange = onSearchChange,
-        label = { Text("Search objects, shaders, labels") },
+        label = { Text(stringResource(R.string.world_world_diagnostics_search_objects_shaders_labels)) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             if (searchQuery.isNotEmpty()) {
@@ -600,7 +603,7 @@ private fun ObjectsTabContent(
             FilterChip(
                 selected = sortMode == mode,
                 onClick = { onSortChange(mode) },
-                label = { Text("Sort: ${mode.label}") },
+                label = { Text(stringResource(R.string.world_world_diagnostics_sort, mode.label)) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_sort_${mode.name.lowercase()}"),
             )
         }
@@ -742,7 +745,7 @@ private fun ObjectsTabContent(
                                 onClick = { onInspectObject(obj) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_open_inspect_${obj.localId}"),
                             ) {
-                                Text("Inspect")
+                                Text(stringResource(R.string.world_world_diagnostics_inspect))
                             }
                         }
                     }
@@ -784,7 +787,7 @@ private fun LayersTabContent(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "Pipeline · ${telemetry.backendLabel}",
+                        text = stringResource(R.string.world_world_diagnostics_pipeline, telemetry.backendLabel),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -991,7 +994,7 @@ private fun InspectTabContent(
 
         if (target == null) {
             Text(
-                text = "Tap an object on screen in Tap-to-Inspect mode, or choose Inspect on any object in the Objects tab.",
+                text = stringResource(R.string.world_world_diagnostics_tap_an_object_on_screen),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1007,7 +1010,7 @@ private fun InspectTabContent(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "localId=${target.localId} · fullId=${target.fullId ?: "—"} · ${target.category.label} · ${target.renderState}",
+            text = stringResource(R.string.world_world_diagnostics_localid_fullid, target.localId, target.fullId ?: "—", target.category.label, target.renderState),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -1054,7 +1057,7 @@ private fun InspectTabContent(
             ) {
                 Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Focus")
+                Text(stringResource(R.string.world_world_diagnostics_focus))
             }
             OutlinedButton(
                 onClick = { onCopyMarkdown(target) },
@@ -1062,7 +1065,7 @@ private fun InspectTabContent(
             ) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Copy")
+                Text(stringResource(R.string.world_world_diagnostics_copy))
             }
         }
 
@@ -1073,33 +1076,33 @@ private fun InspectTabContent(
         ) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    "Distance: ${String.format(Locale.US, "%.2fm", target.distanceMeters)} · Fill: ${String.format(Locale.US, "%.1f%%", target.screenFillPercent)} · Camera Inside: ${target.cameraInsideBounds}",
+                    stringResource(R.string.world_world_diagnostics_distance_fill_camera_inside, String.format(Locale.US, "%.2fm", target.distanceMeters), String.format(Locale.US, "%.1f%%", target.screenFillPercent), target.cameraInsideBounds),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    "Pos: (${String.format(Locale.US, "%.2f, %.2f, %.2f", target.worldPos.x, target.worldPos.y, target.worldPos.z)}) · Scale: (${String.format(Locale.US, "%.2f, %.2f, %.2f", target.scale.x, target.scale.y, target.scale.z)}) · Radius: ${String.format(Locale.US, "%.2fm", target.boundingRadius)}",
+                    stringResource(R.string.world_world_diagnostics_pos_scale_radius, String.format(Locale.US, "%.2f, %.2f, %.2f", target.worldPos.x, target.worldPos.y, target.worldPos.z), String.format(Locale.US, "%.2f, %.2f, %.2f", target.scale.x, target.scale.y, target.scale.z), String.format(Locale.US, "%.2fm", target.boundingRadius)),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    "Geometry: ${target.geometryKind} · LOD: ${target.lod ?: "—"} · Skinning: ${target.skinningMode} · Asset: ${target.assetId ?: "—"}",
+                    stringResource(R.string.world_world_diagnostics_geometry_lod_skinning_asset, target.geometryKind, target.lod ?: "—", target.skinningMode, target.assetId ?: "—"),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (target.attachmentPointName != null || target.ownerName != null) {
                     Text(
-                        "Attachment: ${target.attachmentPointName ?: "—"} · Owner: ${target.ownerName ?: "—"} (#${target.ownerAvatarId ?: "—"})",
+                        stringResource(R.string.world_world_diagnostics_attachment_owner, target.attachmentPointName ?: "—", target.ownerName ?: "—", target.ownerAvatarId ?: "—"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 target.meshAnomalySummary?.let { anomaly ->
                     Text(
-                        "Mesh Warning: $anomaly",
+                        stringResource(R.string.world_world_diagnostics_mesh_warning, anomaly),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.error,
                     )
                 }
                 target.hoverText?.takeIf { it.isNotBlank() }?.let { hover ->
                     Text(
-                        "Hover Text: ${hover.replace('\n', ' ').take(120)}",
+                        stringResource(R.string.world_world_diagnostics_hover_text, hover.replace('\n', ' ').take(120)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -1149,12 +1152,12 @@ private fun FaceDiagnosticCard(face: DrawnFaceDiagnostics) {
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
             Text(
-                text = "RGBA (${String.format(Locale.US, "%.2f, %.2f, %.2f, %.2f", face.colorR, face.colorG, face.colorB, face.alpha)}) · FB=${face.fullbright} · Glow=${String.format(Locale.US, "%.2f", face.glow)} · BoM=${face.isBom}",
+                text = stringResource(R.string.world_world_diagnostics_rgba_fb_glow_bom, String.format(Locale.US, "%.2f, %.2f, %.2f, %.2f", face.colorR, face.colorG, face.colorB, face.alpha), face.fullbright, String.format(Locale.US, "%.2f", face.glow), face.isBom),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
             Text(
-                text = "Tex: ${face.textureId ?: "none"} (${face.textureState}) · PBR Alpha=${face.pbrAlphaMode ?: "none"}",
+                text = stringResource(R.string.world_world_diagnostics_tex_pbr_alpha, face.textureId ?: "none", face.textureState, face.pbrAlphaMode ?: "none"),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )

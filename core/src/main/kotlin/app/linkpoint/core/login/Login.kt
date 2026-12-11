@@ -3,15 +3,12 @@ package app.linkpoint.core.login
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Http
-import java.io.ByteArrayInputStream
+import app.linkpoint.core.util.XmlSupport
 import java.net.URI
 import java.security.MessageDigest
-import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import org.w3c.dom.Element
-import org.w3c.dom.Node
 
 /** Parsed fields returned by an OpenSim `/get_grid_info` XML endpoint. */
 data class ProbedGridInfo(
@@ -320,6 +317,9 @@ object LoginClient {
         )
     }
 
+    private const val MAX_XMLRPC_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+    private const val MAX_GRID_INFO_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+
     /** Log in. Throws [LoginFailure] when the grid refuses, or another exception for transport problems. */
     suspend fun login(
         http: Http,
@@ -332,7 +332,14 @@ object LoginClient {
             var params = buildParams(req)
             repeat(4) {
                 val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
-                val response = http.post(url, body, "text/xml", mapOf("Accept" to "text/xml, application/xml"), stepTimeoutMs)
+                val response = http.post(
+                    url,
+                    body,
+                    "text/xml",
+                    mapOf("Accept" to "text/xml, application/xml"),
+                    stepTimeoutMs,
+                    maxResponseBytes = MAX_XMLRPC_RESPONSE_BYTES,
+                )
                 if (!response.ok) throw java.io.IOException("The login server answered HTTP ${response.status}")
                 val value = try {
                     XmlRpc.parseResponse(response.text)
@@ -490,29 +497,16 @@ object LoginClient {
     fun parseGridInfoXml(xml: String): ProbedGridInfo? {
         val trimmed = xml.trim()
         if (trimmed.isEmpty()) return null
-        val factory = DocumentBuilderFactory.newInstance()
-        for ((feature, value) in listOf(
-            "http://apache.org/xml/features/disallow-doctype-decl" to true,
-            "http://xml.org/sax/features/external-general-entities" to false,
-            "http://xml.org/sax/features/external-parameter-entities" to false,
-        )) {
-            try { factory.setFeature(feature, value) } catch (_: Exception) { /* parser does not support it */ }
-        }
-        factory.isExpandEntityReferences = false
         val doc = try {
-            factory.newDocumentBuilder().parse(ByteArrayInputStream(trimmed.toByteArray(Charsets.UTF_8)))
+            XmlSupport.parseDocument(trimmed.toByteArray(Charsets.UTF_8))
         } catch (_: Exception) {
             return null
         }
         val root = doc.documentElement ?: return null
         if (!root.tagName.equals("gridinfo", ignoreCase = true)) return null
         val fields = LinkedHashMap<String, String>()
-        var child: Node? = root.firstChild
-        while (child != null) {
-            if (child is Element) {
-                fields[child.tagName.lowercase()] = (child.textContent ?: "").trim()
-            }
-            child = child.nextSibling
+        for (child in XmlSupport.childElements(root)) {
+            fields[child.tagName.lowercase()] = (child.textContent ?: "").trim()
         }
         val rawLogin = fields["login"].orEmpty()
         val validLogin = if (rawLogin.isNotEmpty()) {
@@ -541,7 +535,12 @@ object LoginClient {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
         val probed = runCatching {
-            val response = http.get(probeUrl, mapOf("Accept" to "application/xml, text/xml"), 10_000)
+            val response = http.get(
+                probeUrl,
+                mapOf("Accept" to "application/xml, text/xml"),
+                10_000,
+                maxResponseBytes = MAX_GRID_INFO_RESPONSE_BYTES,
+            )
             if (response.ok) parseGridInfoXml(response.text) else null
         }.getOrNull()
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() } ?: fallbackLoginUrl

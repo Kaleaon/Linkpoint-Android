@@ -90,6 +90,7 @@ android {
 
     buildTypes {
         debug {
+            isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.findByName("debugConfig")
                 ?: signingConfigs.getByName("debug")
         }
@@ -122,6 +123,7 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }
 }
@@ -159,5 +161,7 @@ dependencies {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        allWarningsAsErrors.set(true)
+        freeCompilerArgs.add("-Xwarning-level=DEPRECATION:warning")
     }
 }

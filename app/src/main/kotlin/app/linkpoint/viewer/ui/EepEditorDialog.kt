@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -215,7 +218,7 @@ fun EepEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("EEP Environment Studio", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.world_eep_editor_eep_environment_studio), style = MaterialTheme.typography.titleMedium)
                         Text(
                             parcel?.name?.let { "Parcel: $it" } ?: "Local / Region Environment",
                             style = MaterialTheme.typography.bodySmall,
@@ -317,13 +320,13 @@ fun EepEditorDialog(
                                 FilterChip(
                                     selected = !useFourPhaseCycle,
                                     onClick = { useFourPhaseCycle = false; previewLocally() },
-                                    label = { Text("Fixed Sky + Water") },
+                                    label = { Text(stringResource(R.string.world_eep_editor_fixed_sky_water)) },
                                     modifier = Modifier.testTag("eep_mode_fixed"),
                                 )
                                 FilterChip(
                                     selected = useFourPhaseCycle,
                                     onClick = { useFourPhaseCycle = true; previewLocally() },
-                                    label = { Text("4-Phase Day Cycle") },
+                                    label = { Text(stringResource(R.string.world_eep_editor_4_phase_day_cycle)) },
                                     modifier = Modifier.testTag("eep_mode_daycycle"),
                                 )
                             }
@@ -353,7 +356,7 @@ fun EepEditorDialog(
                             OutlinedTextField(
                                 value = assetName,
                                 onValueChange = { assetName = it.take(63) },
-                                label = { Text("Settings Asset Name") },
+                                label = { Text(stringResource(R.string.world_eep_editor_settings_asset_name)) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -400,7 +403,7 @@ fun EepEditorDialog(
                             ) {
                                 Icon(Icons.Filled.Save, contentDescription = null)
                                 Spacer(Modifier.padding(4.dp))
-                                Text("Save to Inventory Settings Folder")
+                                Text(stringResource(R.string.world_eep_editor_save_to_inventory_settings_folder))
                             }
                         }
                     }
@@ -437,7 +440,7 @@ fun EepEditorDialog(
                     ) {
                         Icon(Icons.Filled.Restore, contentDescription = null)
                         Spacer(Modifier.padding(2.dp))
-                        Text("Revert")
+                        Text(stringResource(R.string.world_eep_editor_revert))
                     }
                     ThemedHudChip(
                         label = "Parcel",

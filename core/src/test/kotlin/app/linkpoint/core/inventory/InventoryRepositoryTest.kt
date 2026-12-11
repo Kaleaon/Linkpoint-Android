@@ -139,6 +139,9 @@ class InventoryRepositoryTest {
             override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) {
                 sentPackets += "moveItem:$itemId:$targetFolderId:$newName"
             }
+            override fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) {
+                sentPackets += "copyItem:$itemId:$targetFolderId:$newName"
+            }
             override fun removeItem(itemId: java.util.UUID) {
                 sentPackets += "removeItem:$itemId"
             }
@@ -150,7 +153,7 @@ class InventoryRepositoryTest {
         val itemUuid = "10000000-0000-4000-8000-000000000001"
 
         val liveUdp = UdpInventoryDataSource(packetSender = sender, folderIdGenerator = { fixedNewId })
-        // Default AisOperations throws 501 for renameFolder/renameItem/moveItem/purgeFolder, testing automatic fallback!
+        // Default AisOperations throws 501 for renameFolder/renameItem/moveItem/copyItem/purgeFolder, testing automatic fallback!
         val partialAis = object : AisOperations {
             override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
             override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
@@ -167,6 +170,7 @@ class InventoryRepositoryTest {
         assertEquals(folderUuid, repository.renameFolder(folderUuid, parentUuid, "Renamed Dir", -1))
         assertEquals(itemUuid, repository.renameItem(itemUuid, folderUuid, "Renamed Note"))
         assertEquals(itemUuid, repository.moveItem(itemUuid, trashUuid))
+        assertEquals(fixedNewId.toString(), repository.copyItem(itemUuid, parentUuid, "Copied Note"))
         assertTrue(repository.purgeFolder(trashUuid))
         assertTrue(InventoryRepository(null, liveUdp).deleteFolder(folderUuid))
 
@@ -176,6 +180,7 @@ class InventoryRepositoryTest {
                 "updateFolder:$folderUuid:$parentUuid:Renamed Dir:-1",
                 "moveItem:$itemUuid:$folderUuid:Renamed Note",
                 "moveItem:$itemUuid:$trashUuid:",
+                "copyItem:$itemUuid:$parentUuid:Copied Note",
                 "purgeFolder:$trashUuid",
                 "purgeFolder:$folderUuid",
                 "removeFolder:$folderUuid",

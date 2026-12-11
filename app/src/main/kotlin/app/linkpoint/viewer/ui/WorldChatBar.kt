@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -362,7 +365,7 @@ internal fun dispatchChatOrSlashCommand(
                 )
             }
             is SlashCommandAction.TeleportLocalCoords -> {
-                val targetZ = action.z ?: session.region.value?.position?.getOrNull(2) ?: 30f
+                val targetZ = action.z ?: session.agentPosition.value?.z ?: 30f
                 session.teleportLocal(action.x, action.y, targetZ)
             }
             is SlashCommandAction.TeleportDestination -> {
@@ -732,7 +735,7 @@ private fun WorldChatMiniFeed(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Local Chat",
+                    text = stringResource(R.string.world_world_chat_bar_local_chat),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
@@ -743,7 +746,7 @@ private fun WorldChatMiniFeed(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("world_chat_open_full"),
                 ) {
-                    Text("Full Chat", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.world_world_chat_bar_full_chat), style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -755,7 +758,7 @@ private fun WorldChatMiniFeed(
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             if (lines.isEmpty()) {
                 Text(
-                    text = "No nearby chat yet.",
+                    text = stringResource(R.string.world_world_chat_bar_no_nearby_chat_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

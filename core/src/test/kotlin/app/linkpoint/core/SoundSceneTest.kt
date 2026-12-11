@@ -255,9 +255,65 @@ class SoundSceneTest {
         sounds.onEvent(SoundEvent.Attached(a, future, 1f, SoundFlags.LOOP))
         sounds.tick(here, world)
         assertTrue(backend.plays().isEmpty())
+        now += SoundScene.ATTACHED_WAIT_TIMEOUT_MS // still within 60-second wait window
         put(ObjectSpec(6, position = Vec3(103f, 100f, 30f)))
         sounds.tick(here, world)
         assertEquals(1, backend.plays().size)
+    }
+
+    @Test fun aResolvedAttachedSoundIsEvictedImmediatelyAfterKillObject() {
+        assets.ready += a
+        put(ObjectSpec(7, position = Vec3(103f, 100f, 30f)))
+        val id = fullId(7)
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.LOOP))
+        sounds.onEvent(SoundEvent.GainChange(id, 0.25f))
+        sounds.tick(here, world)
+        assertEquals(1, backend.plays().size)
+        assertEquals(1, sounds.activeChannels)
+
+        // KillObject removes the object; next tick must stop the channel and evict the attached entry + gain change
+        world.process(Received(Msg.KillObject, app.linkpoint.core.net.WireWriter().u8(1).u32(7).toByteArray()))
+        backend.clear()
+        sounds.tick(here, world)
+        assertEquals(0, sounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+
+        // If the same object UUID reappears later without a new AttachedSound, the evicted entry must not replay
+        backend.clear()
+        put(ObjectSpec(7, position = Vec3(103f, 100f, 30f)))
+        sounds.tick(here, world)
+        assertTrue("evicted attached sound must not replay when object reappears", backend.plays().isEmpty())
+
+        // A fresh sound on the object must use its own gain (stale gainChange was cleared on eviction)
+        emitter(7, 103f, 100f, loop(a, gain = 1f))
+        sounds.tick(here, world)
+        val expectedFull = SpatialAudio.spatialize(here, Vec3(103f, 100f, 30f), 1f).left
+        assertEquals(expectedFull, backend.plays().single().left, 1e-5f)
+    }
+
+    @Test fun anUnseenAttachedSoundExpiresAfterSixtySecondsAndClearsGainChanges() {
+        assets.ready += a
+        val future = UUID(0x1234, 8) // the id ObjectSpec(8) will get
+        sounds.onEvent(SoundEvent.Attached(a, future, 1f, SoundFlags.LOOP))
+        sounds.onEvent(SoundEvent.GainChange(future, 0.2f))
+        sounds.tick(here, world)
+        assertTrue(backend.plays().isEmpty())
+
+        // Advance past the 60-second expiration threshold and tick so the unseen entry expires
+        now += SoundScene.ATTACHED_WAIT_TIMEOUT_MS + 1
+        sounds.tick(here, world)
+        assertTrue(backend.plays().isEmpty())
+
+        // Object arrives after expiration: expired AttachedSound must not play
+        put(ObjectSpec(8, position = Vec3(103f, 100f, 30f)))
+        sounds.tick(here, world)
+        assertTrue("expired attached sound must not play when object arrives late", backend.plays().isEmpty())
+
+        // Subsequent object sound must not inherit the expired GainChange
+        emitter(8, 103f, 100f, loop(a, gain = 1f))
+        sounds.tick(here, world)
+        val expectedFull = SpatialAudio.spatialize(here, Vec3(103f, 100f, 30f), 1f).left
+        assertEquals(expectedFull, backend.plays().single().left, 1e-5f)
     }
 
     @Test fun aGainChangeAdjustsAPlayingSound() {

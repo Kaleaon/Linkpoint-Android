@@ -50,6 +50,7 @@ object Caps {
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
         "ChatSessionRequest",
+        "ReadOfflineMsgs",
         "SimulatorFeatures",
     )
 
@@ -58,8 +59,17 @@ object Caps {
         val simulatorFeatures: Map<String, Any?>? = null,
     )
 
+    const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+
     suspend fun fetchWithFeatures(http: Http, seedUrl: String, names: List<String> = WANTED): SeedResult {
-        val r = http.post(seedUrl, Llsd.toXml(names).toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        val r = http.post(
+            seedUrl,
+            Llsd.toXml(names).toByteArray(),
+            "application/llsd+xml",
+            mapOf("Accept" to "application/llsd+xml"),
+            30_000,
+            maxResponseBytes = MAX_CAPABILITY_RESPONSE_BYTES,
+        )
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
@@ -91,6 +101,8 @@ class EventQueue(
         scope: CoroutineScope,
         onEvent: suspend (SimEvent) -> Unit,
         onError: (String) -> Unit = {},
+        onPollSuccess: () -> Unit = {},
+        onTransientFailure: (failures: Int, message: String?) -> Unit = { _, _ -> },
     ): EventQueueExit {
         var ack: Int? = null
         var failures = 0
@@ -101,7 +113,14 @@ class EventQueue(
             }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
-                val r = http.post(url, req.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 100_000)
+                val r = http.post(
+                    url,
+                    req.toByteArray(),
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    100_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
                 when {
                     r.status == 404 -> {
                         onError("The event queue is gone (HTTP 404)")
@@ -110,11 +129,13 @@ class EventQueue(
                     r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
                         // Held-poll timed out or gateway reset with no events; keep ack and continue.
                         failures = 0
+                        onPollSuccess()
                         continue
                     }
                     !r.ok -> throw java.io.IOException("Event queue answered HTTP ${r.status}")
                 }
                 failures = 0
+                onPollSuccess()
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
                 (root["id"] as? Int)?.let { ack = it }
                 for (e in root["events"].asLlsdList().orEmpty()) {
@@ -130,6 +151,7 @@ class EventQueue(
                     continue
                 }
                 failures++
+                onTransientFailure(failures, e.message)
                 if (failures >= maxTransientFailures) {
                     onError("The event queue keeps failing: ${e.message}")
                     return EventQueueExit.MAX_FAILURES

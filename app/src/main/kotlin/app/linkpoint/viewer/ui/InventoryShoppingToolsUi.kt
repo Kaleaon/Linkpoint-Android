@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -325,7 +328,7 @@ fun InventoryTexturePreviewDialog(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Retry")
+                    Text(stringResource(R.string.commerce_inventory_shopping_too_retry))
                 }
             }
         },
@@ -334,7 +337,7 @@ fun InventoryTexturePreviewDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text("Close")
+                Text(stringResource(R.string.commerce_inventory_shopping_too_close))
             }
         },
     )
@@ -398,7 +401,7 @@ fun NotecardEditorDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Notecard title") },
+                        label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_title)) },
                         singleLine = true,
                         enabled = !saving,
                         modifier = Modifier
@@ -410,7 +413,7 @@ fun NotecardEditorDialog(
                 OutlinedTextField(
                     value = body,
                     onValueChange = { body = it },
-                    label = { Text("Notecard body (UTF-8)") },
+                    label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_body_utf_8)) },
                     minLines = 7,
                     maxLines = 14,
                     enabled = !saving,
@@ -425,7 +428,7 @@ fun NotecardEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "$byteCount bytes UTF-8",
+                        text = stringResource(R.string.commerce_inventory_shopping_too_bytes_utf_8, byteCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -490,7 +493,7 @@ fun NotecardEditorDialog(
                         label = "Saving notecard…",
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Saving…")
+                    Text(stringResource(R.string.commerce_inventory_shopping_too_saving))
                 } else {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -504,7 +507,7 @@ fun NotecardEditorDialog(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.commerce_grid_search_cancel))
             }
         },
     )
@@ -527,6 +530,7 @@ fun InventoryUnpackStatusBanner(
     val (container, content, border) = when (state) {
         is UnpackProgressState.Working -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary)
         is UnpackProgressState.Done -> Triple(cs.primaryContainer, cs.onPrimaryContainer, cs.primary)
+        is UnpackProgressState.Unconfirmed -> Triple(cs.tertiaryContainer, cs.onTertiaryContainer, cs.tertiary)
         is UnpackProgressState.Error -> Triple(cs.errorContainer, cs.onErrorContainer, cs.error)
         UnpackProgressState.Idle -> return
     }
@@ -559,6 +563,11 @@ fun InventoryUnpackStatusBanner(
                     contentDescription = null,
                     tint = content,
                 )
+                is UnpackProgressState.Unconfirmed -> Icon(
+                    imageVector = Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    tint = content,
+                )
                 is UnpackProgressState.Error -> Icon(
                     imageVector = Icons.Filled.Inventory2,
                     contentDescription = null,
@@ -570,12 +579,14 @@ fun InventoryUnpackStatusBanner(
                 val title = when (val s = state) {
                     is UnpackProgressState.Working -> "Unpacking ${s.itemName}"
                     is UnpackProgressState.Done -> "Unpacked ${s.itemName}"
+                    is UnpackProgressState.Unconfirmed -> "Copy unconfirmed — box kept in-world"
                     is UnpackProgressState.Error -> "Could not unpack ${s.itemName}"
                     UnpackProgressState.Idle -> ""
                 }
                 val detail = when (val s = state) {
                     is UnpackProgressState.Working -> s.stepLabel
                     is UnpackProgressState.Done -> s.summary
+                    is UnpackProgressState.Unconfirmed -> s.reason
                     is UnpackProgressState.Error -> s.reason
                     UnpackProgressState.Idle -> ""
                 }
@@ -592,6 +603,18 @@ fun InventoryUnpackStatusBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = content,
                 )
+                val unconfirmed = state as? UnpackProgressState.Unconfirmed
+                if (unconfirmed != null) {
+                    OutlinedButton(
+                        onClick = { host.deleteUnpackedBox(unconfirmed.boxLocalId) },
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_unpack_banner_delete_box"),
+                    ) {
+                        Text("Delete Box", color = content)
+                    }
+                }
             }
             if (state !is UnpackProgressState.Working) {
                 IconButton(

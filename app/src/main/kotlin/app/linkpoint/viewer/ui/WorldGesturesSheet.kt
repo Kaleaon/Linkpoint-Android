@@ -29,9 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -75,8 +78,8 @@ fun WorldGesturesSheet(
     }
 
     ThemedToolPanel(
-        title = "Gestures",
-        subtitle = "${activeGestures.size} active · tap play to use a gesture in-world",
+        title = stringResource(R.string.world_gestures_title),
+        subtitle = pluralStringResource(R.plurals.world_gestures_active_subtitle, activeGestures.size, activeGestures.size),
         accentColor = MaterialTheme.colorScheme.secondary,
         onClose = onClose,
         modifier = modifier.testTag("world_gestures_sheet"),
@@ -86,19 +89,25 @@ fun WorldGesturesSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "sec_active") {
-                ThemedSectionTitle("Active Gestures (${activeGestures.size})")
+                ThemedSectionTitle(
+                    pluralStringResource(R.plurals.world_gestures_active_section, activeGestures.size, activeGestures.size),
+                )
             }
             if (activeGestures.isEmpty()) {
                 item(key = "empty_active") {
                     Text(
-                        "No active gestures yet. Activate one from your inventory below.",
+                        stringResource(R.string.world_gestures_empty_active),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 items(activeGestures, key = { "world_active_${it.itemId}" }) { g ->
-                    val gestureName = g.name.ifBlank { g.trigger.ifBlank { "Gesture ${g.itemId.toString().take(8)}" } }
+                    val gestureName = g.name.ifBlank {
+                        g.trigger.ifBlank {
+                            stringResource(R.string.world_gesture_fallback_name, g.itemId.toString().take(8))
+                        }
+                    }
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
@@ -116,14 +125,24 @@ fun WorldGesturesSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val triggerPrefix = if (g.trigger.isNotBlank()) {
+                                    stringResource(R.string.world_gesture_trigger_prefix, g.trigger)
+                                } else {
+                                    null
+                                }
+                                val stepsSummary = if (g.loaded) {
+                                    pluralStringResource(R.plurals.world_gesture_step_count, g.steps.size, g.steps.size)
+                                } else {
+                                    stringResource(R.string.world_gesture_loading_asset)
+                                }
                                 val triggerInfo = buildString {
-                                    if (g.trigger.isNotBlank()) append("Trigger: ${g.trigger}")
+                                    if (triggerPrefix != null) append(triggerPrefix)
                                     if (g.replaceWith.isNotBlank()) {
                                         if (isNotEmpty()) append(" → ")
                                         append(g.replaceWith)
                                     }
                                     if (isNotEmpty()) append(" · ")
-                                    append(if (g.loaded) "${g.steps.size} steps" else "loading asset…")
+                                    append(stepsSummary)
                                 }
                                 Text(
                                     text = triggerInfo,
@@ -137,13 +156,13 @@ fun WorldGesturesSheet(
                                 onClick = { host.session.playGesture(g) },
                                 modifier = Modifier.testTag("world_gesture_play_${g.itemId}").minimumInteractiveComponentSize(),
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play $gestureName")
+                                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.world_gesture_play_cd, gestureName))
                             }
                             IconButton(
                                 onClick = { host.session.deactivateGesture(g.itemId) },
                                 modifier = Modifier.testTag("world_gesture_deactivate_${g.itemId}").minimumInteractiveComponentSize(),
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Deactivate $gestureName")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_gesture_deactivate_cd, gestureName))
                             }
                         }
                     }
@@ -152,12 +171,14 @@ fun WorldGesturesSheet(
 
             item(key = "sec_inv") {
                 Spacer(Modifier.height(4.dp))
-                ThemedSectionTitle("Inventory Gestures (${inventoryGestures.size})")
+                ThemedSectionTitle(
+                    pluralStringResource(R.plurals.world_gestures_inventory_section, inventoryGestures.size, inventoryGestures.size),
+                )
             }
             if (inventoryGestures.isEmpty()) {
                 item(key = "empty_inv") {
                     Text(
-                        "Open your Gestures folder in Inventory if your gestures have not loaded yet.",
+                        stringResource(R.string.world_gestures_empty_inventory),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -165,7 +186,9 @@ fun WorldGesturesSheet(
             } else {
                 items(inventoryGestures, key = { "world_inv_${it.id}" }) { item ->
                     val isActive = item.id in activeIds
-                    val itemName = item.name.ifBlank { "Gesture ${item.id.toString().take(8)}" }
+                    val itemName = item.name.ifBlank {
+                        stringResource(R.string.world_gesture_fallback_name, item.id.toString().take(8))
+                    }
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
@@ -179,7 +202,11 @@ fun WorldGesturesSheet(
                             Column(Modifier.weight(1f)) {
                                 Text(itemName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    if (isActive) "Active" else item.description.ifBlank { "Inactive gesture" },
+                                    if (isActive) {
+                                        stringResource(R.string.world_gesture_status_active)
+                                    } else {
+                                        item.description.ifBlank { stringResource(R.string.world_gesture_status_inactive) }
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -190,7 +217,7 @@ fun WorldGesturesSheet(
                                 onClick = { host.session.playGestureItem(item) },
                                 modifier = Modifier.testTag("world_gesture_item_play_${item.id}").minimumInteractiveComponentSize(),
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play $itemName")
+                                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.world_gesture_play_cd, itemName))
                             }
                             IconButton(
                                 onClick = {
@@ -201,7 +228,11 @@ fun WorldGesturesSheet(
                             ) {
                                 Icon(
                                     Icons.Filled.PowerSettingsNew,
-                                    contentDescription = if (isActive) "Deactivate $itemName" else "Activate $itemName",
+                                    contentDescription = if (isActive) {
+                                        stringResource(R.string.world_gesture_deactivate_cd, itemName)
+                                    } else {
+                                        stringResource(R.string.world_gesture_activate_cd, itemName)
+                                    },
                                     tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }

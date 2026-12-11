@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,8 +74,9 @@ fun QuickPrefsDrawer(
     val glowOn by host.glowOn.collectAsState()
     val batterySaver by host.batterySaverEnabled.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
+    val savedBookmarks by host.cameraBookmarks.collectAsState()
+    val phototoolsSky by host.phototoolsSkyState.collectAsState()
 
-    var activeSkyPreset by remember { mutableStateOf("Region") }
     var activeCamPreset by remember { mutableStateOf("Rear") }
 
     ThemedToolPanel(
@@ -167,7 +171,7 @@ fun QuickPrefsDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Hover Height · ${String.format(Locale.US, "%+.2f m", hoverHeight)}",
+                    text = stringResource(R.string.world_quick_prefs_hover_height, String.format(Locale.US, "%+.2f m", hoverHeight)),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )
@@ -178,7 +182,7 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("quick_prefs_hover_reset"),
                 ) {
-                    Text("Reset 0.00m")
+                    Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
                 }
             }
             ThemedLabeledSlider(
@@ -235,6 +239,29 @@ fun QuickPrefsDrawer(
                     )
                 }
             }
+            if (savedBookmarks.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (bookmark in savedBookmarks) {
+                        val chipKey = "bookmark:${bookmark.id}"
+                        FilterChip(
+                            selected = activeCamPreset == chipKey,
+                            onClick = {
+                                activeCamPreset = chipKey
+                                cameraRig.applyBookmark(bookmark)
+                                onCameraChanged()
+                            },
+                            label = { Text(bookmark.name) },
+                            modifier = Modifier.testTag("quick_prefs_bookmark_${bookmark.id}"),
+                        )
+                    }
+                }
+            }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
@@ -249,9 +276,8 @@ fun QuickPrefsDrawer(
             ) {
                 for (preset in listOf("Region", "Midday", "Portrait", "Sunset", "Midnight")) {
                     FilterChip(
-                        selected = activeSkyPreset == preset,
+                        selected = phototoolsSky.activePreset == preset,
                         onClick = {
-                            activeSkyPreset = preset
                             applyQuickSkyPreset(host, preset)
                         },
                         label = { Text(preset) },
@@ -316,53 +342,68 @@ private fun applyQuickCameraPreset(rig: CameraRig, preset: String, avatarYaw: Fl
 
 private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
     when (preset) {
-        "Region" -> host.session.clearFixedEnvironment()
-        "Midday" -> host.session.setFixedEnvironment(
-            buildPhototoolsSky(
-                base = Env.DEFAULT_SKY,
-                azimuthDeg = 20.0,
-                elevationDeg = 76.0,
-                sunlight = doubleArrayOf(0.95, 0.96, 1.0),
-                ambient = doubleArrayOf(0.32, 0.34, 0.38),
-                blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
-                blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
-                hazeHorizon = 0.14,
-                starBrightness = 0.0,
-            ),
-            Env.DEFAULT_WATER,
-        )
-        "Portrait" -> host.session.setFixedEnvironment(
-            buildPortraitCalWlSky(),
-            Env.DEFAULT_WATER,
-        )
-        "Sunset" -> host.session.setFixedEnvironment(
-            buildPhototoolsSky(
-                base = Env.DEFAULT_SKY,
-                azimuthDeg = 265.0,
-                elevationDeg = 6.0,
-                sunlight = doubleArrayOf(0.98, 0.44, 0.24),
-                ambient = doubleArrayOf(0.22, 0.16, 0.22),
-                blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
-                blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
-                hazeHorizon = 0.46,
-                starBrightness = 120.0,
-            ),
-            Env.DEFAULT_WATER,
-        )
-        "Midnight" -> host.session.setFixedEnvironment(
-            buildPhototoolsSky(
-                base = Env.DEFAULT_SKY,
-                azimuthDeg = 180.0,
-                elevationDeg = -28.0,
-                sunlight = doubleArrayOf(0.08, 0.10, 0.16),
-                ambient = doubleArrayOf(0.08, 0.10, 0.16),
-                blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
-                blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
-                hazeHorizon = 0.20,
-                starBrightness = 500.0,
-            ),
-            Env.DEFAULT_WATER,
-        )
+        "Region" -> {
+            host.setPhototoolsSkyPreset("Region")
+            host.session.clearFixedEnvironment()
+        }
+        "Midday" -> {
+            host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
+            host.session.setFixedEnvironment(
+                buildPhototoolsSky(
+                    base = Env.DEFAULT_SKY,
+                    azimuthDeg = 20.0,
+                    elevationDeg = 76.0,
+                    sunlight = doubleArrayOf(0.95, 0.96, 1.0),
+                    ambient = doubleArrayOf(0.32, 0.34, 0.38),
+                    blueHorizon = doubleArrayOf(0.45, 0.56, 0.78),
+                    blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
+                    hazeHorizon = 0.14,
+                    starBrightness = 0.0,
+                ),
+                Env.DEFAULT_WATER,
+            )
+        }
+        "Portrait" -> {
+            host.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
+            host.session.setFixedEnvironment(
+                buildPortraitCalWlSky(),
+                Env.DEFAULT_WATER,
+            )
+        }
+        "Sunset" -> {
+            host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
+            host.session.setFixedEnvironment(
+                buildPhototoolsSky(
+                    base = Env.DEFAULT_SKY,
+                    azimuthDeg = 265.0,
+                    elevationDeg = 6.0,
+                    sunlight = doubleArrayOf(0.98, 0.44, 0.24),
+                    ambient = doubleArrayOf(0.22, 0.16, 0.22),
+                    blueHorizon = doubleArrayOf(0.84, 0.34, 0.28),
+                    blueDensity = doubleArrayOf(0.22, 0.24, 0.48),
+                    hazeHorizon = 0.46,
+                    starBrightness = 120.0,
+                ),
+                Env.DEFAULT_WATER,
+            )
+        }
+        "Midnight" -> {
+            host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
+            host.session.setFixedEnvironment(
+                buildPhototoolsSky(
+                    base = Env.DEFAULT_SKY,
+                    azimuthDeg = 180.0,
+                    elevationDeg = -28.0,
+                    sunlight = doubleArrayOf(0.08, 0.10, 0.16),
+                    ambient = doubleArrayOf(0.08, 0.10, 0.16),
+                    blueHorizon = doubleArrayOf(0.06, 0.09, 0.18),
+                    blueDensity = doubleArrayOf(0.04, 0.07, 0.16),
+                    hazeHorizon = 0.20,
+                    starBrightness = 500.0,
+                ),
+                Env.DEFAULT_WATER,
+            )
+        }
     }
 }
 

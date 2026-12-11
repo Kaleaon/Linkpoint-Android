@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.crystal
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 
@@ -16,9 +15,7 @@ enum class FaceGrad {
     FACE4
 }
 
-data class CrystalPoint(val x: Float, val y: Float) {
-    fun toOffset() = Offset(x, y)
-}
+data class CrystalPoint(val x: Float, val y: Float)
 
 data class CrystalFace(
     val grad: FaceGrad,
@@ -29,9 +26,7 @@ data class CrystalFace(
 data class CrystalPyramid(
     val base: List<CrystalPoint>,
     val faces: List<CrystalFace>,
-    val ridge: List<CrystalPoint>? = null,
-    val faceA: List<CrystalPoint>? = null,
-    val faceB: List<CrystalPoint>? = null
+    val ridge: List<CrystalPoint>? = null
 )
 
 data class StaticMote(
@@ -87,9 +82,7 @@ object CrystalGeometry {
                 opacity = 0.9f
             )
         ),
-        ridge = listOf(CrystalPoint(120f, 170f), CrystalPoint(256f, 120f), CrystalPoint(392f, 170f)),
-        faceA = listOf(CrystalPoint(256f, 40f), CrystalPoint(120f, 170f), CrystalPoint(256f, 220f)),
-        faceB = listOf(CrystalPoint(256f, 40f), CrystalPoint(256f, 220f), CrystalPoint(392f, 170f))
+        ridge = listOf(CrystalPoint(120f, 170f), CrystalPoint(256f, 120f), CrystalPoint(392f, 170f))
     )
 
     val bot = CrystalPyramid(
@@ -121,9 +114,7 @@ object CrystalGeometry {
                 opacity = 0.9f
             )
         ),
-        ridge = listOf(CrystalPoint(120f, 342f), CrystalPoint(256f, 292f), CrystalPoint(392f, 342f)),
-        faceA = listOf(CrystalPoint(256f, 472f), CrystalPoint(120f, 342f), CrystalPoint(256f, 392f)),
-        faceB = listOf(CrystalPoint(256f, 472f), CrystalPoint(256f, 392f), CrystalPoint(392f, 342f))
+        ridge = listOf(CrystalPoint(120f, 342f), CrystalPoint(256f, 292f), CrystalPoint(392f, 342f))
     )
 
     val staticMotesFar = listOf(

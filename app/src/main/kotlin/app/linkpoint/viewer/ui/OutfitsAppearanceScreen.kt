@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -101,25 +104,25 @@ fun OutfitsAppearanceScreen(
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0 },
-                text = { Text("Outfits") },
+                text = { Text(stringResource(R.string.settings_outfits_appearance_outfits)) },
                 modifier = Modifier.testTag("outfits_tab_outfits"),
             )
             Tab(
                 selected = tab == 1,
                 onClick = { tab = 1 },
-                text = { Text("Wear & Rez") },
+                text = { Text(stringResource(R.string.settings_outfits_appearance_wear_rez)) },
                 modifier = Modifier.testTag("outfits_tab_wear"),
             )
             Tab(
                 selected = tab == 2,
                 onClick = { tab = 2 },
-                text = { Text("Body Shape") },
+                text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
                 modifier = Modifier.testTag("outfits_tab_shape"),
             )
             Tab(
                 selected = tab == 3,
                 onClick = { tab = 3 },
-                text = { Text("Upload") },
+                text = { Text(stringResource(R.string.settings_outfits_appearance_upload)) },
                 modifier = Modifier.testTag("outfits_tab_upload"),
             )
         }
@@ -215,7 +218,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         modifier = Modifier.linkpointPoliteStatus("Syncing outfit folders…", mergeDescendants = true),
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                        Text("Syncing outfit folders…", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.settings_outfits_appearance_syncing_outfit_folders), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 status?.let {
@@ -382,7 +385,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Attachment",
+                            text = stringResource(R.string.settings_outfits_appearance_attachment),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -436,8 +439,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     if (pendingDelete != null) {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete \"${pendingDelete.name}\"?") },
-            text = { Text("Removes this outfit folder and its links from My Outfits.") },
+            title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
+            text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -447,10 +450,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         deleteTarget = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
-                ) { Text("Delete") }
+                ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -508,7 +511,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 ) {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                     Text(
-                        text = "Loading…",
+                        text = stringResource(R.string.settings_outfits_appearance_loading),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                     )
@@ -617,7 +620,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
     if (pendingAttach != null) {
         AlertDialog(
             onDismissRequest = { attachPickerItem = null },
-            title = { Text("Attach ${pendingAttach.name}") },
+            title = { Text(stringResource(R.string.settings_outfits_appearance_attach, pendingAttach.name)) },
             text = {
                 LazyColumn(modifier = Modifier.height(300.dp)) {
                     items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
@@ -633,7 +636,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { attachPickerItem = null }) { Text("Cancel") }
+                TextButton(onClick = { attachPickerItem = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -686,7 +689,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                             syncStatus = "Reset local shape sliders"
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
-                    ) { Text("Reset Neutral") }
+                    ) { Text(stringResource(R.string.settings_outfits_appearance_reset_neutral)) }
                     Button(
                         onClick = {
                             host.session.syncAvatarAppearance(params)
@@ -696,7 +699,7 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text("Sync to Grid")
+                        Text(stringResource(R.string.settings_outfits_appearance_sync_to_grid))
                     }
                 }
                 syncStatus?.let {
@@ -773,7 +776,7 @@ private fun TextureUploadTab(host: ViewerHost) {
             OutlinedTextField(
                 value = assetName,
                 onValueChange = { assetName = it.take(63) },
-                label = { Text("Inventory Texture Name") },
+                label = { Text(stringResource(R.string.settings_outfits_appearance_inventory_texture_name)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()

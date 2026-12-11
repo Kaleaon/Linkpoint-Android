@@ -14,6 +14,15 @@ import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 
 /**
+ * Structured reason explaining why Filament automatically fell back to OpenGL ES.
+ * Formatted into localized user-facing text by Compose UI via [stringResource].
+ */
+sealed interface RenderFallbackReason {
+    data class GlesVersionTooLow(val major: Int, val minor: Int) : RenderFallbackReason
+    data class FilamentInitFailed(val detail: String) : RenderFallbackReason
+}
+
+/**
  * Live status snapshot of Linkpoint's 3D render engine selection, detected OpenGL ES capability,
  * and whether an automatic fallback from Filament to OpenGL ES occurred.
  */
@@ -23,7 +32,7 @@ data class RenderBackendStatus(
     val detectedGlesMajor: Int = 3,
     val detectedGlesMinor: Int = 0,
     val fallbackOccurred: Boolean = false,
-    val fallbackReason: String? = null,
+    val fallbackReason: RenderFallbackReason? = null,
     val noticeDismissed: Boolean = false,
 ) {
     /** Human-readable GPU capability badge (e.g., `OpenGL ES 3.2`, `OpenGL ES 2.0`). */
@@ -78,7 +87,7 @@ object RenderBackendProbe {
                 detectedGlesMajor = glesMajor,
                 detectedGlesMinor = glesMinor,
                 fallbackOccurred = true,
-                fallbackReason = "This device reports OpenGL ES $glesMajor.$glesMinor, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.",
+                fallbackReason = RenderFallbackReason.GlesVersionTooLow(glesMajor, glesMinor),
                 noticeDismissed = false,
             )
         }
@@ -108,7 +117,7 @@ object RenderBackendProbe {
             detectedGlesMajor = glesMajor,
             detectedGlesMinor = glesMinor,
             fallbackOccurred = true,
-            fallbackReason = "Filament could not initialize on this GPU ($detail). Linkpoint automatically switched to the OpenGL ES engine.",
+            fallbackReason = RenderFallbackReason.FilamentInitFailed(detail),
             noticeDismissed = false,
         )
     }
@@ -141,6 +150,7 @@ object RenderBackendProbe {
                 meshes = meshes,
                 textureFetcher = textureFetcher,
                 sculpts = sculpts,
+                materialFetcher = materialFetcher,
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
@@ -169,6 +179,7 @@ object RenderBackendProbe {
                 meshes = meshes,
                 textureFetcher = textureFetcher,
                 sculpts = sculpts,
+                materialFetcher = materialFetcher,
                 animFetcher = animFetcher,
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,

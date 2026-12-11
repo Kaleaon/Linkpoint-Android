@@ -30,6 +30,7 @@ import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
+import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -395,7 +396,7 @@ class WorldRenderer(
         set(v) { cameraRig.distance = v }
     override var fovDegrees: Float
         get() = cameraRig.fovDegrees
-        set(v) { cameraRig.fovDegrees = v.coerceIn(25f, 110f) }
+        set(v) { cameraRig.fovDegrees = CameraRig.clampFovDegrees(v) }
 
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile override var stereoPreviewEnabled: Boolean = false
@@ -436,7 +437,9 @@ class WorldRenderer(
 
     /** Configure GPU texture VRAM cap in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        gpuTextures.budgetBytes = mb.coerceIn(64, 1024).toLong() * 1024L * 1024L
+        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
+        // 256MB-heap device is the LMK shape of issue #37.
+        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
         sharedPool.updateVramBudgetMb(mb)
     }
 
@@ -1392,15 +1395,14 @@ class WorldRenderer(
         elapsedSeconds += dt
         val own = ownLocalId?.let { session.scene.get(it) }
         val ownPos = own?.let { session.scene.worldTransform(it)?.first }
-        val rp = session.region.value?.position
+        val rp = session.agentPosition.value
         if (ownPos != null) { targetX = ownPos.x; targetY = ownPos.y; targetZ = ownPos.z }
-        else if (rp != null) { targetX = rp[0]; targetY = rp[1]; targetZ = rp[2] }
+        else if (rp != null) { targetX = rp.x; targetY = rp.y; targetZ = rp.z }
 
-        session.rlva.maxCameraDistanceMeters()?.let { maxCamDist ->
-            if (cameraRig.distance > maxCamDist) {
-                cameraRig.distance = maxCamDist
-            }
-        }
+        cameraRig.applyDistanceLimits(
+            minMeters = session.rlva.minCameraDistanceMeters(),
+            maxMeters = session.rlva.maxCameraDistanceMeters(),
+        )
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val pose = cameraRig.resolveMono(avatarPos)
         lastCameraPose = pose
@@ -1413,7 +1415,7 @@ class WorldRenderer(
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
         frustumCuller = FrustumCuller.fromCamera(
-            pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(120f)),
+            pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(165f)),
             aspect = aspect.toFloat().coerceAtLeast(0.2f),
             near = CAMERA_NEAR,
             far = drawDistanceMeters + 32f,
@@ -1739,105 +1741,21 @@ class WorldRenderer(
                         avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, d, rm)
                     }
                     d.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
-                } else if (c.ownerAvatar != null && o.sculpt?.kind == SculptKind.MESH) {
-                    val assetId = o.sculpt!!.assetId
-                    val lod = meshLod!!
-                    val prioritize = auroraSettings.progressiveAvatarStreaming &&
-                        (c.ownerAvatar.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
-                    meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-                    val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                        meshes.peekNonBlocking(assetId, lod)
-                    } else {
-                        meshes.peek(assetId, lod)
-                    }
-                    if (decoded == null) {
-                        if (meshes.failure(assetId) != null) failed++ else pending++
-                        continue
-                    }
-                    val isRigged = decoded.skin != null && decoded.faces.any { it.isRigged }
-                    if (isRigged) {
-                        val useGpu = canUseGpuSkinning(o, decoded, c.ownerAvatar)
-                        val faces = if (useGpu) {
-                            avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
-                        } else {
-                            avatarRenderer.buildRiggedAttachmentFaces(c.ownerAvatar.localId, decoded, c.ownerAvatar.scale.z)
-                        } ?: continue
-                        val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
-                        d = buildDrawn(
-                            o, sig, faces,
-                            ownsFaces = true,
-                            isRiggedAttachment = true,
-                            ownerAvatarLocalId = c.ownerAvatar.localId,
-                            riggedDecoded = decoded,
-                            isGpuSkinned = useGpu,
-                            boneCount = boneCount,
-                            castShadows = castShadows,
-                            isBodyAttachment = true,
-                            isSelfAttachment = isSelfAtt,
-                            attachmentPointName = attPointName,
-                            meshAssetId = assetStr,
-                            meshLod = lod,
-                            geometryKind = geomKind,
-                        ) ?: continue
-                        if (useGpu) {
-                            avatarRenderer.uploadInitialBones(c.ownerAvatar.localId, o.localId, isAnimesh = false, c.ownerAvatar.scale.z, d, rm)
-                        }
-                        d.appliedPoseRevision = avatarRenderer.stateFor(c.ownerAvatar.localId)?.poseRevision ?: -1L
-                    } else {
-                        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-                        val faces = uploadCachedMeshFaces(assetId, lod, mask, decoded.faces)
-                        d = buildDrawn(
-                            o, sig, faces, ownerAvatarLocalId = c.ownerAvatar.localId, castShadows = castShadows,
-                            isBodyAttachment = true, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
-                            meshAssetId = assetStr, meshLod = lod, geometryKind = geomKind,
-                        ) ?: continue
-                    }
-                } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
-                    val assetId = o.sculpt!!.assetId
-                    val lod = meshLod!!
-                    val prioritize = auroraSettings.progressiveAvatarStreaming && dist < AVATAR_SKIN_DISTANCE
-                    meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-                    val decoded = if (auroraSettings.progressiveAvatarStreaming) {
-                        meshes.peekNonBlocking(assetId, lod)
-                    } else {
-                        meshes.peek(assetId, lod)
-                    }
-                    if (decoded == null) {
-                        if (meshes.failure(assetId) != null) failed++ else pending++
-                        continue
-                    }
-                    if (decoded.skin != null && decoded.faces.any { it.isRigged }) {
-                        val useGpu = canUseGpuSkinning(o, decoded, ownerAvatar = null)
-                        val faces = if (useGpu) {
-                            avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
-                        } else {
-                            avatarRenderer.buildAnimeshFaces(o.localId, decoded, o.scale.z)
-                        } ?: continue
-                        val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
-                        d = buildDrawn(
-                            o, sig, faces,
-                            ownsFaces = true,
-                            isAnimesh = true,
-                            riggedDecoded = decoded,
-                            isGpuSkinned = useGpu,
-                            boneCount = boneCount,
-                            castShadows = castShadows,
-                            meshAssetId = assetStr,
-                            meshLod = lod,
-                            geometryKind = geomKind,
-                        ) ?: continue
-                        if (useGpu) {
-                            avatarRenderer.uploadInitialBones(null, o.localId, isAnimesh = true, o.scale.z, d, rm)
-                        }
-                        d.appliedPoseRevision = avatarRenderer.animeshPoseRevision(o.localId)
-                    } else {
-                        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-                        val faces = uploadCachedMeshFaces(assetId, lod, mask, decoded.faces)
-                        d = buildDrawn(
-                            o, sig, faces, castShadows = castShadows,
-                            meshAssetId = assetStr, meshLod = lod, geometryKind = geomKind,
-                        ) ?: continue
-                    }
+                } else if ((c.ownerAvatar != null || o.isAnimesh) && o.sculpt?.kind == SculptKind.MESH) {
+                    d = buildRiggedOrStaticMeshDrawn(
+                        o = o,
+                        ownerAvatar = c.ownerAvatar,
+                        sig = sig,
+                        lod = meshLod!!,
+                        dist = dist,
+                        selfLocalId = selfLocalId,
+                        castShadows = castShadows,
+                        isSelfAttachment = isSelfAtt,
+                        attachmentPointName = attPointName,
+                        assetStr = assetStr,
+                        geomKind = geomKind,
+                        onMissingAsset = { assetId -> if (meshes.failure(assetId) != null) failed++ else pending++ },
+                    ) ?: continue
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
                     val primKey = SharedGeometryKey.Prim(o.params, mask)
@@ -2233,9 +2151,9 @@ class WorldRenderer(
         if (targets.isEmpty()) return hudNodes
 
         val pose = lastCameraPose
-        val fwd = normalizeVec(pose.center - pose.eye)
-        val right = normalizeVec(crossVec(fwd, pose.up))
-        val camUp = normalizeVec(crossVec(right, fwd))
+        val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val camUp = right.cross(fwd).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.2f)
         val minTargetPx = minOf(48, viewWidth, viewHeight).coerceAtLeast(1)
@@ -2244,7 +2162,7 @@ class WorldRenderer(
         val sceneNodes = ArrayList<VirtualWorldNode>(targets.size)
         for (t in targets) {
             val relCenter = t.worldPos - pose.eye
-            val centerDepth = dotVec(relCenter, fwd)
+            val centerDepth = relCenter.dot(fwd)
             if (centerDepth <= CAMERA_NEAR) continue
 
             val o = t.obj
@@ -2268,11 +2186,11 @@ class WorldRenderer(
             for (sx in cornerSigns) for (sy in cornerSigns) for (sz in cornerSigns) {
                 val worldCorner = t.worldPos + t.worldRot.rotate(Vec3(sx * half.x, sy * half.y, sz * half.z))
                 val v = worldCorner - pose.eye
-                val zCam = dotVec(v, fwd)
+                val zCam = v.dot(fwd)
                 if (zCam <= CAMERA_NEAR) continue
                 anyInFront = true
-                val ndcX = dotVec(v, right) / (zCam * safeAspect * tanHalfFov)
-                val ndcY = dotVec(v, camUp) / (zCam * tanHalfFov)
+                val ndcX = v.dot(right) / (zCam * safeAspect * tanHalfFov)
+                val ndcY = v.dot(camUp) / (zCam * tanHalfFov)
                 val px = (ndcX + 1f) * 0.5f * viewWidth
                 val py = (1f - ndcY) * 0.5f * viewHeight
                 if (px < minPx) minPx = px
@@ -2285,8 +2203,8 @@ class WorldRenderer(
                 continue
             }
 
-            val centerNdcX = dotVec(relCenter, right) / (centerDepth * safeAspect * tanHalfFov)
-            val centerNdcY = dotVec(relCenter, camUp) / (centerDepth * tanHalfFov)
+            val centerNdcX = relCenter.dot(right) / (centerDepth * safeAspect * tanHalfFov)
+            val centerNdcY = relCenter.dot(camUp) / (centerDepth * tanHalfFov)
             if (abs(centerNdcX) > 1.15f || abs(centerNdcY) > 1.15f) continue
 
             val cx = ((centerNdcX + 1f) * 0.5f * viewWidth).coerceIn(0f, viewWidth.toFloat())
@@ -2344,19 +2262,6 @@ class WorldRenderer(
             ?: WorldPicker.defaultTouchHit(obj, wt.first, dist)
         onWorldPick?.invoke(picked)
         return true
-    }
-
-    private fun dotVec(a: Vec3, b: Vec3): Float = a.x * b.x + a.y * b.y + a.z * b.z
-
-    private fun crossVec(a: Vec3, b: Vec3): Vec3 = Vec3(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
-
-    private fun normalizeVec(v: Vec3): Vec3 {
-        val len = sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-        return if (len > 1e-6f) Vec3(v.x / len, v.y / len, v.z / len) else Vec3(1f, 0f, 0f)
     }
 
     /** True when [decoded] can run on the mobile-compiled opaque `prim_lit_skinned` GPU vertex shader. */
@@ -2451,11 +2356,7 @@ class WorldRenderer(
             if (d.isAnimesh && d.riggedDecoded != null) {
                 val o = session.scene.get(localId) ?: continue
                 val wt = session.scene.worldTransform(o) ?: continue
-                val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
-                val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
-                if (dx * dx + dy * dy + dz * dz <= limitD2) {
-                    avatarRenderer.reskinAnimeshIfNeeded(localId, d.riggedDecoded, d, rm)
-                }
+                reskinRiggedIfWithinDistance(localId, isAnimesh = true, wt.first, d, maxSkinD2, maxGpuSkinD2)
                 continue
             }
             val ownerId = d.ownerAvatarLocalId ?: continue
@@ -2472,17 +2373,114 @@ class WorldRenderer(
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
                 val avatarWt = session.scene.worldTransform(owner) ?: continue
                 if (d.isRiggedAttachment && d.riggedDecoded != null) {
-                    val dx = avatarWt.first.x - camPos[0]; val dy = avatarWt.first.y - camPos[1]; val dz = avatarWt.first.z - camPos[2]
-                    val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
-                    if (dx * dx + dy * dy + dz * dz <= limitD2) {
-                        avatarRenderer.reskinAttachmentIfNeeded(owner.localId, d.riggedDecoded, d, rm)
-                    }
+                    reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
                 }
                 val tr = avatarRenderer.attachmentWorldTransform(
                     owner, avatarWt.first, avatarWt.second, attachRoot, o, session.scene, d.isRiggedAttachment,
                 ) ?: continue
                 applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
             }
+        }
+    }
+
+    /** Unified setup for rigged mesh attachments and Animesh objects (with static mesh fallback). */
+    private fun buildRiggedOrStaticMeshDrawn(
+        o: SimObject,
+        ownerAvatar: SimObject?,
+        sig: Int,
+        lod: String,
+        dist: Float,
+        selfLocalId: Long?,
+        castShadows: Boolean,
+        isSelfAttachment: Boolean,
+        attachmentPointName: String?,
+        assetStr: String?,
+        geomKind: String,
+        onMissingAsset: (UUID) -> Unit,
+    ): Drawn? {
+        val isAnimesh = ownerAvatar == null
+        val assetId = o.sculpt!!.assetId
+        val prioritize = auroraSettings.progressiveAvatarStreaming &&
+            (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
+        meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
+        val decoded = if (auroraSettings.progressiveAvatarStreaming) {
+            meshes.peekNonBlocking(assetId, lod)
+        } else {
+            meshes.peek(assetId, lod)
+        }
+        if (decoded == null) {
+            onMissingAsset(assetId)
+            return null
+        }
+        val isRigged = decoded.skin != null && decoded.faces.any { it.isRigged }
+        if (isRigged) {
+            val useGpu = canUseGpuSkinning(o, decoded, ownerAvatar)
+            val poseOwnerId = if (isAnimesh) o.localId else ownerAvatar!!.localId
+            val fallbackScaleZ = if (isAnimesh) o.scale.z else ownerAvatar!!.scale.z
+            val faces = if (useGpu) {
+                avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
+            } else {
+                avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+            } ?: return null
+            val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
+            val built = buildDrawn(
+                o, sig, faces,
+                ownsFaces = true,
+                isRiggedAttachment = !isAnimesh,
+                isAnimesh = isAnimesh,
+                ownerAvatarLocalId = ownerAvatar?.localId,
+                riggedDecoded = decoded,
+                isGpuSkinned = useGpu,
+                boneCount = boneCount,
+                castShadows = castShadows,
+                isBodyAttachment = !isAnimesh,
+                isSelfAttachment = if (isAnimesh) false else isSelfAttachment,
+                attachmentPointName = if (isAnimesh) null else attachmentPointName,
+                meshAssetId = assetStr,
+                meshLod = lod,
+                geometryKind = geomKind,
+            ) ?: return null
+            if (useGpu) {
+                avatarRenderer.uploadInitialBones(ownerAvatar?.localId, o.localId, isAnimesh = isAnimesh, fallbackScaleZ, built, rm)
+            }
+            built.appliedPoseRevision = if (isAnimesh) {
+                avatarRenderer.animeshPoseRevision(o.localId)
+            } else {
+                avatarRenderer.stateFor(ownerAvatar!!.localId)?.poseRevision ?: -1L
+            }
+            return built
+        }
+        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+        val faces = uploadCachedMeshFaces(assetId, lod, mask, decoded.faces)
+        return buildDrawn(
+            o, sig, faces,
+            ownerAvatarLocalId = ownerAvatar?.localId,
+            castShadows = castShadows,
+            isBodyAttachment = !isAnimesh,
+            isSelfAttachment = if (isAnimesh) false else isSelfAttachment,
+            attachmentPointName = if (isAnimesh) null else attachmentPointName,
+            meshAssetId = assetStr,
+            meshLod = lod,
+            geometryKind = geomKind,
+        )
+    }
+
+    /** Distance-gated per-frame reskin dispatch shared by rigged attachments and Animesh objects. */
+    private fun reskinRiggedIfWithinDistance(
+        ownerLocalId: Long,
+        isAnimesh: Boolean,
+        worldPos: Vec3,
+        d: Drawn,
+        maxSkinD2: Float,
+        maxGpuSkinD2: Float,
+    ) {
+        val decoded = d.riggedDecoded ?: return
+        val dx = worldPos.x - camPos[0]
+        val dy = worldPos.y - camPos[1]
+        val dz = worldPos.z - camPos[2]
+        val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+        if (dx * dx + dy * dy + dz * dz <= limitD2) {
+            avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, decoded, d, rm)
         }
     }
 
@@ -3916,12 +3914,19 @@ class WorldRenderer(
                 ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
             }
+            val threeWay = CinematicLook.threeWayWeights(grade)
             val newGrading = ColorGrading.Builder()
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
                 .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, 0f)
+                .whiteBalance(grade.temperature, grade.tint)
+                .shadowsMidtonesHighlights(
+                    threeWay.shadows,
+                    threeWay.midtones,
+                    threeWay.highlights,
+                    threeWay.ranges,
+                )
                 .build(engine)
             view.colorGrading = newGrading
             appliedColorGrading = newGrading

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -510,7 +513,7 @@ fun WorldActionSheet(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Buy \"${props.name.ifBlank { displayName }}\"",
+                            stringResource(R.string.world_world_action_buy, props.name.ifBlank { displayName }),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
@@ -526,7 +529,7 @@ fun WorldActionSheet(
                             showBuyConfirm = false
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_buy_confirm"),
-                    ) { Text("Confirm L$${props.salePrice}") }
+                    ) { Text(stringResource(R.string.world_world_action_confirm_l, props.salePrice)) }
                 }
             }
         }
@@ -559,7 +562,7 @@ fun WorldActionSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_details_owner_profile"),
                         ) {
-                            Text("Owner Profile")
+                            Text(stringResource(R.string.world_world_action_owner_profile))
                         }
                     }
                     if (validCreatorId != null && validCreatorId != validOwnerId) {
@@ -569,7 +572,7 @@ fun WorldActionSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_details_creator_profile"),
                         ) {
-                            Text("Creator Profile")
+                            Text(stringResource(R.string.world_world_action_creator_profile))
                         }
                     }
                 }
@@ -583,7 +586,7 @@ fun WorldActionSheet(
             OutlinedTextField(
                 value = editName,
                 onValueChange = { editName = it.take(63) },
-                label = { Text("Object Name") },
+                label = { Text(stringResource(R.string.world_world_action_object_name)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -598,7 +601,7 @@ fun WorldActionSheet(
                 OutlinedTextField(
                     value = editDesc,
                     onValueChange = { editDesc = it.take(127) },
-                    label = { Text("Description") },
+                    label = { Text(stringResource(R.string.world_build_studio_description)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -612,7 +615,7 @@ fun WorldActionSheet(
                         showEdit = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
-                ) { Text("Save Info") }
+                ) { Text(stringResource(R.string.world_world_action_save_info)) }
             }
         }
 
@@ -678,7 +681,7 @@ internal fun ObjectDetailsSummary(
         DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
         DetailRow("Traits", traits)
         Text(
-            text = "UUID: ${targetId?.toString() ?: "—"}",
+            text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -750,7 +753,7 @@ fun ObjectDetailsDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text("Close") }
+            ) { Text(stringResource(R.string.world_build_studio_close)) }
         },
         title = { Text(displayName) },
         text = {
@@ -780,7 +783,7 @@ fun ObjectDetailsDialog(
                                 feedback = "Standing up"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
-                        ) { Text("Stand") }
+                        ) { Text(stringResource(R.string.world_world_action_stand)) }
                     } else if (targetId != null) {
                         OutlinedButton(
                             onClick = {
@@ -797,7 +800,7 @@ fun ObjectDetailsDialog(
                             feedback = "3D Beacon set"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
-                    ) { Text("Beacon") }
+                    ) { Text(stringResource(R.string.world_world_action_beacon)) }
                 }
                 feedback?.let {
                     Text(

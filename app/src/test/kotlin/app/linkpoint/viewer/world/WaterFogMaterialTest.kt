@@ -110,14 +110,20 @@ class WaterFogMaterialTest {
             File("app/src/main/assets/materials"),
         ).firstOrNull { it.isDirectory }
         if (assetsMaterialsDir != null) {
-            for (name in listOf("prim_blend.mat", "particle.mat", "particle_add.mat")) {
-                val assetFile = File(assetsMaterialsDir, name)
-                assertTrue("$name missing under $assetsMaterialsDir", assetFile.isFile)
+            val canonicalMats = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+            assertTrue("Expected canonical .mat files under ${materialsDir()}", canonicalMats.isNotEmpty())
+            for (matFile in canonicalMats) {
+                val filamat = File(assetsMaterialsDir, "${matFile.nameWithoutExtension}.filamat")
                 assertTrue(
-                    "$name in assets/materials must match materials/$name",
-                    assetFile.readText() == mat(name),
+                    "Precompiled ${filamat.name} must exist and be non-empty under $assetsMaterialsDir",
+                    filamat.isFile && filamat.length() > 0L,
                 )
             }
+            val strayMats = assetsMaterialsDir.listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
+            assertTrue(
+                "assets/materials must not carry duplicate .mat copies: ${strayMats.map { it.name }}",
+                strayMats.isEmpty(),
+            )
         }
     }
 

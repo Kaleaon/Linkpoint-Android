@@ -10,8 +10,8 @@ material {
     blending : opaque,
     culling : none,
     depthWrite : false,
-    depthCulling : false,
-    vertexDomain : device,
+    depthCulling : true,
+    vertexDomain : world,
     variables : [
         direction
     ],
@@ -53,10 +53,11 @@ material {
 
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
-        material.direction = vec4(getPosition().xyz, 0.0);
-        // follow the camera, then pin to the far plane (z = w) so the dome only fills untouched pixels
-        vec4 clip = getClipFromWorldMatrix() * vec4(getWorldCameraPosition() + getPosition().xyz, 1.0);
-        material.worldPosition = clip.xyww;
+        vec3 p = getPosition().xyz;
+        material.direction = vec4(p, 0.0);
+        // Camera-centered world-space dome at 1060m (< CAMERA_FAR = 1100m, behind stars/aurora/clouds)
+        // so Filament applies its own reversed-Z / GLES / Vulkan / stereo projection cleanly.
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1060.0, 1.0);
     }
 }
 
