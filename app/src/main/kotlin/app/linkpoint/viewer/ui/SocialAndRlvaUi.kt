@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -404,13 +405,15 @@ fun LovenseControlSheet(
     val subtitleText = when {
         !config.enabled -> stringResource(R.string.settings_lovense_sheet_subtitle_off)
         status.panicStopped -> stringResource(R.string.settings_lovense_sheet_subtitle_paused)
-        status.activeSessions.isNotEmpty() -> stringResource(
-            R.string.settings_lovense_sheet_subtitle_active,
+        status.activeSessions.isNotEmpty() -> pluralStringResource(
+            R.plurals.settings_lovense_sheet_subtitle_active,
+            status.activeSessions.size,
             status.activeSessions.size,
             status.intensityCap,
         )
-        status.toys.isNotEmpty() -> stringResource(
-            R.string.settings_lovense_sheet_subtitle_toys,
+        status.toys.isNotEmpty() -> pluralStringResource(
+            R.plurals.settings_lovense_sheet_subtitle_toys,
+            status.toys.size,
             status.toys.size,
             status.intensityCap,
         )

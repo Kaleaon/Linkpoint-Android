@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -75,6 +76,7 @@ fun AreaSearchPanel(
     val knownNames by session.knownNames.collectAsState()
     val isSeated by session.isSeated.collectAsState()
     var resolvingCount by remember { mutableIntStateOf(0) }
+    var sitStandStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
 
     // Prefetch missing object names so rows resolve from placeholders to real names.
@@ -210,9 +212,18 @@ fun AreaSearchPanel(
         // Resolving object names status while region name replies arrive
         if (resolvingCount > 0) {
             Text(
-                text = stringResource(R.string.shell_area_search_resolving_names, resolvingCount),
+                text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
+        sitStandStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
                 modifier = Modifier.linkpointPoliteStatus(),
             )
         }
@@ -259,9 +270,15 @@ fun AreaSearchPanel(
                         },
                         isSeated = isSeated,
                         onSit = {
-                            item.fullId?.let { session.sitOn(it) }
+                            item.fullId?.let { id ->
+                                val ok = session.sitOn(id)
+                                sitStandStatus = if (ok) null else "Sit blocked by RLVa"
+                            }
                         },
-                        onStand = { session.standUp() },
+                        onStand = {
+                            val ok = session.standUp()
+                            sitStandStatus = if (ok) null else "Stand blocked by RLVa"
+                        },
                         onInspect = {
                             session.scene.get(item.localId)?.let { obj ->
                                 detailsHit = PickHit(
@@ -321,7 +338,7 @@ private fun AreaSearchResultRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
@@ -457,7 +474,9 @@ private fun AreaSearchResultRow(
             if (!item.isAvatar) {
                 IconButton(
                     onClick = onTouch,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("area_search_touch_${item.localId}"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.TouchApp,

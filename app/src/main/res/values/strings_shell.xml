@@ -1,7 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tab_chat">Chat</string>
     <string name="tab_people">People</string>
-    <string name="tab_radar">Radar</string>
     <string name="tab_map">Map</string>
     <string name="tab_world">World</string>
     <string name="tab_more">More</string>
@@ -13,8 +12,6 @@
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
-    <string name="more_groups_label">Groups</string>
-    <string name="more_groups_subtitle">Notices, roles &amp; tags</string>
     <string name="more_grid_search_label">Grid search</string>
     <string name="more_grid_search_short">Grid Search</string>
     <string name="more_grid_search_subtitle">Places, people &amp; events</string>
@@ -30,8 +27,6 @@
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
     <string name="more_sound_subtitle">Audio mix, parcel stream &amp; WebRTC</string>
-    <string name="more_contacts_label">Contacts</string>
-    <string name="more_contacts_subtitle">Saved resident notes &amp; links</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>
@@ -223,16 +218,8 @@
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
     <string name="shell_more_return_to_tab">Return to %1$s</string>
-    <string name="shell_area_search_resolving_names">Resolving %1$d object names…</string>
-    <string name="shell_inventory_copy_item_title">Copy \"%1$s\"</string>
-    <string name="shell_inventory_filter_destination_folders">Filter destination folders</string>
-    <string name="shell_inventory_filter_destination_folders_hint">Filter destination folders…</string>
-    <string name="shell_inventory_no_matching_destination_folders">No matching destination folders.</string>
-    <string name="shell_inventory_detach">Detach</string>
-    <string name="shell_inventory_rez_in_world">Rez in World</string>
-    <string name="shell_inventory_updates_wearable_layer">Updates %1$s wearable layer &amp; Current Outfit</string>
-    <string name="shell_inventory_add_layer">Add Layer</string>
-    <string name="shell_inventory_wear_on_top_of_existing">Wear on top of existing %1$s layers</string>
-    <string name="shell_inventory_copy_to_folder">Copy to Folder…</string>
-    <string name="shell_inventory_move_to_trash">Move to Trash</string>
+    <plurals name="shell_area_search_resolving_names">
+        <item quantity="one">Resolving %1$d object name…</item>
+        <item quantity="other">Resolving %1$d object names…</item>
+    </plurals>
 </resources>

@@ -8,10 +8,12 @@ import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
+import java.net.InetAddress
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,5 +103,99 @@ class AudioStreamAndLocalSoundTest {
         assertTrue("Audible object's sound must play", audibleSound in played)
         assertEquals(1, soundScene.activeSources.size)
         assertEquals(audibleSound, soundScene.activeSources[0].soundId)
+    }
+
+    @Test
+    fun streamUrlResolverRejectsPrivateLocalAndUserinfoTargets() {
+        // Required acceptance criteria checks
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://127.0.0.1:8080/admin"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::ffff:10.0.0.1]/stream.mp3"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://localhost:9000/listen.pls"))
+        assertTrue(StreamUrlResolver.isPlayableHttpUrl("https://icecast.example.org/radio.ogg"))
+
+        // Additional loopback, link-local, RFC 1918, CGNAT, unique-local, multicast, 0.0.0.0/8, .local, userinfo
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://127.0.0.1:8000/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://localhost/live"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://localhost./live"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://sub.localhost/live"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://printer.local/stream.mp3"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://printer.local./stream.mp3"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::1]:8000/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::]/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::ffff:127.0.0.1]/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::ffff:192.168.1.1]/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::ffff:7f00:1]/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://169.254.169.254/latest/meta-data/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://10.0.0.1/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://172.16.0.1/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://192.168.1.1/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://100.64.0.1/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://100.127.255.254/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://0.0.0.0:8000/"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://0.1.2.3/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://224.0.0.1/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://255.255.255.255/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[fc00::1]/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[fd12:3456:789a::1]/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[fe80::1]/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[ff02::1]/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://user:pass@icecast.example.org/radio.ogg"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://@icecast.example.org/radio.ogg"))
+        // Obfuscated IPv4 encodings (decimal, hex, octal, shortened)
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://2130706433/admin"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://0x7f000001/admin"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://0177.0.0.1/admin"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://127.1/admin"))
+
+        // Public IPv4 & IPv6 literals remain allowed
+        assertTrue(StreamUrlResolver.isPlayableHttpUrl("http://93.184.216.34:8000/stream"))
+        assertTrue(StreamUrlResolver.isPlayableHttpUrl("https://[2606:4700:4700::1111]/stream.ogg"))
+        assertTrue(StreamUrlResolver.isPublicAddress(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))))
+        assertFalse(StreamUrlResolver.isPublicAddress(InetAddress.getByAddress(byteArrayOf(100, 64, 0, 1))))
+    }
+
+    @Test
+    fun playlistParsersDropPrivateAndLocalEntries() {
+        val pls = """
+            [playlist]
+            NumberOfEntries=4
+            File1=http://127.0.0.1:8000/internal
+            File2=http://192.168.1.1/lan.mp3
+            File3=http://speaker.local/stream
+            File4=https://icecast.example.org/radio.ogg
+            Title1=Mixed Playlist
+        """.trimIndent()
+        val parsedPls = StreamUrlResolver.parsePlaylistBody(pls, "https://icecast.example.org/listen.pls")
+        assertNotNull(parsedPls)
+        assertEquals("https://icecast.example.org/radio.ogg", parsedPls!!.streamUrl)
+        assertTrue(parsedPls.fallbackUrls.isEmpty())
+
+        val privateOnlyM3u = """
+            #EXTM3U
+            http://127.0.0.1:8080/secret
+            http://[::1]:8080/secret
+            http://localhost/secret
+        """.trimIndent()
+        assertNull(StreamUrlResolver.parsePlaylistBody(privateOnlyM3u, "https://icecast.example.org/listen.m3u"))
+
+        val privateHls = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:6
+            segment0.ts
+        """.trimIndent()
+        assertNull(StreamUrlResolver.parsePlaylistBody(privateHls, "http://127.0.0.1:8000/live.m3u8"))
+
+        val xspf = """
+            <playlist>
+              <trackList>
+                <track><location>http://169.254.169.254/latest/meta-data/</location></track>
+                <track><location>https://cdn.example.org/live.mp3</location></track>
+              </trackList>
+            </playlist>
+        """.trimIndent()
+        val parsedXspf = StreamUrlResolver.parsePlaylistBody(xspf, "https://cdn.example.org/listen.xspf")
+        assertNotNull(parsedXspf)
+        assertEquals("https://cdn.example.org/live.mp3", parsedXspf!!.streamUrl)
     }
 }

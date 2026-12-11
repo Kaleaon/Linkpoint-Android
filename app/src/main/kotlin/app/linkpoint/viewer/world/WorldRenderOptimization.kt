@@ -2,7 +2,11 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
 import org.json.JSONArray
 import org.json.JSONObject
@@ -511,12 +515,54 @@ object WorldRenderOptimization {
         if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
 
     /**
+     * Filament material shader path selected for a single non-avatar face from [ResolvedFaceAlpha],
+     * shared identically by [WorldRenderer] and [faceRequiresCpuSkinning] so GPU skinning
+     * eligibility and material-instance dispatch can never diverge.
+     */
+    enum class FilamentFaceShader {
+        HIDDEN,
+        OPAQUE_LIT,
+        MASKED_LIT,
+        UNLIT_OPAQUE,
+        UNLIT_BLEND,
+    }
+
+    /**
+     * Map [resolvedAlpha] plus [fullbright], [glow], and [hud] to the exact Filament shader path.
+     *
+     * - HUD faces always use the unlit HUD path (`prim` or `prim_blend`).
+     * - `HIDDEN` faces use masked discard (`prim_lit_skinned_mask` / `prim_lit_mask`).
+     * - `OPAQUE` faces use `prim_lit` / `prim_lit_skinned` unless `fullbright` forces unlit opaque.
+     * - `MASK` faces use `prim_lit_mask` / `prim_lit_skinned_mask` unless `fullbright` or `glow > 0f`
+     *   routes them to the unlit blend shader (matching `LitMaterial.litVariant` / `canRenderAsMask`).
+     * - `BLEND` faces route to `prim_unlit_skinned` (GPU-skinned) or `prim_blend` (CPU-skinned).
+     */
+    fun selectFilamentFaceShader(
+        resolvedAlpha: ResolvedFaceAlpha,
+        fullbright: Boolean,
+        glow: Float = 0f,
+        hud: Boolean = false,
+    ): FilamentFaceShader {
+        if (hud) {
+            return if (resolvedAlpha.isBlended) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.UNLIT_OPAQUE
+        }
+        return when (resolvedAlpha.kind) {
+            ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
+            ResolvedAlphaKind.OPAQUE ->
+                if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+            ResolvedAlphaKind.MASK ->
+                if (fullbright || glow > 0f) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
+            ResolvedAlphaKind.BLEND -> FilamentFaceShader.UNLIT_BLEND
+        }
+    }
+
+    /**
      * Whether a single rigged mesh face requires CPU skinning.
      *
-     * With `prim_lit_skinned`, `prim_lit_skinned_mask`, and `prim_unlit_skinned` available,
-     * opaque, hidden, Bakes on Mesh, alpha-cutout, alpha-blended, PBR MASK/BLEND, and fullbright
-     * faces all stay on GPU skinning. A face only falls back to CPU skinning when the specific
-     * skinned shader variant it needs failed to compile or is unavailable.
+     * Uses the shared [AlphaResolver] and [selectFilamentFaceShader] policy so GPU skinning
+     * eligibility agrees with [WorldRenderer] for every combination of `isBom`, glTF PBR
+     * [AlphaMode], and legacy [LegacyAlphaMode]. A face only falls back to CPU skinning when
+     * the specific skinned shader variant it needs failed to compile or is unavailable.
      */
     fun faceRequiresCpuSkinning(
         fullbright: Boolean,
@@ -529,38 +575,33 @@ object WorldRenderOptimization {
         glow: Float = 0f,
         hasMaskedSkinnedShader: Boolean = true,
         hasUnlitSkinnedShader: Boolean = true,
+        legacyAlphaMode: LegacyAlphaMode? = null,
+        legacyAlphaCutoff: Float = 0f,
+        pbrAlphaCutoff: Float = 0.5f,
     ): Boolean {
-        val hidden = shouldHideTransparentFace(
+        val resolvedAlpha = AlphaResolver.resolve(
             hud = false,
             isInvisibleTexture = isInvisible,
-            alpha = alpha,
+            faceAlpha = alpha,
             isBom = isBom,
-            pbrAlphaMode = alphaMode,
+            textureHasAlpha = textureHasAlpha,
             textureFullyTransparent = textureFullyTransparent,
+            pbrAlphaMode = alphaMode,
+            pbrAlphaCutoff = pbrAlphaCutoff,
+            legacyAlphaMode = legacyAlphaMode,
+            legacyAlphaCutoff = legacyAlphaCutoff,
         )
-        if (hidden) return !hasMaskedSkinnedShader
-        if (isBom) {
-            val pbrOpaque = alphaMode == AlphaMode.OPAQUE
-            if (!pbrOpaque && alpha < 0.99f) return !hasUnlitSkinnedShader
-            if (textureHasAlpha && !textureFullyTransparent) return !hasMaskedSkinnedShader
-            return false
-        }
-        if (fullbright) return !hasUnlitSkinnedShader
-        return when (alphaMode ?: AlphaMode.OPAQUE) {
-            AlphaMode.MASK -> if (glow > 0f) !hasUnlitSkinnedShader else !hasMaskedSkinnedShader
-            AlphaMode.BLEND -> !hasUnlitSkinnedShader
-            AlphaMode.OPAQUE -> if (alpha < 0.99f || textureHasAlpha) !hasUnlitSkinnedShader else false
+        return when (selectFilamentFaceShader(resolvedAlpha, fullbright = fullbright, glow = glow, hud = false)) {
+            FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
+            FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
+            FilamentFaceShader.OPAQUE_LIT -> false
         }
     }
 
     /**
      * Whether a non-HUD prim or attachment face should be completely hidden (discarded via
-     * masked `INVISIBLE_APPEARANCE`) rather than drawn opaque or alpha-blended:
-     * - Built-in invisible textures (`IMG_INVISIBLE` or `TEXTURE_TRANSPARENT`) always hide.
-     * - `alpha <= 0.01f` hides unless an explicit glTF PBR material forces `AlphaMode.OPAQUE`.
-     * - A decoded fully-transparent texture (`textureFullyTransparent == true`) hides on non-BoM
-     *   faces unless PBR forces `AlphaMode.OPAQUE` (preserving the BoM rule where classic alpha
-     *   wearables clear alpha while RGB still carries baked skin).
+     * masked `INVISIBLE_APPEARANCE`) rather than drawn opaque or alpha-blended. Delegates to
+     * [AlphaResolver.shouldHideTransparentFace].
      */
     fun shouldHideTransparentFace(
         hud: Boolean,
@@ -569,14 +610,16 @@ object WorldRenderOptimization {
         isBom: Boolean,
         pbrAlphaMode: AlphaMode?,
         textureFullyTransparent: Boolean = false,
-    ): Boolean {
-        if (hud) return false
-        if (isInvisibleTexture) return true
-        val pbrOpaque = pbrAlphaMode == AlphaMode.OPAQUE
-        if (pbrOpaque) return false
-        if (alpha <= 0.01f) return true
-        return !isBom && textureFullyTransparent
-    }
+        legacyAlphaMode: LegacyAlphaMode? = null,
+    ): Boolean = AlphaResolver.shouldHideTransparentFace(
+        hud = hud,
+        isInvisibleTexture = isInvisibleTexture,
+        faceAlpha = alpha,
+        isBom = isBom,
+        pbrAlphaMode = pbrAlphaMode,
+        textureFullyTransparent = textureFullyTransparent,
+        legacyAlphaMode = legacyAlphaMode,
+    )
 
     /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
     fun canUseOpaqueGpuSkinning(

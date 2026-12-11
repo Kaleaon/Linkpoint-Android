@@ -235,7 +235,7 @@ internal fun AppearanceStudioLauncherCard(
         ) {
             Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.settings_appearance_open_theme_layout_studio))
+            Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
     }
 }
