@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -182,12 +183,11 @@ fun BuildStudioSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val summaryText = when {
-                        effectiveSelectedIds.size >= 2 && rootLocalId != null ->
-                            stringResource(R.string.world_build_studio_selection_summary, effectiveSelectedIds.size, rootLocalId)
-                        rootLocalId != null ->
-                            stringResource(R.string.world_build_studio_single_selection_summary, rootLocalId)
-                        else -> stringResource(R.string.world_build_studio_multi_select)
+                    val summaryText = if (rootLocalId != null) {
+                        val count = effectiveSelectedIds.size.coerceAtLeast(1)
+                        pluralStringResource(R.plurals.world_build_studio_selection_summary, count, count, rootLocalId)
+                    } else {
+                        stringResource(R.string.world_build_studio_multi_select)
                     }
                     Text(
                         text = summaryText,
