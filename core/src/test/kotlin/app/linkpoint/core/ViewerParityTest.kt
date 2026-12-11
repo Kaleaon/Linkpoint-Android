@@ -622,7 +622,7 @@ class ViewerParityTest {
                 assertTrue(session.rlvaVisionSphere.value.active)
 
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(objectLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canSendChat(0)) true else null }
+                waitUntil { if (session.rlva.canSendChat(0) && session.rlvaRestrictions.value.isEmpty() && !session.rlvaVisionSphere.value.active) true else null }
                 assertTrue("KillObject must update exposed rlvaRestrictions", session.rlvaRestrictions.value.isEmpty())
                 assertFalse("KillObject must clear vision sphere state", session.rlvaVisionSphere.value.active)
 
@@ -654,7 +654,7 @@ class ViewerParityTest {
 
                 // KillObject still cleans up in TRUSTED_OWNERS mode.
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(trustedObjLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canFly()) true else null }
+                waitUntil { if (session.rlva.canFly() && session.rlvaRestrictions.value.isEmpty()) true else null }
                 assertTrue(session.rlvaRestrictions.value.isEmpty())
 
                 // 4. ALLOW_ALL accepts foreign-owned commands, and KillObject still cleans up.
@@ -675,7 +675,7 @@ class ViewerParityTest {
                 waitUntil { chatRepliesOnChannel(sim, 2226).firstOrNull() }
 
                 sim.inject(Outgoing(Msg.KillObject, ObjectPackets.kill(listOf(anyObjLocalId)), reliable = true))
-                waitUntil { if (session.rlva.canSit()) true else null }
+                waitUntil { if (session.rlva.canSit() && session.rlvaRestrictions.value.isEmpty()) true else null }
                 assertTrue(session.rlvaRestrictions.value.isEmpty())
 
                 session.logout()
@@ -756,7 +756,7 @@ class ViewerParityTest {
                     // Issue one restriction from the rezzed world object and one from the worn attachment.
                     west.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Rezzed Cage", rezzedFullId, west.agent, "@sendchat=n"), reliable = true))
                     west.inject(Outgoing(Msg.ChatFromSimulator, rlvaChatPacket("Worn Collar", wornCollarFullId, west.agent, "@fly=n"), reliable = true))
-                    waitUntil { if (!session.rlva.canSendChat(0) && !session.rlva.canFly()) true else null }
+                    waitUntil { if (!session.rlva.canSendChat(0) && !session.rlva.canFly() && session.rlvaRestrictions.value.size == 2) true else null }
                     assertEquals(2, session.rlvaRestrictions.value.size)
 
                     // Cross into East region -> enterSimulator clears non-attached objects while keeping worn attachments.
