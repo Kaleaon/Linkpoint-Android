@@ -127,6 +127,7 @@ android {
         checkReleaseBuilds = true
         informational += "LintBaseline"
         error += "LintBaselineFixed"
+        disable += "ObsoleteLintCustomCheck"
         baseline = file("lint-baseline.xml")
     }
 }
