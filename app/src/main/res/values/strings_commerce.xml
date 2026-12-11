@@ -61,4 +61,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_description">Description</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
+    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS HULL</string>
+    <string name="commerce_upload_animation_priority_range">Animation Priority (0–6)</string>
+    <string name="commerce_upload_server_fee_quote">SERVER FEE QUOTE</string>
+    <string name="commerce_upload_land_impact_breakdown">Land Impact: %1$s  ·  Download %2$s · Physics %3$s · Server %4$s</string>
+    <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
+    <string name="commerce_upload_refresh_balance">Refresh Balance</string>
+    <string name="commerce_upload_balance_pill">Balance: %1$s</string>
 </resources>

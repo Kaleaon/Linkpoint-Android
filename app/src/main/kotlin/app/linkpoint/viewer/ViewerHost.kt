@@ -2825,6 +2825,24 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Record an accepted inventory offer in the shopping-tools banner.
+     * Delivery into inventory is not confirmed by the accept itself, so the
+     * summary says exactly that instead of claiming the item arrived.
+     */
+    fun recordInventoryDelivery(itemName: String, source: String, itemCount: Int, confirmed: Boolean) {
+        val name = itemName.ifBlank { "Inventory item" }
+        val from = source.ifBlank { "unknown sender" }
+        unpackProgress.value = UnpackProgressState.Done(
+            name,
+            if (confirmed) {
+                "Delivered from $from ($itemCount item(s))."
+            } else {
+                "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
+            },
+        )
+    }
+
     fun deleteUnpackedBox(boxLocalId: Long) {
         scope.launch {
             runCatching { session.deleteObject(boxLocalId) }
