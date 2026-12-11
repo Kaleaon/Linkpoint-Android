@@ -74,6 +74,7 @@ class BuildManifestIntegrityTest {
         val root = repoRoot()
         val catalog = File(root, "gradle/libs.versions.toml").readLines()
         val defined = mutableSetOf<String>()
+        val definedVersions = mutableSetOf<String>()
         var section = ""
         for (raw in catalog) {
             val line = raw.trim()
@@ -84,19 +85,19 @@ class BuildManifestIntegrityTest {
             }
             if (line.isEmpty() || line.startsWith("#") || "=" !in line) continue
             val key = line.substringBefore("=").trim()
-            val alias = when (section) {
-                "libraries" -> key.replace("-", ".")
-                "plugins" -> "plugins." + key.replace("-", ".")
+            when (section) {
+                "versions" -> assertTrue("duplicate catalog key $section.$key", definedVersions.add("versions." + key.replace("-", ".") + ".get"))
+                "libraries" -> assertTrue("duplicate catalog key $section.$key", defined.add(key.replace("-", ".")))
+                "plugins" -> assertTrue("duplicate catalog key $section.$key", defined.add("plugins." + key.replace("-", ".")))
                 else -> continue
             }
-            assertTrue("duplicate catalog key $section.$key", defined.add(alias))
         }
         val referenced = gradleScripts(root)
             .flatMap { Regex("""libs\.([a-zA-Z0-9_.]+)""").findAll(it.readText()).map { m -> m.groupValues[1] } }
             .toSet()
         assertEquals(
             "libs.* references with no catalog definition",
-            emptySet<String>(), referenced - defined,
+            emptySet<String>(), referenced - defined - definedVersions,
         )
         // Pinned: the one defined-but-unused alias at cycle 450. Using it or
         // removing it must update this list deliberately, not drift silently.
@@ -211,7 +212,8 @@ class BuildManifestIntegrityTest {
         )
         assertTrue(
             "publish.yml release tag formula changed",
-            publish.contains("tag_name: v2.0.0.\${{ github.run_number }}"),
+            publish.contains("tag_name: v2.0.0.\${{ github.run_number }}") ||
+                publish.contains("RELEASE_TAG: v2.0.0.\${{ github.run_number }}"),
         )
         assertTrue(
             "publish.yml must not push README commits directly to main",

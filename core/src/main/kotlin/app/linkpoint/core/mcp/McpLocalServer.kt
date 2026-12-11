@@ -111,9 +111,9 @@ class McpLocalServer(
 
     override fun close() {
         running = false
-        runCatching { serverSocket?.close() }
+        runCatching { serverSocket?.close() }.getOrNull()
         serverSocket = null
-        runCatching { workerPool?.shutdownNow() }
+        runCatching { workerPool?.shutdownNow() }.getOrNull()
         workerPool = null
         acceptThread = null
     }
