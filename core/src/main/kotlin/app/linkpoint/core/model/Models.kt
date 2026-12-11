@@ -454,7 +454,36 @@ data class InventoryState(
     }
 }
 
-data class GroupInfo(val id: UUID, val name: String, val acceptNotices: Boolean)
+/** Official Second Life group power bitmasks (`roles_constants.h`). */
+object GroupPowers {
+    const val NONE: Long = 0L
+    const val MEMBER_INVITE: Long = 1L shl 1
+    const val MEMBER_EJECT: Long = 1L shl 2
+    const val MEMBER_OPTIONS: Long = 1L shl 3
+    const val ROLE_CREATE: Long = 1L shl 4
+    const val ROLE_DELETE: Long = 1L shl 5
+    const val ROLE_PROPERTIES: Long = 1L shl 6
+    const val ROLE_ASSIGN_MEMBER_LIMITED: Long = 1L shl 7
+    const val ROLE_ASSIGN_MEMBER: Long = 1L shl 8
+    const val ROLE_REMOVE_MEMBER: Long = 1L shl 9
+    const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
+    const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
+    const val NOTICES_SEND: Long = 1L shl 42
+    const val NOTICES_RECEIVE: Long = 1L shl 43
+    const val ALL_POWERS: Long = -1L
+
+    fun hasPower(mask: Long, power: Long): Boolean = power != 0L && (mask and power) == power
+}
+
+data class GroupInfo(
+    val id: UUID,
+    val name: String,
+    val acceptNotices: Boolean,
+    val groupPowers: Long = 0L,
+    val listInProfile: Boolean = true,
+) {
+    fun hasPower(power: Long): Boolean = GroupPowers.hasPower(groupPowers, power)
+}
 
 data class ParcelInfo(
     val localId: Int, val name: String, val description: String, val areaSqm: Int, val ownerId: UUID?,
@@ -1431,6 +1460,45 @@ data class GroupProfile(
     val openEnrollment: Boolean,
     val memberCount: Int,
     val roleCount: Int,
+    val showInList: Boolean = true,
+    val powersMask: Long = 0L,
+    val ownerRole: UUID = UUID(0L, 0L),
+)
+
+/** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
+data class GroupTitle(
+    val roleId: UUID,
+    val title: String,
+    val selected: Boolean,
+)
+
+/** Role metadata returned by `GroupRoleDataReply` (Low 372). */
+data class GroupRoleData(
+    val roleId: UUID,
+    val name: String,
+    val title: String,
+    val description: String,
+    val powers: Long,
+    val memberCount: Int,
+)
+
+/** Member entry returned by `GroupMembersReply` (Low 367). */
+data class GroupMember(
+    val agentId: UUID,
+    val contribution: Int,
+    val onlineStatus: String,
+    val agentPowers: Long,
+    val title: String,
+    val isOwner: Boolean,
+)
+
+/** Incremental roster assembly state for a group (`GroupMembersRequest` -> `GroupMembersReply`). */
+data class GroupMembersState(
+    val groupId: UUID,
+    val totalCount: Int = 0,
+    val members: List<GroupMember> = emptyList(),
+    val loading: Boolean = false,
+    val complete: Boolean = false,
 )
 
 /** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */
