@@ -4,11 +4,13 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PersistableBundle
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -745,13 +747,15 @@ class AutoBugReporter(
             report = clean,
             maxBytes = maxPayloadBytes,
         ).toByteArray(Charsets.UTF_8)
-        val headers = mapOf(
-            "Content-Type" to "application/json; charset=utf-8",
-            "Authorization" to "Bearer $appKey",
-            "User-Agent" to "Linkpoint-Android/${BuildConfig.VERSION_NAME}",
-            "X-Linkpoint-Fingerprint" to clean.fingerprint,
-            "X-Linkpoint-Severity" to clean.severity.name,
-        )
+        val headers = buildMap {
+            put("Content-Type", "application/json; charset=utf-8")
+            if (isDefaultEndpoint(endpoint) && appKey.isNotBlank()) {
+                put("Authorization", "Bearer $appKey")
+            }
+            put("User-Agent", "Linkpoint-Android/${BuildConfig.VERSION_NAME}")
+            put("X-Linkpoint-Fingerprint", clean.fingerprint)
+            put("X-Linkpoint-Severity", clean.severity.name)
+        }
         var lastError: String? = null
         var retried413 = false
         var attempt = 0
@@ -1129,9 +1133,23 @@ class AutoBugReporter(
     }
 
     private fun copyTextToClipboard(ctx: Context, label: String, text: String) {
-        runCatching {
+        try {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+            val clip = ClipData.newPlainText(label, BugReportSanitizer.sanitize(text)).apply {
+                description.extras = PersistableBundle().apply {
+                    putBoolean(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            ClipDescription.EXTRA_IS_SENSITIVE
+                        } else {
+                            "android.content.extra.IS_SENSITIVE"
+                        },
+                        true,
+                    )
+                }
+            }
+            cm.setPrimaryClip(clip)
+        } catch (_: Throwable) {
+            // Clipboard access may fail on headless/restricted contexts.
         }
     }
 
@@ -1524,6 +1542,45 @@ class AutoBugReporter(
                 "http" -> host == "127.0.0.1" || host == "localhost"
                 else -> false
             }
+        }
+
+        private data class NormalizedEndpoint(
+            val scheme: String,
+            val host: String,
+            val port: Int,
+            val path: String,
+            val query: String?,
+        )
+
+        private fun normalizeEndpointUri(raw: String): NormalizedEndpoint? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+            val uri = runCatching { URI(trimmed).normalize() }.getOrNull() ?: return null
+            if (uri.userInfo != null) return null
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+            val port = when {
+                uri.port != -1 -> uri.port
+                scheme == "https" -> 443
+                scheme == "http" -> 80
+                else -> return null
+            }
+            val path = (uri.rawPath ?: "").ifEmpty { "/" }.let {
+                if (it.length > 1) it.trimEnd('/') else it
+            }
+            return NormalizedEndpoint(
+                scheme = scheme,
+                host = host,
+                port = port,
+                path = path,
+                query = uri.rawQuery,
+            )
+        }
+
+        internal fun isDefaultEndpoint(raw: String): Boolean {
+            val target = normalizeEndpointUri(raw) ?: return false
+            val defaultTarget = normalizeEndpointUri(DEFAULT_ENDPOINT) ?: return false
+            return target == defaultTarget
         }
 
         private fun isLoopbackEndpoint(raw: String): Boolean {

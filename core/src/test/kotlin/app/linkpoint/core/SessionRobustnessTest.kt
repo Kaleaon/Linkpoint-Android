@@ -224,6 +224,112 @@ class SessionRobustnessTest {
         }
     }
 
+    @Test fun inventoryFetchAcceptsStringUuidsAlternateKeysAndSkipsNilIds() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+            val stringChildId = UUID.fromString("00000000-0000-4000-8000-0000000000ab")
+            val altItemId = UUID.fromString("10000000-0000-4000-8000-000000000002")
+            val assetUuid = UUID.fromString("20000000-0000-4000-8000-000000000002")
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
+                    )
+                    url.endsWith("/inv") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        // String-encoded category_id fallback for outer folder
+                                        "category_id" to rootId.toString(),
+                                        "categories" to listOf(
+                                            mapOf(
+                                                "folder_id" to stringChildId.toString(),
+                                                "parent_id" to rootId.toString(),
+                                                "name" to "String Key Folder",
+                                            ),
+                                            mapOf(
+                                                "category_id" to Llsd.NIL_UUID,
+                                                "parent_id" to rootId,
+                                                "name" to "Nil ID Folder",
+                                            ),
+                                        ),
+                                        "items" to listOf(
+                                            mapOf(
+                                                "id" to altItemId.toString(),
+                                                "parent_id" to rootId.toString(),
+                                                "name" to "Alt Key Item",
+                                                "type" to "notecard",
+                                                "inv_type" to "notecard",
+                                                "linked_id" to Llsd.NIL_UUID,
+                                                "asset_id" to assetUuid.toString(),
+                                            ),
+                                            mapOf(
+                                                "item_id" to Llsd.NIL_UUID,
+                                                "parent_id" to rootId,
+                                                "name" to "Nil ID Item",
+                                                "type" to "notecard",
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(),
+                    )
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), sc)
+            val s = ViewerSession(http, sc, errorRecoveryManager = recovery)
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            eventually { s.capabilities.value["FetchInventoryDescendents2"] }
+            s.fetchInventoryFolder(rootId)
+            val items = s.inventory.value.items[rootId].orEmpty()
+            assertEquals(listOf("Alt Key Item"), items.map { it.name })
+            assertEquals(altItemId, items.single().id)
+            assertEquals(assetUuid, items.single().assetId)
+            assertEquals("String Key Folder", s.inventory.value.folders[stringChildId]?.name)
+            assertTrue(Llsd.NIL_UUID !in s.inventory.value.folders)
+            assertTrue(recovery.telemetryLogs.value.any { it.code == "INVENTORY_RECORD_SKIPPED" })
+            s.logout(); sc.cancel()
+        }
+    }
+
+    @Test fun inventoryFetchWrapsMalformedXmlAsIoException() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
+                    )
+                    url.endsWith("/inv") -> HttpResponse(200, "<html><body>Bad Gateway</body></html>".toByteArray())
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val s = ViewerSession(http, sc)
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            eventually { s.capabilities.value["FetchInventoryDescendents2"] }
+            var caught: Throwable? = null
+            try {
+                s.fetchInventoryFolder(rootId)
+            } catch (t: Throwable) {
+                caught = t
+            }
+            assertTrue("Expected IOException, got $caught", caught is java.io.IOException)
+            assertTrue(
+                "Expected invalid response message, got ${caught?.message}",
+                caught?.message?.contains("invalid response") == true,
+            )
+            s.logout(); sc.cancel()
+        }
+    }
+
     @Test fun aGoneEventQueueIsReported() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
