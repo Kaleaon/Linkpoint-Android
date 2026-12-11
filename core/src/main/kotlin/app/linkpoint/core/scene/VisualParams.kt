@@ -21,6 +21,8 @@ data class AvatarShapeMorph(
     val jointOffsets: Map<String, Vec3> = emptyMap(),
     /** Extra vertical hover offset from the Hover visual param (meters). */
     val extraHoverZ: Float = 0f,
+    /** Overall height scale multiplier from the Height visual param (default 1.0). */
+    val heightScale: Float = 1f,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -308,9 +310,20 @@ object VisualParams {
             }
         }
 
+        val heightSigned = if (IDX_HEIGHT in visualParams.indices) {
+            ((visualParams[IDX_HEIGHT].toInt() and 0xFF) / 255f - 0.5f) * 2f
+        } else {
+            0f
+        }
+        val heightScale = if (abs(heightSigned) < 0.005f) {
+            1f
+        } else {
+            (1f + heightSigned * 0.25f).coerceIn(0.75f, 1.25f)
+        }
+
         val extraHoverZ = if (IDX_HOVER in visualParams.indices) {
             val u = (visualParams[IDX_HOVER].toInt() and 0xFF) / 255f
-            (u - 0.5f) * 0.5f
+            ((u - 0.5f) * 4.0f).coerceIn(-2.0f, 2.0f)
         } else {
             0f
         }
@@ -319,6 +332,7 @@ object VisualParams {
             jointScales = scales,
             jointOffsets = offsets,
             extraHoverZ = extraHoverZ,
+            heightScale = heightScale,
         )
     }
 

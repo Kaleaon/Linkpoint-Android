@@ -309,6 +309,41 @@ class ViewerParityTest {
     }
 
     @Test
+    fun visualParamsHoverDecodingHeightScaleAndShortArrayFallback() {
+        val neutral = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
+        val neutralMorph = VisualParams.decode(neutral)
+        assertEquals(1.0f, neutralMorph.heightScale, 1e-5f)
+
+        val tall = neutral.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
+        val short = neutral.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 0.toByte() }
+        assertEquals(1.25f, VisualParams.decode(tall).heightScale, 1e-4f)
+        assertEquals(0.75f, VisualParams.decode(short).heightScale, 1e-4f)
+
+        val hoverMin = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 0.toByte() }
+        val hoverMax = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 255.toByte() }
+        val hoverPlusHalf = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 159.toByte() }
+        val hoverMinusHalf = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 96.toByte() }
+        assertEquals(-2.0f, VisualParams.decode(hoverMin).extraHoverZ, 1e-4f)
+        assertEquals(2.0f, VisualParams.decode(hoverMax).extraHoverZ, 1e-4f)
+        assertEquals(0.5f, VisualParams.decode(hoverPlusHalf).extraHoverZ, 0.01f)
+        assertEquals(-0.5f, VisualParams.decode(hoverMinusHalf).extraHoverZ, 0.01f)
+
+        // Short legacy 218-byte payload must decode safely with neutral hover and preserve leading bytes on writeSlider.
+        val legacy218 = ByteArray(218) { 128.toByte() }.apply {
+            this[VisualParams.IDX_HEIGHT] = 200.toByte()
+        }
+        val legacyMorph = VisualParams.decode(legacy218)
+        assertEquals(0f, legacyMorph.extraHoverZ, 1e-6f)
+        assertTrue(legacyMorph.heightScale > 1.0f)
+
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HOVER }
+        assertEquals(hoverSpec.defaultNormalized, VisualParams.readSlider(legacy218, hoverSpec), 1e-6f)
+        val extended = VisualParams.writeSlider(legacy218, hoverSpec, 0.625f)
+        assertEquals(VisualParams.STANDARD_PARAM_COUNT, extended.size)
+        assertEquals(200, extended[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+    }
+
+    @Test
     fun worldPickerHitsClosestOrientedBox() {
         val scene = SceneStore()
         val nearObj = SimObject(

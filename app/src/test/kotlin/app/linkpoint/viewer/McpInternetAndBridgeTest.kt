@@ -114,4 +114,55 @@ class McpInternetAndBridgeTest {
         assertTrue("linkpoint://app/diagnostics" in resourceUris)
         assertTrue("linkpoint://app/render-stats" in resourceUris)
     }
+
+    @Test
+    fun `McpBridgeService binds REMOTE_PUBLIC to 127_0_0_1 and LAN strictly to Wi-Fi IPv4`() {
+        val remoteBind = McpBridgeService.resolveBindAndAdvertisedHost(McpAccessScope.REMOTE_PUBLIC) {
+            "192.168.1.42"
+        }
+        assertEquals("127.0.0.1" to "127.0.0.1", remoteBind)
+
+        val loopbackBind = McpBridgeService.resolveBindAndAdvertisedHost(McpAccessScope.LOOPBACK) {
+            "192.168.1.42"
+        }
+        assertEquals("127.0.0.1" to "127.0.0.1", loopbackBind)
+
+        val relayBind = McpBridgeService.resolveBindAndAdvertisedHost(McpAccessScope.INTERNET_RELAY) {
+            "192.168.1.42"
+        }
+        assertEquals("127.0.0.1" to "127.0.0.1", relayBind)
+
+        val lanBind = McpBridgeService.resolveBindAndAdvertisedHost(McpAccessScope.LAN) {
+            "192.168.1.42"
+        }
+        assertEquals("192.168.1.42" to "192.168.1.42", lanBind)
+
+        // Fails closed when no Wi-Fi IPv4 is available
+        var failedClosed = false
+        try {
+            McpBridgeService.resolveBindAndAdvertisedHost(McpAccessScope.LAN) { null }
+        } catch (_: IllegalStateException) {
+            failedClosed = true
+        }
+        assertTrue("LAN mode must fail closed when no Wi-Fi IPv4 is available", failedClosed)
+
+        // Wi-Fi interface selection ignores cellular, VPN, loopback, and public IPs
+        val ignoredNonWifi = McpBridgeService.selectWifiIpv4Address(
+            listOf(
+                "rmnet0" to "10.24.0.8",
+                "tun0" to "10.8.0.2",
+                "lo" to "127.0.0.1",
+                "wlan0" to "8.8.8.8",
+            ),
+        )
+        assertEquals(null, ignoredNonWifi)
+
+        val pickedWifi = McpBridgeService.selectWifiIpv4Address(
+            listOf(
+                "rmnet0" to "10.24.0.8",
+                "wlan0" to "192.168.4.15",
+            ),
+        )
+        assertEquals("192.168.4.15", pickedWifi)
+    }
 }
