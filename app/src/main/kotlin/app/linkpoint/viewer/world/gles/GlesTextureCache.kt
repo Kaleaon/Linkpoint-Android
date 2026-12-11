@@ -70,9 +70,7 @@ internal class GlesTextureCache(
     var transparentTextureId: Int = 0
         private set
 
-    val textureCount: Int get() = textures.size
     val textureBytesUsed: Long get() = bytesUsed
-    val mediaTextureCount: Int get() = mediaTextures.size
     val mediaTextureBytesUsed: Long get() = mediaBytesUsed
     val previewMipCount: Int get() = textures.values.count { it.isPreviewMip }
     var upgradedOnGpuCount: Int = 0
