@@ -50,7 +50,7 @@ class VoiceControllerBehaviorTest {
         @Volatile var micEnabled: Boolean? = null
         var closed = false
         override fun createDataChannel(label: String): VoiceDataChannel = channel
-        override fun addMicrophoneTrack() = Unit
+        override fun addMicrophoneTrack(): Boolean = true
         override suspend fun createOffer(): String = OFFER_SDP
         override suspend fun setLocalDescription(sdp: String) = Unit
         override fun updateIceServers(iceServers: List<IceServerConfig>) = Unit

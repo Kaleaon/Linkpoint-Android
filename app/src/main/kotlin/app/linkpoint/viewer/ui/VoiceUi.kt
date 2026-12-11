@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,11 +45,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,6 +84,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -111,15 +108,19 @@ fun VoiceCockpitPill(
     val voiceState by voice.state.collectAsState()
     val participants by voice.participants.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
+    val listenOnly by voice.listenOnly.collectAsState()
+    val moderatorMuted by voice.moderatorMuted.collectAsState()
     val pttEnabled by voice.pttEnabled.collectAsState()
     val pttToggleMode by voice.pttToggleMode.collectAsState()
     val pttActive by voice.pttActive.collectAsState()
     val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
     val cs = MaterialTheme.colorScheme
 
-    fun joinVoice(listenOnly: Boolean) {
-        if (listenOnly) {
+    fun joinVoice(listenOnlyJoin: Boolean) {
+        if (listenOnlyJoin) {
             voice.setMicrophoneMuted(true)
+        } else if (!pttEnabled) {
+            voice.setMicrophoneMuted(false)
         }
         scope.launch {
             try {
@@ -135,7 +136,13 @@ fun VoiceCockpitPill(
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        joinVoice(listenOnly = !granted)
+        if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING) {
+            if (granted) {
+                scope.launch { runCatching { host.session.voice.rejoinActiveWithMicrophone() } }
+            }
+        } else {
+            joinVoice(listenOnlyJoin = !granted)
+        }
     }
 
     val activeSpeakers = participants.values.count { it.speaking }
@@ -146,6 +153,8 @@ fun VoiceCockpitPill(
         VoiceSessionState.FAILED -> stringResource(R.string.social_voice_pill_error)
         VoiceSessionState.CONNECTED -> when {
             !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
+            moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+            listenOnly -> stringResource(R.string.social_voice_pill_listen_only)
             pttEnabled && !pttActive -> stringResource(R.string.social_voice_pill_ptt)
             activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
             micMuted -> stringResource(R.string.social_voice_pill_muted)
@@ -155,7 +164,7 @@ fun VoiceCockpitPill(
     val icon = when (voiceState) {
         VoiceSessionState.CONNECTED -> when {
             !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
-            micMuted -> Icons.Filled.MicOff
+            micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
             else -> Icons.Filled.Mic
         }
         VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
@@ -175,7 +184,24 @@ fun VoiceCockpitPill(
             onClick = {
                 when (voiceState) {
                     VoiceSessionState.CONNECTED -> {
-                        if (pttEnabled) {
+                        if (listenOnly) {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                ctx,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                scope.launch {
+                                    try {
+                                        voice.rejoinActiveWithMicrophone()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            } else {
+                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        } else if (pttEnabled) {
                             if (pttToggleMode) {
                                 voice.toggleUserPttState()
                             } else {
@@ -192,7 +218,7 @@ fun VoiceCockpitPill(
                             Manifest.permission.RECORD_AUDIO,
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            joinVoice(listenOnly = false)
+                            joinVoice(listenOnlyJoin = false)
                         } else {
                             micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
@@ -343,6 +369,8 @@ fun VoiceControlsSheet(
     val isSpatialChannel by voice.isSpatialChannel.collectAsState()
     val processing by host.session.voiceProcessingSettings.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
+    val listenOnly by voice.listenOnly.collectAsState()
+    val moderatorMuted by voice.moderatorMuted.collectAsState()
     val pttEnabled by voice.pttEnabled.collectAsState()
     val pttToggleMode by voice.pttToggleMode.collectAsState()
     val pttActive by voice.pttActive.collectAsState()
@@ -372,20 +400,36 @@ fun VoiceControlsSheet(
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (!granted) {
-            voice.setMicrophoneMuted(true)
-        }
-        val action = pendingActionAfterMicPerm
-        pendingActionAfterMicPerm = null
-        if (action != null) {
-            action()
+        if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
+            pendingActionAfterMicPerm = null
+            if (granted) {
+                scope.launch {
+                    try {
+                        voice.rejoinActiveWithMicrophone()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         } else {
-            scope.launch {
-                try {
-                    host.session.switchToSpatialVoice()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
+            if (!granted) {
+                voice.setMicrophoneMuted(true)
+            } else if (!pttEnabled) {
+                voice.setMicrophoneMuted(false)
+            }
+            val action = pendingActionAfterMicPerm
+            pendingActionAfterMicPerm = null
+            if (action != null) {
+                action()
+            } else {
+                scope.launch {
+                    try {
+                        host.session.switchToSpatialVoice()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
@@ -404,14 +448,22 @@ fun VoiceControlsSheet(
         }
     }
 
+    val listenOnlySuffix = stringResource(R.string.social_voice_status_suffix_listen_only)
+    val modMutedSuffix = stringResource(R.string.social_voice_status_suffix_mod_muted)
     val statusSubtitle = when (state) {
-        VoiceSessionState.CONNECTED -> when {
-            !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
-                stringResource(R.string.social_voice_status_group_connected, participants.size)
-            !isSpatialChannel ->
-                stringResource(R.string.social_voice_status_call_connected, participants.size)
-            else ->
-                stringResource(R.string.social_voice_status_spatial_connected, participants.size)
+        VoiceSessionState.CONNECTED -> buildString {
+            append(
+                when {
+                    !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
+                        stringResource(R.string.social_voice_status_group_connected, participants.size)
+                    !isSpatialChannel ->
+                        stringResource(R.string.social_voice_status_call_connected, participants.size)
+                    else ->
+                        stringResource(R.string.social_voice_status_spatial_connected, participants.size)
+                },
+            )
+            if (listenOnly) append(listenOnlySuffix)
+            if (moderatorMuted) append(modMutedSuffix)
         }
         VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_status_connecting)
         VoiceSessionState.FAILED -> failure ?: stringResource(R.string.social_voice_status_failed)
@@ -639,11 +691,32 @@ fun VoiceControlsSheet(
                 }
             } else {
                 Button(
-                    onClick = { voice.setMicrophoneMuted(!micMuted) },
+                    onClick = {
+                        if (listenOnly) {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                ctx,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                scope.launch {
+                                    try {
+                                        voice.rejoinActiveWithMicrophone()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            } else {
+                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        } else {
+                            voice.setMicrophoneMuted(!micMuted)
+                        }
+                    },
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (micMuted) cs.surfaceContainerHighest else cs.primaryContainer,
-                        contentColor = if (micMuted) cs.onSurface else cs.onPrimaryContainer,
+                        containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
+                        contentColor = if (micMuted || listenOnly || moderatorMuted) cs.onSurface else cs.onPrimaryContainer,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -651,16 +724,17 @@ fun VoiceControlsSheet(
                         .testTag("voice_toggle_mic_button"),
                 ) {
                     Icon(
-                        imageVector = if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                        imageVector = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (micMuted) {
-                            stringResource(R.string.social_voice_action_unmute_mic)
-                        } else {
-                            stringResource(R.string.social_voice_action_mute_mic)
+                        when {
+                            listenOnly -> stringResource(R.string.social_voice_action_enable_mic)
+                            moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+                            micMuted -> stringResource(R.string.social_voice_action_unmute_mic)
+                            else -> stringResource(R.string.social_voice_action_mute_mic)
                         },
                     )
                 }
@@ -670,33 +744,17 @@ fun VoiceControlsSheet(
         // Push-to-Talk switch & Hold/Toggle mode selector
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_voice_ptt_label),
+                checked = pttEnabled,
+                onCheckedChange = { host.setVoicePttEnabled(it) },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .toggleable(
-                        value = pttEnabled,
-                        role = Role.Switch,
-                        onValueChange = { host.setVoicePttEnabled(it) },
-                    )
-                    .padding(horizontal = 4.dp)
+                    .weight(1f)
                     .testTag("voice_ptt_switch"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.social_voice_ptt_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                Switch(
-                    checked = pttEnabled,
-                    onCheckedChange = null,
-                )
-            }
+            )
             Row(
                 modifier = Modifier.selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -861,13 +919,13 @@ fun VoiceControlsSheet(
         ThemedSwitchRow(
             title = stringResource(R.string.social_voice_aec_title),
             checked = processing.echoCancellation,
-            onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(echoCancellation = it)) },
+            onCheckedChange = { host.updateVoiceProcessingSettings(processing.copy(echoCancellation = it)) },
             modifier = Modifier.testTag("voice_aec_toggle"),
         )
         ThemedSwitchRow(
             title = stringResource(R.string.social_voice_agc_title),
             checked = processing.automaticGainControl,
-            onCheckedChange = { host.session.updateVoiceProcessingSettings(processing.copy(automaticGainControl = it)) },
+            onCheckedChange = { host.updateVoiceProcessingSettings(processing.copy(automaticGainControl = it)) },
             modifier = Modifier.testTag("voice_agc_toggle"),
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -885,7 +943,7 @@ fun VoiceControlsSheet(
                 )) {
                     FilterChip(
                         selected = processing.noiseSuppressionLevel == lvl,
-                        onClick = { host.session.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
+                        onClick = { host.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
                         label = { Text(stringResource(lblRes)) },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     )
@@ -992,14 +1050,13 @@ private fun ParticipantMixerRow(
                             )
                         }
                     }
-                    LinearProgressIndicator(
-                        progress = { participant.level.coerceIn(0f, 1f) },
+                    ThemedLinearTrack(
+                        progress = participant.level.coerceIn(0f, 1f),
+                        fillColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        height = 6.dp,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
                             .padding(top = 2.dp)
                             .semantics { contentDescription = levelDesc },
-                        color = if (participant.speaking) cs.primary else cs.outlineVariant,
                     )
                 }
                 IconButton(

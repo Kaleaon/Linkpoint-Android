@@ -148,11 +148,15 @@
     <string name="social_voice_pill_live">Live</string>
     <string name="social_voice_pill_live_count">Live (%1$d)</string>
     <string name="social_voice_pill_muted">Muted</string>
+    <string name="social_voice_pill_listen_only">Listen</string>
+    <string name="social_voice_pill_mod_muted">Mod Muted</string>
     <string name="social_voice_pill_ptt">PTT</string>
     <string name="social_voice_pill_mixer">Mixer</string>
     <string name="social_voice_status_spatial_connected">Spatial Voice Connected · %1$d active</string>
     <string name="social_voice_status_group_connected">Group Call Connected · %1$d active</string>
     <string name="social_voice_status_call_connected">Voice Call Connected · %1$d active</string>
+    <string name="social_voice_status_suffix_listen_only"> · Listen-only</string>
+    <string name="social_voice_status_suffix_mod_muted"> · Moderator muted</string>
     <string name="social_voice_status_connecting">Negotiating WebRTC SDP &amp; ICE…</string>
     <string name="social_voice_status_failed">Voice connection failed</string>
     <string name="social_voice_status_ready_webrtc">Region supports WebRTC Voice</string>
@@ -161,6 +165,7 @@
     <string name="social_voice_channel_nearby_spatial">Nearby Spatial</string>
     <string name="social_voice_action_join_spatial">Join Spatial Voice</string>
     <string name="social_voice_action_leave">Leave</string>
+    <string name="social_voice_action_enable_mic">Enable Mic</string>
     <string name="social_voice_action_mute_mic">Mute Mic</string>
     <string name="social_voice_action_unmute_mic">Unmute Mic</string>
     <string name="social_voice_ptt_label">Push-to-Talk</string>
