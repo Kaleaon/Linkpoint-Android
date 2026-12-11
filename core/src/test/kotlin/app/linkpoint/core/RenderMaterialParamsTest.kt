@@ -26,8 +26,8 @@ class RenderMaterialParamsTest {
     private val nullId = UUID(0, 0)
 
     private fun payload(vararg ids: UUID): ByteArray {
-        val w = WireWriter().u32(ids.size.toLong())
-        for (id in ids) w.uuid(id)
+        val w = WireWriter().u8(ids.size)
+        ids.forEachIndexed { idx, id -> w.u8(idx).uuid(id) }
         return w.toByteArray()
     }
 
@@ -42,16 +42,21 @@ class RenderMaterialParamsTest {
         assertEquals(listOf(idA, nullId, idB), ids)
     }
 
+    @Test fun parsesSparseFaceIndicesWithNullPadding() {
+        val sparse = WireWriter().u8(2).u8(0).uuid(idA).u8(2).uuid(idB).toByteArray()
+        assertEquals(listOf(idA, nullId, idB), parseRenderMaterialParams(sparse))
+    }
+
     @Test fun parsesZeroFaces() {
         assertTrue(parseRenderMaterialParams(payload()).isEmpty())
     }
 
     @Test fun truncatedPayloadThrows() {
-        assertThrows(IllegalArgumentException::class.java) { parseRenderMaterialParams(ByteArray(3)) }
+        assertThrows(IllegalArgumentException::class.java) { parseRenderMaterialParams(ByteArray(0)) }
         val short = payload(idA, idB).copyOf(payload(idA, idB).size - 5)
         assertThrows(IllegalArgumentException::class.java) { parseRenderMaterialParams(short) }
-        // Count claims more UUIDs than the bytes hold.
-        val lying = WireWriter().u32(3).uuid(idA).toByteArray()
+        // Count claims more entries than the bytes hold.
+        val lying = WireWriter().u8(3).u8(0).uuid(idA).toByteArray()
         assertThrows(IllegalArgumentException::class.java) { parseRenderMaterialParams(lying) }
     }
 

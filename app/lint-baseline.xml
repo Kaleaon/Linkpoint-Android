@@ -2,17 +2,6 @@
 <issues format="6" by="lint 9.1.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.1.1)" variant="all" version="9.1.1">
 
     <issue
-        id="InlinedApi"
-        message="Field requires API level 29 (current min is 26): `android.content.pm.ServiceInfo#FOREGROUND_SERVICE_TYPE_DATA_SYNC`"
-        errorLine1="        var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC"
-        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ViewerService.kt"
-            line="51"
-            column="23"/>
-    </issue>
-
-    <issue
         id="OldTargetApi"
         message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details."
         errorLine1="        targetSdk = 35"
@@ -79,46 +68,6 @@
     </issue>
 
     <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt"
-            line="391"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {"
-        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt"
-            line="420"
-            column="48"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="                                val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {"
-        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt"
-            line="420"
-            column="48"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 26. Merge all the resources in this folder into `mipmap-anydpi`.">
-        <location
-            file="src/main/res/mipmap-anydpi-v26"/>
-    </issue>
-
-    <issue
         id="AutoboxingStateCreation"
         message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
         errorLine1="    var cacheBytes by remember { mutableStateOf(MobileMaterialCompiler.cacheSizeBytes(ctx)) }"
@@ -157,7 +106,7 @@
         errorLine1="&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
         errorLine2="^">
         <location
-            file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+            file="src/main/res/mipmap-anydpi/ic_launcher.xml"
             line="2"
             column="1"/>
     </issue>
@@ -171,17 +120,6 @@
             file="src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt"
             line="371"
             column="64"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))"
-        errorLine2="                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt"
-            line="133"
-            column="66"/>
     </issue>
 
     <issue
@@ -602,27 +540,6 @@
             column="18"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putBoolean(&quot;bug_auto_upload&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="226"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putString(&quot;bug_upload_endpoint&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="231"
-            column="18"/>
-    </issue>
 
     <issue
         id="UseKtx"
@@ -646,27 +563,6 @@
             column="18"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;bug_last_exit_ts&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="246"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;last_mute_crc&quot;, v and 0xFFFFFFFFL).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="251"
-            column="18"/>
-    </issue>
 
     <issue
         id="UseKtx"
@@ -690,27 +586,7 @@
             column="18"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putBoolean(&quot;cache_location_external&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="295"
-            column="18"/>
-    </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        sp.edit().putBoolean(&quot;cache_bucket_${bucket.dirName}&quot;, enabled).apply()"
-        errorLine2="        ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="301"
-            column="9"/>
-    </issue>
 
     <issue
         id="UseKtx"
