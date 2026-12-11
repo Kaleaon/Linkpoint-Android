@@ -30,6 +30,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Messages
@@ -118,16 +120,20 @@ class LocalGridServer(
         val inventory: AccountInventory = AccountInventory(id, root),
     )
 
-    private data class Peer(
+    private class Peer(
         val account: Account,
         val session: UUID,
         val circuitCode: Int,
         val capabilityToken: String,
-        val remote: InetSocketAddress,
-        @Volatile var x: Float = 128f,
-        @Volatile var y: Float = 128f,
-        @Volatile var z: Float = TERRAIN_HEIGHT + 1f,
-        @Volatile var yaw: Float = 0f,
+        @Volatile var remote: InetSocketAddress,
+        var physics: LocalSimPhysics.AvatarPhysicsState = defaultSpawnState(),
+        var input: LocalSimPhysics.AvatarControlInput = LocalSimPhysics.AvatarControlInput(),
+        var lastPacketYaw: Float = 0f,
+        var hasPacketYaw: Boolean = false,
+        var pendingSitTargetId: UUID? = null,
+        var pendingSitOffsetX: Float = 0f,
+        var pendingSitOffsetY: Float = 0f,
+        var pendingSitOffsetZ: Float = 0.55f,
     )
 
     private val accountByName = ConcurrentHashMap<String, Account>()
@@ -137,6 +143,7 @@ class LocalGridServer(
     private val sequence = AtomicInteger()
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
     private val workers: ExecutorService = Executors.newCachedThreadPool()
+    private var physicsScheduler: ScheduledExecutorService? = null
     @Volatile private var running = false
     private var http: ServerSocket? = null
     private var udp: DatagramSocket? = null
@@ -167,6 +174,16 @@ class LocalGridServer(
         running = true
         acceptThread = Thread(::acceptHttp, "linkpoint-local-grid-http").apply { isDaemon = true; start() }
         udpThread = Thread(::serveUdp, "linkpoint-local-grid-udp").apply { isDaemon = true; start() }
+        val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "linkpoint-local-grid-physics").apply { isDaemon = true }
+        }
+        physicsScheduler = scheduler
+        scheduler.scheduleAtFixedRate(
+            ::tickPhysics,
+            LocalSimPhysics.TICK_INTERVAL_MS,
+            LocalSimPhysics.TICK_INTERVAL_MS,
+            TimeUnit.MILLISECONDS,
+        )
         return this
     }
 
@@ -472,10 +489,10 @@ class LocalGridServer(
                 val session = r.uuid()
                 val agent = r.uuid()
                 peerByCircuit[code]?.takeIf { it.account.id == agent && it.session == session }?.let { existing ->
-                    val active = existing.copy(remote = remote)
-                    peerByCircuit[code] = active
-                    peerByAgent[agent] = active
-                    active
+                    existing.remote = remote
+                    peerByCircuit[code] = existing
+                    peerByAgent[agent] = existing
+                    existing
                 }
             }
             Msg.CompleteAgentMovement -> {
@@ -489,13 +506,19 @@ class LocalGridServer(
         if (reliable) send(peer, Outgoing(Msg.PacketAck, WireWriter().u8(1).u32(packetSequence.toLong() and 0xFFFFFFFFL).toByteArray(), false))
         when (id) {
             Msg.CompleteAgentMovement -> {
-                peer.x = 128f
-                peer.y = 128f
-                peer.z = TERRAIN_HEIGHT + 1f
-                sendInitialRegion(peer)
+                val spawn = defaultSpawnState()
+                synchronized(peer) {
+                    peer.physics = spawn
+                    peer.input = LocalSimPhysics.AvatarControlInput()
+                    peer.pendingSitTargetId = null
+                    peer.hasPacketYaw = false
+                }
+                sendInitialRegion(peer, spawn)
+                val selfUpdate = avatarUpdate(peer, spawn)
                 peerByAgent.values.filter { it.account.id != peer.account.id }.forEach { visitor ->
-                    send(visitor, avatarUpdate(peer))
-                    send(peer, avatarUpdate(visitor))
+                    val visitorState = synchronized(visitor) { visitor.physics }
+                    send(visitor, selfUpdate)
+                    send(peer, avatarUpdate(visitor, visitorState))
                 }
             }
             Msg.RegionHandshakeReply -> Unit
@@ -504,15 +527,60 @@ class LocalGridServer(
                 r.uuid(); r.uuid()
                 val text = r.str2().take(1024)
                 r.u8(); r.s32()
+                val pos = synchronized(peer) { peer.physics }
                 val message = Outgoing(
                     Msg.ChatFromSimulator,
                     WireWriter().str1(peer.account.first).uuid(peer.account.id).uuid(peer.account.id)
-                        .u8(1).u8(1).u8(1).vec3(peer.x, peer.y, peer.z).str2(text).toByteArray(),
+                        .u8(1).u8(1).u8(1).vec3(pos.x, pos.y, pos.z).str2(text).toByteArray(),
                     false,
                 )
                 peerByAgent.values.forEach { send(it, message) }
             }
-            Msg.AgentUpdate -> movePeer(peer, body)
+            Msg.AgentUpdate -> latchAgentUpdate(peer, body)
+            Msg.SetAlwaysRun -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val alwaysRun = r.bool()
+                synchronized(peer) {
+                    peer.input = peer.input.copy(alwaysRun = alwaysRun)
+                }
+            }
+            Msg.AgentRequestSit -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val targetId = r.uuid()
+                val off = r.vec3()
+                synchronized(peer) {
+                    peer.pendingSitTargetId = targetId
+                    peer.pendingSitOffsetX = off[0]
+                    peer.pendingSitOffsetY = off[1]
+                    peer.pendingSitOffsetZ = off[2]
+                }
+            }
+            Msg.AgentSit -> {
+                val seatedState = synchronized(peer) {
+                    val target = peer.pendingSitTargetId
+                    val prim = SCENE_COLLIDERS.firstOrNull { UUID(0x1234, it.localId) == target }
+                        ?: if (target != null && target.mostSignificantBits == 0x1234L) {
+                            SCENE_COLLIDERS.firstOrNull { it.localId == target.leastSignificantBits }
+                        } else {
+                            null
+                        }
+                        ?: SCENE_COLLIDERS.first()
+                    val next = LocalSimPhysics.sitOnPrim(
+                        state = peer.physics,
+                        prim = prim,
+                        offsetX = peer.pendingSitOffsetX,
+                        offsetY = peer.pendingSitOffsetY,
+                        offsetZ = peer.pendingSitOffsetZ,
+                    )
+                    peer.physics = next
+                    peer.input = peer.input.copy(controlFlags = 0L)
+                    next
+                }
+                val update = avatarUpdate(peer, seatedState)
+                peerByAgent.values.forEach { send(it, update) }
+            }
             Msg.MapBlockRequest -> {
                 val r = WireReader(body)
                 r.uuid(); r.uuid(); val flags = r.u32(); r.u32(); r.bool()
@@ -730,7 +798,7 @@ class LocalGridServer(
         }
     }
 
-    private fun movePeer(peer: Peer, body: ByteArray) {
+    private fun latchAgentUpdate(peer: Peer, body: ByteArray) {
         val r = WireReader(body)
         r.uuid(); r.uuid()
         val bodyRot = r.vec3()
@@ -743,36 +811,62 @@ class LocalGridServer(
         val qy = bodyRot[1]
         val qz = bodyRot[2]
         val qw = sqrt((1f - qx * qx - qy * qy - qz * qz).coerceAtLeast(0f))
-        val yaw = Messages.wrapAngle(2f * atan2(qz, qw))
-        peer.yaw = yaw
+        val packetYaw = Messages.wrapAngle(2f * atan2(qz, qw))
+        val turning = (controls and (AgentControl.TURN_LEFT or AgentControl.TURN_RIGHT or AgentControl.YAW_POS or AgentControl.YAW_NEG)) != 0L
 
-        val forward = (if (controls and (AgentControl.AT_POS or AgentControl.NUDGE_AT_POS) != 0L) 1f else 0f) -
-            (if (controls and (AgentControl.AT_NEG or AgentControl.NUDGE_AT_NEG) != 0L) 1f else 0f)
-        val strafe = (if (controls and (AgentControl.LEFT_POS or AgentControl.NUDGE_LEFT_POS) != 0L) 1f else 0f) -
-            (if (controls and (AgentControl.LEFT_NEG or AgentControl.NUDGE_LEFT_NEG) != 0L) 1f else 0f)
-        val up = (if (controls and (AgentControl.UP_POS or AgentControl.NUDGE_UP_POS) != 0L) 1f else 0f) -
-            (if (controls and (AgentControl.UP_NEG or AgentControl.NUDGE_UP_NEG) != 0L) 1f else 0f)
-        val flying = controls and AgentControl.FLY != 0L
-
-        val step = if (controls and (AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP) != 0L) 1f else 0.35f
-        val cosY = cos(yaw)
-        val sinY = sin(yaw)
-        peer.x = (peer.x + (forward * cosY - strafe * sinY) * step).coerceIn(1f, 255f)
-        peer.y = (peer.y + (forward * sinY + strafe * cosY) * step).coerceIn(1f, 255f)
-        peer.z = if (flying) {
-            (peer.z + up * step).coerceIn(TERRAIN_HEIGHT + 1f, 4096f)
-        } else {
-            TERRAIN_HEIGHT + 1f
+        synchronized(peer) {
+            if (!turning && (!peer.hasPacketYaw || abs(packetYaw - peer.lastPacketYaw) > 1e-4f)) {
+                peer.physics = peer.physics.copy(yaw = packetYaw)
+                peer.lastPacketYaw = packetYaw
+                peer.hasPacketYaw = true
+            }
+            // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
+            val pendingOneShots = peer.input.controlFlags and (AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND)
+            peer.input = peer.input.copy(controlFlags = controls or pendingOneShots)
         }
-        val update = avatarUpdate(peer)
-        peerByAgent.values.forEach { send(it, update) }
     }
 
-    private fun sendInitialRegion(peer: Peer) {
+    private fun tickPhysics() {
+        if (!running) return
+        val peers = peerByAgent.values.toList()
+        for (peer in peers) {
+            var broadcastState: LocalSimPhysics.AvatarPhysicsState? = null
+            synchronized(peer) {
+                val prev = peer.physics
+                val next = LocalSimPhysics.step(
+                    state = prev,
+                    input = peer.input,
+                    colliders = SCENE_COLLIDERS,
+                    terrainHeight = TERRAIN_HEIGHT,
+                    dt = LocalSimPhysics.FIXED_DT,
+                )
+                // Consume one-shot control flags after the tick processes them.
+                val oneShotMask = AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND
+                if ((peer.input.controlFlags and oneShotMask) != 0L) {
+                    peer.input = peer.input.copy(controlFlags = peer.input.controlFlags and oneShotMask.inv())
+                    if (next.seatedOnLocalId == 0L) {
+                        peer.pendingSitTargetId = null
+                    }
+                }
+                peer.physics = next
+                val moving = next.vx != 0f || next.vy != 0f || next.vz != 0f || next.angularVelZ != 0f
+                if (next != prev || moving) {
+                    broadcastState = next
+                }
+            }
+            val snapshot = broadcastState ?: continue
+            val update = avatarUpdate(peer, snapshot)
+            for (recipient in peers) {
+                send(recipient, update)
+            }
+        }
+    }
+
+    private fun sendInitialRegion(peer: Peer, spawn: LocalSimPhysics.AvatarPhysicsState) {
         send(peer, Outgoing(
             Msg.AgentMovementComplete,
             WireWriter().uuid(peer.account.id).uuid(peer.session)
-                .vec3(peer.x, peer.y, peer.z).vec3(1f, 0f, 0f)
+                .vec3(spawn.x, spawn.y, spawn.z).vec3(1f, 0f, 0f)
                 .u64((REGION_X.toLong() * 256L shl 32) or (REGION_Y.toLong() * 256L))
                 .u32(0).u16(0).toByteArray(),
             true,
@@ -786,7 +880,7 @@ class LocalGridServer(
         send(peer, Outgoing(Msg.RegionHandshake, handshake.toByteArray(), true))
 
         for (sceneObject in SCENE_OBJECTS) send(peer, primitiveUpdate(sceneObject))
-        send(peer, avatarUpdate(peer))
+        send(peer, avatarUpdate(peer, spawn))
         for (py in 0 until 16) for (px in 0 until 16) {
             val heights = FloatArray(256) { TERRAIN_HEIGHT }
             send(peer, Outgoing(
@@ -816,15 +910,19 @@ class LocalGridServer(
         return Outgoing(Msg.ObjectUpdate, body.toByteArray(), false)
     }
 
-    private fun avatarUpdate(peer: Peer): Outgoing {
-        val qz = sin(Messages.wrapAngle(peer.yaw) / 2f)
+    private fun avatarUpdate(peer: Peer, state: LocalSimPhysics.AvatarPhysicsState): Outgoing {
+        val qz = sin(Messages.wrapAngle(state.yaw) / 2f)
+        val accelZ = if (!state.grounded && !state.flying && !state.isSeated) -LocalSimPhysics.GRAVITY else 0f
         val body = WireWriter().u64(0).u16(0).u8(1)
             .u32(40 + (peer.account.id.leastSignificantBits and 0x7FFF)).u8(0).uuid(peer.account.id)
             .u32(0).u8(47).u8(0).u8(0).vec3(0.45f, 0.6f, 1.9f)
-            .bin1(WireWriter().f32(0f).f32(0f).f32(1f).f32(0f)
-                .vec3(peer.x, peer.y, peer.z).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
-                .vec3(0f, 0f, qz).vec3(0f, 0f, 0f).toByteArray())
-            .u32(0).u32(0)
+            .bin1(WireWriter().f32(0f).f32(0f).f32(1f).f32(-TERRAIN_HEIGHT)
+                .vec3(state.x, state.y, state.z)
+                .vec3(state.vx, state.vy, state.vz)
+                .vec3(0f, 0f, accelZ)
+                .vec3(0f, 0f, qz)
+                .vec3(0f, 0f, state.angularVelZ).toByteArray())
+            .u32(state.seatedOnLocalId).u32(0)
             .u8(16).u8(1).u16(0).u16(0).u8(100).u8(100)
         repeat(9) { body.u8(0) }
         body.u16(0).u16(0).u16(0).bin2(ByteArray(0)).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
@@ -916,6 +1014,8 @@ class LocalGridServer(
         synchronized(this) {
             if (!running) return
             running = false
+            physicsScheduler?.shutdownNow()
+            physicsScheduler = null
             try { http?.close() } catch (_: java.io.IOException) { }
             udp?.close()
             workers.shutdownNow()
@@ -1004,16 +1104,28 @@ class LocalGridServer(
         const val REGION_Y = 1000
         const val TERRAIN_HEIGHT = 24f
         const val WATER_HEIGHT = 20f
+        const val SPAWN_X = 128f
+        const val SPAWN_Y = 128f
+        const val SPAWN_Z = TERRAIN_HEIGHT + LocalSimPhysics.STANDING_HALF_HEIGHT
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_BODY_BYTES = 1 * 1024 * 1024
         private const val EVENT_QUEUE_POLL_MS = 8_000L
         private val MAP_TILE_REGEX = Regex("""map-(\d+)-(\d+)-(\d+)-objects\.jpg""")
         private val REGION_ID = UUID.nameUUIDFromBytes("linkpoint-local-region".toByteArray(Charsets.UTF_8))
         private val SCENE_OBJECTS = listOf(
-            SceneObject(1, 128f, 128f, TERRAIN_HEIGHT + 1f, 2f, 2f, 2f),
+            SceneObject(1, 128f, 122f, TERRAIN_HEIGHT + 1f, 2f, 2f, 2f),
             SceneObject(2, 134f, 128f, TERRAIN_HEIGHT + 1.5f, 2f, 2f, 3f),
             SceneObject(3, 122f, 128f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
             SceneObject(4, 128f, 134f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
+        )
+        internal val SCENE_COLLIDERS: List<LocalSimPhysics.PrimCollider> = SCENE_OBJECTS.map {
+            LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
+        }
+
+        private fun defaultSpawnState() = LocalSimPhysics.AvatarPhysicsState(
+            x = SPAWN_X,
+            y = SPAWN_Y,
+            z = SPAWN_Z,
         )
     }
 }

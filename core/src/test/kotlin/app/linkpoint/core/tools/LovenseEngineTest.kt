@@ -45,7 +45,7 @@ class LovenseEngineTest {
     ) : Http {
         val posts = CopyOnWriteArrayList<RecordedPost>()
 
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int): HttpResponse =
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             HttpResponse(404, ByteArray(0))
 
         override suspend fun post(
@@ -54,6 +54,7 @@ class LovenseEngineTest {
             contentType: String,
             headers: Map<String, String>,
             timeoutMs: Int,
+            maxResponseBytes: Int,
         ): HttpResponse {
             val text = body.toString(Charsets.UTF_8)
             posts += RecordedPost(url, text, contentType, timeoutMs)

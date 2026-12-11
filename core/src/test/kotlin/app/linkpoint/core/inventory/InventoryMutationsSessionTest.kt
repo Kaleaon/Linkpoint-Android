@@ -3,17 +3,22 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -206,11 +211,20 @@ class InventoryMutationsSessionTest {
                     if (aisWebDavStatusOverride != null) {
                         HttpResponse(aisWebDavStatusOverride, "Unsupported".toByteArray())
                     } else if (method == "POST") {
-                        HttpResponse(
-                            201,
-                            """{"_embedded":{"categories":[{"category_id":"$aisCreatedFolderId","name":"AIS Created"}]}}"""
-                                .toByteArray(Charsets.UTF_8),
-                        )
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (reqText.contains("\"links\"")) {
+                            HttpResponse(
+                                201,
+                                """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        } else {
+                            HttpResponse(
+                                201,
+                                """{"_embedded":{"categories":[{"category_id":"$aisCreatedFolderId","name":"AIS Created"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
                     } else {
                         HttpResponse(200, """{"status":"ok"}""".toByteArray(Charsets.UTF_8))
                     }
@@ -264,6 +278,7 @@ class InventoryMutationsSessionTest {
                 assertEquals(UUID.fromString("00000000-0000-4000-8000-0000000000cc"), createdId)
                 assertEquals("AIS Subfolder", session.inventory.value.folders[createdId]?.name)
                 assertEquals(userFolderId, session.inventory.value.folders[createdId]?.parentId)
+                assertEquals(-1, session.inventory.value.folders[createdId]?.typeDefault)
 
                 // 2. Rename folder & item via AISv3 PATCH
                 session.renameInventoryFolderAsync(createdId, "AIS Renamed Folder")
@@ -432,10 +447,11 @@ class InventoryMutationsSessionTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000dd")
                 val http = buildTestHttp(
                     includeAis = true,
-                    calls = CopyOnWriteArrayList(),
+                    calls = calls,
                     aisCreatedFolderId = serverFolderId,
                 )
                 val session = ViewerSession(http, scope)
@@ -445,10 +461,198 @@ class InventoryMutationsSessionTest {
                 val savedId = session.saveCurrentOutfitAs("Saved Outfit")
 
                 assertEquals(serverFolderId, savedId)
-                assertEquals(myOutfitsId, session.inventory.value.folders[savedId]?.parentId)
+                val savedFolder = session.inventory.value.folders[savedId]
+                assertNotNull(savedFolder)
+                assertEquals(myOutfitsId, savedFolder?.parentId)
+                assertEquals(47, savedFolder?.typeDefault)
+                assertFalse("Saved outfit folder (typeDefault == 47) must be mutable", savedFolder!!.isProtectedDefault)
                 assertNull(session.inventory.value.items[savedId])
                 assertFalse(savedId in session.inventory.value.loaded)
-                eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
+
+                val folderPost = calls.firstOrNull {
+                    it.method == "POST" && it.url == "http://sim.test/ais/category/$myOutfitsId"
+                }
+                assertNotNull("Expected AISv3 folder creation POST", folderPost)
+                val folderPostPayload = Llsd.parseXml(folderPost!!.body.orEmpty().toByteArray()).asLlsdMap()
+                val createdCategory = folderPostPayload?.get("categories").asLlsdList()?.singleOrNull().asLlsdMap()
+                assertEquals(47, createdCategory?.get("folder_type"))
+                assertEquals(47, createdCategory?.get("type_default"))
+
+                val itemLinkPosts = calls.filter {
+                    it.method == "POST" && it.url == "http://sim.test/ais/category/$serverFolderId"
+                }
+                assertEquals(1, itemLinkPosts.size)
+                val itemLinkEntry = Llsd.parseXml(itemLinkPosts.single().body.orEmpty().toByteArray())
+                    .asLlsdMap()?.get("links").asLlsdList()?.singleOrNull().asLlsdMap()
+                assertEquals(wornItemId, itemLinkEntry?.get("linked_id"))
+
+                val cofLinkPosts = calls.filter {
+                    it.method == "POST" && it.url == "http://sim.test/ais/category/$currentOutfitId"
+                }
+                assertEquals(1, cofLinkPosts.size)
+                val cofLinkEntry = Llsd.parseXml(cofLinkPosts.single().body.orEmpty().toByteArray())
+                    .asLlsdMap()?.get("links").asLlsdList()?.singleOrNull().asLlsdMap()
+                assertEquals(serverFolderId, cofLinkEntry?.get("linked_id"))
+                assertEquals(25, cofLinkEntry?.get("type"))
+
+                val cofFolderLinks = session.inventory.value.items[currentOutfitId].orEmpty()
+                    .filter { it.assetType == 25 }
+                assertEquals(1, cofFolderLinks.size)
+                assertEquals(serverFolderId, cofFolderLinks.single().assetId)
+                assertEquals("Saved Outfit", cofFolderLinks.single().name)
+
+                assertTrue(
+                    "AISv3 outfit save must not send raw UDP LinkInventoryItem packets",
+                    Msg.LinkInventoryItem !in sim.received,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveOutfitFallsBackToUdpWhenAisV3Returns405Or501WithoutDuplicateLinks(): Unit = runBlocking {
+        for (status in listOf(405, 501)) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                    val http = buildTestHttp(
+                        includeAis = true,
+                        aisWebDavStatusOverride = status,
+                        calls = calls,
+                    )
+                    val session = ViewerSession(http, scope)
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                    val savedId = session.saveCurrentOutfitAs("Fallback Outfit $status")
+                    assertNotNull(savedId)
+                    assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
+
+                    val linkPackets = eventually {
+                        sim.packets.filter { it.first == Msg.LinkInventoryItem }
+                            .takeIf { it.size >= 2 }
+                    }
+                    assertEquals(
+                        "HTTP $status fallback must emit exactly 1 item link + 1 COF base folder link",
+                        2,
+                        linkPackets.size,
+                    )
+                    val decoded = linkPackets.map { (_, body) ->
+                        val r = WireReader(body)
+                        r.uuid() // agentId
+                        r.uuid() // sessionId
+                        r.u32()  // callbackId
+                        val folderId = r.uuid()
+                        r.uuid() // transactionId
+                        val oldItemId = r.uuid()
+                        val assetType = r.s8()
+                        Triple(folderId, oldItemId, assetType)
+                    }
+                    assertTrue(Triple(savedId!!, wornItemId, 24) in decoded)
+                    assertTrue(Triple(currentOutfitId, savedId, 25) in decoded)
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun saveOutfitWithoutCurrentOutfitFolderSavesWornWearablesSafely(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000ee")
+                val http = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val session = ViewerSession(http, scope)
+                val loginWithoutCof = buildLogin(sim, "http://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders().filterNot { it.id == currentOutfitId },
+                )
+                session.connect(loginWithoutCof)
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                val wornShapeId = UUID.fromString("10000000-0000-4000-8000-000000000055")
+                val wornShapeAssetId = UUID.fromString("20000000-0000-4000-8000-000000000055")
+                val w = WireWriter()
+                w.uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(1)
+                w.uuid(wornShapeId).uuid(wornShapeAssetId).u8(WearableType.SHAPE.code)
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
+
+                val savedId = session.saveCurrentOutfitAs("No COF Outfit")
+
+                assertEquals(serverFolderId, savedId)
+                assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
+                val itemLinkPosts = calls.filter {
+                    it.method == "POST" && it.url == "http://sim.test/ais/category/$serverFolderId"
+                }
+                assertEquals(1, itemLinkPosts.size)
+                val itemLinkEntry = Llsd.parseXml(itemLinkPosts.single().body.orEmpty().toByteArray())
+                    .asLlsdMap()?.get("links").asLlsdList()?.singleOrNull().asLlsdMap()
+                assertEquals(wornShapeId, itemLinkEntry?.get("linked_id"))
+                assertTrue(
+                    "Missing COF must not attempt a COF base-outfit link update",
+                    calls.none { it.url.endsWith("/category/$currentOutfitId") },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun outfitFoldersAreMutableWhileSystemOutfitFoldersStayProtected(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+                val http = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = outfitFolderId,
+                )
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                val createdId = session.createInventoryFolderAsync(myOutfitsId, "Evening Wear", folderType = 47)
+                assertEquals(outfitFolderId, createdId)
+                assertEquals(47, session.inventory.value.folders[createdId]?.typeDefault)
+
+                // Outfit folder (typeDefault == 47) supports rename, move, trash, and permanent delete
+                session.renameInventoryFolderAsync(createdId, "Formal Evening")
+                assertEquals("Formal Evening", session.inventory.value.folders[createdId]?.name)
+
+                session.moveInventoryFolderAsync(createdId, userFolderId)
+                assertEquals(userFolderId, session.inventory.value.folders[createdId]?.parentId)
+
+                session.trashInventoryFolderAsync(createdId)
+                assertEquals(trashId, session.inventory.value.folders[createdId]?.parentId)
+
+                session.removeInventoryFolderAsync(createdId)
+                assertNull(session.inventory.value.folders[createdId])
+
+                // System outfit folders (Current Outfit = 46, My Outfits = 48) remain protected
+                for (sysId in listOf(currentOutfitId, myOutfitsId)) {
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.renameInventoryFolderAsync(sysId, "Renamed System") }
+                    }
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.moveInventoryFolderAsync(sysId, userFolderId) }
+                    }
+                    assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.removeInventoryFolderAsync(sysId) }
+                    }
+                }
             } finally {
                 scope.cancel()
             }
