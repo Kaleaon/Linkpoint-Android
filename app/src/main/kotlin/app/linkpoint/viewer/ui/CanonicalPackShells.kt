@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 
 /**
@@ -379,6 +380,7 @@ internal fun SkeuomorphShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
     val imeVisible = rememberImeVisible()
 
     Row(
@@ -389,7 +391,7 @@ internal fun SkeuomorphShell(
     ) {
         if (isWide) {
             Surface(
-                shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
+                shape = RoundedCornerShape(topEnd = pack.cornerLarge, bottomEnd = pack.cornerLarge),
                 color = cs.surfaceContainerHigh,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 3.dp,
@@ -409,15 +411,16 @@ internal fun SkeuomorphShell(
                 ) {
                     Tab.entries.forEach { t ->
                         val active = selectedTab == t
+                        val tabShape = MaterialTheme.shapes.small
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = tabShape,
                             color = if (active) cs.primary else cs.surfaceContainer,
                             contentColor = if (active) cs.onPrimary else cs.onSurface,
                             border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(tabShape)
                                 .selectable(
                                     selected = active,
                                     onClick = { onSelectTab(t) },
@@ -492,7 +495,7 @@ internal fun SkeuomorphShell(
                         color = cs.surfaceContainerHigh,
                         tonalElevation = 4.dp,
                         border = BorderStroke(1.dp, cs.outlineVariant),
-                        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                        shape = RoundedCornerShape(topStart = pack.cornerLarge, topEnd = pack.cornerLarge),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("shell_skeuomorph_dock"),
@@ -507,15 +510,16 @@ internal fun SkeuomorphShell(
                         ) {
                             Tab.entries.forEach { t ->
                                 val active = selectedTab == t
+                                val tabShape = MaterialTheme.shapes.small
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = tabShape,
                                     color = if (active) cs.primary else cs.surfaceContainer,
                                     contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
                                     border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(tabShape)
                                         .selectable(
                                             selected = active,
                                             onClick = { onSelectTab(t) },

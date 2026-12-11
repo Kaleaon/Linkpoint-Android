@@ -271,6 +271,56 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun masterAudioMuteSemanticsExposeSwitchRoleLabelAndMutedState() {
+        val unmutedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = false),
+        )
+        assertEquals(listOf("Mute all audio"), unmutedCfg[SemanticsProperties.ContentDescription])
+        assertEquals("Unmuted", unmutedCfg[SemanticsProperties.StateDescription])
+        assertEquals(androidx.compose.ui.semantics.Role.Switch, unmutedCfg[SemanticsProperties.Role])
+
+        val mutedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = true),
+        )
+        assertEquals(listOf("Mute all audio"), mutedCfg[SemanticsProperties.ContentDescription])
+        assertEquals("Muted", mutedCfg[SemanticsProperties.StateDescription])
+        assertEquals(androidx.compose.ui.semantics.Role.Switch, mutedCfg[SemanticsProperties.Role])
+    }
+
+    @Test
+    fun masterAudioMuteColorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                for (muted in listOf(false, true)) {
+                    for (floating in listOf(false, true)) {
+                        val tag = "${palette.key}×${layout.key} (muted=$muted, floating=$floating)"
+                        val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                            muted = muted,
+                            surface = scheme.surface,
+                            surfaceContainer = scheme.surfaceContainerHigh,
+                            primary = scheme.primary,
+                            primaryContainer = scheme.primaryContainer,
+                            onPrimaryContainer = scheme.onPrimaryContainer,
+                            onSurfaceVariant = scheme.onSurfaceVariant,
+                            error = scheme.error,
+                            outlineVariant = scheme.outlineVariant,
+                            tonalFloating = floating,
+                        )
+                        val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                        val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                        val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                        assertTrue("$tag icon contrast was $iconRatio (< 4.45)", iconRatio >= 4.45)
+                        assertTrue("$tag border vs surface contrast was $borderSurfaceRatio (< 2.95)", borderSurfaceRatio >= 2.95)
+                        assertTrue("$tag border vs inner contrast was $borderInnerRatio (< 2.95)", borderInnerRatio >= 2.95)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun savedOutfitCardsUseTwoTierLayoutAnd48DpActionTargets() {
         val outfitsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         assertTrue(outfitsFile.exists())
@@ -392,6 +442,39 @@ class AccessibleControlsTest {
                 source.contains(".worldTextInputFocus(host.worldInput)"),
             )
         }
+    }
+
+    @Test
+    fun globalAudioMuteControlsAndMediaUsageContractsAreWiredAcrossScreens() {
+        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val headerFn = root.substringAfter("fun HeaderActionIcons(").substringBefore("Surface(")
+        assertTrue("MasterAudioMuteButton must appear first in HeaderActionIcons", headerFn.contains("MasterAudioMuteButton("))
+        assertTrue("Top bar mute button must expose testTag", headerFn.contains("topbar_master_mute_button"))
+
+        val login = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        assertTrue("LoginScreen must define StartupOverlay.SOUND", login.contains("SOUND"))
+        assertTrue("LoginScreen must render MasterAudioMuteButton in startup bar", login.contains("login_master_mute_button"))
+        assertTrue("LoginScreen must open SoundScreen in StartupOverlay.SOUND", login.contains("StartupOverlay.SOUND -> SoundScreen(host)"))
+
+        val split = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt").readText()
+        assertTrue("SplitCockpitPane must expose SOUND tab", split.contains("SOUND(\"Sound\""))
+        assertTrue("AdaptiveSplitCockpitPane must render SoundScreen for SOUND", split.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
+
+        val world = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        assertTrue("WorldScreen HUD toolbar must include AudioMuteHudChip", world.contains("AudioMuteHudChip(") && world.contains("world_audio_mute_chip"))
+        assertTrue("WorldScreen Zen mode must include MasterAudioMuteButton", world.contains("world_zen_master_mute_button"))
+        assertTrue("WorldScreen must handle WorldAction.TOGGLE_MASTER_MUTE", world.contains("WorldAction.TOGGLE_MASTER_MUTE"))
+
+        val sound = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
+        assertTrue("SoundScreen must bind sound_media_toggle_play to live media playback state", sound.contains("audio.isMediaPlaying") && sound.contains("toggleMediaPlayback()"))
+
+        val service = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
+        assertTrue("ViewerService must expose ACTION_TOGGLE_MASTER_MUTE", service.contains("ACTION_TOGGLE_MASTER_MUTE"))
+        assertTrue("ViewerService must attach mute PendingIntent action", service.contains(".addAction("))
+
+        val backend = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt").readText()
+        assertTrue("AndroidSoundBackend must use AudioAttributes.USAGE_MEDIA", backend.contains("AudioAttributes.USAGE_MEDIA"))
+        assertFalse("AndroidSoundBackend must not use AudioAttributes.USAGE_GAME", backend.contains("AudioAttributes.USAGE_GAME"))
     }
 
     @Test
