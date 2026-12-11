@@ -888,6 +888,7 @@ class ViewerSession(
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
+        offlineMsgsRequested.set(false); seenOfflineIms.clear()
         wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
         try {
             login = result
@@ -1377,6 +1378,46 @@ class ViewerSession(
         }
     }
 
+    private data class OfflineImKey(val fromAgentId: UUID, val sessionId: UUID, val timestamp: Long, val message: String)
+    private val offlineMsgsRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val seenOfflineIms = java.util.concurrent.ConcurrentHashMap.newKeySet<OfflineImKey>()
+
+    private fun sendOfflineMessagesFallbackOnce() {
+        if (offlineMsgsRequested.compareAndSet(false, true)) {
+            sendOfflineMessagesFallback()
+        }
+    }
+
+    private fun sendOfflineMessagesFallback() {
+        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return
+        if (!::agentId.isInitialized || !::sessionId.isInitialized) return
+        circuit?.send(Messages.retrieveInstantMessages(agentId, sessionId))
+    }
+
+    private suspend fun fetchOfflineMessages(readOfflineUrl: String?) {
+        if (readOfflineUrl.isNullOrBlank()) {
+            sendOfflineMessagesFallback()
+            return
+        }
+        try {
+            val r = http.get(readOfflineUrl, mapOf("Accept" to "application/llsd+xml"), 30_000)
+            if (!r.ok) {
+                sendOfflineMessagesFallback()
+                return
+            }
+            if (r.status == 204 || r.body.isEmpty()) return
+            val messages = OfflineImParser.parseXml(r.body)
+            for (m in messages) {
+                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return
+                dispatchInstantMessage(m)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            sendOfflineMessagesFallback()
+        }
+    }
+
     private var capsJob: Job? = null
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
         capsJob?.cancel()
@@ -1395,7 +1436,10 @@ class ViewerSession(
             environmentBaseUrl = null
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
-        if (seed.isBlank() && initialCaps == null) return
+        if (seed.isBlank() && initialCaps == null) {
+            sendOfflineMessagesFallbackOnce()
+            return
+        }
         capsJob = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
@@ -1435,6 +1479,9 @@ class ViewerSession(
                             if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
                                 requestEnvironment(null)
                             }
+                        }
+                        if (offlineMsgsRequested.compareAndSet(false, true)) {
+                            launch { fetchOfflineMessages(caps["ReadOfflineMsgs"]) }
                         }
                     }
                     val eq = caps["EventQueueGet"] ?: return@launch
@@ -1487,6 +1534,7 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CapabilityGoneException) {
+                    sendOfflineMessagesFallbackOnce()
                     if (currentSeedCapability != seed) return@launch
                     if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return@launch
                     _capabilities.value = emptyMap()
@@ -1545,6 +1593,7 @@ class ViewerSession(
                     }
                     continue
                 } catch (e: Exception) {
+                    sendOfflineMessagesFallbackOnce()
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         errorRecoveryManager?.logTelemetry(
                             "caps",
@@ -1870,12 +1919,7 @@ class ViewerSession(
                     ),
                 )
             }
-            is Incoming.InstantMessage -> {
-                val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
-                val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
-                if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) return
-                onInstantMessage(m)
-            }
+            is Incoming.InstantMessage -> dispatchInstantMessage(m)
             is Incoming.ScriptQuestion -> {
                 if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
                 val prompt = ScriptPermissionPrompt(
@@ -2394,50 +2438,65 @@ class ViewerSession(
         }
     }
 
+    private fun dispatchInstantMessage(m: Incoming.InstantMessage) {
+        if (m.offline != 0) {
+            val key = OfflineImKey(m.fromAgentId, m.sessionId, m.timestamp, m.message)
+            if (!seenOfflineIms.add(key)) return
+        }
+        val propFlag = if (m.dialog == ImDialog.MESSAGE_FROM_AGENT || m.dialog == ImDialog.SESSION_SEND || m.dialog == ImDialog.MESSAGE_FROM_OBJECT) MuteFlags.TEXT_CHAT else 0L
+        val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
+        if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) return
+        onInstantMessage(m)
+    }
+
     private fun onInstantMessage(m: Incoming.InstantMessage) {
         val from = m.fromAgentId
         val text = m.message
+        val isOffline = m.offline != 0
+        val timestampMs = if (isOffline && m.timestamp > 0L) m.timestamp * 1000L else clock()
         when (m.dialog) {
             ImDialog.MESSAGE_FROM_AGENT -> {
                 if (!m.fromGroup) {
-                    _typingPeers.update { it - from }
-                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, clock()))
-                    val autoReply = presenceAutoReplyPolicy.evaluateReply(
-                        config = _presenceConfig.value,
-                        senderId = from,
-                        selfId = selfId,
-                        fromGroup = false,
-                        isStandardAgentIm = true,
-                        nowMs = clock(),
-                    )
-                    if (autoReply != null && _state.value == ConnectionState.CONNECTED) {
-                        circuit?.send(
-                            Messages.instantMessage(
-                                agentId = agentId,
-                                sessionId = sessionId,
-                                fromName = selfName ?: "",
-                                toId = from,
-                                text = autoReply,
-                                dialog = ImDialog.BUSY_AUTO_RESPONSE,
-                                sessionIdForIm = m.sessionId,
-                            ),
+                    if (!isOffline) _typingPeers.update { it - from }
+                    addChat(ChatEntry(nextId(), ChatKind.IM, from, m.fromName, text, 1, m.sessionId, false, timestampMs))
+                    if (!isOffline) {
+                        val autoReply = presenceAutoReplyPolicy.evaluateReply(
+                            config = _presenceConfig.value,
+                            senderId = from,
+                            selfId = selfId,
+                            fromGroup = false,
+                            isStandardAgentIm = true,
+                            nowMs = clock(),
                         )
-                        addChat(
-                            ChatEntry(
-                                nextId(),
-                                ChatKind.IM,
-                                from,
-                                selfName ?: "You",
-                                "[Auto-Reply · ${_presenceConfig.value.status.shortLabel}] $autoReply",
-                                1,
-                                m.sessionId,
-                                true,
-                                clock(),
-                            ),
-                        )
+                        if (autoReply != null && _state.value == ConnectionState.CONNECTED) {
+                            circuit?.send(
+                                Messages.instantMessage(
+                                    agentId = agentId,
+                                    sessionId = sessionId,
+                                    fromName = selfName ?: "",
+                                    toId = from,
+                                    text = autoReply,
+                                    dialog = ImDialog.BUSY_AUTO_RESPONSE,
+                                    sessionIdForIm = m.sessionId,
+                                ),
+                            )
+                            addChat(
+                                ChatEntry(
+                                    nextId(),
+                                    ChatKind.IM,
+                                    from,
+                                    selfName ?: "You",
+                                    "[Auto-Reply · ${_presenceConfig.value.status.shortLabel}] $autoReply",
+                                    1,
+                                    m.sessionId,
+                                    true,
+                                    clock(),
+                                ),
+                            )
+                        }
                     }
                 } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
-                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId, timestampMs = timestampMs)
                 }
             }
             ImDialog.BUSY_AUTO_RESPONSE -> {
@@ -2452,17 +2511,17 @@ class ViewerSession(
                             1,
                             m.sessionId,
                             false,
-                            clock(),
+                            timestampMs,
                         ),
                     )
                 }
             }
             ImDialog.SESSION_SEND -> {
                 if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
-                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
+                    appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId, timestampMs = timestampMs)
                 }
             }
-            ImDialog.MESSAGE_FROM_OBJECT -> addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, clock()))
+            ImDialog.MESSAGE_FROM_OBJECT -> addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, timestampMs))
             ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
                 val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
                 val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
@@ -2533,7 +2592,7 @@ class ViewerSession(
             }
             ImDialog.LURE_USER -> {
                 val cfg = _presenceConfig.value
-                if (cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
+                if (!isOffline && cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
                     circuit?.send(
                         Messages.instantMessage(
                             agentId = agentId,
@@ -2642,7 +2701,7 @@ class ViewerSession(
             subject = subject,
             message = body,
             fromName = m.fromName,
-            receivedAt = clock(),
+            receivedAt = if (m.offline != 0 && m.timestamp > 0L) m.timestamp * 1000L else clock(),
         )
         _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
         system("[Group Notice] ${m.fromName}: $subject")
@@ -2843,6 +2902,7 @@ class ViewerSession(
         text: String,
         outgoing: Boolean,
         fromLocalSend: Boolean = false,
+        timestampMs: Long = clock(),
     ) {
         val now = clock()
         _groupChat.update { cur ->
@@ -2860,7 +2920,7 @@ class ViewerSession(
                 fromName = fromName.ifBlank { "—" },
                 text = text,
                 outgoing = outgoing,
-                timestampMs = now,
+                timestampMs = timestampMs,
             )).takeLast(MAX_GROUP_CHAT_PER_SESSION)
             cur + (groupId to updated)
         }
@@ -7701,6 +7761,8 @@ class ViewerSession(
         activeMuteXfers.clear()
         activeTaskInvXfers.clear()
         muteListSyncedFromServer = false
+        offlineMsgsRequested.set(false)
+        seenOfflineIms.clear()
         wearablesSyncedFromServer = false
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
