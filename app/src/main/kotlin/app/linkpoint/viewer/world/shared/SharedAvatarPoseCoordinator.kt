@@ -471,13 +471,7 @@ class SharedAvatarPoseCoordinator(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
         out: FloatArray? = null,
-    ): FloatArray {
-        val pal = MeshSkinner.palette(skin, pose)
-        val needed = pal.size * 16
-        val dst = if (out != null && out.size >= needed) out else FloatArray(needed)
-        MeshSkinner.flattenPalette(pal, dst)
-        return dst
-    }
+    ): FloatArray = MeshSkinner.paletteInto(skin, pose, out)
 
     fun attachmentWorldTransform(
         avatar: SimObject,

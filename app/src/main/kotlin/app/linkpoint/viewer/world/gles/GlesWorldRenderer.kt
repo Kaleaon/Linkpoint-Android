@@ -5,7 +5,6 @@ import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
 import android.view.Choreographer
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
@@ -470,7 +469,7 @@ class GlesWorldRenderer(
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
-        sv.setOnTouchListener(Touch())
+        sv.setOnTouchListener(createTouchController())
     }
 
     override fun start() {
@@ -1304,16 +1303,21 @@ class GlesWorldRenderer(
     ) {
         val faceJoints = d.faceActiveJoints
         if (faceJoints != null) {
-            val pal = MeshSkinner.palette(skin, pose)
+            val flatPal = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
+            d.boneScratch = flatPal
             val scratch = d.faceBoneScratch?.takeIf { it.size == d.faces.size }
                 ?: arrayOfNulls<FloatArray?>(d.faces.size).also { d.faceBoneScratch = it }
+            var cpuPal: Array<FloatArray>? = null
             for (i in d.faces.indices) {
                 val active = faceJoints.getOrNull(i)
                 if (active != null && d.faces[i].isRigged) {
-                    scratch[i] = MeshSkinner.flattenCompactedPalette(pal, active, scratch[i])
+                    scratch[i] = MeshSkinner.flattenCompactedPalette(flatPal, active, scratch[i])
                 } else {
                     val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
                     if (rawFace != null) {
+                        val pal = cpuPal ?: Array(skin.jointNames.size) { j ->
+                            flatPal.copyOfRange(j * 16, j * 16 + 16)
+                        }.also { cpuPal = it }
                         GlesGeometryBuilder.updateStaticVertices(
                             d.faces[i],
                             MeshSkinner.skinFace(rawFace, skin, pose, pal),
@@ -2487,72 +2491,22 @@ class GlesWorldRenderer(
         glContext.destroy()
     }
 
-    private inner class Touch : android.view.View.OnTouchListener {
-        private val tapDetector = ViewportTapDetector(
-            touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
-            tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
-        )
-        private var lastDownTimeMs = 0L
-
-        override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
-            val worldSv = v as? WorldSurfaceView
-            val hudEditActive = displayedHudId != null && hudEditLayoutMode
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastDownTimeMs = e.eventTime
-                    tapDetector.onDown(e.x, e.y, e.eventTime)
-                    worldSv?.onViewportTouchDown?.invoke()
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (e.pointerCount == 2) LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, hapticsEnabled)
-                    if (e.pointerCount >= 2) tapDetector.onPointerDown(spread(e))
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val move = tapDetector.onMove(e.x, e.y, e.pointerCount, if (e.pointerCount >= 2) spread(e) else 0f)
-                    if (move.isPinching) {
-                        if (hudEditActive) {
-                            hudScaleFactor = (hudScaleFactor * move.pinchRatio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-                        } else {
-                            distance = (distance / move.pinchRatio.coerceAtLeast(0.05f)).coerceIn(1.5f, 80f)
-                        }
-                    } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
-                        if (hudEditActive) {
-                            val unit = (v.height.coerceAtLeast(1) / 2f)
-                            hudOffsetX = (hudOffsetX - move.panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                            hudOffsetY = (hudOffsetY - move.panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                        } else {
-                            cameraRig.handleTouchDrag(move.panDx, move.panDy)
-                        }
-                    }
-                }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    val remIdx = if (e.actionIndex == 0 && e.pointerCount > 1) 1 else 0
-                    tapDetector.onPointerUp(e.getX(remIdx), e.getY(remIdx))
-                }
-                MotionEvent.ACTION_CANCEL -> tapDetector.onCancel()
-                MotionEvent.ACTION_UP -> {
-                    val touchExploration = worldSv?.isTouchExplorationEnabled() == true
-                    val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
-                    if (tapDetector.onUp(e.x, e.y, upTimeMs)) {
-                        if (worldSv != null) {
-                            worldSv.recordTapPosition(e.x, e.y)
-                            v.performClick()
-                        } else {
-                            v.performClick()
-                            dispatchViewportTap(v, e.x, e.y)
-                        }
-                    }
-                }
-            }
-            return true
-        }
-
-        private fun spread(e: MotionEvent): Float {
-            val dx = e.getX(0) - e.getX(1)
-            val dy = e.getY(0) - e.getY(1)
-            return sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-        }
-    }
+    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
+        cameraRig = cameraRig,
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
+        tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
+        isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
+        onHudPinch = { ratio ->
+            hudScaleFactor = (hudScaleFactor * ratio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+        },
+        onHudPan = { panDx, panDy, viewHeight ->
+            val unit = (viewHeight.coerceAtLeast(1) / 2f)
+            hudOffsetX = (hudOffsetX - panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+            hudOffsetY = (hudOffsetY - panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        },
+        isHapticsEnabled = { hapticsEnabled },
+        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+    )
 
     private companion object {
         const val CAMERA_NEAR = 0.1f

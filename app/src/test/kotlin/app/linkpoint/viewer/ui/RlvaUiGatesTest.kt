@@ -35,6 +35,7 @@ class RlvaUiGatesTest {
         val infoScreens = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
+        assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
         assertTrue("OffersBanner must check canAcceptTeleportLure", infoScreens.contains("canAcceptTeleportLure("))
         assertTrue("OffersBanner must respect canShowNames()", infoScreens.contains("canShowNames()"))
 

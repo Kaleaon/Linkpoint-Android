@@ -210,6 +210,74 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun avatarTextureSlotsMatchSecondLifeETextureIndexWireNumbers() {
+        // Classic layer slots per LLAvatarAppearanceDefines::ETextureIndex.
+        assertEquals(0, AvatarTextureSlots.HEAD_BODYPAINT)
+        assertEquals(1, AvatarTextureSlots.UPPER_SHIRT)
+        assertEquals(2, AvatarTextureSlots.LOWER_PANTS)
+        assertEquals(3, AvatarTextureSlots.EYES_IRIS)
+        assertEquals(4, AvatarTextureSlots.HAIR)
+        assertEquals(5, AvatarTextureSlots.UPPER_BODYPAINT)
+        assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
+        assertEquals(18, AvatarTextureSlots.SKIRT)
+
+        // All 11 server-side baked / Bakes on Mesh slots per ETextureIndex.
+        val expectedBomChannels = listOf(
+            AvatarTextureSlots.BOM_HEAD to 8,
+            AvatarTextureSlots.BOM_UPPER to 9,
+            AvatarTextureSlots.BOM_LOWER to 10,
+            AvatarTextureSlots.BOM_EYES to 11,
+            AvatarTextureSlots.BOM_SKIRT to 19,
+            AvatarTextureSlots.BOM_HAIR to 20,
+            AvatarTextureSlots.BOM_LEFTARM to 40,
+            AvatarTextureSlots.BOM_LEFTLEG to 41,
+            AvatarTextureSlots.BOM_AUX1 to 42,
+            AvatarTextureSlots.BOM_AUX2 to 43,
+            AvatarTextureSlots.BOM_AUX3 to 44,
+        )
+        assertEquals(expectedBomChannels.size, AvatarTextureSlots.BOM_UUID_TO_SLOT.size)
+
+        val bakedTexturesByRawIndex = expectedBomChannels.associate { (_, rawIdx) ->
+            rawIdx to UUID.randomUUID()
+        }
+        val avatarTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            bakedTexturesByRawIndex.mapValues { (_, texId) -> face(texId) },
+        )
+        val state = AvatarAppearanceState(UUID.randomUUID(), textures = avatarTe)
+
+        for ((bomUuid, rawIdx) in expectedBomChannels) {
+            assertEquals("BOM_UUID_TO_SLOT mismatch for face $rawIdx", rawIdx, AvatarTextureSlots.BOM_UUID_TO_SLOT[bomUuid])
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, state, null)
+            assertTrue("Expected isBom=true for face $rawIdx", resolved.isBom)
+            assertFalse("Expected isInvisible=false for face $rawIdx", resolved.isInvisible)
+            assertEquals("Expected bomSlot=$rawIdx", rawIdx, resolved.bomSlot)
+            assertEquals("Expected resolved texture for raw ETextureIndex $rawIdx", bakedTexturesByRawIndex[rawIdx], resolved.textureId)
+        }
+
+        // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
+        val classicFallbacks = listOf(
+            Triple(AvatarTextureSlots.BOM_HEAD, 0, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_UPPER, 1, UUID.randomUUID()), // UPPER_SHIRT
+            Triple(AvatarTextureSlots.BOM_UPPER, 5, UUID.randomUUID()), // UPPER_BODYPAINT
+            Triple(AvatarTextureSlots.BOM_LOWER, 2, UUID.randomUUID()), // LOWER_PANTS
+            Triple(AvatarTextureSlots.BOM_LOWER, 6, UUID.randomUUID()), // LOWER_BODYPAINT
+            Triple(AvatarTextureSlots.BOM_EYES, 3, UUID.randomUUID()),  // EYES_IRIS
+            Triple(AvatarTextureSlots.BOM_HAIR, 4, UUID.randomUUID()),  // HAIR
+            Triple(AvatarTextureSlots.BOM_SKIRT, 18, UUID.randomUUID()), // SKIRT
+        )
+        for ((bomUuid, rawClassicIdx, texId) in classicFallbacks) {
+            val fallbackState = AvatarAppearanceState(
+                UUID.randomUUID(),
+                textures = TextureEntry(face(FaceAppearance.BLANK_ID), mapOf(rawClassicIdx to face(texId))),
+            )
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, fallbackState, null)
+            assertTrue("Expected isBom=true for classic fallback $rawClassicIdx", resolved.isBom)
+            assertEquals("Expected classic fallback texture at raw index $rawClassicIdx", texId, resolved.textureId)
+        }
+    }
+
+    @Test
     fun avatarTextureSlotsMatchOfficialETextureIndexAndResolveExtendedBomSlots() {
         // Verify all 11 baked BoM slot indices match Second Life's LLAvatarAppearanceDefines::ETextureIndex.
         assertEquals(8, AvatarTextureSlots.HEAD_BAKED)
@@ -1518,6 +1586,178 @@ class AvatarSystemTest {
                 readyAttachmentIds = setOf(401L, 402L),
             ).isEmpty(),
         )
+    }
+
+    @Test
+    fun paletteIntoMatchesPaletteAcrossStandardFittedAliasedUnknownAndMalformedSkins() {
+        val restPose = AvatarRig.computePose(AvatarRig.REST_HEIGHT)
+        val walkPose = AvatarRig.computePose(1.85f, 0f, AvatarMotionPose.WALK, 0.35f)
+        val sitPose = AvatarRig.computePose(1.62f, 0f, AvatarMotionPose.SIT, 0.1f)
+        val poses = listOf(restPose, walkPose, sitPose)
+
+        fun diagScale4(s: Float) = floatArrayOf(
+            s, 0f, 0f, 0f,
+            0f, s, 0f, 0f,
+            0f, 0f, s, 0f,
+            0f, 0f, 0f, 1f,
+        )
+
+        fun scaledFittedIbm(world: FloatArray, scale: Vec3, unit: Float): FloatArray {
+            val tx = world[12]; val ty = world[13]; val tz = world[14]
+            val ix = unit / scale.x; val iy = unit / scale.y; val iz = unit / scale.z
+            return floatArrayOf(
+                ix, 0f, 0f, 0f,
+                0f, iy, 0f, 0f,
+                0f, 0f, iz, 0f,
+                -tx * ix, -ty * iy, -tz * iz, 1f,
+            )
+        }
+
+        fun scaledUnitIbm(world: FloatArray, unit: Float): FloatArray {
+            val tx = world[12]; val ty = world[13]; val tz = world[14]
+            return floatArrayOf(
+                unit, 0f, 0f, 0f,
+                0f, unit, 0f, 0f,
+                0f, 0f, unit, 0f,
+                -tx * unit, -ty * unit, -tz * unit, 1f,
+            )
+        }
+
+        val chestDef = AvatarRig.JOINTS[AvatarRig.JOINT_INDEX.getValue("CHEST")]
+        val pecDef = AvatarRig.JOINTS[AvatarRig.JOINT_INDEX.getValue("LEFT_PEC")]
+        val upperBackDef = AvatarRig.JOINTS[AvatarRig.JOINT_INDEX.getValue("UPPER_BACK")]
+
+        val mPelvisWorld = restPose.jointMatrix("mPelvis")!!
+        val mChestWorld = restPose.jointMatrix("mChest")!!
+        val chestWorld = restPose.jointMatrix("CHEST")!!
+        val pecWorld = restPose.jointMatrix("LEFT_PEC")!!
+        val upperBackWorld = restPose.jointMatrix("UPPER_BACK")!!
+
+        val standardSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis", "mChest", "mHead"),
+            bindShape = diagScale4(1f),
+            inverseBind = listOf(
+                scaledUnitIbm(mPelvisWorld, 1f),
+                scaledUnitIbm(mChestWorld, 1f),
+                scaledUnitIbm(restPose.jointMatrix("mHead")!!, 1f),
+            ),
+            altInverseBind = null,
+            pelvisOffset = 0.08f,
+        )
+
+        val fittedAndAliasedSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mChest", "CHEST", "LEFT_PEC", "BACK"),
+            bindShape = diagScale4(100f),
+            inverseBind = listOf(
+                scaledUnitIbm(mChestWorld, 0.01f),
+                scaledFittedIbm(chestWorld, chestDef.scale, 0.01f),
+                scaledFittedIbm(pecWorld, pecDef.scale, 0.01f),
+                scaledFittedIbm(upperBackWorld, upperBackDef.scale, 0.01f),
+            ),
+            altInverseBind = emptyList(),
+            pelvisOffset = -0.05f,
+        )
+
+        val unknownAndNonFiniteOffsetSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mPelvis", "CustomTailRoot", "UnknownWingTip", "BACK"),
+            bindShape = diagScale4(1f),
+            inverseBind = listOf(
+                scaledUnitIbm(mPelvisWorld, 1f),
+                scaledUnitIbm(mChestWorld, 1f),
+                scaledUnitIbm(pecWorld, 1f),
+                scaledFittedIbm(upperBackWorld, upperBackDef.scale, 1f),
+            ),
+            altInverseBind = null,
+            pelvisOffset = Float.NaN,
+        )
+
+        val malformedRow3Bind = diagScale4(1f).also {
+            it[3] = 0.25f; it[7] = -0.5f; it[11] = 0.1f; it[15] = 0.2f
+        }
+        val malformedSkin = LlMesh.MeshSkin(
+            jointNames = listOf("mChest", "CHEST", "CustomBone"),
+            bindShape = malformedRow3Bind,
+            inverseBind = listOf(
+                scaledUnitIbm(mChestWorld, 1f).also { it[3] = 0.3f; it[15] = 2f },
+                scaledFittedIbm(chestWorld, chestDef.scale, 1f).also { it[7] = -0.4f },
+                scaledUnitIbm(mPelvisWorld, 1f).also { it[11] = 0.7f; it[15] = 0f },
+            ),
+            altInverseBind = null,
+            pelvisOffset = Float.POSITIVE_INFINITY,
+        )
+
+        val skins = listOf(
+            "standard" to standardSkin,
+            "fitted+aliased" to fittedAndAliasedSkin,
+            "unknown+NaN" to unknownAndNonFiniteOffsetSkin,
+            "malformed+Inf" to malformedSkin,
+        )
+
+        for ((label, skin) in skins) {
+            val reusable = FloatArray(skin.jointNames.size * 16)
+            val active = IntArray(skin.jointNames.size) { skin.jointNames.size - 1 - it }
+            for ((pIdx, pose) in poses.withIndex()) {
+                val expected = MeshSkinner.palette(skin, pose)
+                val flat = MeshSkinner.paletteInto(skin, pose, reusable)
+                assertSame("$label pose $pIdx must reuse outFlat", reusable, flat)
+                for (j in expected.indices) {
+                    val m = expected[j]
+                    val base = j * 16
+                    for (k in 0 until 16) {
+                        assertEquals("$label pose $pIdx joint $j elem $k", m[k], flat[base + k], 1e-5f)
+                    }
+                    assertEquals("$label pose $pIdx joint $j row3[0]", 0f, flat[base + 3], 1e-6f)
+                    assertEquals("$label pose $pIdx joint $j row3[1]", 0f, flat[base + 7], 1e-6f)
+                    assertEquals("$label pose $pIdx joint $j row3[2]", 0f, flat[base + 11], 1e-6f)
+                    assertEquals("$label pose $pIdx joint $j row3[3]", 1f, flat[base + 15], 1e-6f)
+                }
+
+                // Verify flat-buffer flattenCompactedPalette matches Array<FloatArray> overload.
+                val compactedRef = MeshSkinner.flattenCompactedPalette(expected, active)
+                val compactedFlat = MeshSkinner.flattenCompactedPalette(flat, active)
+                assertEquals(compactedRef.size, compactedFlat.size)
+                for (k in compactedRef.indices) {
+                    assertEquals("$label pose $pIdx compacted[$k]", compactedRef[k], compactedFlat[k], 1e-5f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun paletteIntoReusesScratchBufferAndCachesPreparedSkinOnce() {
+        val jointNames = listOf("mPelvis", "mTorso", "CHEST", "BACK", "UnknownCustomJoint")
+        val idMat = FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f }
+        val skin = LlMesh.MeshSkin(jointNames, idMat, List(jointNames.size) { idMat }, null, 0.02f)
+        val poseA = AvatarRig.computePose(1.75f, 0f, AvatarMotionPose.STAND, 0f)
+        val poseB = AvatarRig.computePose(1.90f, 0f, AvatarMotionPose.WALK, 0.5f)
+
+        // Null or undersized outFlat allocates a fresh buffer of size jointCount * 16.
+        val fromNull = MeshSkinner.paletteInto(skin, poseA, null)
+        assertEquals(jointNames.size * 16, fromNull.size)
+
+        val tooSmall = FloatArray(jointNames.size * 16 - 1)
+        val fromSmall = MeshSkinner.paletteInto(skin, poseA, tooSmall)
+        assertNotSame("Undersized outFlat must allocate a new buffer", tooSmall, fromSmall)
+        assertEquals(jointNames.size * 16, fromSmall.size)
+
+        // PreparedSkin is computed once and cached on LlMesh.MeshSkin.
+        val preparedFirst = skin.prepared
+        assertEquals(-1, preparedFirst.jointIndices[4])
+
+        // Reusing an adequately sized buffer preserves identity across frames and poses.
+        val reusable = FloatArray(jointNames.size * 16)
+        repeat(10) { frame ->
+            val pose = if (frame % 2 == 0) poseA else poseB
+            val out = MeshSkinner.paletteInto(skin, pose, reusable)
+            assertSame("paletteInto must reuse provided outFlat across frames", reusable, out)
+            assertSame("PreparedSkin must be cached once per MeshSkin", preparedFirst, skin.prepared)
+        }
+
+        // Flat flattenCompactedPalette reuses provided scratch buffer when large enough.
+        val active = intArrayOf(0, 2, 4)
+        val compactScratch = FloatArray(active.size * 16)
+        val compactedOut = MeshSkinner.flattenCompactedPalette(reusable, active, compactScratch)
+        assertSame("Flat flattenCompactedPalette must reuse provided scratch buffer", compactScratch, compactedOut)
     }
 
     @Test
