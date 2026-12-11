@@ -79,7 +79,9 @@ class ViewportTouchController(
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
                     worldSv?.recordTapPosition(x, y)
                     v.performClick()
-                    if (worldSv == null) onFallbackTap(v, x, y)
+                    if (worldSv == null) {
+                        onFallbackTap(v, x, y)
+                    }
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -95,7 +97,9 @@ class ViewportTouchController(
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
                     worldSv?.recordTapPosition(x, y)
                     v.performClick()
-                    if (worldSv == null) onFallbackTap(v, x, y)
+                    if (worldSv == null) {
+                        onFallbackTap(v, x, y)
+                    }
                 }
             }
         }
