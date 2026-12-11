@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
+import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.DirClassifiedResult
@@ -102,6 +103,12 @@ sealed class Incoming {
         val flags: Long,
         val flImageId: UUID = Messages.NULL_UUID,
         val flAboutText: String = "",
+    ) : Incoming()
+    /** AvatarGroupsReply (Low 173): public groups displayed on a resident's profile. */
+    data class AvatarGroupsReply(
+        val avatarId: UUID,
+        val groups: List<AvatarGroupEntry>,
+        val listInProfile: Boolean = true,
     ) : Incoming()
     /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, and hover offset for an avatar. */
     data class AvatarAppearance(
@@ -2527,6 +2534,32 @@ object Messages {
                 val image = r.uuid(); val flImage = r.uuid(); val partner = r.uuid()
                 val about = r.str2(); val flAbout = r.str1(); val born = r.str1(); val url = r.str1(); r.bin1()
                 Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32(), flImage, flAbout)
+            }
+            Msg.AvatarGroupsReply -> {
+                r.uuid() // AgentID
+                val avatar = r.uuid()
+                val count = r.u8()
+                val entries = ArrayList<AvatarGroupEntry>(count)
+                repeat(count) {
+                    val powers = r.u64()
+                    val acceptNotices = r.bool()
+                    val groupTitle = r.str1()
+                    val groupId = r.uuid()
+                    val groupName = r.str1()
+                    val insignia = r.uuid()
+                    if (groupId != NULL_UUID) {
+                        entries += AvatarGroupEntry(
+                            groupId = groupId,
+                            groupName = groupName,
+                            groupTitle = groupTitle,
+                            insigniaId = insignia.takeUnless { it == NULL_UUID },
+                            groupPowers = powers,
+                            acceptNotices = acceptNotices,
+                        )
+                    }
+                }
+                val listInProfile = if (r.remaining >= 1) r.bool() else true
+                Incoming.AvatarGroupsReply(avatar, entries, listInProfile)
             }
             Msg.AvatarAppearance -> {
                 val avatar = r.uuid()

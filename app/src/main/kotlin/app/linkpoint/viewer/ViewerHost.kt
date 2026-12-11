@@ -300,6 +300,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        initialDisplayNameFormat = prefs.displayNameFormat,
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
@@ -1943,6 +1944,12 @@ class ViewerHost(
 
     fun dismissProfile() {
         profileTarget.value = null
+    }
+
+    /** Persist and apply the resident display name format preference immediately across the active session. */
+    fun setDisplayNameFormat(format: app.linkpoint.core.model.DisplayNameFormat) {
+        prefs.displayNameFormat = format
+        session.setDisplayNameFormat(format)
     }
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
