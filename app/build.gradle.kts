@@ -9,7 +9,12 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
+    }
 
     fun readDotEnvValue(
         dotEnvText: String?,
