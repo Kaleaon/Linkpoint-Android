@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -48,15 +52,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -87,7 +86,7 @@ fun LslScriptEditorDialog(
     val runningMap by host.session.scriptRunningStates.collectAsState()
     val runState = runningMap[objectId to scriptItem.itemId]
 
-    var source by remember(scriptItem.itemId) { mutableStateOf("") }
+    val sourceState = remember(scriptItem.itemId) { TextFieldState() }
     var loading by remember(scriptItem.itemId) { mutableStateOf(true) }
     var saving by remember(scriptItem.itemId) { mutableStateOf(false) }
     var isMono by remember(scriptItem.itemId) { mutableStateOf(runState?.mono ?: true) }
@@ -106,19 +105,21 @@ fun LslScriptEditorDialog(
         host.session.queryScriptRunning(objectId, scriptItem.itemId)
         val aid = scriptItem.assetId
         if (aid == null) {
-            source = "// New LSL Script\ndefault\n{\n    state_entry()\n    {\n        llSay(0, \"Hello, Avatar!\");\n    }\n}\n"
+            sourceState.setTextAndPlaceCursorAtEnd(
+                "// New LSL Script\ndefault\n{\n    state_entry()\n    {\n        llSay(0, \"Hello, Avatar!\");\n    }\n}\n",
+            )
             loading = false
             return@LaunchedEffect
         }
         loading = true
         runCatching { host.session.fetchAssetText(aid, assetType = 10) }
             .onSuccess { text ->
-                source = text
+                sourceState.setTextAndPlaceCursorAtEnd(text)
                 statusText = null
             }
             .onFailure { err ->
                 statusText = err.message ?: "Could not load script source"
-                source = "// Could not download LSL source (${err.message ?: "error"})\n"
+                sourceState.setTextAndPlaceCursorAtEnd("// Could not download LSL source (${err.message ?: "error"})\n")
             }
         loading = false
     }
@@ -226,7 +227,7 @@ fun LslScriptEditorDialog(
                     } else {
                         val vScroll = rememberScrollState()
                         val hScroll = rememberScrollState()
-                        val lineCount = remember(source) { maxOf(1, source.count { it == '\n' } + 1) }
+                        val lineCount = remember(sourceState.text) { maxOf(1, sourceState.text.count { it == '\n' } + 1) }
                         val lineNumbersText = remember(lineCount) {
                             (1..lineCount).joinToString("\n")
                         }
@@ -256,8 +257,7 @@ fun LslScriptEditorDialog(
                                     .background(cs.outlineVariant.copy(alpha = 0.4f)),
                             )
                             BasicTextField(
-                                value = source,
-                                onValueChange = { source = it },
+                                state = sourceState,
                                 textStyle = TextStyle(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 13.sp,
@@ -265,7 +265,7 @@ fun LslScriptEditorDialog(
                                     color = cs.onSurface,
                                 ),
                                 cursorBrush = SolidColor(cs.primary),
-                                visualTransformation = lslTransformation,
+                                outputTransformation = lslTransformation,
                                 modifier = Modifier
                                     .weight(1f)
                                     .horizontalScroll(hScroll)
@@ -330,7 +330,7 @@ fun LslScriptEditorDialog(
                                     host.session.saveTaskScript(
                                         taskId = objectId,
                                         itemId = scriptItem.itemId,
-                                        source = source,
+                                        source = sourceState.text.toString(),
                                         isMono = isMono,
                                         running = running,
                                     )
@@ -365,33 +365,29 @@ private class LslSyntaxTransformation(
     private val builtinColor: Color,
     private val stringColor: Color,
     private val commentColor: Color,
-) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val raw = text.text
-        val styled = buildAnnotatedString {
-            append(raw)
-            // Comments: // line and /* block */
-            for (m in COMMENT_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
-            }
-            // String literals
-            for (m in STRING_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
-            }
-            // Keywords & types
-            for (m in KEYWORD_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
-            }
-            // Standard LSL events
-            for (m in EVENT_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
-            }
-            // Built-in ll* / os* calls
-            for (m in BUILTIN_REGEX.findAll(raw)) {
-                addStyle(SpanStyle(color = builtinColor), m.range.first, m.range.last + 1)
-            }
+) : OutputTransformation {
+    override fun TextFieldBuffer.transformOutput() {
+        val raw = asCharSequence()
+        // Comments: // line and /* block */
+        for (m in COMMENT_REGEX.findAll(raw)) {
+            addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
         }
-        return TransformedText(styled, OffsetMapping.Identity)
+        // String literals
+        for (m in STRING_REGEX.findAll(raw)) {
+            addStyle(SpanStyle(color = stringColor), m.range.first, m.range.last + 1)
+        }
+        // Keywords & types
+        for (m in KEYWORD_REGEX.findAll(raw)) {
+            addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+        }
+        // Standard LSL events
+        for (m in EVENT_REGEX.findAll(raw)) {
+            addStyle(SpanStyle(color = eventColor, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+        }
+        // Built-in ll* / os* calls
+        for (m in BUILTIN_REGEX.findAll(raw)) {
+            addStyle(SpanStyle(color = builtinColor), m.range.first, m.range.last + 1)
+        }
     }
 
     companion object {

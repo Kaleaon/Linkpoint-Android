@@ -704,7 +704,7 @@ internal fun ContactsScreen(host: ViewerHost) {
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (l in c.links.filter { it.url != null }) ThemedChip(onClick = {
                     // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    val linkUrl = l.url ?: return@AssistChip
+                    val linkUrl = l.url ?: return@ThemedChip
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, linkUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, label = { Text(l.label) })
             }

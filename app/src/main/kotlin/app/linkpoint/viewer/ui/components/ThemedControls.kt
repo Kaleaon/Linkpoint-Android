@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -20,18 +23,23 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
@@ -147,7 +155,6 @@ fun ThemedTextField(
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
@@ -170,12 +177,80 @@ fun ThemedTextField(
         trailingIcon = trailingIcon,
         supportingText = supportingText,
         isError = isError,
-        visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
+        shape = shape ?: look.inputShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = look.inputContainer,
+            unfocusedContainerColor = look.inputContainer,
+            focusedBorderColor = look.inputFocusedBorder,
+            unfocusedBorderColor = look.inputUnfocusedBorder,
+            focusedTextColor = look.inputTextColor,
+            unfocusedTextColor = look.inputTextColor,
+            focusedPlaceholderColor = look.inputPlaceholderColor,
+            unfocusedPlaceholderColor = look.inputPlaceholderColor,
+            focusedLabelColor = look.inputFocusedBorder,
+            unfocusedLabelColor = look.inputPlaceholderColor,
+            cursorColor = look.inputFocusedBorder,
+            errorBorderColor = cs.error,
+            errorLabelColor = cs.error,
+        ),
+    )
+}
+
+/**
+ * Semantic look-driven password text field backed by Material 3 [OutlinedSecureTextField].
+ */
+@Composable
+fun ThemedSecureTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    passwordVisible: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+    shape: Shape? = null,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val state = rememberTextFieldState(initialText = value)
+    val latestValue by rememberUpdatedState(value)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) {
+            state.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { current ->
+            if (current != latestValue) {
+                latestOnValueChange(current)
+            }
+        }
+    }
+
+    OutlinedSecureTextField(
+        state = state,
+        modifier = modifier,
+        enabled = enabled,
+        textStyle = textStyle,
+        label = label?.let { l -> { l() } },
+        trailingIcon = trailingIcon,
+        isError = isError,
+        textObfuscationMode = if (passwordVisible) {
+            TextObfuscationMode.Visible
+        } else {
+            TextObfuscationMode.Hidden
+        },
+        keyboardOptions = keyboardOptions,
         shape = shape ?: look.inputShape,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = look.inputContainer,

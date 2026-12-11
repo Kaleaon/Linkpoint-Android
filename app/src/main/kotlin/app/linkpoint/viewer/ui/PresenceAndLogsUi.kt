@@ -270,7 +270,10 @@ fun ChatLogHistorySheet(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val logsEnabled by host.chatLogsEnabled.collectAsState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
 
     var allRecords by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }

@@ -27,8 +27,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -459,7 +461,7 @@ fun WorldChatBar(
             .takeLast(12)
     }
 
-    var text by rememberSaveable { mutableStateOf("") }
+    val textState = rememberTextFieldState()
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
     var showFeed by rememberSaveable { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
@@ -479,13 +481,13 @@ fun WorldChatBar(
     }
 
     val scope = rememberCoroutineScope()
-    val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
+    val canSend = connState == ConnectionState.CONNECTED && textState.text.isNotBlank()
 
     fun sendCurrentMessage() {
         if (connState != ConnectionState.CONNECTED) return
-        if (dispatchChatOrSlashCommand(host, text, range, scope)) {
+        if (dispatchChatOrSlashCommand(host, textState.text.toString(), range, scope)) {
             performHaptic(HapticEffect.CONFIRM)
-            text = ""
+            textState.clearText()
             focusManager.clearFocus()
             onMessageSent()
         }
@@ -610,7 +612,7 @@ fun WorldChatBar(
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (text.isEmpty()) {
+                    if (textState.text.isEmpty()) {
                         Text(
                             text = range.placeholder,
                             style = MaterialTheme.typography.bodyMedium,
@@ -620,17 +622,14 @@ fun WorldChatBar(
                         )
                     }
                     BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        singleLine = true,
+                        state = textState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                         cursorBrush = SolidColor(cs.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (canSend) sendCurrentMessage()
-                            },
-                        ),
+                        onKeyboardAction = {
+                            if (canSend) sendCurrentMessage()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
