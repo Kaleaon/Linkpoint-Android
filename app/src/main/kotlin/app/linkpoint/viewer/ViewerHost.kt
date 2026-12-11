@@ -609,9 +609,18 @@ class ViewerHost(
                     lastGeneration = gen
                     val st = session.state.value
                     if (st == ConnectionState.CONNECTED) {
-                        bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); probing active transport")
+                        bugReporter.recordBreadcrumb(
+                            "network",
+                            "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
+                        )
                         scope.launch {
                             session.probeOrReconnectAfterHandover()
+                        }
+                        session.voice.onNetworkHandover()
+                        scope.launch {
+                            withContext(Dispatchers.Main) {
+                                parcelAudio.reconnectActiveStreams()
+                            }
                         }
                     }
                 } else {

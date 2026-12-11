@@ -3,7 +3,6 @@ package app.linkpoint.viewer.voice
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IceServerConfig
 import app.linkpoint.core.voice.VoiceCandidate
@@ -151,19 +150,37 @@ private class AndroidPeerConnection(
     @Volatile override var listener: VoicePeerListener? = null
     private val closed = AtomicBoolean(false)
     private val trackLock = Any()
-    @Volatile private var microphoneEnabled: Boolean = true
+    @Volatile private var userMicrophoneEnabled: Boolean = true
+    @Volatile private var focusSuspended: Boolean = false
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
     private var audioSender: RtpSender? = null
     private var dataChannel: AndroidDataChannel? = null
-    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    private var previousAudioMode: Int = AudioManager.MODE_NORMAL
+    private val audioFocusController = VoiceAudioFocusController(
+        context = appContext,
+        onFocusSuspended = { setFocusSuspended(true) },
+        onFocusRestored = { setFocusSuspended(false) },
+        onFocusLostPermanently = { setFocusSuspended(true) },
+    )
+
+    private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
+
+    private fun setFocusSuspended(suspended: Boolean) {
+        focusSuspended = suspended
+        synchronized(trackLock) {
+            audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+        }
+    }
 
     private val pcObserver = object : PeerConnection.Observer {
         override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
         override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
-            if (newState == PeerConnection.IceConnectionState.FAILED) {
-                listener?.onIceConnectionFailed()
+            when (newState) {
+                PeerConnection.IceConnectionState.DISCONNECTED -> listener?.onIceConnectionDisconnected()
+                PeerConnection.IceConnectionState.CONNECTED,
+                PeerConnection.IceConnectionState.COMPLETED -> listener?.onIceConnectionConnected()
+                PeerConnection.IceConnectionState.FAILED -> listener?.onIceConnectionFailed()
+                else -> Unit
             }
         }
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
@@ -194,10 +211,7 @@ private class AndroidPeerConnection(
         ?: throw VoiceException("WebRTC failed to create PeerConnection")
 
     init {
-        audioManager?.let { am ->
-            previousAudioMode = am.mode
-            am.mode = AudioManager.MODE_IN_COMMUNICATION
-        }
+        audioFocusController.acquire()
     }
 
     override fun createDataChannel(label: String): VoiceDataChannel {
@@ -223,7 +237,7 @@ private class AndroidPeerConnection(
             if (closed.get()) return
             val src = factory.createAudioSource(buildAudioConstraints(processingProvider()))
             val track = factory.createAudioTrack("ARDAMSa0", src)
-            track.setEnabled(microphoneEnabled)
+            track.setEnabled(effectiveMicrophoneEnabled())
             val sender = pc.addTrack(track, listOf("ARDAMS"))
             audioSource = src
             audioTrack = track
@@ -240,7 +254,7 @@ private class AndroidPeerConnection(
             val oldSource = audioSource
             val newSource = factory.createAudioSource(buildAudioConstraints(settings))
             val newTrack = factory.createAudioTrack("ARDAMSa0", newSource)
-            newTrack.setEnabled(microphoneEnabled)
+            newTrack.setEnabled(effectiveMicrophoneEnabled())
             val swapped = try {
                 sender.setTrack(newTrack, /* takeOwnership = */ false)
             } catch (_: Exception) {
@@ -314,9 +328,18 @@ private class AndroidPeerConnection(
     }
 
     override fun setMicrophoneEnabled(enabled: Boolean) {
-        microphoneEnabled = enabled
+        userMicrophoneEnabled = enabled
         synchronized(trackLock) {
-            audioTrack?.setEnabled(enabled)
+            audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+        }
+    }
+
+    override fun restartIce() {
+        if (closed.get()) return
+        try {
+            pc.restartIce()
+        } catch (_: Exception) {
+            // PeerConnection may already be closing.
         }
     }
 
@@ -334,7 +357,7 @@ private class AndroidPeerConnection(
             audioSource = null
         }
         try { pc.close(); pc.dispose() } catch (_: Exception) {}
-        try { audioManager?.mode = previousAudioMode } catch (_: Exception) {}
+        try { audioFocusController.release() } catch (_: Exception) {}
     }
 }
 

@@ -693,7 +693,12 @@ class ViewerSession(
      * joins fail cleanly. No WebRTC native code lives in this core (U-32).
      */
     val voice: app.linkpoint.core.voice.VoiceController =
-        app.linkpoint.core.voice.VoiceController(http, scope) { _capabilities.value }
+        app.linkpoint.core.voice.VoiceController(
+            http = http,
+            scope = scope,
+            capabilities = { _capabilities.value },
+            isOnline = { networkMonitor?.isOnline?.value ?: errorRecoveryManager?.isOnline?.value ?: true },
+        )
 
     private val _voiceProcessingSettings = MutableStateFlow(app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT)
     /** The voice-processing settings (U-62): echo / AGC / noise-suppression level the engine applies. */
@@ -995,7 +1000,7 @@ class ViewerSession(
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
         } catch (e: Throwable) {
-            teardown()
+            teardown(preserveVoiceIntent = true)
             throw e
         }
     }
@@ -1455,7 +1460,7 @@ class ViewerSession(
                     "Simulator did not answer after network handover; escalating to full reconnect",
                 )
                 _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                teardown()
+                teardown(preserveVoiceIntent = true)
             }
         } finally {
             handoverInProgress.set(false)
@@ -1589,7 +1594,7 @@ class ViewerSession(
                                         "The region's capabilities expired and could not be restored",
                                     ),
                                 )
-                                teardown()
+                                teardown(preserveVoiceIntent = true)
                                 return@launch
                             }
                             errorRecoveryManager?.enqueueRetryAsync(
@@ -1640,7 +1645,7 @@ class ViewerSession(
                                     "The region's capabilities expired and could not be restored",
                                 ),
                             )
-                            teardown()
+                            teardown(preserveVoiceIntent = true)
                         } else {
                             _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
                         }
@@ -1666,7 +1671,7 @@ class ViewerSession(
                                 "The region's capabilities expired and could not be restored",
                             ),
                         )
-                        teardown()
+                        teardown(preserveVoiceIntent = true)
                         return@launch
                     }
                     if (seedGoneProbes == 1) {
@@ -2319,7 +2324,7 @@ class ViewerSession(
             }
             is Incoming.KickUser -> {
                 _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { "You were disconnected by the simulator" }))
-                scope.launch { teardown() }
+                scope.launch { teardown(preserveVoiceIntent = true) }
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
             is Incoming.TerrainLayer -> try {
@@ -8318,27 +8323,33 @@ class ViewerSession(
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
     suspend fun cancelConnection() {
-        if (_state.value == ConnectionState.DISCONNECTED) return
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            voice.onDisconnected(preserveIntent = false)
+            return
+        }
         logoutDone?.cancel()
         logoutDone = null
-        teardown()
+        teardown(preserveVoiceIntent = false)
     }
 
     suspend fun logout() {
         lovense.onSafetyStop("Logout")
-        if (_state.value == ConnectionState.DISCONNECTED) return
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            voice.onDisconnected(preserveIntent = false)
+            return
+        }
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
         withTimeoutOrNull(5_000) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
-            teardown()
+            teardown(preserveVoiceIntent = false)
         }
     }
 
-    private suspend fun teardown() {
-        voice.onDisconnected()
+    private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+        voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         teleportDeadlineJob?.cancel()
         teleportCancelled = false
         currentSeedCapability = ""
@@ -8546,7 +8557,7 @@ class ViewerSession(
                 val recovery = errorRecoveryManager
                 if (recovery == null) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown()
+                    teardown(preserveVoiceIntent = true)
                     return
                 }
                 _state.value = ConnectionState.RECONNECTING
@@ -8584,7 +8595,7 @@ class ViewerSession(
                 if (_state.value == ConnectionState.CONNECTED) continue
                 if (_state.value != ConnectionState.DISCONNECTED) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown()
+                    teardown(preserveVoiceIntent = true)
                     return
                 }
             }

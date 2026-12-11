@@ -82,6 +82,9 @@ interface VoicePeerConnection {
     /** Enable/disable microphone capture (mute). */
     fun setMicrophoneEnabled(enabled: Boolean)
 
+    /** Trigger an ICE restart on the underlying peer connection (e.g. after a network handover). */
+    fun restartIce() {}
+
     fun close()
 }
 
@@ -89,6 +92,8 @@ interface VoicePeerConnection {
 interface VoicePeerListener {
     fun onIceCandidate(candidate: VoiceCandidate)
     fun onIceGatheringComplete()
+    fun onIceConnectionDisconnected() {}
+    fun onIceConnectionConnected() {}
     fun onIceConnectionFailed()
 }
 
