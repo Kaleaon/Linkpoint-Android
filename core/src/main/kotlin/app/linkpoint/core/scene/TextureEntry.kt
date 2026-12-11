@@ -12,11 +12,14 @@ data class FaceAppearance(
     val offsetU: Float = 0f, val offsetV: Float = 0f, val rotation: Float = 0f,
     /** The face is drawn without lighting. */
     val fullbright: Boolean = false,
+    /** Legacy Blinn-Phong material hash (RenderMaterials capability), or [NULL_ID] if absent. */
+    val materialId: UUID = NULL_ID,
 ) {
     override fun equals(other: Any?) = other is FaceAppearance && textureId == other.textureId && color.contentEquals(other.color) &&
         repeatU == other.repeatU && repeatV == other.repeatV && glow == other.glow &&
-        offsetU == other.offsetU && offsetV == other.offsetV && rotation == other.rotation && fullbright == other.fullbright
-    override fun hashCode() = ((textureId.hashCode() * 31 + color.contentHashCode()) * 31 + repeatU.hashCode()) * 31 + offsetU.hashCode() + (if (fullbright) 1 else 0)
+        offsetU == other.offsetU && offsetV == other.offsetV && rotation == other.rotation && fullbright == other.fullbright &&
+        materialId == other.materialId
+    override fun hashCode() = (((textureId.hashCode() * 31 + color.contentHashCode()) * 31 + repeatU.hashCode()) * 31 + offsetU.hashCode() + (if (fullbright) 1 else 0)) * 31 + materialId.hashCode()
 
     /** True when the face has a texture that must be fetched (not the null id and not the viewer's blank white texture). */
     val hasTexture: Boolean get() = textureId != NULL_ID && textureId != BLANK_ID
@@ -89,7 +92,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             writeFn(defVal)
             val buckets = LinkedHashMap<Any, Pair<T, Long>>()
             for ((idx, fa) in faces) {
-                if (idx !in 0..62) continue
+                if (idx !in 0..63) continue
                 val v = faceGetter(fa)
                 if (!equalFn(v, defVal)) {
                     val existing = buckets.entries.firstOrNull { equalFn(it.value.first, v) }
@@ -131,6 +134,10 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
         // Glow section
         writeSection(default.glow, { it.glow }, { a, b -> Math.abs(a - b) < 1f / 510f }) { g ->
             out.write(Math.round(g.coerceIn(0f, 1f) * 255f).coerceIn(0, 255))
+        }
+        // Trailing legacy Blinn-Phong materialId hash section (16 bytes per face); omitted when all faces are null.
+        if (default.materialId != FaceAppearance.NULL_ID || faces.values.any { it.materialId != FaceAppearance.NULL_ID }) {
+            writeSection(default.materialId, { it.materialId }, { a, b -> a == b }, ::writeUuid)
         }
         return out.toByteArray()
     }
@@ -186,11 +193,16 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             val mat = section(1) { p -> data[p].toInt() and 0xFF } // bit 0x20: fullbright
             section(1) { 0 }                                       // media flags
             val glow = if (more()) section(1) { p -> (data[p].toInt() and 0xFF) / 255f } else 0f to emptyMap()
+            val materialIds = if (pos + 16 <= end) section(16, ::uuidAt) else FaceAppearance.NULL_ID to emptyMap()
 
-            val default = FaceAppearance(textures.first, colors.first, repU.first, repV.first, glow.first, offU.first, offV.first, rot.first, mat.first and 0x20 != 0)
+            val default = FaceAppearance(
+                textures.first, colors.first, repU.first, repV.first, glow.first,
+                offU.first, offV.first, rot.first, mat.first and 0x20 != 0,
+                materialId = materialIds.first,
+            )
             val all = HashSet<Int>().apply {
                 addAll(textures.second.keys); addAll(colors.second.keys); addAll(repU.second.keys); addAll(repV.second.keys); addAll(glow.second.keys)
-                addAll(offU.second.keys); addAll(offV.second.keys); addAll(rot.second.keys); addAll(mat.second.keys)
+                addAll(offU.second.keys); addAll(offV.second.keys); addAll(rot.second.keys); addAll(mat.second.keys); addAll(materialIds.second.keys)
             }
             val faces = all.associateWith { f ->
                 FaceAppearance(
@@ -198,6 +210,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
                     repU.second[f] ?: repU.first, repV.second[f] ?: repV.first, glow.second[f] ?: glow.first,
                     offU.second[f] ?: offU.first, offV.second[f] ?: offV.first, rot.second[f] ?: rot.first,
                     ((mat.second[f] ?: mat.first) and 0x20) != 0,
+                    materialId = materialIds.second[f] ?: materialIds.first,
                 )
             }
             return TextureEntry(default, faces)
