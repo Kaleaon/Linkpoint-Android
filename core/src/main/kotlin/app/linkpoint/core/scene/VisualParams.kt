@@ -12,10 +12,14 @@ package app.linkpoint.core.scene
 data class AvatarShapeMorph(
     /** Per-joint non-uniform scale multipliers relative to rest scale (default 1, 1, 1). */
     val jointScales: Map<String, Vec3> = emptyMap(),
-    /** Per-joint local position offset deltas in meters (applied before height scale). */
+    /** Per-joint local position offset deltas in meters. */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
     /** Extra vertical hover offset from the Hover visual param (meters). */
     val extraHoverZ: Float = 0f,
+    /** Overall height scale multiplier from the Height visual param (default 1.0). */
+    val heightScale: Float = 1f,
+    /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
+    val hasVisualParams: Boolean = false,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -29,7 +33,7 @@ data class AvatarShapeMorph(
 /** User-editable shape slider definition for the Appearance studio UI. */
 data class ShapeSliderSpec(
     val id: Int,
-    /** Index inside the standard 218-byte `AvatarAppearance.visualParams` payload (`0..217`). */
+    /** Index inside the standard 253-byte `AvatarAppearance.visualParams` payload. */
     val paramIndex: Int,
     val label: String,
     val category: String,
@@ -47,10 +51,10 @@ data class ShapeSliderSpec(
  * skeletal bone length/offset deltas and fitted-mesh collision-volume scales.
  *
  * Indices follow the official Second Life `avatar_lad.xml` appearance-packet visual param
- * ordering (218 synced wearable params).
+ * ordering (253 synced wearable params).
  */
 object VisualParams {
-    const val STANDARD_PARAM_COUNT = 218
+    const val STANDARD_PARAM_COUNT = 253
 
     /** Ordered appearance editor category tabs matching desktop viewer shape sections. */
     val SLIDER_CATEGORIES: List<String> = listOf(
@@ -68,24 +72,24 @@ object VisualParams {
     )
 
     // Key synced visual-param byte indices in AvatarAppearance (avatar_lad.xml order).
-    const val IDX_HEIGHT = 33
-    const val IDX_BODY_THICKNESS = 34
-    const val IDX_BODY_FAT = 35
-    const val IDX_SHOULDER_WIDTH = 36
-    const val IDX_HIP_WIDTH = 37
-    const val IDX_TORSO_LENGTH = 38
-    const val IDX_LEG_LENGTH = 39
-    const val IDX_ARM_LENGTH = 40
-    const val IDX_HEAD_SIZE = 41
-    const val IDX_NECK_LENGTH = 42
-    const val IDX_NECK_THICKNESS = 43
-    const val IDX_BREAST_SIZE = 44
-    const val IDX_BELLY_SIZE = 45
-    const val IDX_BUTT_SIZE = 46
-    const val IDX_HAND_SIZE = 47
-    const val IDX_FOOT_SIZE = 48
-    const val IDX_WAIST_HEIGHT = 49
-    const val IDX_HOVER = 50
+    const val IDX_HEIGHT = 25
+    const val IDX_BODY_THICKNESS = 26
+    const val IDX_BODY_FAT = 101
+    const val IDX_SHOULDER_WIDTH = 28
+    const val IDX_HIP_WIDTH = 29
+    const val IDX_TORSO_LENGTH = 30
+    const val IDX_LEG_LENGTH = 125
+    const val IDX_ARM_LENGTH = 126
+    const val IDX_HEAD_SIZE = 120
+    const val IDX_NECK_LENGTH = 148
+    const val IDX_NECK_THICKNESS = 121
+    const val IDX_BREAST_SIZE = 35
+    const val IDX_BELLY_SIZE = 60
+    const val IDX_BUTT_SIZE = 165
+    const val IDX_HAND_SIZE = 117
+    const val IDX_FOOT_SIZE = 85
+    const val IDX_WAIST_HEIGHT = 179
+    const val IDX_HOVER = 252
 
     // Head & Facial synced visual-param byte indices (within 0..217).
     const val IDX_EGG_HEAD = 51
@@ -99,7 +103,7 @@ object VisualParams {
     const val IDX_CHEEK_BONES = 59
 
     // Eyes
-    const val IDX_EYE_SIZE = 60
+    const val IDX_EYE_SIZE = 103
     const val IDX_EYE_OPENING = 61
     const val IDX_EYE_SPACING = 62
     const val IDX_OUTER_EYE_CORNER = 63
@@ -128,7 +132,7 @@ object VisualParams {
     const val IDX_BRIDGE_WIDTH = 82
     const val IDX_NOSE_TIP_ANGLE = 83
     const val IDX_NOSE_TIP_SHAPE = 84
-    const val IDX_CROOKED_NOSE = 85
+    const val IDX_CROOKED_NOSE = 104
 
     // Mouth
     const val IDX_LIP_WIDTH = 86
@@ -148,7 +152,7 @@ object VisualParams {
     const val IDX_JAW_JUT = 98
     const val IDX_JOWLS = 99
     const val IDX_CHIN_CLEFT = 100
-    const val IDX_UPPER_CHIN_CLEFT = 101
+    const val IDX_UPPER_CHIN_CLEFT = 105
     const val IDX_DOUBLE_CHIN = 102
 
     /** Curated slider specs exposed in the Appearance Shape editor, mapped to official `avatar_lad.xml` param IDs. */
@@ -253,7 +257,7 @@ object VisualParams {
         return ((value - spec.valueMin) / span).coerceIn(0f, 1f)
     }
 
-    /** Build a neutral 218-byte visual-param array with default slider values. */
+    /** Build a neutral 253-byte visual-param array with default slider values. */
     fun defaultParams(): ByteArray = ByteArray(STANDARD_PARAM_COUNT) { 128.toByte() }.also { out ->
         for (s in EDITABLE_SLIDERS) {
             out[s.paramIndex] = (s.defaultNormalized * 255f).toInt().coerceIn(0, 255).toByte()
@@ -270,6 +274,12 @@ object VisualParams {
             return (u - neutral) * 2f // approx -1..+1
         }
 
+        val height = signed(IDX_HEIGHT)
+        val heightScale = if (kotlin.math.abs(height) < 0.005f) {
+            1f
+        } else {
+            (1f + height * 0.25f).coerceIn(0.75f, 1.25f)
+        }
         val thickness = signed(IDX_BODY_THICKNESS, 0.45f)
         val fat = signed(IDX_BODY_FAT, 0.25f)
         val shoulders = signed(IDX_SHOULDER_WIDTH)
@@ -288,35 +298,61 @@ object VisualParams {
         val hover = signed(IDX_HOVER)
 
         val scales = HashMap<String, Vec3>(28)
-        val offsets = HashMap<String, Vec3>(18)
+        val offsets = HashMap<String, Vec3>(24)
 
         fun setScale(name: String, sx: Float, sy: Float, sz: Float) {
             scales[name] = Vec3(sx.coerceIn(0.45f, 2.2f), sy.coerceIn(0.45f, 2.2f), sz.coerceIn(0.45f, 2.2f))
         }
 
+        fun addOffset(name: String, dx: Float, dy: Float, dz: Float) {
+            val prev = offsets[name]
+            offsets[name] = if (prev == null) {
+                Vec3(dx, dy, dz)
+            } else {
+                Vec3(prev.x + dx, prev.y + dy, prev.z + dz)
+            }
+        }
+
+        // Height slider (IDX_HEIGHT): vertical Z-axis-only spine and leg offsets (no X/Y width distortion).
+        if (height != 0f) {
+            addOffset("mTorso", 0f, 0f, height * 0.035f)
+            addOffset("mSpine1", 0f, 0f, height * 0.0175f)
+            addOffset("mSpine2", 0f, 0f, height * 0.0175f)
+            addOffset("mChest", 0f, 0f, height * 0.065f)
+            addOffset("mSpine3", 0f, 0f, height * 0.0325f)
+            addOffset("mSpine4", 0f, 0f, height * 0.0325f)
+            addOffset("mNeck", 0f, 0f, height * 0.050f)
+            addOffset("mKneeLeft", 0f, 0f, -height * 0.11f)
+            addOffset("mAnkleLeft", 0f, 0f, -height * 0.10f)
+            addOffset("mFootLeft", 0f, 0f, -height * 0.015f)
+            addOffset("mKneeRight", 0f, 0f, -height * 0.11f)
+            addOffset("mAnkleRight", 0f, 0f, -height * 0.10f)
+            addOffset("mFootRight", 0f, 0f, -height * 0.015f)
+        }
+
         // Core structural bone offsets (torso/leg/arm/neck/shoulder proportions)
         if (torsoLen != 0f) {
-            offsets["mTorso"] = Vec3(0f, 0f, torsoLen * 0.04f)
-            offsets["mChest"] = Vec3(0f, 0f, torsoLen * 0.06f)
+            addOffset("mTorso", 0f, 0f, torsoLen * 0.04f)
+            addOffset("mChest", 0f, 0f, torsoLen * 0.06f)
         }
         if (neckLen != 0f) {
-            offsets["mHead"] = Vec3(0f, 0f, neckLen * 0.035f)
+            addOffset("mHead", 0f, 0f, neckLen * 0.035f)
         }
         if (shoulders != 0f) {
-            offsets["mCollarLeft"] = Vec3(0f, shoulders * 0.035f, 0f)
-            offsets["mCollarRight"] = Vec3(0f, -shoulders * 0.035f, 0f)
+            addOffset("mCollarLeft", 0f, shoulders * 0.035f, 0f)
+            addOffset("mCollarRight", 0f, -shoulders * 0.035f, 0f)
         }
         if (armLen != 0f) {
-            offsets["mElbowLeft"] = Vec3(0f, armLen * 0.045f, 0f)
-            offsets["mWristLeft"] = Vec3(0f, armLen * 0.040f, 0f)
-            offsets["mElbowRight"] = Vec3(0f, -armLen * 0.045f, 0f)
-            offsets["mWristRight"] = Vec3(0f, -armLen * 0.040f, 0f)
+            addOffset("mElbowLeft", 0f, armLen * 0.045f, 0f)
+            addOffset("mWristLeft", 0f, armLen * 0.040f, 0f)
+            addOffset("mElbowRight", 0f, -armLen * 0.045f, 0f)
+            addOffset("mWristRight", 0f, -armLen * 0.040f, 0f)
         }
         if (legLen != 0f) {
-            offsets["mKneeLeft"] = Vec3(0f, 0f, -legLen * 0.06f)
-            offsets["mAnkleLeft"] = Vec3(0f, 0f, -legLen * 0.055f)
-            offsets["mKneeRight"] = Vec3(0f, 0f, -legLen * 0.06f)
-            offsets["mAnkleRight"] = Vec3(0f, 0f, -legLen * 0.055f)
+            addOffset("mKneeLeft", 0f, 0f, -legLen * 0.06f)
+            addOffset("mAnkleLeft", 0f, 0f, -legLen * 0.055f)
+            addOffset("mKneeRight", 0f, 0f, -legLen * 0.06f)
+            addOffset("mAnkleRight", 0f, 0f, -legLen * 0.055f)
         }
 
         // Skeleton bone scales for classic & Bento meshes
@@ -370,7 +406,9 @@ object VisualParams {
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
-            extraHoverZ = hover * 0.25f,
+            extraHoverZ = if (kotlin.math.abs(hover) < 0.005f) 0f else (hover * 2.0f).coerceIn(-2.0f, 2.0f),
+            heightScale = heightScale,
+            hasVisualParams = true,
         )
     }
 

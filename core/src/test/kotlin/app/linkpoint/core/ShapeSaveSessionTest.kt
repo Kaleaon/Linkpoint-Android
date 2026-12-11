@@ -278,9 +278,10 @@ class ShapeSaveSessionTest {
                 assertEquals(0.37f, uploadedWearable.parameters[8888]!!, 0.001f)
                 assertEquals(0.60f, uploadedWearable.parameters[646]!!, 0.02f)
 
-                // Verify AgentWearablesUpdate & AgentSetAppearance were transmitted
-                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesUpdate } }
+                // Verify AgentIsNowWearing & AgentSetAppearance were transmitted
+                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
                 assertEquals(uploadedAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
             } finally {
                 session.logout()
@@ -320,7 +321,8 @@ class ShapeSaveSessionTest {
                 assertEquals(uploadedAssetId, ok.assetId)
                 eventually { sim.received.firstOrNull { it == Msg.AssetUploadRequest } }
                 eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryItem } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesUpdate } }
+                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
+                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
             } finally {
                 session.logout()
                 scope.cancel()
@@ -400,8 +402,9 @@ class ShapeSaveSessionTest {
                 // Verify new shape is worn, transmitted, and COF old link replaced with new link
                 assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.itemId)
                 eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesUpdate } }
+                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
                 assertTrue(calls.any { it.method == "DELETE" && it.url.contains(cofShapeLinkId.toString()) })
                 assertTrue(calls.any { it.method == "POST" && it.url.contains("/ais/category/$cofId") })
                 val cofItems = session.inventory.value.items[cofId].orEmpty()
