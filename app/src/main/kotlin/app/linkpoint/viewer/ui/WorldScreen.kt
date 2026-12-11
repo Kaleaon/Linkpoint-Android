@@ -147,6 +147,7 @@ import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -395,6 +396,17 @@ fun WorldScreen(
     }
     var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
+    val sitCamera by host.session.sitCamera.collectAsState()
+    LaunchedEffect(renderer, sitCamera) {
+        val cfg = sitCamera
+        if (cfg != null) {
+            renderer.cameraRig.applySitCamera(cfg.cameraEyeOffset, cfg.cameraAtOffset, cfg.forceMouselook)
+        } else {
+            renderer.cameraRig.clearSitCamera()
+        }
+        camMode = renderer.cameraRig.mode
+        camModeLabel = renderer.cameraRig.mode.label
+    }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
@@ -867,7 +879,12 @@ fun WorldScreen(
                         host.session.standUp()
                     } else {
                         val hit = renderer.pickCenter()
-                        hit?.fullId?.let { id -> if (!hit.isAvatar) host.session.sitOn(id) }
+                        hit?.fullId?.let { id ->
+                            if (!hit.isAvatar) {
+                                val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
+                                host.session.sitOn(id, sitOffset)
+                            }
+                        }
                     }
                 }
                 WorldAction.TOGGLE_VOICE_MUTE -> {

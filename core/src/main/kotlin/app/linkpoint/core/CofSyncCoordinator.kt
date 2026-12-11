@@ -1,9 +1,11 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -29,6 +31,7 @@ internal class CofSyncCoordinator(
     private val onSyncFailure: (message: String, cause: Throwable?) -> Unit,
     private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
     private val onRequestServerSideBakeLocked: suspend () -> Boolean = { false },
+    private val canFetchCof: () -> Boolean = { false },
 ) {
     /** Ensure [cofId] is loaded in [inventoryFlow] while holding [mutex]. */
     suspend fun ensureCofLoaded(cofId: UUID): Boolean =
@@ -120,6 +123,7 @@ internal class CofSyncCoordinator(
             val addedEntries = mutableListOf<InventoryItem>()
             var firstCreateError: Throwable? = null
             var anyCreateFailed = false
+            var needsCofRefresh = false
 
             for (rawItem in itemsToLink) {
                 val resolved = inv.resolveItem(rawItem)
@@ -149,7 +153,13 @@ internal class CofSyncCoordinator(
                         if (firstCreateError == null) firstCreateError = e
                         anyCreateFailed = true
                         null
-                    } ?: continue
+                    }
+                if (linkId == null) {
+                    if (!anyCreateFailed) {
+                        needsCofRefresh = true
+                    }
+                    continue
+                }
 
                 addedEntries +=
                     InventoryItem(
@@ -173,6 +183,7 @@ internal class CofSyncCoordinator(
                 if (!removeLinksByIdsLocked(cofId, oldFolderLinks)) {
                     allSucceeded = false
                 }
+                var folderCreateFailed = false
                 val folderLinkId =
                     try {
                         createLinkStrict(
@@ -189,6 +200,7 @@ internal class CofSyncCoordinator(
                     } catch (e: Exception) {
                         if (firstCreateError == null) firstCreateError = e
                         anyCreateFailed = true
+                        folderCreateFailed = true
                         null
                     }
                 if (folderLinkId != null) {
@@ -203,13 +215,27 @@ internal class CofSyncCoordinator(
                             assetId = baseOutfitFolder.id,
                             flags = 0,
                         )
+                } else if (!folderCreateFailed) {
+                    needsCofRefresh = true
                 }
             }
 
             if (addedEntries.isNotEmpty()) {
                 inventoryFlow.update { st ->
                     val cur = st.items[cofId].orEmpty()
-                    st.copy(items = st.items + (cofId to (cur + addedEntries)))
+                    val existingIds = cur.map { it.id }.toSet()
+                    val missing = addedEntries.filterNot { it.id in existingIds }
+                    if (missing.isEmpty()) st else st.copy(items = st.items + (cofId to (cur + missing)))
+                }
+            }
+
+            if (needsCofRefresh && canFetchCof()) {
+                try {
+                    fetchFolder(cofId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort COF refresh when link creation did not return a server-assigned ID.
                 }
             }
 
@@ -249,23 +275,32 @@ internal class CofSyncCoordinator(
         invType: Int,
         name: String,
         description: String,
-    ): UUID {
+    ): UUID? {
         val result =
-            repo.createLinkWithVersions(
-                folderId = folderId.toString(),
-                targetId = targetId.toString(),
-                assetType = assetType,
-                invType = invType,
-                name = name,
-                description = description,
-            )
+            try {
+                repo.createLinkWithVersions(
+                    folderId = folderId.toString(),
+                    targetId = targetId.toString(),
+                    assetType = assetType,
+                    invType = invType,
+                    name = name,
+                    description = description,
+                )
+            } catch (e: AisHttpException) {
+                if (e.statusCode in 200..299) return null
+                throw e
+            }
         onUpdatedCategoryVersions(result.updatedCategoryVersions)
-        val trimmed = result.value.trim()
-        return try {
-            UUID.fromString(trimmed)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalStateException("Inventory service returned invalid COF link UUID: '$trimmed'", e)
-        }
+        val trimmed = result.value?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val parsed =
+            try {
+                UUID.fromString(trimmed)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalStateException("Inventory service returned invalid COF link UUID: '$trimmed'", e)
+            }
+        if (parsed == Messages.NULL_UUID || parsed == targetId) return null
+        return parsed
     }
 
     private suspend fun removeLinksByIdsLocked(
@@ -274,35 +309,46 @@ internal class CofSyncCoordinator(
     ): Boolean {
         if (linkItemIds.isEmpty()) return true
         val uniqueIds = LinkedHashSet(linkItemIds)
-        val repo = repositoryProvider()
-        val deletedIds = HashSet<UUID>(uniqueIds.size)
+        val cofById = inventoryFlow.value.items[cofId].orEmpty().associateBy { it.id }
+        val deletableIds =
+            uniqueIds.filter { linkId ->
+                val entry = cofById[linkId] ?: return@filter false
+                (entry.assetType == ViewerSession.AT_LINK || entry.assetType == ViewerSession.AT_LINK_FOLDER) &&
+                    entry.id != entry.assetId
+            }
+        val nonLinkLocalRemoveIds = uniqueIds - deletableIds.toSet()
+        val deletedIds = HashSet<UUID>(deletableIds.size)
         var firstError: Throwable? = null
         var anyFailed = false
 
-        for (linkId in uniqueIds) {
-            val deleted =
-                try {
-                    val result = repo.deleteItemWithVersions(linkId.toString())
-                    onUpdatedCategoryVersions(result.updatedCategoryVersions)
-                    result.value
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (firstError == null) firstError = e
+        if (deletableIds.isNotEmpty()) {
+            val repo = repositoryProvider()
+            for (linkId in deletableIds) {
+                val deleted =
+                    try {
+                        val result = repo.deleteItemWithVersions(linkId.toString())
+                        onUpdatedCategoryVersions(result.updatedCategoryVersions)
+                        result.value
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (firstError == null) firstError = e
+                        anyFailed = true
+                        false
+                    }
+                if (deleted) {
+                    deletedIds += linkId
+                } else {
                     anyFailed = true
-                    false
                 }
-            if (deleted) {
-                deletedIds += linkId
-            } else {
-                anyFailed = true
             }
         }
 
-        if (deletedIds.isNotEmpty()) {
+        val removeFromLocal = deletedIds + nonLinkLocalRemoveIds
+        if (removeFromLocal.isNotEmpty()) {
             inventoryFlow.update { st ->
                 val current = st.items[cofId].orEmpty()
-                st.copy(items = st.items + (cofId to current.filterNot { it.id in deletedIds }))
+                st.copy(items = st.items + (cofId to current.filterNot { it.id in removeFromLocal }))
             }
         }
 
