@@ -225,6 +225,21 @@ class ViewerParityTest {
     }
 
     @Test
+    fun visualParamsShortLegacyPayloadPreservesBytesOnWriteSlider() {
+        val legacy218 = ByteArray(218) { 128.toByte() }.apply {
+            this[VisualParams.IDX_HEIGHT] = 200.toByte()
+        }
+        val legacyMorph = VisualParams.decode(legacy218)
+        assertTrue(legacyMorph.offsetFor("mChest").z > 0f)
+
+        val waistSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_WAIST_HEIGHT }
+        val extended = VisualParams.writeSlider(legacy218, waistSpec, 0.75f)
+        assertEquals(VisualParams.STANDARD_PARAM_COUNT, extended.size)
+        assertEquals(200, extended[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(0.75f, VisualParams.readSlider(extended, waistSpec), 0.02f)
+    }
+
+    @Test
     fun worldPickerHitsClosestOrientedBox() {
         val scene = SceneStore()
         val nearObj = SimObject(

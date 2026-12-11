@@ -591,16 +591,6 @@
             column="18"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putString(&quot;bug_upload_endpoint&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="231"
-            column="18"/>
-    </issue>
 
     <issue
         id="UseKtx"
@@ -624,16 +614,6 @@
             column="18"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putLong(&quot;last_mute_crc&quot;, v and 0xFFFFFFFFL).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="251"
-            column="18"/>
-    </issue>
 
     <issue
         id="UseKtx"
@@ -657,27 +637,7 @@
             column="18"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        set(v) = sp.edit().putBoolean(&quot;cache_location_external&quot;, v).apply()"
-        errorLine2="                 ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="295"
-            column="18"/>
-    </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        sp.edit().putBoolean(&quot;cache_bucket_${bucket.dirName}&quot;, enabled).apply()"
-        errorLine2="        ~~~~~~~~~">
-        <location
-            file="src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt"
-            line="301"
-            column="9"/>
-    </issue>
 
     <issue
         id="UseKtx"

@@ -855,4 +855,31 @@ class AvatarSystemTest {
             }
         }
     }
+
+    @Test
+    fun avatarRigAppliesHeightMorphAndClampsHover() {
+        val neutralBytes = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
+        val tallBytes = neutralBytes.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
+        val shortBytes = neutralBytes.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 0.toByte() }
+
+        val basePose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f)
+        val neutralPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(neutralBytes))
+        val tallPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(tallBytes))
+        val shortPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(shortBytes))
+
+        fun headToAnkle(pose: AvatarPose): Float =
+            pose.jointPosition("mHead").z - pose.jointPosition("mAnkleLeft").z
+
+        assertTrue("Tall IDX_HEIGHT must elongate rig", headToAnkle(tallPose) > headToAnkle(neutralPose))
+        assertTrue("Short IDX_HEIGHT must shorten rig", headToAnkle(shortPose) < headToAnkle(neutralPose))
+
+        // Hover is driven solely by hoverZ and clamped to [-2.0, +2.0] meters (non-finite -> 0).
+        val basePelvisZ = basePose.jointPosition("mPelvis").z
+        val clampedHighHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 5.0f)
+        val clampedLowHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = -5.0f)
+        val nanHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = Float.NaN)
+        assertEquals(2.0f, clampedHighHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+        assertEquals(-2.0f, clampedLowHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+        assertEquals(0f, nanHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
+    }
 }
