@@ -95,6 +95,7 @@ interface WorldRenderEngine {
 
     val stats: WorldStats
     val wornHuds: List<HudOption>
+    val visibleHudIds: List<Long>
     val displayedHudId: Long?
     var hudEditLayoutMode: Boolean
     val hudScaleFactor: Float
@@ -109,12 +110,27 @@ interface WorldRenderEngine {
     fun resetRenderDebugFilter(preserveMouselookPref: Boolean = true)
 
     fun selectHud(id: Long?)
+    fun setHudVisible(id: Long, visible: Boolean)
+    fun toggleHudVisibility(id: Long)
+    fun showAllHuds()
+    fun hideAllHuds()
+    fun startEditingHud(id: Long)
+    fun hudTransformFor(id: Long): HudLayoutTransform
+    fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform>
     fun adjustHudScale(delta: Float)
     fun nudgeHudOffset(deltaX: Float, deltaY: Float)
     fun nudgeCameraPitch(deltaRadians: Float)
     fun activateFocusedHudPrim(): Boolean
     fun resetHudLayout()
-    fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float)
+    fun restoreHudLayout(
+        displayedHudId: Long?,
+        scaleFactor: Float,
+        offsetX: Float,
+        offsetY: Float,
+        visibleHudIds: List<Long> = listOfNotNull(displayedHudId),
+        layouts: Map<Long, HudLayoutTransform> = emptyMap(),
+        knownWornHudIds: List<Long> = emptyList(),
+    )
 
     fun currentEyePosition(): Vec3
     fun pickCenter(): PickHit?

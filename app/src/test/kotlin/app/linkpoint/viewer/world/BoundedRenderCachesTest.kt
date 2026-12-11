@@ -106,6 +106,7 @@ class BoundedRenderCachesTest {
         override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
         override val stats: WorldStats = WorldStats()
         override val wornHuds: List<HudOption> = emptyList()
+        override val visibleHudIds: List<Long> = emptyList()
         override val displayedHudId: Long? = null
         override var hudEditLayoutMode: Boolean = false
         override val hudScaleFactor: Float = 1f
@@ -118,12 +119,27 @@ class BoundedRenderCachesTest {
         override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
         override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit
         override fun selectHud(id: Long?) = Unit
+        override fun setHudVisible(id: Long, visible: Boolean) = Unit
+        override fun toggleHudVisibility(id: Long) = Unit
+        override fun showAllHuds() = Unit
+        override fun hideAllHuds() = Unit
+        override fun startEditingHud(id: Long) = Unit
+        override fun hudTransformFor(id: Long): HudLayoutTransform = HudLayoutTransform()
+        override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = emptyMap()
         override fun adjustHudScale(delta: Float) = Unit
         override fun nudgeHudOffset(deltaX: Float, deltaY: Float) = Unit
         override fun nudgeCameraPitch(deltaRadians: Float) = Unit
         override fun activateFocusedHudPrim(): Boolean = false
         override fun resetHudLayout() = Unit
-        override fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float) = Unit
+        override fun restoreHudLayout(
+            displayedHudId: Long?,
+            scaleFactor: Float,
+            offsetX: Float,
+            offsetY: Float,
+            visibleHudIds: List<Long>,
+            layouts: Map<Long, HudLayoutTransform>,
+            knownWornHudIds: List<Long>,
+        ) = Unit
         override fun currentEyePosition(): Vec3 = Vec3.ZERO
         override fun pickCenter(): PickHit? = null
         override fun pickDiagnosticCenter(): Boolean = false

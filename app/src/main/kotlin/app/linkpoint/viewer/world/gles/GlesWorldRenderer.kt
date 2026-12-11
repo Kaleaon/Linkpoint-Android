@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
@@ -83,8 +84,11 @@ import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.Geometry
+import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VSyncDecision
@@ -343,20 +347,18 @@ class GlesWorldRenderer(
 
     @Volatile override var wornHuds: List<HudOption> = emptyList()
         private set
-
-    @Volatile override var displayedHudId: Long? = null
-        private set
-
+    private val multiHudState = MultiHudState(
+        minScale = HUD_SCALE_MIN,
+        maxScale = HUD_SCALE_MAX,
+        maxOffset = HUD_OFFSET_MAX,
+    )
+    override val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
+    override val displayedHudId: Long? get() = multiHudState.displayedHudId
     @Volatile override var hudEditLayoutMode: Boolean = false
-
-    @Volatile override var hudScaleFactor: Float = 1f
-        private set
-
-    @Volatile override var hudOffsetX: Float = 0f
-        private set
-
-    @Volatile override var hudOffsetY: Float = 0f
-        private set
+    override val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
+    override val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
+    override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
+    @Volatile private var activeHudGrab: HudPickHit? = null
     private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
 
     // ---- Lifecycle & timing ----
@@ -483,31 +485,62 @@ class GlesWorldRenderer(
         forceSync = true
     }
 
+    override fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
+    override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
+
     override fun selectHud(id: Long?) {
-        if (id == displayedHudId) return
-        displayedHudId = id
-        if (id == null) hudEditLayoutMode = false
-        hudScaleFactor = 1f
-        hudOffsetX = 0f
-        hudOffsetY = 0f
+        multiHudState.selectHud(id)
+        if (displayedHudId == null) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+        }
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    override fun setHudVisible(id: Long, visible: Boolean) {
+        if (multiHudState.setVisible(id, visible)) {
+            if (!visible && activeHudGrab?.hudRootId == id) cancelActiveHudGrab()
+            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun toggleHudVisibility(id: Long) {
+        val wasVisible = id in visibleHudIds
+        setHudVisible(id, !wasVisible)
+    }
+
+    override fun showAllHuds() {
+        if (multiHudState.showAll(wornHuds.map { it.localId })) {
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun hideAllHuds() {
+        if (multiHudState.hideAll()) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun startEditingHud(id: Long) {
+        cancelActiveHudGrab()
+        multiHudState.focusForEdit(id)
+        hudEditLayoutMode = true
         attachedSurface?.invalidateVirtualNodes()
     }
 
     override fun adjustHudScale(delta: Float) {
-        val next = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-        if (next != hudScaleFactor) {
-            hudScaleFactor = next
+        val res = multiHudState.adjustScale(delta)
+        if (res != null && res.second) {
             LinkpointHaptics.perform(attachedSurface, HapticEffect.SLIDER_STEP, hapticsEnabled)
         }
         attachedSurface?.invalidateVirtualNodes()
     }
 
-    override fun nudgeHudOffset(
-        deltaX: Float,
-        deltaY: Float,
-    ) {
-        hudOffsetX = (hudOffsetX + deltaX).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-        hudOffsetY = (hudOffsetY + deltaY).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+    override fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
+        multiHudState.nudgeOffset(deltaX, deltaY)
         attachedSurface?.invalidateVirtualNodes()
     }
 
@@ -518,30 +551,22 @@ class GlesWorldRenderer(
 
     override fun activateFocusedHudPrim(): Boolean {
         if (destroyed || stereoPreviewEnabled) return false
-        if (displayedHudId == null) return false
+        if (visibleHudIds.isEmpty()) return false
         val sv = attachedSurface ?: return false
         val w = sv.width
         val h = sv.height
         if (w <= 0 || h <= 0) return false
         val focused = sv.focusedVirtualNode()?.takeIf { it.isHudPrim }
         if (focused != null) {
-            val handled =
-                hudPass?.activateVirtualPrim(
-                    displayedHudId,
-                    hudScaleFactor,
-                    hudOffsetX,
-                    hudOffsetY,
-                    focused.localId,
-                    focused.centerXPx,
-                    focused.centerYPx,
-                    w,
-                    h,
-                ) == true
+            val handled = hudPass?.activateVirtualPrim(
+                visibleHudIds, ::hudTransformFor,
+                focused.localId, focused.centerXPx, focused.centerYPx, w, h,
+            ) == true
             if (handled) LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
             return handled
         }
         if (!hudEditLayoutMode &&
-            hudPass?.onTap(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, w * 0.5f, h * 0.5f, w, h) == true
+            hudPass?.onTap(visibleHudIds, ::hudTransformFor, w * 0.5f, h * 0.5f, w, h) == true
         ) {
             LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
             return true
@@ -550,9 +575,7 @@ class GlesWorldRenderer(
     }
 
     override fun resetHudLayout() {
-        hudScaleFactor = 1f
-        hudOffsetX = 0f
-        hudOffsetY = 0f
+        multiHudState.resetActiveLayout()
         LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
         attachedSurface?.invalidateVirtualNodes()
     }
@@ -562,13 +585,27 @@ class GlesWorldRenderer(
         scaleFactor: Float,
         offsetX: Float,
         offsetY: Float,
+        visibleHudIds: List<Long>,
+        layouts: Map<Long, HudLayoutTransform>,
+        knownWornHudIds: List<Long>,
     ) {
-        this.displayedHudId = displayedHudId
-        if (displayedHudId == null) hudEditLayoutMode = false
-        hudScaleFactor = scaleFactor.coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-        hudOffsetX = offsetX.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-        hudOffsetY = offsetY.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        multiHudState.restore(
+            displayedHudId = displayedHudId,
+            scaleFactor = scaleFactor,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            visibleIds = visibleHudIds,
+            savedLayouts = layouts,
+            knownWornIds = knownWornHudIds,
+        )
+        if (this.displayedHudId == null) hudEditLayoutMode = false
         attachedSurface?.invalidateVirtualNodes()
+    }
+
+    private fun cancelActiveHudGrab() {
+        val grab = activeHudGrab ?: return
+        activeHudGrab = null
+        session.endTouchObject(grab.pick.localId, grab.pick.faceIndex, grab.position, grab.pick.uv, grab.pick.st)
     }
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
@@ -696,6 +733,7 @@ class GlesWorldRenderer(
     }
 
     override fun stop() {
+        cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
         lastRenderedFrameNanos = 0L
@@ -2277,15 +2315,7 @@ class GlesWorldRenderer(
                     cameraFar = CAMERA_FAR,
                 )
             }
-            if (hudPass?.syncAndDraw(
-                    lib[GlesShaderProgramId.HUD],
-                    displayedHudId,
-                    hudScaleFactor,
-                    hudOffsetX,
-                    hudOffsetY,
-                ) ==
-                true
-            ) {
+            if (hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true) {
                 attachedSurface?.invalidateVirtualNodes()
             }
         }
@@ -3037,7 +3067,19 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun updateWornHuds() = wornHudTracker.update(ownLocalId, displayedHudId, { wornHuds = it }, ::selectHud)
+    private fun updateWornHuds() = wornHudTracker.updateMultiHud(
+        ownLocalId = ownLocalId,
+        multiHudState = multiHudState,
+        onWornHudsChanged = { wornHuds = it },
+        onVisibilityChanged = {
+            val activeGrab = activeHudGrab
+            if (activeGrab != null && activeGrab.hudRootId !in visibleHudIds) {
+                cancelActiveHudGrab()
+            }
+            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
+            attachedSurface?.invalidateVirtualNodes()
+        },
+    )
 
     private fun dispatchViewportTap(
         hostView: android.view.View,
@@ -3048,9 +3090,9 @@ class GlesWorldRenderer(
         val h = hostView.height
         if (w <= 0 || h <= 0) return false
         val isDiagPick = diagnosticPickMode
-        if (!isDiagPick && displayedHudId != null) {
+        if (!isDiagPick && visibleHudIds.isNotEmpty()) {
             if (hudEditLayoutMode) return false
-            if (hudPass?.onTap(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, tapX, tapY, w, h) == true) {
+            if (hudPass?.onTap(visibleHudIds, ::hudTransformFor, tapX, tapY, w, h) == true) {
                 LinkpointHaptics.perform(hostView, HapticEffect.HUD_TAP, hapticsEnabled)
                 return true
             }
@@ -3154,24 +3196,19 @@ class GlesWorldRenderer(
     ): List<VirtualWorldNode> {
         if (destroyed || width <= 0 || height <= 0) return emptyList()
         val isStereo = stereoPreviewEnabled && width >= 2
-        val hudNodes =
-            if (isStereo) {
-                emptyList()
-            } else {
-                hudPass
-                    ?.virtualNodes(displayedHudId, hudScaleFactor, hudOffsetX, hudOffsetY, width, height)
-                    .orEmpty()
-            }
-        val stereoEyes =
-            if (isStereo) {
-                lastStereoEyes
-                    ?: cameraRig.resolveStereoEyes(
-                        Vec3(targetX, targetY, targetZ),
-                        headTrackingPaused = stereoHeadTrackingPaused,
-                    )
-            } else {
-                null
-            }
+        val hudNodes = if (isStereo) {
+            emptyList()
+        } else {
+            hudPass?.virtualNodes(visibleHudIds, ::hudTransformFor, width, height).orEmpty()
+        }
+        val stereoEyes = if (isStereo) {
+            lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                Vec3(targetX, targetY, targetZ),
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+        } else {
+            null
+        }
         val activePose = stereoEyes?.first ?: lastCameraPose
         val vpWidth = if (isStereo) (width / 2).coerceAtLeast(1) else width
         val sceneNodes =
@@ -3200,15 +3237,8 @@ class GlesWorldRenderer(
         val sv = attachedSurface ?: return false
         return if (node.isHudPrim) {
             hudPass?.activateVirtualPrim(
-                displayedHudId,
-                hudScaleFactor,
-                hudOffsetX,
-                hudOffsetY,
-                node.localId,
-                node.centerXPx,
-                node.centerYPx,
-                width,
-                height,
+                visibleHudIds, ::hudTransformFor,
+                node.localId, node.centerXPx, node.centerYPx, width, height,
             ) == true
         } else {
             dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
@@ -3351,28 +3381,88 @@ class GlesWorldRenderer(
         glContext.destroy()
     }
 
-    private fun createTouchController(): ViewportTouchController =
-        ViewportTouchController(
-            cameraRig = cameraRig,
-            touchSlopPx =
-                ViewConfiguration
-                    .get(context)
-                    .scaledTouchSlop
-                    .toFloat()
-                    .coerceAtLeast(16f),
-            tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
-            isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
-            onHudPinch = { ratio ->
-                hudScaleFactor = (hudScaleFactor * ratio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-            },
-            onHudPan = { panDx, panDy, viewHeight ->
-                val unit = (viewHeight.coerceAtLeast(1) / 2f)
-                hudOffsetX = (hudOffsetX - panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-                hudOffsetY = (hudOffsetY - panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-            },
-            isHapticsEnabled = { hapticsEnabled },
-            onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
-        )
+    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
+        cameraRig = cameraRig,
+        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
+        tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
+        isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
+        onHudPinch = { ratio ->
+            multiHudState.multiplyScale(ratio)
+        },
+        onHudPan = { panDx, panDy, viewHeight ->
+            val unit = (viewHeight.coerceAtLeast(1) / 2f)
+            multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
+        },
+        onHudGrabDown = { v, x, y ->
+            val hudEditActive = displayedHudId != null && hudEditLayoutMode
+            if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
+                val hit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, x, y, v.width, v.height)
+                if (hit != null && session.beginTouchObject(
+                        hit.pick.localId,
+                        hit.pick.faceIndex,
+                        hit.position,
+                        hit.pick.uv,
+                        hit.pick.st,
+                    )
+                ) {
+                    activeHudGrab = hit
+                    LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
+                    true
+                } else {
+                    activeHudGrab = null
+                    false
+                }
+            } else {
+                cancelActiveHudGrab()
+                false
+            }
+        },
+        onHudGrabMove = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val nextPos = repick?.position
+                ?: HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val nextUv = repick?.pick?.uv ?: grab.pick.uv
+            val nextSt = repick?.pick?.st ?: grab.pick.st
+            activeHudGrab = repick ?: grab.copy(position = nextPos)
+            session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
+        },
+        onHudGrabUp = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            activeHudGrab = null
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val endPos = repick?.position
+                ?: HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val endUv = repick?.pick?.uv ?: grab.pick.uv
+            val endSt = repick?.pick?.st ?: grab.pick.st
+            session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
+        },
+        onHudGrabCancel = { cancelActiveHudGrab() },
+        isHapticsEnabled = { hapticsEnabled },
+        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+    )
 
     private companion object {
         const val CAMERA_NEAR = 0.1f
