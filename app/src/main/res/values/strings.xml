@@ -2,6 +2,8 @@
     <string name="app_name">Linkpoint</string>
     <string name="service_channel">Connection</string>
     <string name="service_title">Linkpoint is connected</string>
+    <string name="service_action_return">Return</string>
+    <string name="service_action_disconnect">Disconnect</string>
     <string name="loading_state_default">Loading…</string>
     <string name="loading_folder_contents">Loading folder contents</string>
     <plurals name="inventory_folder_item_count">
