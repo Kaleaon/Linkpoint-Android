@@ -586,7 +586,7 @@ fun WorldChatBar(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             range = range.next()
@@ -599,7 +599,7 @@ fun WorldChatBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = rangeAccent,
                         contentColor = rangeOnAccent,
                     ) {
