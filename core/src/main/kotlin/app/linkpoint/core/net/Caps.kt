@@ -49,6 +49,7 @@ object Caps {
         "UpdateScriptTask",
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
+        "UpdateWearableAgentInventory",
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
