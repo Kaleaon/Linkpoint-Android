@@ -9,6 +9,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
+/**
+ * A failure retrying the same request cannot fix (e.g. the endpoint is gone).
+ * [ErrorRecoveryManager] stops after the first attempt for these and does not
+ * raise its active-error / bug-report path: a known grid condition is not a crash.
+ */
+open class PermanentFailureException(message: String) : java.io.IOException(message)
+
+/**
+ * The simulator answered 404/410 for a capability URL: that capability set no
+ * longer exists server-side (region restart, agent re-established elsewhere, or
+ * a duplicate login revoked it). Retrying the same dead URL can never succeed;
+ * only a fresh seed (re-login / new region entry) or the sim re-creating the
+ * caps at the same seed can restore them.
+ */
+class CapabilityGoneException(val status: Int, what: String) :
+    PermanentFailureException("$what answered HTTP $status (capability gone)")
+
 /** Capabilities: HTTP endpoints a simulator hands out through its seed capability. */
 object Caps {
     val WANTED = listOf(
@@ -37,6 +54,7 @@ object Caps {
 
     suspend fun fetch(http: Http, seedUrl: String, names: List<String> = WANTED): Map<String, String> {
         val r = http.post(seedUrl, Llsd.toXml(names).toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw java.io.IOException("Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return emptyMap()
         return map.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()

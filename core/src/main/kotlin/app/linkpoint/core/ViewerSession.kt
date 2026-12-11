@@ -415,6 +415,7 @@ class ViewerSession(
 
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw java.io.IOException("ExtEnvironment answered HTTP ${r.status}")
         if (generation == environmentGeneration) {
             RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
@@ -437,6 +438,16 @@ class ViewerSession(
                 fetchEnvironmentOnce(base, parcelLocalId, generation)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: CapabilityGoneException) {
+                // The ExtEnvironment cap no longer exists server-side; retrying the
+                // dead URL only files noise. Forget it (a later caps refresh installs
+                // a fresh one) and keep the fallback/fixed environment. Environment
+                // is optional — never disconnect over it alone.
+                if (environmentBaseUrl == base) environmentBaseUrl = null
+                errorRecoveryManager?.logTelemetry(
+                    "environment", "ENV_FETCH_GONE",
+                    "ExtEnvironment capability is gone; keeping the current environment",
+                )
             } catch (_: Exception) {
                 errorRecoveryManager?.enqueueRetryAsync(
                     category = "environment",
@@ -1282,9 +1293,11 @@ class ViewerSession(
         if (seed.isBlank()) return
         capsJob = scope.launch {
             var goneRefreshes = 0
+            var seedGoneProbes = 0
             while (isActive && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                 try {
                     val caps = Caps.fetch(http, seed)
+                    seedGoneProbes = 0
                     _capabilities.value = caps
                     if (caps.containsKey("ObjectMedia")) {
                         scene.markAllMediaDirty()
@@ -1328,8 +1341,12 @@ class ViewerSession(
                                 description = "Restart region event queue",
                             ) {
                                 if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                                    val refreshed = Caps.fetch(http, seed)
-                                    _capabilities.value = refreshed
+                                    try {
+                                        _capabilities.value = Caps.fetch(http, seed)
+                                    } catch (_: CapabilityGoneException) {
+                                        // Hand back to the caps supervisor below: it
+                                        // probes the seed, then disconnects for re-login.
+                                    }
                                     startCaps(seed, preserveEnvironment = true)
                                 }
                             }
@@ -1339,6 +1356,43 @@ class ViewerSession(
                     }
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: CapabilityGoneException) {
+                    // The seed capability itself is gone (404/410): the whole cap set
+                    // for this sim session was deleted server-side — region restart,
+                    // agent re-established elsewhere, or a duplicate login. The UDP
+                    // circuit can stay up while every HTTP cap is dead, which left
+                    // the viewer CONNECTED but cap-less (no event queue, inventory,
+                    // or environment) with only a bug report to show for it. Drop the
+                    // stale caps, re-probe the seed with backoff in case the sim
+                    // re-creates them (restart finishing), and if it stays gone,
+                    // disconnect so auto-relogin can fetch a fresh seed.
+                    if (currentSeedCapability != seed) return@launch
+                    if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return@launch
+                    _capabilities.value = emptyMap()
+                    environmentBaseUrl = null
+                    seedGoneProbes++
+                    errorRecoveryManager?.logTelemetry(
+                        "caps", "CAPS_FETCH_GONE",
+                        "Seed capability is gone (probe $seedGoneProbes/$MAX_SEED_GONE_PROBES)",
+                    )
+                    if (seedGoneProbes > MAX_SEED_GONE_PROBES) {
+                        _notices.tryEmit(
+                            ViewerNotice.Disconnected(
+                                "The region's capabilities expired and could not be restored",
+                            ),
+                        )
+                        teardown()
+                        return@launch
+                    }
+                    if (seedGoneProbes == 1) {
+                        _notices.tryEmit(
+                            ViewerNotice.Error("The region's capabilities expired; trying to restore them…"),
+                        )
+                    }
+                    if (eventQueueBaseBackoffMs > 0L) {
+                        delay(eventQueueBaseBackoffMs * (1L shl seedGoneProbes))
+                    }
+                    continue
                 } catch (e: Exception) {
                     if (errorRecoveryManager != null && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                         errorRecoveryManager.enqueueRetryAsync(
@@ -1347,8 +1401,12 @@ class ViewerSession(
                             description = "Refresh region capabilities",
                         ) {
                             if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                                val refreshed = Caps.fetch(http, seed)
-                                _capabilities.value = refreshed
+                                try {
+                                    _capabilities.value = Caps.fetch(http, seed)
+                                } catch (_: CapabilityGoneException) {
+                                    // Hand back to the caps supervisor: it probes
+                                    // the seed, then disconnects for re-login.
+                                }
                                 startCaps(seed, preserveEnvironment = true)
                             }
                         }
@@ -7379,6 +7437,10 @@ class ViewerSession(
         teleportCancelled = false
         currentSeedCapability = ""
         currentCircuitCode = 0
+        // Capability URLs belong to the dead sim session; never let a later
+        // login (or a still-running fetch) reuse them before fresh caps arrive.
+        _capabilities.value = emptyMap()
+        environmentBaseUrl = null
         jobs.forEach { it.cancel() }; jobs.clear()
         capsJob?.cancel()
         circuitJobs.forEach { it.cancel() }; circuitJobs.clear()
@@ -7552,6 +7614,8 @@ class ViewerSession(
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
         private const val MAX_CAP_REFRESHES = 4
+        /** Seed-gone re-probes (backoff doubles each time) before disconnecting for re-login. */
+        private const val MAX_SEED_GONE_PROBES = 6
     }
 
     private suspend fun agentUpdateLoop() {

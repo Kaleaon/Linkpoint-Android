@@ -72,6 +72,23 @@ class ErrorRecoveryTest {
     }
 
     @Test
+    fun testPermanentFailureStopsAfterOneAttemptWithoutActiveError() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts = AtomicInteger(0)
+
+        manager.enqueueRetry("caps", "CAPS_FETCH", "Refresh region capabilities", maxRetries = 3) {
+            attempts.incrementAndGet()
+            throw app.linkpoint.core.net.CapabilityGoneException(404, "Seed capability")
+        }
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, attempts.get())
+        assertNull("permanent failures must not file the active-error/bug-report path", manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_FETCH_GONE" })
+    }
+
+    @Test
     fun testAutoRecoveryOnNetworkRestored() = runTest {
         val monitor = BasicNetworkMonitor(false)
         val manager = ErrorRecoveryManager(monitor, backgroundScope)

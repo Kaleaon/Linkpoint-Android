@@ -193,6 +193,20 @@ class ErrorRecoveryManager(
                 synchronized(retryQueue) { retryQueue.remove(task) }
                 _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
                 throw e
+            } catch (e: PermanentFailureException) {
+                // Retrying the identical request cannot succeed (e.g. a capability
+                // URL the simulator has deleted). Stop at once and do not raise the
+                // active error: that path files a bug report, and a known grid
+                // condition is not a client crash.
+                synchronized(retryQueue) { retryQueue.remove(task) }
+                _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                logTelemetry(
+                    task.category,
+                    "${task.code}_GONE",
+                    "${task.description} cannot succeed by retrying: ${e.message}",
+                    mapOf("error" to (e.message ?: e::class.java.simpleName))
+                )
+                return
             } catch (e: Exception) {
                 logTelemetry(
                     task.category,

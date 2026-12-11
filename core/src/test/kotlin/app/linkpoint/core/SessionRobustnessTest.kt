@@ -176,6 +176,76 @@ class SessionRobustnessTest {
         }
     }
 
+    @Test fun aGoneSeedCapabilityDisconnectsForReloginWithoutABugReport() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val seedFetches = java.util.concurrent.atomic.AtomicInteger(0)
+            val http = FakeHttp { url, _ ->
+                if (url.endsWith("/seed")) seedFetches.incrementAndGet()
+                HttpResponse(404, ByteArray(0)) // the whole cap set is gone server-side
+            }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http, sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 5L,
+            )
+            val notices = collectNotices(s, sc)
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            assertTrue(d.reason, d.reason.contains("capabilities expired"))
+            eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+            // Initial fetch + bounded re-probes, not an endless retry of a dead URL.
+            assertEquals(7, seedFetches.get())
+            assertTrue(s.capabilities.value.isEmpty())
+            assertNull("seed-gone must not raise the active-error/bug-report path", recovery.activeError.value)
+            sc.cancel()
+        }
+    }
+
+    @Test fun aGoneExtEnvironmentIsFetchedOnceAndKeepsTheSession() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val envFetches = java.util.concurrent.atomic.AtomicInteger(0)
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "http://caps.test/eq",
+                                "ExtEnvironment" to "http://caps.test/env",
+                            ),
+                        ).toByteArray(),
+                    )
+                    url.endsWith("/env") -> {
+                        envFetches.incrementAndGet()
+                        HttpResponse(404, ByteArray(0))
+                    }
+                    url.endsWith("/eq") -> { Thread.sleep(30); HttpResponse(499, ByteArray(0)) }
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http, sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 5L,
+            )
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            eventually { recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" } }
+            delay(300)
+            assertEquals("a dead ExtEnvironment URL is not retried", 1, envFetches.get())
+            assertEquals(ConnectionState.CONNECTED, s.state.value)
+            assertNull(recovery.activeError.value)
+            s.logout(); sc.cancel()
+        }
+    }
+
     @Test fun eventQueueEchoesTheLastEventIdAsAck() = runBlocking {
         val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
         val sc = scope()
