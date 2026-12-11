@@ -73,6 +73,47 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
+    fun textureEntrySerializeRoundTripsHighBakedFaceIndices40To44() {
+        val defaultFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val highFaceTextures = mapOf(
+            40 to UUID.fromString("40404040-0000-0000-0000-000000000040"),
+            41 to UUID.fromString("41414141-0000-0000-0000-000000000041"),
+            42 to UUID.fromString("42424242-0000-0000-0000-000000000042"),
+            43 to UUID.fromString("43434343-0000-0000-0000-000000000043"),
+            44 to UUID.fromString("44444444-0000-0000-0000-000000000044"),
+            62 to UUID.fromString("62626262-0000-0000-0000-000000000062"),
+        )
+        val te = TextureEntry(
+            defaultFace,
+            highFaceTextures.mapValues { (_, texId) ->
+                FaceAppearance(
+                    textureId = texId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                )
+            },
+        )
+        val encoded = te.serialize()
+        val parsed = TextureEntry.parse(encoded)
+        assertNotNull(parsed)
+        parsed!!
+
+        assertEquals(FaceAppearance.BLANK_ID, parsed.default.textureId)
+        assertEquals(highFaceTextures.keys, parsed.explicitFaces)
+        for ((faceIdx, expectedTex) in highFaceTextures) {
+            assertEquals("Round-trip mismatch for face $faceIdx", expectedTex, parsed.face(faceIdx).textureId)
+        }
+    }
+
+    @Test
     fun taskInventoryParserParsesScriptsNotecardsAndPermissions() {
         val scriptId = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
         val noteId = UUID.fromString("abcdef01-2345-6789-abcd-ef0123456789")

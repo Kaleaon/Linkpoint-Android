@@ -54,6 +54,7 @@ import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -331,23 +332,15 @@ fun TeleportModalSheetContent(
                 Spacer(Modifier.height(6.dp))
 
                 // Compact determinate progress bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(cs.surfaceVariant)
-                        .semantics(
-                            properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
-                        ),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraction = animatedProgress)
-                            .background(if (isFailed) errColor else cs.primary),
-                    )
-                }
+                ThemedLinearTrack(
+                    progress = animatedProgress,
+                    fillColor = if (isFailed) errColor else cs.primary,
+                    height = 6.dp,
+                    shape = RoundedCornerShape(3.dp),
+                    modifier = Modifier.semantics(
+                        properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
+                    ),
+                )
 
                 // Compact milestone chips row (Resolve · Contact · Prepare · Arrive)
                 if (!isFailed) {

@@ -87,7 +87,12 @@ class MaterialIdsOpenSimLiveTest {
             val circuit = s.currentCircuit ?: error("no circuit after connect")
             circuit.send(Messages.objectAdd(agentId, sessionId, rayStartX = pos.x, rayStartY = pos.y, rayStartZ = pos.z + 5f, rayEndX = tx, rayEndY = ty, rayEndZ = tz))
             val prim = eventually(30_000, "the created prim in the scene") {
-                s.scene.snapshot().firstOrNull { !it.isAvatar && it.localId !in baseline }
+                s.scene.snapshot().firstOrNull {
+                    !it.isAvatar && it.localId !in baseline &&
+                        kotlin.math.abs(it.position.x - tx) < 2f &&
+                        kotlin.math.abs(it.position.y - ty) < 2f &&
+                        kotlin.math.abs(it.position.z - tz) < 2f
+                }
             }
             createdLocalId = prim.localId
             println("LIVE 0x80 probe: prim created localId=${prim.localId} fullId=${prim.fullId} at ${prim.position} pcode=${prim.pcode}")
