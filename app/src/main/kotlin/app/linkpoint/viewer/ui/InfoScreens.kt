@@ -1660,7 +1660,8 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    host.session.detachInventoryItem(item.id)
+                                    val pointName = host.session.resolveAttachmentPointName(item.id).orEmpty()
+                                    host.session.detachInventoryItem(item.id, pointName)
                                 }
                                 .testTag("inventory_sheet_detach_item"),
                         )

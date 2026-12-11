@@ -305,6 +305,23 @@ class ViewerSession(
     val wornWearables: StateFlow<Map<WearableType, WornWearable>> = _wornWearables
     private val wearableSerial = AtomicLong(1L)
     private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
+    private val wornAttachmentTracker = WornAttachmentTracker()
+    private val cofCoordinator = CofSyncCoordinator(
+        mutex = cofSyncMutex,
+        currentCofId = ::currentOutfitFolderId,
+        inventoryFlow = _inventory,
+        fetchFolder = ::fetchInventoryFolder,
+        repositoryProvider = { buildInventoryRepository() },
+        onSyncFailure = { message, cause ->
+            val detail = cause?.message?.takeIf { it.isNotBlank() }?.let { "$message: $it" } ?: message
+            errorRecoveryManager?.logTelemetry("cof", "COF_SYNC_FAILED", detail)
+            _notices.tryEmit(ViewerNotice.Error(message))
+        },
+        onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
+        onRequestServerSideBakeLocked = ::requestServerSideBakeLocked,
+        canFetchCof = { !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() },
+        onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
+    )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val cachedTextureSerial = java.util.concurrent.atomic.AtomicInteger(1)
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
@@ -1068,7 +1085,7 @@ class ViewerSession(
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
         offlineMsgsFetched.set(false); seenOfflineImKeys.clear()
         clearOfferProvenance()
-        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
+        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L); wornAttachmentTracker.clear()
         appearanceBakeJob.getAndSet(null)?.cancel()
         cachedTextureWaits.values.forEach { it.cancel() }; cachedTextureWaits.clear()
         lastBakedTextures.clear(); lastBakeCacheHashes.clear(); cachedTextureSerial.set(1)
@@ -4832,7 +4849,7 @@ class ViewerSession(
         if (itemsToLink.isNotEmpty() || replacedItemIds.isNotEmpty()) {
             try {
                 withTimeoutOrNull(rlvaCofSyncTimeoutMs) {
-                    syncCofAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
+                    cofCoordinator.syncAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -4908,7 +4925,7 @@ class ViewerSession(
                     .map { it.id }
                 if (staleLinks.isNotEmpty()) {
                     try {
-                        removeCofLinkItems(cofId, staleLinks)
+                        cofCoordinator.removeLinksByIds(cofId, staleLinks)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) {
@@ -5902,6 +5919,21 @@ class ViewerSession(
         return postBake(refreshedVersion).first
     }
 
+    /**
+     * Resolve the canonical lowercase RLVa attachment point name (e.g. `"neck"`, `"chest"`,
+     * `"right hand"`, `"hud center"`) for an attached inventory [itemId] (or COF link), using
+     * live simulator `SimObject` state with fallback to points recorded by [attachInventoryItem].
+     */
+    fun resolveAttachmentPointName(itemId: UUID): String? =
+        resolveAttachmentPointId(itemId)?.let(WornAttachmentTracker::canonicalNameForPointId)
+
+    private fun resolveAttachmentPointId(itemId: UUID): Int? {
+        val inv = _inventory.value
+        val targetId = inv.findItem(itemId)?.let { inv.linkTargetId(it) } ?: itemId
+        return wornAttachmentTracker.resolvePointId(targetId, scene, selfId)
+            ?: if (targetId != itemId) wornAttachmentTracker.resolvePointId(itemId, scene, selfId) else null
+    }
+
     private suspend fun createInventoryLink(
         folderId: UUID,
         targetId: UUID,
@@ -5927,143 +5959,6 @@ class ViewerSession(
         val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return null
         if (parsed == Messages.NULL_UUID || parsed == targetId) return null
         return parsed
-    }
-
-    private suspend fun removeCofLinkItems(
-        cofId: UUID,
-        linkItemIds: List<UUID>,
-        requestBake: Boolean = true,
-    ) {
-        if (linkItemIds.isEmpty()) return
-        cofSyncMutex.withLock {
-            removeCofLinkItemsLocked(cofId, linkItemIds)
-            if (requestBake) {
-                requestServerSideBakeLocked()
-            }
-        }
-    }
-
-    private suspend fun removeCofLinkItemsLocked(cofId: UUID, linkItemIds: List<UUID>) {
-        if (linkItemIds.isEmpty()) return
-        val cofById = _inventory.value.items[cofId].orEmpty().associateBy { it.id }
-        val deletableIds = linkItemIds.distinct().filter { linkId ->
-            val entry = cofById[linkId] ?: return@filter false
-            (entry.assetType == AT_LINK || entry.assetType == AT_LINK_FOLDER) && entry.id != entry.assetId
-        }
-        if (deletableIds.isNotEmpty()) {
-            val repo = buildInventoryRepository()
-            for (linkId in deletableIds) {
-                try {
-                    val result = repo.deleteItemWithVersions(linkId.toString(), parentFolderId = cofId.toString())
-                    applyInventoryFolderVersions(result.updatedCategoryVersions)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    // Best-effort remote COF link cleanup; local state is still updated below.
-                }
-            }
-        }
-        val removeSet = linkItemIds.toSet()
-        _inventory.update { st ->
-            val current = st.items[cofId].orEmpty()
-            st.copy(items = st.items + (cofId to current.filterNot { it.id in removeSet }))
-        }
-    }
-
-    private suspend fun syncCofAddItems(
-        itemsToLink: List<InventoryItem>,
-        replacedItemIds: Set<UUID> = emptySet(),
-        baseOutfitFolder: InventoryFolder? = null,
-        requestBake: Boolean = true,
-    ) = cofSyncMutex.withLock {
-        val cofId = currentOutfitFolderId() ?: return@withLock
-        val inv = _inventory.value
-        val existingCof = inv.items[cofId].orEmpty()
-        if (replacedItemIds.isNotEmpty()) {
-            val staleLinks = existingCof.filter { cofEntry ->
-                cofEntry.id in replacedItemIds || (cofEntry.assetType == AT_LINK && cofEntry.assetId in replacedItemIds)
-            }.map { it.id }
-            removeCofLinkItemsLocked(cofId, staleLinks)
-        }
-        val currentCof = _inventory.value.items[cofId].orEmpty()
-        val addedEntries = mutableListOf<InventoryItem>()
-        var needsCofRefresh = false
-        for (rawItem in itemsToLink) {
-            val resolved = inv.resolveItem(rawItem)
-            val targetId = inv.linkTargetId(rawItem)
-            val alreadyLinked = currentCof.any { it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
-            if (alreadyLinked) continue
-            val effType = inv.effectiveAssetType(rawItem)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            val linkId = createInventoryLink(
-                folderId = cofId,
-                targetId = targetId,
-                assetType = AT_LINK,
-                invType = linkInvType,
-                name = resolved.name,
-                description = resolved.description,
-            )
-            if (linkId != null && linkId != targetId) {
-                addedEntries += InventoryItem(
-                    id = linkId,
-                    parentId = cofId,
-                    name = resolved.name,
-                    assetType = AT_LINK,
-                    invType = linkInvType,
-                    description = resolved.description,
-                    assetId = targetId,
-                    flags = resolved.flags,
-                )
-            } else {
-                needsCofRefresh = true
-            }
-        }
-        if (baseOutfitFolder != null) {
-            val oldFolderLinks = currentCof.filter { it.assetType == AT_LINK_FOLDER }.map { it.id }
-            removeCofLinkItemsLocked(cofId, oldFolderLinks)
-            val linkId = createInventoryLink(
-                folderId = cofId,
-                targetId = baseOutfitFolder.id,
-                assetType = AT_LINK_FOLDER,
-                invType = 8,
-                name = baseOutfitFolder.name,
-            )
-            if (linkId != null && linkId != baseOutfitFolder.id) {
-                addedEntries += InventoryItem(
-                    id = linkId,
-                    parentId = cofId,
-                    name = baseOutfitFolder.name,
-                    assetType = AT_LINK_FOLDER,
-                    invType = 8,
-                    description = "",
-                    assetId = baseOutfitFolder.id,
-                    flags = 0,
-                )
-            } else {
-                needsCofRefresh = true
-            }
-        }
-        if (addedEntries.isNotEmpty()) {
-            recordLocalInventoryIds(*addedEntries.map { it.id }.toTypedArray())
-            _inventory.update { st ->
-                val cur = st.items[cofId].orEmpty()
-                val existingIds = cur.map { it.id }.toSet()
-                val missing = addedEntries.filterNot { it.id in existingIds }
-                if (missing.isEmpty()) st else st.copy(items = st.items + (cofId to (cur + missing)))
-            }
-        }
-        if (needsCofRefresh && !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) {
-            try {
-                fetchInventoryFolder(cofId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Best-effort COF refresh when link creation did not return a server-assigned ID.
-            }
-        }
-        if (requestBake) {
-            requestServerSideBakeLocked()
-        }
     }
 
     /**
@@ -6105,7 +6000,11 @@ class ViewerSession(
         transmitWornWearables(updated)
         val replacedIds = existingInSlot?.itemId?.takeIf { it != resolved.id }?.let { setOf(it) } ?: emptySet()
         scope.launch {
-            runCatching { syncCofAddItems(itemsToLink = listOf(resolved), replacedItemIds = replacedIds, requestBake = false) }.getOrNull()
+            cofCoordinator.syncAddItems(
+                itemsToLink = listOf(resolved),
+                replacedItemIds = replacedIds,
+                requestBake = false,
+            )
             syncAppearanceToGrid()
         }
         system("Wearing ${resolved.name} (${slot.label})")
@@ -6137,19 +6036,10 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         val cofId = currentOutfitFolderId()
-        if (cofId != null) {
-            scope.launch {
-                runCatching {
-                    cofSyncMutex.withLock {
-                        val staleLinks = _inventory.value.items[cofId].orEmpty()
-                            .filter { it.id == existing.itemId || (it.assetType == AT_LINK && it.assetId == existing.itemId) }
-                            .map { it.id }
-                        removeCofLinkItemsLocked(cofId, staleLinks)
-                    }
-                }.getOrNull()
-                syncAppearanceToGrid()
+        scope.launch {
+            if (cofId != null) {
+                cofCoordinator.removeLinksMatching(cofId, setOf(existing.itemId), requestBake = false)
             }
-        } else {
             syncAppearanceToGrid()
         }
         system("Took off ${existing.name.ifBlank { wearableType.label }}")
@@ -6188,13 +6078,20 @@ class ViewerSession(
                     return false
                 }
                 scope.launch {
-                    runCatching { removeCofLinkItems(cofId, listOf(cofItem.id), requestBake = false) }.getOrNull()
+                    cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id), requestBake = false)
                     syncAppearanceToGrid()
                 }
                 return true
             }
         }
         return false
+    }
+
+    /** Suspend variant of [takeOffWearableItem] that fetches an unloaded COF before lookup. */
+    suspend fun takeOffWearableItemAsync(itemId: UUID): Boolean {
+        requireConnected()
+        currentOutfitFolderId()?.let { cofCoordinator.ensureCofLoaded(it) }
+        return takeOffWearableItem(itemId)
     }
 
     /**
@@ -6214,7 +6111,8 @@ class ViewerSession(
         if (isWearableItem(item, inv)) {
             return takeOffWearableItem(targetId) || (item.id != targetId && takeOffWearableItem(item.id))
         }
-        return detachInventoryItem(targetId)
+        val pointName = resolveAttachmentPointName(targetId) ?: resolveAttachmentPointName(item.id) ?: ""
+        return detachInventoryItem(targetId, pointName)
     }
 
     /**
@@ -6233,14 +6131,8 @@ class ViewerSession(
             fetchInventoryFolder(folderId)
         }
         val cofId = currentOutfitFolderId()
-        if (cofId != null && cofId !in _inventory.value.loaded) {
-            try {
-                fetchInventoryFolder(cofId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort COF sync before equipping outfit.
-            }
+        if (cofId != null) {
+            cofCoordinator.ensureCofLoaded(cofId)
         }
 
         val initialInv = _inventory.value
@@ -6275,11 +6167,15 @@ class ViewerSession(
         val incomingTargetIds = (wearableItems.map { inv.linkTargetId(it.second) } + attachmentItems.map { inv.linkTargetId(it) }).toSet()
         val updatedWearables = LinkedHashMap<WearableType, WornWearable>()
         val removedWearableIds = HashSet<UUID>()
+        val lockedWearableTargetIds = HashSet<UUID>()
         if (replace) {
-            // Preserve mandatory base body parts unless the new outfit provides a replacement.
+            // Preserve mandatory base body parts and RLVa-locked slots unless validly replaceable.
             for ((slot, existing) in _wornWearables.value) {
                 if (slot.isBodyPart) {
                     updatedWearables[slot] = existing
+                } else if (!rlva.canRemoveOutfit(slot.name.lowercase())) {
+                    updatedWearables[slot] = existing
+                    lockedWearableTargetIds += existing.itemId
                 } else {
                     removedWearableIds += existing.itemId
                 }
@@ -6296,14 +6192,27 @@ class ViewerSession(
                         cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
                         cofIsBodyPart -> Unit // Never remove mandatory base body parts without explicit replacement.
                         cofTargetId in incomingTargetIds -> Unit // Keep active link IDs intact when carried over.
-                        cofSlot != null || cofEffType == 5 -> staleLinkIds += cofEntry.id
+                        cofSlot != null || cofEffType == 5 -> {
+                            val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.name.lowercase())) ||
+                                cofTargetId in lockedWearableTargetIds
+                            if (!slotLocked) {
+                                staleLinkIds += cofEntry.id
+                            }
+                        }
                         cofEffType == 6 || cofEffType == 49 -> {
-                            detachInventoryItem(cofTargetId)
-                            staleLinkIds += cofEntry.id
+                            val pointName = resolveAttachmentPointName(cofTargetId).orEmpty()
+                            val detached = detachInventoryItemInternal(
+                                itemId = cofTargetId,
+                                attachmentPointName = pointName,
+                                syncCof = false,
+                            )
+                            if (detached) {
+                                staleLinkIds += cofEntry.id
+                            }
                         }
                     }
                 }
-                removeCofLinkItems(cofId, staleLinkIds, requestBake = false)
+                cofCoordinator.removeLinksByIds(cofId, staleLinkIds, requestBake = false)
             }
         } else {
             updatedWearables.putAll(_wornWearables.value)
@@ -6352,7 +6261,7 @@ class ViewerSession(
         }
 
         val folder = _inventory.value.folders[folderId]
-        syncCofAddItems(
+        cofCoordinator.syncAddItems(
             itemsToLink = appliedWearableItems + attachmentItems,
             replacedItemIds = removedWearableIds,
             baseOutfitFolder = if (replace) folder else null,
@@ -6544,12 +6453,21 @@ class ViewerSession(
         )
         attachedItemIds += targetId
         attachedItemIds += item.id
+        wornAttachmentTracker.recordFallback(targetId, attachmentPt)
+        if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, attachmentPt)
         system("Attaching ${resolved.name}…")
         return true
     }
 
-    /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
-    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean {
+    /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@detach:<point>=n` / `@remoutfit=n`. */
+    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean =
+        detachInventoryItemInternal(itemId, attachmentPointName, syncCof = true)
+
+    private fun detachInventoryItemInternal(
+        itemId: UUID,
+        attachmentPointName: String,
+        syncCof: Boolean,
+    ): Boolean {
         requireConnected()
         val wornMatch = _wornWearables.value.values.firstOrNull { it.itemId == itemId }
             ?: run {
@@ -6561,24 +6479,38 @@ class ViewerSession(
         if (wornMatch != null) {
             return takeOffWearable(wornMatch.wearableType)
         }
-        if (!rlva.canDetach(attachmentPointName)) {
-            _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
-            return false
-        }
         val cofId = currentOutfitFolderId()
         val targetId = cofId
             ?.let { _inventory.value.items[it] }
             ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
             ?.assetId ?: itemId
+        val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(itemId)
+        val effectivePointName = attachmentPointName.trim().ifEmpty {
+            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
+        }
+        val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
+        val candidateNames = WornAttachmentTracker.rlvaCandidateNames(effectivePointName, resolvedPointId)
+        val blockedByRlva = !rlva.canDetach() || candidateNames.any { !rlva.canDetach(it) }
+        if (blockedByRlva) {
+            val detail = if (normalizedPoint.isNotEmpty()) {
+                "Detaching from $normalizedPoint is restricted by RLVa"
+            } else {
+                "Detaching is restricted by RLVa"
+            }
+            _notices.tryEmit(ViewerNotice.Error(detail))
+            return false
+        }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         attachedItemIds.remove(targetId)
         attachedItemIds.remove(itemId)
-        if (cofId != null) {
-            val staleLinks = _inventory.value.items[cofId].orEmpty()
-                .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
-                .map { it.id }
-            if (staleLinks.isNotEmpty()) {
-                scope.launch { runCatching { removeCofLinkItems(cofId, staleLinks) }.getOrNull() }
+        wornAttachmentTracker.removeFallback(targetId)
+        wornAttachmentTracker.removeFallback(itemId)
+        if (syncCof) {
+            scope.launch {
+                if (cofId != null) {
+                    cofCoordinator.removeLinksMatching(cofId, setOf(itemId, targetId))
+                }
+                syncAppearanceToGrid()
             }
         }
         return true
@@ -6688,12 +6620,17 @@ class ViewerSession(
                     description = att.description,
                 ),
             )
+            attachedItemIds += att.id
         }
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
+            val shouldSyncAppearance = appliedWearables.isNotEmpty()
             scope.launch {
-                runCatching { syncCofAddItems(itemsToLink = appliedWearables + attachments, replacedItemIds = replacedIds) }.getOrNull()
-                if (appliedWearables.isNotEmpty()) {
+                cofCoordinator.syncAddItems(
+                    itemsToLink = appliedWearables + attachments,
+                    replacedItemIds = replacedIds,
+                )
+                if (shouldSyncAppearance) {
                     syncAppearanceToGrid()
                 }
             }
@@ -8167,14 +8104,8 @@ class ViewerSession(
         val cleanName = outfitName.trim().ifBlank { "New Outfit" }.take(63)
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
         val cofId = currentOutfitFolderId()
-        if (cofId != null && cofId !in _inventory.value.loaded) {
-            try {
-                fetchInventoryFolder(cofId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort COF sync before saving outfit.
-            }
+        if (cofId != null) {
+            cofCoordinator.ensureCofLoaded(cofId)
         }
         val newFolderId = createInventoryFolderAsync(parentId, cleanName, folderType = 47)
         val inv = _inventory.value
@@ -8217,7 +8148,7 @@ class ViewerSession(
         }
         val savedFolder = _inventory.value.folders[newFolderId]
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
-        syncCofAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+        cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         system("Saved outfit \"$cleanName\" ($sentCount linked items)")
         return newFolderId
     }
@@ -10588,6 +10519,7 @@ class ViewerSession(
         _rlvaRestrictions.value = emptyList()
         _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
         attachedItemIds.clear()
+        wornAttachmentTracker.clear()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
         _autoPilot.value = AutoPilotState.Idle
