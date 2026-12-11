@@ -65,6 +65,7 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.core.tools.SlurlDestination
@@ -401,6 +402,14 @@ class ViewerSession(
         if (!enabled) rlva.clearAll()
         _rlvaRestrictions.value = rlva.activeRestrictions()
         _rlvaVisionSphere.value = rlva.visionSphereState()
+    }
+
+    fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
+        rlva.ownerVerificationMode = mode
+    }
+
+    fun setRlvaTrustedOwners(owners: Set<UUID>) {
+        rlva.setTrustedOwners(owners)
     }
 
     fun clearRlvaRestrictions() {
@@ -1409,6 +1418,23 @@ class ViewerSession(
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
+        // Release RLVa restrictions from non-attached scene objects before wiping the old region,
+        // while preserving worn attachment restrictions across region crossings and teleports.
+        var releasedRlvaOnRegionChange = false
+        scene.forEachObject { obj ->
+            val isAttached = obj.attachmentPoint != 0 || scene.attachmentRoot(obj) != null
+            if (!isAttached) {
+                val fullId = obj.fullId
+                if (fullId != null) {
+                    rlva.releaseObject(fullId)
+                    releasedRlvaOnRegionChange = true
+                }
+            }
+        }
+        if (releasedRlvaOnRegionChange) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
         scene.clear(); heightmap.clear(); _terrainVersion.value = heightmap.version; _nearby.value = emptyList()
         lastFetchedMediaVersion.clear(); mediaFetchJobs.values.forEach { it.cancel() }; mediaFetchJobs.clear(); mediaFetchCooldownUntil.clear()
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
@@ -2253,6 +2279,11 @@ class ViewerSession(
             // Objects announced by id only (we keep no cache) must be requested in full.
             for (chunk in scene.process(rx).chunked(255)) circuit?.send(Messages.requestMultipleObjects(agentId, sessionId, chunk))
             val killed = scene.drainKilledFullIds()
+            if (killed.isNotEmpty()) {
+                for (fullId in killed) rlva.releaseObject(fullId)
+                _rlvaRestrictions.value = rlva.activeRestrictions()
+                _rlvaVisionSphere.value = rlva.visionSphereState()
+            }
             checkObjectMedia(killed)
             checkWaterPrimMarkers(killed)
             return
@@ -2267,7 +2298,9 @@ class ViewerSession(
                     if (senderMuted || ownerMuted) return
                 }
                 // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
-                if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled && rlva.isRlvaCommand(m.message)) {
+                if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
+                    rlva.isRlvaCommand(m.message) && rlva.isAuthorizedOwner(m.ownerId, agentId)
+                ) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
