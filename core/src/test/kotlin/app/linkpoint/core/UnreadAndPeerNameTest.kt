@@ -229,7 +229,6 @@ class UnreadAndPeerNameTest {
     @Test
     fun sendInstantMessageRecordsPeerNameAndBackfillsFromUuidNames() = runBlocking {
         FakeSim().use { sim ->
-            sim.suppressUuidNameReply = true
             val sc = scope()
             val s = ViewerSession(noHttp, sc)
             s.connect(login(sim))
