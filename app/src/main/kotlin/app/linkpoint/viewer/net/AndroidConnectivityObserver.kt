@@ -14,21 +14,39 @@ import kotlinx.coroutines.flow.StateFlow
  * and automatic reconnect recovery/bug-report flushes react in real time. Requires only normal
  * install-time `ACCESS_NETWORK_STATE`.
  */
-class AndroidConnectivityObserver(
-    context: Context?,
+class AndroidConnectivityObserver internal constructor(
+    private val cm: ConnectivityManager?,
     private val networkMonitor: BasicNetworkMonitor,
+    private val registrar: NetworkCallbackRegistrar?,
 ) {
-    private val cm = runCatching {
-        context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    }.getOrNull()
+    constructor(
+        context: Context?,
+        networkMonitor: BasicNetworkMonitor,
+    ) : this(
+        cm = runCatching {
+            context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        }.getOrNull(),
+        networkMonitor = networkMonitor,
+        registrar = null,
+    )
+
+    internal interface NetworkCallbackRegistrar {
+        fun register(callback: ConnectivityManager.NetworkCallback)
+        fun unregister(callback: ConnectivityManager.NetworkCallback)
+    }
 
     private val handleLock = Any()
+    private val registrationLock = Any()
     @Volatile private var activeNetworkHandle: Long? = null
+    @Volatile private var _isRegistered: Boolean = false
+
+    /** True while the [ConnectivityManager.NetworkCallback] is actively registered. */
+    val isRegistered: Boolean get() = _isRegistered
 
     /** Monotonic handover / connectivity-restoration counter backed by [BasicNetworkMonitor.networkGeneration]. */
     val handoverCount: StateFlow<Long> get() = networkMonitor.networkGeneration
 
-    private val callback = object : ConnectivityManager.NetworkCallback() {
+    internal val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val online = runCatching {
                 val caps = cm?.getNetworkCapabilities(network)
@@ -94,13 +112,47 @@ class AndroidConnectivityObserver(
         }
     }
 
+    /** Registers the default [ConnectivityManager.NetworkCallback] if not already registered. */
     fun start() {
-        val manager = cm ?: return
-        refreshNow()
-        runCatching {
-            manager.registerDefaultNetworkCallback(callback)
-        }.onFailure { t ->
-            Log.w(TAG, "Unable to register default network callback", t)
+        synchronized(registrationLock) {
+            if (_isRegistered) return
+            val reg = registrar
+            if (reg != null) {
+                runCatching {
+                    reg.register(callback)
+                    _isRegistered = true
+                }.onFailure { t ->
+                    runCatching { Log.w(TAG, "Unable to register default network callback", t) }
+                }
+                return
+            }
+            val manager = cm ?: return
+            refreshNow()
+            runCatching {
+                manager.registerDefaultNetworkCallback(callback)
+                _isRegistered = true
+            }.onFailure { t ->
+                runCatching { Log.w(TAG, "Unable to register default network callback", t) }
+            }
+        }
+    }
+
+    /** Unregisters the [ConnectivityManager.NetworkCallback] if currently registered. */
+    fun stop() {
+        synchronized(registrationLock) {
+            if (!_isRegistered) return
+            _isRegistered = false
+            val reg = registrar
+            if (reg != null) {
+                runCatching { reg.unregister(callback) }
+                return
+            }
+            val manager = cm ?: return
+            runCatching {
+                manager.unregisterNetworkCallback(callback)
+            }.onFailure { t ->
+                runCatching { Log.w(TAG, "Unable to unregister default network callback", t) }
+            }
         }
     }
 

@@ -170,4 +170,14 @@
     <string name="world_world_holding_steady_display_while_6">Holding steady display while 6 cubemap views are rendered…</string>
     <string name="world_build_studio_copy_to_inventory">Copy to Inventory</string>
     <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_xr_head_track_on">Head Track: On</string>
+    <string name="world_xr_head_track_off">Head Track: Off</string>
+    <string name="world_diagnostic_inspect_reticle">Inspect Reticle</string>
+    <string name="world_cam_pitch_up_cd">Pitch camera up</string>
+    <string name="world_cam_pitch_down_cd">Pitch camera down</string>
+    <string name="world_hud_pan_toggle_cd">Toggle HUD pan controls</string>
+    <string name="world_hud_pan_up_cd">Move HUD up</string>
+    <string name="world_hud_pan_down_cd">Move HUD down</string>
+    <string name="world_hud_pan_left_cd">Move HUD left</string>
+    <string name="world_hud_pan_right_cd">Move HUD right</string>
 </resources>
