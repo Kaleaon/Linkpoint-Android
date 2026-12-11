@@ -33,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
@@ -122,6 +121,7 @@ internal object ControllerMappingLabels {
         WorldAction.FOCUS_CHAT -> "Local Chat"
         WorldAction.TOGGLE_ZEN_HUD -> "Hide HUD"
         WorldAction.OPEN_QUICK_MENU -> "Quick Menu"
+        WorldAction.TOGGLE_MASTER_MUTE -> "Mute Audio"
     }
 
     fun leftStickSummary(mode: LeftStickMode): String = when (mode) {
@@ -389,9 +389,9 @@ fun VisualGameControllerPanel(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(MaterialTheme.shapes.large)
                         .background(cs.surfaceContainerLow)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(24.dp)),
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), MaterialTheme.shapes.large),
                 ) {
                     ControllerSilhouetteBackdrop(
                         modifier = Modifier
@@ -637,7 +637,7 @@ private fun ShoulderButtonHotspot(
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .selectable(
                 selected = selected,
                 role = Role.Button,
@@ -660,7 +660,7 @@ private fun ShoulderButtonHotspot(
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = container,
         border = BorderStroke(if (selected || pressed) 2.dp else 1.dp, borderColor),
     ) {
@@ -894,7 +894,7 @@ private fun PadNodeButton(
     Surface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .selectable(
                 selected = selected,
                 role = Role.Button,
@@ -916,7 +916,7 @@ private fun PadNodeButton(
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = bgColor,
         border = BorderStroke(if (selected || pressed) 2.dp else 1.dp, borderColor),
     ) {
@@ -966,7 +966,7 @@ private fun AnalogStickCard(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cs.surfaceContainer,
         border = BorderStroke(1.dp, if (stickActive) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
     ) {
