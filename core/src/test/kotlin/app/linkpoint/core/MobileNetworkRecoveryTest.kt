@@ -632,7 +632,7 @@ class MobileNetworkRecoveryTest {
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually {
-                    recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_CAP_UNAVAILABLE" }
+                    recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" }
                 }
                 delay(200)
                 assertEquals("ExtEnvironment HTTP 404 must not be retried", 1, envFetches.get())

@@ -29,9 +29,6 @@ data class DiagnosticError(
     val details: Map<String, String>? = null,
 )
 
-/** Signals a permanent failure that must not be retried by [ErrorRecoveryManager]. */
-class NonRetryableException(message: String, cause: Throwable? = null) : Exception(message, cause)
-
 data class RetryTask(
     val id: String = UUID.randomUUID().toString(),
     val category: String,
@@ -68,7 +65,7 @@ class ErrorRecoveryManager(
 
         fun isNonRetryable(throwable: Throwable): Boolean =
             generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
-                cause is NonRetryableException || (cause is HttpStatusException && cause.isPermanentClientError)
+                cause is PermanentFailureException || (cause is HttpStatusException && cause.isPermanentClientError)
             }
 
         fun sanitizeMap(data: Map<String, Any?>?): Map<String, String> {
@@ -207,23 +204,18 @@ class ErrorRecoveryManager(
                 throw e
             } catch (e: Exception) {
                 if (isNonRetryable(e)) {
+                    // Retrying the identical request cannot succeed (e.g. a capability
+                    // URL the simulator has deleted or a permanent HTTP 4xx response).
+                    // Stop at once and do not raise the active error: that path files a
+                    // bug report, and a known grid condition is not a client crash.
                     synchronized(retryQueue) { retryQueue.remove(task) }
                     _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
                     logTelemetry(
                         task.category,
-                        "${task.code}_PERMANENT_FAILURE",
-                        "Non-retryable failure for ${task.description}: ${e.message}",
+                        "${task.code}_GONE",
+                        "${task.description} cannot succeed by retrying: ${e.message}",
                         mapOf("error" to (e.message ?: e::class.java.simpleName))
                     )
-                    if (task.reportErrorOnFailure) {
-                        _activeError.value = DiagnosticError(
-                            code = task.code,
-                            category = task.category,
-                            message = e.message ?: "Permanent error",
-                            attempts = task.attempts,
-                            details = mapOf("description" to task.description, "nonRetryable" to "true")
-                        )
-                    }
                     return
                 }
 

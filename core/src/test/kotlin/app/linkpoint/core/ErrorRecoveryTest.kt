@@ -3,7 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpStatusException
-import app.linkpoint.core.net.NonRetryableException
+import app.linkpoint.core.net.PermanentFailureException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -74,6 +74,23 @@ class ErrorRecoveryTest {
     }
 
     @Test
+    fun testPermanentFailureStopsAfterOneAttemptWithoutActiveError() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts = AtomicInteger(0)
+
+        manager.enqueueRetry("caps", "CAPS_FETCH", "Refresh region capabilities", maxRetries = 3) {
+            attempts.incrementAndGet()
+            throw app.linkpoint.core.net.CapabilityGoneException(404, "Seed capability")
+        }
+
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, attempts.get())
+        assertNull("permanent failures must not file the active-error/bug-report path", manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_FETCH_GONE" })
+    }
+
+    @Test
     fun testAutoRecoveryOnNetworkRestored() = runTest {
         val monitor = BasicNetworkMonitor(false)
         val manager = ErrorRecoveryManager(monitor, backgroundScope)
@@ -112,10 +129,9 @@ class ErrorRecoveryTest {
         testScheduler.advanceUntilIdle()
         assertEquals("HTTP 404 must fail fast on attempt 1", 1, attempts404.get())
         assertEquals("HTTP 410 must fail fast on attempt 1", 1, attempts410.get())
-        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_FETCH_PERMANENT_FAILURE" })
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_FETCH_GONE" })
         assertTrue(manager.telemetryLogs.value.none { it.code == "CAPS_FETCH_EXHAUSTED" })
-        assertEquals("CAPS_FETCH", manager.activeError.value?.code)
-        assertEquals(1, manager.activeError.value?.attempts)
+        assertNull("Permanent HTTP 4xx must not raise activeError", manager.activeError.value)
     }
 
     @Test
@@ -139,10 +155,21 @@ class ErrorRecoveryTest {
     }
 
     @Test
-    fun testNonRetryableExceptionAndSilentReporting() = runTest {
+    fun testPermanentFailureAndSilentExhaustionReporting() = runTest {
         val monitor = BasicNetworkMonitor(true)
         val manager = ErrorRecoveryManager(monitor, backgroundScope)
-        val attempts = AtomicInteger(0)
+        val permanentAttempts = AtomicInteger(0)
+        val silentAttempts = AtomicInteger(0)
+
+        manager.enqueueRetry(
+            category = "caps",
+            code = "CAPS_PERM",
+            description = "Permanent failure check",
+            maxRetries = 3,
+        ) {
+            permanentAttempts.incrementAndGet()
+            throw PermanentFailureException("Session evicted")
+        }
 
         manager.enqueueRetry(
             category = "session",
@@ -151,14 +178,16 @@ class ErrorRecoveryTest {
             maxRetries = 2,
             reportErrorOnFailure = false,
         ) {
-            attempts.incrementAndGet()
-            throw NonRetryableException("Session evicted")
+            silentAttempts.incrementAndGet()
+            throw RuntimeException("No reply from simulator")
         }
 
         testScheduler.advanceUntilIdle()
-        assertEquals(1, attempts.get())
-        assertNull("reportErrorOnFailure=false must not set activeError", manager.activeError.value)
-        assertTrue(manager.telemetryLogs.value.any { it.code == "CIRCUIT_TIMEOUT_PERMANENT_FAILURE" })
+        assertEquals(1, permanentAttempts.get())
+        assertEquals(2, silentAttempts.get())
+        assertNull("reportErrorOnFailure=false and permanent failures must not set activeError", manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_PERM_GONE" })
+        assertTrue(manager.telemetryLogs.value.any { it.code == "CIRCUIT_TIMEOUT_EXHAUSTED" })
     }
 }
 
