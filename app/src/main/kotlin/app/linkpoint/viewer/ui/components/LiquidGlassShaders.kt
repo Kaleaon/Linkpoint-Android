@@ -175,6 +175,7 @@ fun Modifier.liquidGlassSurface(
     isLight: Boolean = false,
     refractionStrength: Float = 1.0f,
     glassEnabled: Boolean = true,
+    borderColor: Color = highlight,
 ): Modifier = drawWithCache {
     val radiusPx = cornerRadius.toPx()
     val corner = CornerRadius(radiusPx, radiusPx)
@@ -199,13 +200,6 @@ fun Modifier.liquidGlassSurface(
             1.0f to Color.Transparent,
         ),
     )
-    val rimBrush = Brush.verticalGradient(
-        listOf(
-            highlight.copy(alpha = if (isLight) 0.55f else 0.30f),
-            accent.copy(alpha = if (glassEnabled) 0.28f else 0.16f),
-            highlight.copy(alpha = if (isLight) 0.22f else 0.12f),
-        ),
-    )
 
     onDrawBehind {
         if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -220,9 +214,9 @@ fun Modifier.liquidGlassSurface(
                 brush = ShaderBrush(agslShader),
                 cornerRadius = corner,
             )
-            // Outer crisp hairline rim to anchor contrast over 3D world scenes
+            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
             drawRoundRect(
-                brush = rimBrush,
+                color = borderColor,
                 cornerRadius = corner,
                 style = Stroke(width = 1.dp.toPx()),
             )
@@ -236,7 +230,7 @@ fun Modifier.liquidGlassSurface(
                 cornerRadius = corner,
             )
             drawRoundRect(
-                brush = rimBrush,
+                color = borderColor,
                 cornerRadius = corner,
                 style = Stroke(width = 1.dp.toPx()),
             )
@@ -715,5 +709,6 @@ fun Modifier.themedLiquidGlass(
         isLight = lp.isLight,
         refractionStrength = refractionStrength,
         glassEnabled = glassEnabled,
+        borderColor = cs.outlineVariant,
     )
 }
