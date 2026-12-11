@@ -68,6 +68,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -498,6 +499,11 @@ fun LindenPaymentModal(
                             }
                         }
 
+                        val customAmountError = if (customVisible && customInput.isNotEmpty() && evaluation.validation !is PaymentValidationResult.Valid) {
+                            validationText
+                        } else {
+                            null
+                        }
                         if (customVisible) {
                             OutlinedTextField(
                                 value = customInput,
@@ -510,10 +516,21 @@ fun LindenPaymentModal(
                                 placeholder = { Text(stringResource(R.string.commerce_linden_payment_modal_enter_positive_l_integer)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                isError = customInput.isNotEmpty() && evaluation.validation !is PaymentValidationResult.Valid,
+                                isError = customAmountError != null,
+                                supportingText = customAmountError?.let { err ->
+                                    {
+                                        Text(
+                                            text = err,
+                                            modifier = Modifier
+                                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                                .testTag("payment_validation_error"),
+                                        )
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                                    .linkpointFieldError(customAmountError)
                                     .testTag("payment_custom_amount_input"),
                             )
                         }
@@ -533,7 +550,7 @@ fun LindenPaymentModal(
                             )
                         }
 
-                        val inlineIssue = submitError ?: validationText
+                        val inlineIssue = submitError ?: validationText?.takeIf { customAmountError == null }
                         if (inlineIssue != null) {
                             Text(
                                 text = inlineIssue,

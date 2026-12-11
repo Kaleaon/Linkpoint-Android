@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -129,6 +130,9 @@ fun ProfileExtrasDialog(
     var adTitleInput by remember(id) { mutableStateOf("") }
     var adDescInput by remember(id) { mutableStateOf("") }
     var adFeeInput by remember(id) { mutableStateOf("50") }
+    var slImageUuidError by remember(id) { mutableStateOf<String?>(null) }
+    var flImageUuidError by remember(id) { mutableStateOf<String?>(null) }
+    var adFeeError by remember(id) { mutableStateOf<String?>(null) }
     var adCategory by remember(id) { mutableStateOf(ClassifiedCategory.SHOPPING) }
     var adAutoRenew by remember(id) { mutableStateOf(false) }
     var adMature by remember(id) { mutableStateOf(false) }
@@ -484,22 +488,34 @@ fun ProfileExtrasDialog(
                                         )
                                         OutlinedTextField(
                                             value = editImageId,
-                                            onValueChange = { editImageId = it.trim() },
+                                            onValueChange = {
+                                                editImageId = it.trim()
+                                                slImageUuidError = null
+                                            },
                                             label = { Text(stringResource(R.string.social_profile_extras_second_life_portrait_uuid_optional)) },
+                                            isError = slImageUuidError != null,
+                                            supportingText = slImageUuidError?.let { err -> { Text(err) } },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .worldTextInputFocus(host.worldInput)
+                                                .linkpointFieldError(slImageUuidError)
                                                 .testTag("profile_image_uuid_input"),
                                         )
                                         OutlinedTextField(
                                             value = editFlImageId,
-                                            onValueChange = { editFlImageId = it.trim() },
+                                            onValueChange = {
+                                                editFlImageId = it.trim()
+                                                flImageUuidError = null
+                                            },
                                             label = { Text(stringResource(R.string.social_profile_extras_first_life_photo_uuid_optional)) },
+                                            isError = flImageUuidError != null,
+                                            supportingText = flImageUuidError?.let { err -> { Text(err) } },
                                             singleLine = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .worldTextInputFocus(host.worldInput)
+                                                .linkpointFieldError(flImageUuidError)
                                                 .testTag("profile_fl_image_uuid_input"),
                                         )
                                         ThemedSwitchRow(
@@ -515,13 +531,15 @@ fun ProfileExtrasDialog(
                                             Button(
                                                 onClick = {
                                                     val parsedSlImg = parseOptionalUuid(editImageId).getOrElse {
-                                                        setStatus("Second Life Portrait UUID is not a valid UUID.", isError = true)
+                                                        slImageUuidError = "Second Life Portrait UUID is not a valid UUID."
                                                         return@Button
                                                     }
                                                     val parsedFlImg = parseOptionalUuid(editFlImageId).getOrElse {
-                                                        setStatus("First Life Photo UUID is not a valid UUID.", isError = true)
+                                                        flImageUuidError = "First Life Photo UUID is not a valid UUID."
                                                         return@Button
                                                     }
+                                                    slImageUuidError = null
+                                                    flImageUuidError = null
                                                     val result = runCatching {
                                                         host.session.updateOwnProfile(
                                                             about = editAbout,
@@ -873,13 +891,19 @@ fun ProfileExtrasDialog(
                                     )
                                     OutlinedTextField(
                                         value = adFeeInput,
-                                        onValueChange = { raw -> adFeeInput = raw.filter(Char::isDigit).take(6) },
+                                        onValueChange = { raw ->
+                                            adFeeInput = raw.filter(Char::isDigit).take(6)
+                                            adFeeError = null
+                                        },
                                         label = { Text(stringResource(R.string.social_profile_extras_weekly_listing_fee_l)) },
+                                        isError = adFeeError != null,
+                                        supportingText = adFeeError?.let { err -> { Text(err) } },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .worldTextInputFocus(host.worldInput)
+                                            .linkpointFieldError(adFeeError)
                                             .testTag("profile_classified_fee_input"),
                                     )
                                     Row(
@@ -929,9 +953,10 @@ fun ProfileExtrasDialog(
                                             onClick = {
                                                 val parsedFee = adFeeInput.toIntOrNull()
                                                 if (parsedFee == null || parsedFee < 0) {
-                                                    setStatus("Enter a valid non-negative L$ listing fee.", isError = true)
+                                                    adFeeError = "Enter a valid non-negative L$ listing fee."
                                                     return@Button
                                                 }
+                                                adFeeError = null
                                                 val targetAdId = editingAdId ?: UUID.randomUUID()
                                                 val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
                                                 val preservedPos = if (isEditingAd && !adUseCurrentLoc && existing != null) {

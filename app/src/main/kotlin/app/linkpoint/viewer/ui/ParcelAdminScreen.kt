@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -42,6 +43,32 @@ private enum class ParcelAdminTab(val label: String) {
     ACCESS("Access & Return"),
     TERRAFORM("Terraform"),
     ESTATE("Land & Estate"),
+}
+
+internal data class ParcelAccessValidation(
+    val agentId: UUID? = null,
+    val searchError: String? = null,
+    val uuidError: String? = null,
+)
+
+internal fun validateParcelAccessInput(
+    selectedResident: ResidentSuggestion?,
+    showUuidFallback: Boolean,
+    uuidText: String,
+): ParcelAccessValidation {
+    val resolvedId = selectedResident?.agentId ?: parseFallbackUuid(uuidText)
+    if (resolvedId != null) {
+        return ParcelAccessValidation(agentId = resolvedId)
+    }
+    return if (showUuidFallback && uuidText.isNotBlank()) {
+        ParcelAccessValidation(
+            uuidError = "Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).",
+        )
+    } else {
+        ParcelAccessValidation(
+            searchError = "Search and select a resident first.",
+        )
+    }
 }
 
 /**
@@ -65,6 +92,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var residentQuery by remember { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
     var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
+    var residentSearchError by remember { mutableStateOf<String?>(null) }
+    var addUuidError by remember { mutableStateOf<String?>(null) }
     val knownNames by host.session.knownNames.collectAsState()
     val nearbyAvatars by host.session.nearby.collectAsState()
     val friendsList by host.session.friends.collectAsState()
@@ -269,13 +298,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             onValueChange = {
                                 residentQuery = it
                                 selectedResident = null
+                                residentSearchError = null
                                 if (it.trim().length >= 2) host.session.searchPeople(it.trim())
                             },
                             label = { Text("Search residents by name") },
+                            isError = residentSearchError != null,
+                            supportingText = residentSearchError?.let { err -> { Text(err) } },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput)
+                                .linkpointFieldError(residentSearchError)
                                 .testTag("parcel_resident_search"),
                         )
                         val suggestions = buildResidentSuggestions(
@@ -303,7 +336,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 }
                                 FilterChip(
                                     selected = selectedResident?.agentId == suggestion.agentId,
-                                    onClick = { selectedResident = suggestion },
+                                    onClick = {
+                                        selectedResident = suggestion
+                                        residentSearchError = null
+                                        addUuidError = null
+                                    },
                                     label = { Text("Select") },
                                     modifier = Modifier.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
                                 )
@@ -317,7 +354,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             )
                         }
                         TextButton(
-                            onClick = { showUuidFallback = !showUuidFallback },
+                            onClick = {
+                                showUuidFallback = !showUuidFallback
+                                addUuidError = null
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("parcel_resident_uuid_fallback"),
@@ -327,21 +367,34 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         if (showUuidFallback) {
                             OutlinedTextField(
                                 value = addUuidText,
-                                onValueChange = { addUuidText = it },
+                                onValueChange = {
+                                    addUuidText = it
+                                    addUuidError = null
+                                    residentSearchError = null
+                                },
                                 label = { Text("Resident UUID (advanced)") },
+                                isError = addUuidError != null,
+                                supportingText = addUuidError?.let { err -> { Text(err) } },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput),
+                                    .worldTextInputFocus(host.worldInput)
+                                    .linkpointFieldError(addUuidError)
+                                    .testTag("parcel_resident_uuid_input"),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    val uid = selectedResident?.agentId ?: parseFallbackUuid(addUuidText)
-                                    if (uid == null) {
-                                        statusText = "Search and select a resident first."
-                                    } else {
+                                    val validation = validateParcelAccessInput(
+                                        selectedResident = selectedResident,
+                                        showUuidFallback = showUuidFallback,
+                                        uuidText = addUuidText,
+                                    )
+                                    residentSearchError = validation.searchError
+                                    addUuidError = validation.uuidError
+                                    val uid = validation.agentId
+                                    if (uid != null) {
                                         host.session.updateParcelAccessList(false, (allowedList + ParcelAccessEntry(uid)).distinctBy { it.agentId })
                                         addUuidText = ""
                                         selectedResident = null
@@ -352,10 +405,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
                             OutlinedButton(
                                 onClick = {
-                                    val uid = selectedResident?.agentId ?: parseFallbackUuid(addUuidText)
-                                    if (uid == null) {
-                                        statusText = "Search and select a resident first."
-                                    } else {
+                                    val validation = validateParcelAccessInput(
+                                        selectedResident = selectedResident,
+                                        showUuidFallback = showUuidFallback,
+                                        uuidText = addUuidText,
+                                    )
+                                    residentSearchError = validation.searchError
+                                    addUuidError = validation.uuidError
+                                    val uid = validation.agentId
+                                    if (uid != null) {
                                         host.session.updateParcelAccessList(true, (bannedList + ParcelAccessEntry(uid)).distinctBy { it.agentId })
                                         addUuidText = ""
                                         selectedResident = null

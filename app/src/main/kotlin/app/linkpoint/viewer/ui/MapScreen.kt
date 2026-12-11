@@ -70,6 +70,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import coil3.compose.AsyncImage
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -771,6 +772,11 @@ fun MapScreen(host: ViewerHost) {
                 }
 
                 // Compact SLurl Destination Bar + Go + Copy SLurl
+                val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
+                    "Enter a valid region name, Region/x/y/z, or SLurl"
+                } else {
+                    null
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -778,10 +784,23 @@ fun MapScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { destination = it },
-                        modifier = Modifier.weight(1f).testTag("map_destination_input"),
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointFieldError(destinationError)
+                            .testTag("map_destination_input"),
                         label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
                         placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
-                        isError = destination.isNotBlank() && parsedDestination == null,
+                        isError = destinationError != null,
+                        supportingText = if (destination.isNotBlank()) {
+                            {
+                                Text(
+                                    text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
+                                        ?: destinationError.orEmpty(),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
                         singleLine = true,
@@ -810,14 +829,6 @@ fun MapScreen(host: ViewerHost) {
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                         onClick = triggerTeleport,
                     ) { Text(stringResource(R.string.world_map_go)) }
-                }
-                if (destination.isNotBlank()) {
-                    Text(
-                        text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
-                            ?: "Enter a valid region name, Region/x/y/z, or SLurl",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (parsedDestination != null) cs.onSurfaceVariant else cs.error,
-                    )
                 }
 
                 // Selected online region one-tap Teleport CTA
