@@ -121,7 +121,20 @@ internal fun PipBoyConsoleShell(
     val cs = MaterialTheme.colorScheme
     val crtEnabled = LocalCrtEffectsEnabled.current
     val presence by host.session.presenceConfig.collectAsState()
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Box(
         modifier = Modifier
@@ -190,10 +203,11 @@ internal fun PipBoyConsoleShell(
                 VerticalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.65f))
             }
 
-            Scaffold(
+            ShellScaffoldFrame(
+                state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                snackbarHost = { SnackbarHost(snack) },
+                showErrorBannerInBody = true,
                 topBar = {
                     Column(
                         modifier = Modifier
@@ -228,7 +242,7 @@ internal fun PipBoyConsoleShell(
                                     )
                                 }
                             }
-                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                            HeaderActionIcons(state)
                         }
                         // Signature Pip-Boy notched top category tab bar (mobile)
                         if (!isWide) {
@@ -296,7 +310,7 @@ internal fun PipBoyConsoleShell(
                     }
                 },
                 bottomBar = {
-                    if (!isWide && !imeVisible) {
+                    if (!isWide) {
                         Surface(
                             color = cs.surface,
                             modifier = Modifier
@@ -340,14 +354,8 @@ internal fun PipBoyConsoleShell(
                         }
                     }
                 },
-            ) { pad ->
-                Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                    ErrorRecoveryBanner(host)
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        content()
-                    }
-                }
-            }
+                content = content,
+            )
         }
         CrtScanlineOverlay(enabled = crtEnabled)
     }
@@ -462,8 +470,21 @@ internal fun StargateCommandShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val imeVisible = rememberImeVisible()
     val activeChevronIndex = selectedTab.ordinal.coerceIn(0, 6)
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -536,10 +557,11 @@ internal fun StargateCommandShell(
             VerticalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.45f))
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            showErrorBannerInBody = true,
             topBar = {
                 Column(
                     modifier = Modifier
@@ -597,13 +619,13 @@ internal fun StargateCommandShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                     HorizontalDivider(thickness = 1.25.dp, color = cs.primary.copy(alpha = 0.55f))
                 }
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Surface(
                         color = cs.surfaceContainerLow,
                         modifier = Modifier
@@ -675,14 +697,8 @@ internal fun StargateCommandShell(
                     }
                 }
             },
-        ) { pad ->
-            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                ErrorRecoveryBanner(host)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    content()
-                }
-            }
-        }
+            content = content,
+        )
     }
 }
 
@@ -741,7 +757,20 @@ internal fun LiquidGlassShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -823,10 +852,11 @@ internal fun LiquidGlassShell(
             }
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
+            showErrorBannerInBody = true,
             topBar = {
                 Box(
                     modifier = Modifier
@@ -869,13 +899,13 @@ internal fun LiquidGlassShell(
                                     )
                                 }
                             }
-                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                            HeaderActionIcons(state)
                         }
                     }
                 }
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -948,14 +978,8 @@ internal fun LiquidGlassShell(
                     }
                 }
             },
-        ) { pad ->
-            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                ErrorRecoveryBanner(host)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    content()
-                }
-            }
-        }
+            content = content,
+        )
     }
 }
 
@@ -981,7 +1005,20 @@ internal fun M3ExpressiveShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -1022,10 +1059,11 @@ internal fun M3ExpressiveShell(
             }
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.surfaceContainerLow,
-            snackbarHost = { SnackbarHost(snack) },
+            showErrorBannerInBody = true,
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -1054,12 +1092,12 @@ internal fun M3ExpressiveShell(
                         }
                     },
                     actions = {
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     },
                 )
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     NavigationBar(
                         containerColor = cs.surfaceContainerHigh,
                         tonalElevation = 4.dp,
@@ -1094,18 +1132,13 @@ internal fun M3ExpressiveShell(
                     }
                 }
             },
-        ) { pad ->
+        ) {
             Surface(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 color = cs.background,
-                modifier = Modifier.keyboardSafeScaffoldBody(pad),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    ErrorRecoveryBanner(host)
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        content()
-                    }
-                }
+                content()
             }
         }
     }

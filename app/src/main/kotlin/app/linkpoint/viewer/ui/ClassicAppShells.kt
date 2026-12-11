@@ -65,7 +65,20 @@ internal fun WinampClassicShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -106,10 +119,10 @@ internal fun WinampClassicShell(
             }
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -200,12 +213,12 @@ internal fun WinampClassicShell(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                 }
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -233,11 +246,8 @@ internal fun WinampClassicShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                content()
-            }
-        }
+            content = content,
+        )
     }
 }
 
@@ -325,7 +335,20 @@ internal fun Win95ClassicShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -380,10 +403,10 @@ internal fun Win95ClassicShell(
             }
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -458,12 +481,12 @@ internal fun Win95ClassicShell(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                 }
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -541,11 +564,8 @@ internal fun Win95ClassicShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                content()
-            }
-        }
+            content = content,
+        )
     }
 }
 
@@ -572,7 +592,20 @@ internal fun FrutigerAeroShell(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -651,10 +684,10 @@ internal fun FrutigerAeroShell(
             }
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -714,12 +747,12 @@ internal fun FrutigerAeroShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                 }
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -796,11 +829,8 @@ internal fun FrutigerAeroShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                content()
-            }
-        }
+            content = content,
+        )
     }
 }
 
@@ -826,7 +856,20 @@ internal fun PspXmbShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Box(
         modifier = Modifier
@@ -892,10 +935,10 @@ internal fun PspXmbShell(
                 }
             }
 
-            Scaffold(
+            ShellScaffoldFrame(
+                state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snack) },
                 topBar = {
                     Column(
                         modifier = Modifier
@@ -928,14 +971,14 @@ internal fun PspXmbShell(
                                     )
                                 }
                             }
-                            HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                            HeaderActionIcons(state)
                         }
                         Spacer(Modifier.height(4.dp))
                         HorizontalDivider(thickness = 0.75.dp, color = cs.onBackground.copy(alpha = 0.16f))
                     }
                 },
                 bottomBar = {
-                    if (!isWide && !imeVisible) {
+                    if (!isWide) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -993,11 +1036,8 @@ internal fun PspXmbShell(
                         }
                     }
                 },
-            ) { pad ->
-                Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                    content()
-                }
-            }
+                content = content,
+            )
         }
     }
 }
@@ -1024,7 +1064,20 @@ internal fun MacAquaShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val imeVisible = rememberImeVisible()
+    val state = ShellChromeState(
+        title = title,
+        subtitle = subtitle,
+        balance = balance,
+        selectedTab = selectedTab,
+        isWide = isWide,
+        snack = snack,
+        host = host,
+        onSelectTab = onSelectTab,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+    )
 
     Row(
         modifier = Modifier
@@ -1097,10 +1150,10 @@ internal fun MacAquaShell(
             }
         }
 
-        Scaffold(
+        ShellScaffoldFrame(
+            state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
-            snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -1137,13 +1190,13 @@ internal fun MacAquaShell(
                                 )
                             }
                         }
-                        HeaderActionIcons(balance, onOpenBalance, onOpenMyProfile, onOpenAppearance, onLogout, host)
+                        HeaderActionIcons(state)
                     }
                     HorizontalDivider(thickness = 1.dp, color = cs.outlineVariant.copy(alpha = 0.7f))
                 }
             },
             bottomBar = {
-                if (!isWide && !imeVisible) {
+                if (!isWide) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1212,10 +1265,7 @@ internal fun MacAquaShell(
                     }
                 }
             },
-        ) { pad ->
-            Box(Modifier.keyboardSafeScaffoldBody(pad)) {
-                content()
-            }
-        }
+            content = content,
+        )
     }
 }
