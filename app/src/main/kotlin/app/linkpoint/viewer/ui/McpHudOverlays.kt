@@ -19,11 +19,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +44,8 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import kotlinx.coroutines.delay
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Compact persistent HUD chip displayed whenever the Local MCP Server is running, offering
@@ -167,7 +167,7 @@ fun McpApprovalOverlayCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                ThemedButton(
                     onClick = { onDecision(pending.id, McpApprovalChoice.APPROVE_ONCE) },
                     modifier = Modifier
                         .weight(1f)
@@ -178,12 +178,13 @@ fun McpApprovalOverlayCard(
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.settings_mcp_hud_approve))
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = { onDecision(pending.id, McpApprovalChoice.DENY) },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_deny_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -196,23 +197,25 @@ fun McpApprovalOverlayCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (pending.canApproveForSession) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { onDecision(pending.id, McpApprovalChoice.APPROVE_FOR_SESSION) },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("mcp_approve_session_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.settings_mcp_hud_allow_for_session))
                     }
                 }
-                OutlinedButton(
+                ThemedButton(
                     onClick = onKillSwitch,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     border = BorderStroke(1.dp, cs.error),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_approval_kill_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.settings_mcp_hud_kill_switch))
                 }
