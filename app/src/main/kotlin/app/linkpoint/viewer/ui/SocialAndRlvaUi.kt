@@ -13,7 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -210,6 +213,241 @@ fun RlvaAuditSheet(
                 onClose()
             },
             modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
+        )
+    }
+}
+
+/**
+ * Non-blocking consent banner shown when an unapproved in-world scripted object sends a
+ * Lovense Standard API `OwnerSay` command. Mirrors [ScriptPermissionBanner].
+ */
+@Composable
+fun LovenseConsentBanner(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val status by host.lovenseStatus.collectAsState()
+    if (!status.enabled || status.panicStopped) return
+    val prompt = status.pendingPrompts.firstOrNull() ?: return
+    val cs = MaterialTheme.colorScheme
+
+    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
+    val ownerLabel = prompt.ownerName.ifBlank { "Unknown" }
+
+    ThemedToolPanel(
+        title = "Lovense Haptic Consent",
+        subtitle = "$objectLabel · Owner: $ownerLabel",
+        accentColor = cs.tertiary,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("lovense_consent_banner"),
+    ) {
+        Text(
+            text = "Requested: ${prompt.commandSummary} (intensity capped at ${status.intensityCap}/20)",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.linkpointAssertiveAlert(
+                announcement = "Lovense haptic request from $objectLabel, owner $ownerLabel. Command: ${prompt.commandSummary}",
+            ),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            OutlinedButton(
+                onClick = { host.denyLovensePrompt(prompt.objectId) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Deny Lovense control for $objectLabel"
+                    }
+                    .testTag("lovense_consent_deny"),
+            ) {
+                Text("Deny")
+            }
+            OutlinedButton(
+                onClick = {
+                    host.approveLovensePrompt(
+                        objectId = prompt.objectId,
+                        approveOwnerForSession = false,
+                        trustOwnerPermanently = false,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Allow $objectLabel for this session"
+                    }
+                    .testTag("lovense_consent_allow_session"),
+            ) {
+                Text("Allow Session")
+            }
+            if (prompt.ownerId != null) {
+                Button(
+                    onClick = {
+                        host.approveLovensePrompt(
+                            objectId = prompt.objectId,
+                            approveOwnerForSession = true,
+                            trustOwnerPermanently = true,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = "Trust owner $ownerLabel for Lovense control"
+                        }
+                        .testTag("lovense_consent_trust_owner"),
+                ) {
+                    Text("Trust Owner")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Floating control & 1-tap panic stop sheet for the Lovense Standard API local bridge.
+ * Mirrors [RlvaAuditSheet].
+ */
+@Composable
+fun LovenseControlSheet(
+    host: ViewerHost,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val config by host.lovenseConfig.collectAsState()
+    val status by host.lovenseStatus.collectAsState()
+    val cs = MaterialTheme.colorScheme
+
+    val subtitleText = when {
+        !config.enabled -> "Lovense is OFF (opt-in in Settings)"
+        status.panicStopped -> "PAUSED · Panic stop engaged"
+        status.activeSessions.isNotEmpty() -> "${status.activeSessions.size} active · Cap ${status.intensityCap}/20"
+        status.toys.isNotEmpty() -> "${status.toys.size} toy(s) ready · Cap ${status.intensityCap}/20"
+        else -> "Ready · Cap ${status.intensityCap}/20"
+    }
+
+    ThemedToolPanel(
+        title = "Lovense Haptics",
+        subtitle = subtitleText,
+        accentColor = if (status.panicStopped || status.isActiveOutput) cs.error else cs.primary,
+        onClose = onClose,
+        modifier = modifier.testTag("lovense_control_sheet"),
+    ) {
+        if (!config.enabled) {
+            Text(
+                text = "Lovense Standard API integration is disabled by default. Enable it in Settings → Lovense Haptics to relay scripted commands to Lovense Remote or Lovense Connect.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            return@ThemedToolPanel
+        }
+
+        // Primary 1-tap safety shutoff always pinned at top of sheet.
+        ThemedHudChip(
+            label = if (status.panicStopped) "PANIC STOP ENGAGED (Tap to Re-Stop)" else "1-Tap PANIC STOP All Toys",
+            icon = Icons.Filled.StopCircle,
+            active = true,
+            accent = cs.error,
+            onClick = { host.panicStopLovense() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = "Panic stop all Lovense toys immediately" }
+                .testTag("lovense_panic_stop_button"),
+        )
+
+        if (status.panicStopped) {
+            ThemedHudChip(
+                label = "Resume Haptic Output",
+                icon = Icons.Filled.PlayArrow,
+                active = true,
+                accent = cs.primary,
+                onClick = { host.resumeLovense() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("lovense_resume_button"),
+            )
+        }
+
+        status.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+            Text(
+                text = "Last status: $err",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+            )
+        }
+
+        if (status.toys.isNotEmpty()) {
+            ThemedSectionTitle("Paired Toys (${status.toys.size})")
+            for (toy in status.toys) {
+                val batteryText = if (toy.battery >= 0) "${toy.battery}%" else "—"
+                val stateLabel = if (toy.connected) "Connected" else "Offline"
+                Text(
+                    text = "${toy.displayName} · $stateLabel · Battery: $batteryText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurface,
+                )
+            }
+        } else {
+            Text(
+                text = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+
+        if (status.activeSessions.isNotEmpty()) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedSectionTitle("Active Scripted Objects (${status.activeSessions.size})")
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(status.activeSessions, key = { it.objectId }) { active ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = active.objectName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = active.lastCommand,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { host.revokeLovenseObject(active.objectId) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text("Revoke")
+                        }
+                    }
+                }
+            }
+        }
+
+        ThemedHudChip(
+            label = "Disable Lovense",
+            icon = Icons.Filled.Vibration,
+            onClick = {
+                host.setLovenseEnabled(false)
+                onClose()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("lovense_disable_button"),
         )
     }
 }

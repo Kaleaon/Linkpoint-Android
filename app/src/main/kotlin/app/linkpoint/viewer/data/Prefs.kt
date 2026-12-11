@@ -229,6 +229,74 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("rlva_enabled", false)
         set(v) = sp.edit().putBoolean("rlva_enabled", v).apply()
 
+    // ---- Lovense Standard API local bridge (strictly opt-in, OFF by default) ----
+    var lovenseEnabled: Boolean
+        get() = sp.getBoolean("lovense_enabled", false)
+        set(v) = sp.edit { putBoolean("lovense_enabled", v) }
+
+    var lovenseHost: String
+        get() = sp.getString("lovense_host", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST)
+            ?.trim()
+            ?.ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST }
+            ?: app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST
+        set(v) = sp.edit {
+            putString("lovense_host", v.trim().ifBlank { app.linkpoint.core.tools.LovenseConfig.DEFAULT_HOST })
+        }
+
+    var lovenseHttpPort: Int
+        get() = sp.getInt("lovense_http_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTP_PORT)
+            .coerceIn(1, 65535)
+        set(v) = sp.edit { putInt("lovense_http_port", v.coerceIn(1, 65535)) }
+
+    var lovenseHttpsPort: Int
+        get() = sp.getInt("lovense_https_port", app.linkpoint.core.tools.LovenseConfig.DEFAULT_HTTPS_PORT)
+            .coerceIn(1, 65535)
+        set(v) = sp.edit { putInt("lovense_https_port", v.coerceIn(1, 65535)) }
+
+    var lovenseUseHttps: Boolean
+        get() = sp.getBoolean("lovense_use_https", false)
+        set(v) = sp.edit { putBoolean("lovense_use_https", v) }
+
+    var lovenseIntensityCap: Int
+        get() = sp.getInt("lovense_intensity_cap", app.linkpoint.core.tools.LovenseConfig.DEFAULT_INTENSITY_CAP)
+            .coerceIn(
+                app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
+                app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
+            )
+        set(v) = sp.edit {
+            putInt(
+                "lovense_intensity_cap",
+                v.coerceIn(
+                    app.linkpoint.core.tools.LovenseConfig.MIN_INTENSITY_CAP,
+                    app.linkpoint.core.tools.LovenseConfig.MAX_INTENSITY_CAP,
+                ),
+            )
+        }
+
+    fun loadLovenseTrustedOwners(): Set<UUID> {
+        val raw = sp.getString("lovense_trusted_owners", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
+            .toSet()
+    }
+
+    fun saveLovenseTrustedOwners(owners: Set<UUID>) {
+        val encoded = owners.map { it.toString() }.sorted().joinToString(",")
+        sp.edit { putString("lovense_trusted_owners", encoded) }
+    }
+
+    fun loadLovenseConfig(): app.linkpoint.core.tools.LovenseConfig =
+        app.linkpoint.core.tools.LovenseConfig(
+            enabled = lovenseEnabled,
+            host = lovenseHost,
+            httpPort = lovenseHttpPort,
+            httpsPort = lovenseHttpsPort,
+            useHttps = lovenseUseHttps,
+            intensityCap = lovenseIntensityCap,
+            trustedOwners = loadLovenseTrustedOwners(),
+        ).normalized()
+
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
         get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)

@@ -53,6 +53,12 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.core.tools.LovenseApiResult
+import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseEffect
+import app.linkpoint.core.tools.LovenseEngine
+import app.linkpoint.core.tools.LovenseStandardApiClient
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
@@ -307,6 +313,59 @@ class ViewerSession(
     fun clearRlvaRestrictions() {
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
+    }
+
+    /** Opt-in Lovense Standard API local bridge — disabled by default in Settings. */
+    val lovense: LovenseEngine = LovenseEngine(
+        client = LovenseStandardApiClient(http),
+        scope = scope,
+        clock = clock,
+        onEffect = { effect -> dispatchLovenseEffect(effect) },
+    )
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = lovense.status
+
+    fun configureLovense(config: LovenseConfig) {
+        lovense.updateConfig(config)
+    }
+
+    fun setLovenseEnabled(enabled: Boolean) {
+        lovense.setEnabled(enabled)
+    }
+
+    suspend fun discoverLovenseToys(): LovenseApiResult = lovense.discoverToys()
+
+    suspend fun sendLovenseTestPulse(durationSec: Double = 1.5, level: Int = 5): LovenseApiResult =
+        lovense.sendTestPulse(durationSec = durationSec, level = level)
+
+    fun panicStopLovense() = lovense.panicStop()
+
+    fun resumeLovense() = lovense.resume()
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ): Set<UUID> = lovense.approvePrompt(
+        objectId = objectId,
+        approveOwnerForSession = approveOwnerForSession,
+        trustOwnerPermanently = trustOwnerPermanently,
+    )
+
+    fun denyLovensePrompt(objectId: UUID) = lovense.denyPrompt(objectId)
+
+    fun revokeLovenseObject(objectId: UUID) = lovense.revokeObject(objectId)
+
+    fun revokeLovenseOwner(ownerId: UUID): Set<UUID> = lovense.revokeOwner(ownerId)
+
+    private fun dispatchLovenseEffect(effect: LovenseEffect) {
+        val c = circuit ?: return
+        when (effect) {
+            is LovenseEffect.ReplyOnChannel -> {
+                if (effect.channel > 0) {
+                    c.send(Messages.chatFromViewer(agentId, sessionId, effect.message, 1, effect.channel))
+                }
+            }
+        }
     }
 
     private val _activeGestures = MutableStateFlow<List<ActiveGesture>>(emptyList())
@@ -988,6 +1047,7 @@ class ViewerSession(
         destination: String,
         presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
     ): TeleportSessionState {
+        lovense.onSafetyStop("Teleport initiated")
         teleportCancelled = false
         teleportDeadlineJob?.cancel()
         val state = TeleportSessionState(
@@ -1655,6 +1715,7 @@ class ViewerSession(
     internal suspend fun onEvent(e: SimEvent) {
         when (e.message) {
             "TeleportFinish" -> {
+                lovense.onSafetyStop("Teleport finished")
                 val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>) ?: return
                 val ip = when (val raw = info["SimIP"]) {
                     is ByteArray -> raw.joinToString(".") { (it.toInt() and 0xFF).toString() }
@@ -1882,6 +1943,11 @@ class ViewerSession(
             val killed = scene.drainKilledFullIds()
             checkObjectMedia(killed)
             checkWaterPrimMarkers(killed)
+            if (killed.isNotEmpty() && lovense.enabled) {
+                for (killedId in killed) {
+                    lovense.onObjectRemoved(killedId)
+                }
+            }
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
@@ -1892,6 +1958,15 @@ class ViewerSession(
                     val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
                     val ownerMuted = m.sourceType == 2 && isMuted(m.ownerId, "", MuteFlags.TEXT_CHAT)
                     if (senderMuted || ownerMuted) return
+                }
+                // Lovense Standard API owner-say interception (sourceType 2 = object, chatType 8 = owner say).
+                if (m.sourceType == 2 && m.chatType == 8 && lovense.enabled) {
+                    val resolvedOwnerId = m.ownerId.takeIf { it != Messages.NULL_UUID }
+                        ?: _objectOwners.value[m.sourceId]
+                    val resolvedOwnerName = resolvedOwnerId?.let { knownName(it) }.orEmpty()
+                    if (lovense.handleOwnerSay(m.sourceId, m.fromName, resolvedOwnerId, resolvedOwnerName, m.message)) {
+                        return
+                    }
                 }
                 // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
                 if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled && rlva.isRlvaCommand(m.message)) {
@@ -3775,6 +3850,7 @@ class ViewerSession(
                     pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
                     standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
                     _isSeated.value = false
+                    lovense.onSafetyStop("Force unsit")
                     sendAgentUpdate()
                 }
                 is RlvaEffect.ForceYaw -> {
@@ -3782,6 +3858,7 @@ class ViewerSession(
                     sendAgentUpdate()
                 }
                 is RlvaEffect.ForceTeleport -> {
+                    lovense.onSafetyStop("Force teleport")
                     val handle = _region.value?.handle ?: 0L
                     if (handle != 0L) {
                         scope.launch {
@@ -3842,6 +3919,7 @@ class ViewerSession(
         pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
         _isSeated.value = false
+        lovense.onSafetyStop("Stood up")
         sendAgentUpdate()
         return true
     }
@@ -4817,6 +4895,8 @@ class ViewerSession(
             ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
             ?.assetId ?: itemId
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+        lovense.onObjectRemoved(targetId)
+        lovense.onSafetyStop("Attachment detached")
         if (cofId != null) {
             val staleLinks = _inventory.value.items[cofId].orEmpty()
                 .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
@@ -7776,6 +7856,7 @@ class ViewerSession(
 
     suspend fun logout() {
         if (_state.value == ConnectionState.DISCONNECTED) return
+        lovense.onSessionDisconnected()
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
@@ -7862,6 +7943,7 @@ class ViewerSession(
         _isSeated.value = false
         rlva.clearAll()
         _rlvaRestrictions.value = emptyList()
+        lovense.onSessionDisconnected()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
         _autoPilot.value = AutoPilotState.Idle
