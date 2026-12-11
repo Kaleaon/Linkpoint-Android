@@ -19,3 +19,12 @@ updates:
       gradle-dependencies:
         patterns:
           - "*"
+        # Toolchain bumps get their own PRs, never buried in the group:
+        # the grouped Kotlin 2.5 bump (e74c09cb) turned on the
+        # unused-return-value checker by default and, combined with
+        # allWarningsAsErrors, reded CI/Publish/OpenSim on main and
+        # every PR branch before anyone saw which dep did it.
+        exclude-patterns:
+          - "org.jetbrains.kotlin*"
+          - "com.android.tools.build*"
+          - "com.google.devtools.ksp*"
