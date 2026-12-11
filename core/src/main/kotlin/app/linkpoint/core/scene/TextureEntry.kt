@@ -92,7 +92,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
             writeFn(defVal)
             val buckets = LinkedHashMap<Any, Pair<T, Long>>()
             for ((idx, fa) in faces) {
-                if (idx !in 0..31) continue
+                if (idx !in 0..63) continue
                 val v = faceGetter(fa)
                 if (!equalFn(v, defVal)) {
                     val existing = buckets.entries.firstOrNull { equalFn(it.value.first, v) }
@@ -166,7 +166,7 @@ class TextureEntry(val default: FaceAppearance, private val faces: Map<Int, Face
                     if (bits == 0L) break
                     if (pos + size > end) throw IllegalArgumentException("Truncated texture entry")
                     val v = read(pos); pos += size
-                    for (face in 0 until count) if (bits and (1L shl face) != 0L) map[face] = v
+                    for (face in 0 until minOf(count, 64)) if (bits and (1L shl face) != 0L) map[face] = v
                 }
                 return default to map
             }
