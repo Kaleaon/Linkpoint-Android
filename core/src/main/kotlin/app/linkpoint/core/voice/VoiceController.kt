@@ -127,7 +127,12 @@ class VoiceController(
      * sessions disconnect cleanly while keeping rejoin intent until SimulatorFeatures
      * and ParcelProperties arrive for the new region.
      */
-    suspend fun onRegionEntered(seedUrl: String) {
+    suspend fun onRegionEntered(
+        seedUrl: String,
+        prefetchedFeatures: Map<String, Any?>? = null,
+        featuresCapUrl: String? = null,
+        seedAlreadyFetched: Boolean = false,
+    ) {
         val gen = regionGeneration.incrementAndGet()
         pendingParcelForRejoin = null
         if (activeSpec !is VoiceChannelSpec.Multiagent) {
@@ -135,13 +140,24 @@ class VoiceController(
         }
         _availability.value = VoiceAvailability.Unknown
         _parcelVoice.value = null
-        if (seedUrl.isBlank()) return
-        val features = try {
-            signaling.simulatorFeatures(seedUrl)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+        if (seedUrl.isBlank() && prefetchedFeatures == null && featuresCapUrl.isNullOrBlank()) return
+        val features = when {
+            prefetchedFeatures != null -> prefetchedFeatures
+            !featuresCapUrl.isNullOrBlank() -> try {
+                signaling.simulatorFeaturesFromCapUrl(featuresCapUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            seedAlreadyFetched -> null
+            else -> try {
+                signaling.simulatorFeatures(seedUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
         if (regionGeneration.get() != gen) return
         if (features != null) {

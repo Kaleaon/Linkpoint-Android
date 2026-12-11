@@ -36,6 +36,7 @@ data class RetryTask(
     val description: String,
     val maxRetries: Int = 3,
     var attempts: Int = 0,
+    val reportErrorOnFailure: Boolean = true,
     val action: suspend () -> Unit,
 )
 
@@ -61,6 +62,11 @@ class ErrorRecoveryManager(
             "seedcapability", "seed_capability", "capability", "capurl", "cap_url",
             "sessionid", "session_id", "circuitcode", "circuit_code",
         )
+
+        fun isNonRetryable(throwable: Throwable): Boolean =
+            generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
+                cause is PermanentFailureException || (cause is HttpStatusException && cause.isPermanentClientError)
+            }
 
         fun sanitizeMap(data: Map<String, Any?>?): Map<String, String> {
             if (data == null) return emptyMap()
@@ -129,6 +135,7 @@ class ErrorRecoveryManager(
         code: String,
         description: String,
         maxRetries: Int = 3,
+        reportErrorOnFailure: Boolean = true,
         action: suspend () -> Unit,
     ) {
         val cappedMax = minOf(maxRetries, 3)
@@ -137,6 +144,7 @@ class ErrorRecoveryManager(
             code = code,
             description = description,
             maxRetries = cappedMax,
+            reportErrorOnFailure = reportErrorOnFailure,
             action = action,
         )
 
@@ -153,10 +161,11 @@ class ErrorRecoveryManager(
         code: String,
         description: String,
         maxRetries: Int = 3,
+        reportErrorOnFailure: Boolean = true,
         action: suspend () -> Unit,
     ) {
         scope.launch {
-            enqueueRetry(category, code, description, maxRetries, action)
+            enqueueRetry(category, code, description, maxRetries, reportErrorOnFailure, action)
         }
     }
 
@@ -193,21 +202,23 @@ class ErrorRecoveryManager(
                 synchronized(retryQueue) { retryQueue.remove(task) }
                 _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
                 throw e
-            } catch (e: PermanentFailureException) {
-                // Retrying the identical request cannot succeed (e.g. a capability
-                // URL the simulator has deleted). Stop at once and do not raise the
-                // active error: that path files a bug report, and a known grid
-                // condition is not a client crash.
-                synchronized(retryQueue) { retryQueue.remove(task) }
-                _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
-                logTelemetry(
-                    task.category,
-                    "${task.code}_GONE",
-                    "${task.description} cannot succeed by retrying: ${e.message}",
-                    mapOf("error" to (e.message ?: e::class.java.simpleName))
-                )
-                return
             } catch (e: Exception) {
+                if (isNonRetryable(e)) {
+                    // Retrying the identical request cannot succeed (e.g. a capability
+                    // URL the simulator has deleted or a permanent HTTP 4xx response).
+                    // Stop at once and do not raise the active error: that path files a
+                    // bug report, and a known grid condition is not a client crash.
+                    synchronized(retryQueue) { retryQueue.remove(task) }
+                    _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                    logTelemetry(
+                        task.category,
+                        "${task.code}_GONE",
+                        "${task.description} cannot succeed by retrying: ${e.message}",
+                        mapOf("error" to (e.message ?: e::class.java.simpleName))
+                    )
+                    return
+                }
+
                 logTelemetry(
                     task.category,
                     "${task.code}_FAILURE",
@@ -224,15 +235,16 @@ class ErrorRecoveryManager(
         synchronized(retryQueue) { retryQueue.remove(task) }
         _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
 
-        val error = DiagnosticError(
-            code = task.code,
-            category = task.category,
-            message = "Operation failed after ${task.maxRetries} retries",
-            attempts = task.attempts,
-            details = mapOf("description" to task.description)
-        )
-
-        _activeError.value = error
+        if (task.reportErrorOnFailure) {
+            val error = DiagnosticError(
+                code = task.code,
+                category = task.category,
+                message = "Operation failed after ${task.maxRetries} retries",
+                attempts = task.attempts,
+                details = mapOf("description" to task.description)
+            )
+            _activeError.value = error
+        }
         logTelemetry(task.category, "${task.code}_EXHAUSTED", "Max retries reached for ${task.description}")
     }
 

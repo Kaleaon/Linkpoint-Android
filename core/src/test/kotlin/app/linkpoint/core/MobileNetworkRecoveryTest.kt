@@ -533,4 +533,293 @@ class MobileNetworkRecoveryTest {
             }
         }
     }
+
+    // ---- Single-use seed capability, permanent 4xx fast-fail, and rebind escalation ----------
+
+    @Test
+    fun rebindActiveTransportDoesNotRePostConsumedSeedCapability(): Unit = runBlocking {
+        FakeSim("AgniHandoverSim").use { sim ->
+            val sc = scope()
+            val seedFetches = AtomicInteger(0)
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> {
+                        if (seedFetches.incrementAndGet() == 1) {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                            )
+                        } else {
+                            // Second Life Agni: single-use seed returns HTTP 404 on any second POST.
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+                    url.endsWith("/eq") -> {
+                        Thread.sleep(40)
+                        HttpResponse(499, ByteArray(0))
+                    }
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                reconnectProbeMs = 200L,
+            )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                eventually { s.capabilities.value["EventQueueGet"] }
+                assertEquals(1, seedFetches.get())
+
+                // Simulate multiple network handovers / rebinds.
+                assertTrue(s.rebindActiveTransport())
+                assertTrue(s.rebindActiveTransport())
+                delay(150)
+
+                assertEquals("Consumed seed_capability must not be re-POSTed on rebind", 1, seedFetches.get())
+                assertNull("Expected no activeError on handover rebind", recovery.activeError.value)
+                assertTrue(
+                    "Expected no CAPS_FETCH tasks queued during rebind",
+                    recovery.telemetryLogs.value.none { it.code.startsWith("CAPS_FETCH") },
+                )
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun extEnvironmentHttp404FailsFastWithoutRetriesOrActiveError(): Unit = runBlocking {
+        FakeSim("Env404Sim").use { sim ->
+            val sc = scope()
+            val envFetches = AtomicInteger(0)
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "http://caps.test/eq",
+                                "ExtEnvironment" to "http://caps.test/env",
+                            ),
+                        ).toByteArray(),
+                    )
+                    url.startsWith("http://caps.test/env") -> {
+                        envFetches.incrementAndGet()
+                        HttpResponse(404, ByteArray(0))
+                    }
+                    url.endsWith("/eq") -> {
+                        Thread.sleep(40)
+                        HttpResponse(499, ByteArray(0))
+                    }
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+            )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                eventually {
+                    recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" }
+                }
+                delay(200)
+                assertEquals("ExtEnvironment HTTP 404 must not be retried", 1, envFetches.get())
+                assertNull("ExtEnvironment HTTP 404 must not set activeError", recovery.activeError.value)
+                assertTrue(
+                    "Expected no ENV_FETCH_EXHAUSTED telemetry",
+                    recovery.telemetryLogs.value.none { it.code == "ENV_FETCH_EXHAUSTED" },
+                )
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun eventQueue404WithConsumedSeed404EscalatesCleanlyToDisconnectWithoutCapsRetryStorm(): Unit = runBlocking {
+        FakeSim("ExpiredCapsSim").use { sim ->
+            val sc = scope()
+            val seedFetches = AtomicInteger(0)
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> {
+                        if (seedFetches.incrementAndGet() == 1) {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                            )
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+                    url.endsWith("/eq") -> HttpResponse(404, ByteArray(0))
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 5L,
+            )
+            val notices = collectNotices(s, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                val disconnected = eventually(timeoutMs = 5_000) {
+                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
+                eventually(timeoutMs = 5_000) {
+                    s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+                }
+                assertTrue(disconnected.reason, disconnected.reason.contains("expired", ignoreCase = true))
+                assertEquals("Seed should only be fetched initially and probed once after EQ 404", 2, seedFetches.get())
+                assertNull("Expired session escalation must not set activeError", recovery.activeError.value)
+                assertTrue(
+                    "Must not spam CAPS_FETCH_EXHAUSTED on HTTP 404",
+                    recovery.telemetryLogs.value.none { it.code == "CAPS_FETCH_EXHAUSTED" },
+                )
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun watchdogRebindFailureAgainstSilentSimDoesNotRepostSeedOrEmitCircuitRequestError(): Unit = runBlocking {
+        val sim = FakeSim("SilentAgniSim")
+        val sc = scope()
+        val seedFetches = AtomicInteger(0)
+        val http = FakeHttp { url, _ ->
+            when {
+                url.endsWith("/seed") -> {
+                    if (seedFetches.incrementAndGet() == 1) {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                        )
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+                url.endsWith("/eq") -> {
+                    Thread.sleep(40)
+                    HttpResponse(499, ByteArray(0))
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val recovery = ErrorRecoveryManager(monitor, sc)
+        val s = ViewerSession(
+            http = http,
+            scope = sc,
+            silenceTimeoutMs = 300L,
+            watchdogIntervalMs = 80L,
+            networkMonitor = monitor,
+            errorRecoveryManager = recovery,
+            reconnectProbeMs = 120L,
+            circuitFactory = { scope, host, port ->
+                Circuit(scope, InetSocketAddress(InetAddress.getByName(host), port), resendIntervalMs = 40L, maxResends = 2, ackIntervalMs = 20L)
+            },
+        )
+        val notices = collectNotices(s, sc)
+        try {
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            eventually { s.capabilities.value["EventQueueGet"] }
+            sim.close()
+
+            eventually(timeoutMs = 12_000) {
+                notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+            }
+            eventually(timeoutMs = 5_000) {
+                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+            }
+            assertEquals("Watchdog rebind must never re-POST consumed seed_capability", 1, seedFetches.get())
+            assertNull("Watchdog escalation to full reconnect must not set activeError", recovery.activeError.value)
+            assertTrue(
+                "Must not emit spurious circuit-request errors during rebind: $notices",
+                notices.filterIsInstance<ViewerNotice.Error>().none { it.text.contains("circuit request") },
+            )
+            assertTrue(
+                "Must not trigger CAPS_FETCH_EXHAUSTED during rebind",
+                recovery.telemetryLogs.value.none { it.code == "CAPS_FETCH_EXHAUSTED" },
+            )
+        } finally {
+            s.cancelConnection()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun probeOrReconnectAfterHandoverEscalatesCleanlyWhenSimulatorDropsCircuit(): Unit = runBlocking {
+        val sim = FakeSim("HandoverDropSim")
+        val sc = scope()
+        val seedFetches = AtomicInteger(0)
+        val http = FakeHttp { url, _ ->
+            when {
+                url.endsWith("/seed") -> {
+                    if (seedFetches.incrementAndGet() == 1) {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                        )
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+                url.endsWith("/eq") -> {
+                    Thread.sleep(40)
+                    HttpResponse(499, ByteArray(0))
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val recovery = ErrorRecoveryManager(monitor, sc)
+        val s = ViewerSession(
+            http = http,
+            scope = sc,
+            networkMonitor = monitor,
+            errorRecoveryManager = recovery,
+            reconnectProbeMs = 120L,
+        )
+        val notices = collectNotices(s, sc)
+        try {
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            eventually { s.capabilities.value["EventQueueGet"] }
+            sim.close()
+
+            s.probeOrReconnectAfterHandover()
+
+            assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+            assertTrue(notices.filterIsInstance<ViewerNotice.Disconnected>().isNotEmpty())
+            assertEquals("Handover probe must not re-POST consumed seed_capability", 1, seedFetches.get())
+            assertNull("Handover escalation must not set activeError", recovery.activeError.value)
+            assertTrue(
+                "Must not emit circuit-request error during handover probe",
+                notices.filterIsInstance<ViewerNotice.Error>().none { it.text.contains("circuit request") },
+            )
+        } finally {
+            s.cancelConnection()
+            sc.cancel()
+        }
+    }
 }
