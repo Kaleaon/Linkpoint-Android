@@ -207,9 +207,10 @@ fun AreaSearchPanel(
             )
         }
 
+        // Resolving object names status while region name replies arrive
         if (resolvingCount > 0) {
             Text(
-                text = "Resolving $resolvingCount object names…",
+                text = stringResource(R.string.shell_area_search_resolving_names, resolvingCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.linkpointPoliteStatus(),

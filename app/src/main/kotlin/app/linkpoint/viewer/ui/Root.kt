@@ -313,6 +313,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                             )
                         }
                         ScriptPermissionBanner(host)
+                        LovenseConsentBanner(host)
                         if (!doNotDisturb) {
                             ScriptDialogCard(host)
                         }

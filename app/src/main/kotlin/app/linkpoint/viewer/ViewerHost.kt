@@ -85,6 +85,9 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LovenseApiResult
+import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
@@ -368,6 +371,9 @@ class ViewerHost(
     val glowOn = MutableStateFlow(prefs.glowOn)
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
+    /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
+    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
@@ -558,6 +564,7 @@ class ViewerHost(
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         session.voice.engine = voiceEngine
         session.setRlvaEnabled(prefs.rlvaEnabled)
+        session.configureLovense(lovenseConfig.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -1463,6 +1470,78 @@ class ViewerHost(
         prefs.rlvaEnabled = on
         rlvaEnabled.value = on
         session.setRlvaEnabled(on)
+    }
+
+    fun setLovenseEnabled(on: Boolean) {
+        prefs.lovenseEnabled = on
+        val updated = lovenseConfig.value.copy(enabled = on).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun updateLovenseEndpoint(
+        host: String,
+        httpPort: Int,
+        httpsPort: Int,
+        useHttps: Boolean,
+    ) {
+        val cleanHost = host.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+        val cleanHttpPort = httpPort.coerceIn(1, 65535)
+        val cleanHttpsPort = httpsPort.coerceIn(1, 65535)
+        prefs.lovenseHost = cleanHost
+        prefs.lovenseHttpPort = cleanHttpPort
+        prefs.lovenseHttpsPort = cleanHttpsPort
+        prefs.lovenseUseHttps = useHttps
+        val updated = lovenseConfig.value.copy(
+            host = cleanHost,
+            httpPort = cleanHttpPort,
+            httpsPort = cleanHttpsPort,
+            useHttps = useHttps,
+        ).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun setLovenseIntensityCap(cap: Int) {
+        val clamped = cap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP)
+        prefs.lovenseIntensityCap = clamped
+        val updated = lovenseConfig.value.copy(intensityCap = clamped).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    suspend fun discoverLovenseToys(): LovenseApiResult = session.lovense.discoverToys()
+
+    suspend fun sendLovenseTestPulse(): LovenseApiResult = session.lovense.sendTestPulse()
+
+    fun panicStopLovense() = session.lovense.panicStop()
+
+    fun resumeLovense() = session.lovense.resume()
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ) {
+        val updatedTrusted = session.lovense.approvePrompt(
+            objectId = objectId,
+            approveOwnerForSession = approveOwnerForSession,
+            trustOwnerPermanently = trustOwnerPermanently,
+        )
+        if (trustOwnerPermanently) {
+            prefs.saveLovenseTrustedOwners(updatedTrusted)
+            lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
+        }
+    }
+
+    fun denyLovensePrompt(objectId: UUID) = session.lovense.denyPrompt(objectId)
+
+    fun revokeLovenseObject(objectId: UUID) = session.lovense.revokeObject(objectId)
+
+    fun revokeLovenseOwner(ownerId: UUID) {
+        val updatedTrusted = session.lovense.revokeOwner(ownerId)
+        prefs.saveLovenseTrustedOwners(updatedTrusted)
+        lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
     }
 
     fun setVramBudgetMb(mb: Int) {
