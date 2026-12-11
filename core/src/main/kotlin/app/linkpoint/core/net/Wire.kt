@@ -90,6 +90,10 @@ object Msg {
     val TeleportCancel = low(72)
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
+    /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator object updates while backgrounded. */
+    val AgentPause = low(78)
+    /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator object updates on foreground return. */
+    val AgentResume = low(79)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)

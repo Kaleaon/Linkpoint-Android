@@ -1974,6 +1974,18 @@ object Messages {
     fun logoutRequest(agentId: UUID, sessionId: UUID) =
         Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
 
+    fun agentPause(agentId: UUID, sessionId: UUID, serialNum: Int) = Outgoing(
+        Msg.AgentPause,
+        agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(),
+        true,
+    )
+
+    fun agentResume(agentId: UUID, sessionId: UUID, serialNum: Int) = Outgoing(
+        Msg.AgentResume,
+        agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(),
+        true,
+    )
+
     fun startPingCheck(pingId: Int, oldestUnacked: Int = 0) =
         Outgoing(Msg.StartPingCheck, WireWriter().u8(pingId and 0xFF).u32(oldestUnacked.toLong() and 0xFFFFFFFFL).toByteArray(), false)
 

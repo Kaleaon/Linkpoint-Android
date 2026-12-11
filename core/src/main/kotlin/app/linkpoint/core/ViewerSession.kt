@@ -150,7 +150,7 @@ data class ViewerTime(
 class ViewerSession(
     private val http: Http,
     private val scope: CoroutineScope,
-    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit = { s, h, p -> Circuit.to(s, h, p) },
+    private val circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
@@ -171,9 +171,21 @@ class ViewerSession(
     private val teleportTimeoutMs: Long = 45_000L,
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
+    private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val backgroundPauseDelayMs: Long = 10_000L,
+    private val foregroundIdleUpdateIntervalMs: Long = 1_000L,
+    private val backgroundIdleUpdateIntervalMs: Long = 2_000L,
 ) {
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
+    private val pauseSerial = java.util.concurrent.atomic.AtomicInteger(0)
+    private val pauseLock = Any()
+    private var pauseTimerJob: Job? = null
+    private val _inForeground = MutableStateFlow(true)
+    val inForeground: StateFlow<Boolean> = _inForeground
+    private val _agentPaused = MutableStateFlow(false)
+    val agentPaused: StateFlow<Boolean> = _agentPaused
+    private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     @Volatile private var currentSeedCapability: String = ""
     @Volatile private var seedCapabilityConsumed: Boolean = false
     /** Offline IMs are fetched once per login (not per region/teleport). */
@@ -593,7 +605,7 @@ class ViewerSession(
                 scene.requeueDirtyMedia(obj.localId)
                 continue
             }
-            if (clock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) {
+            if (monotonicClock() < (mediaFetchCooldownUntil[fullId] ?: 0L)) {
                 scene.requeueDirtyMedia(obj.localId)
                 continue
             }
@@ -621,7 +633,7 @@ class ViewerSession(
             scene.applyObjectMedia(fullId, entries, versionRaw)
             startObjectMedia(fullId, entries)
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            mediaFetchCooldownUntil[fullId] = clock() + MEDIA_FETCH_COOLDOWN_MS
+            mediaFetchCooldownUntil[fullId] = monotonicClock() + MEDIA_FETCH_COOLDOWN_MS
         } finally {
             mediaFetchJobs.remove(fullId)
         }
@@ -989,6 +1001,7 @@ class ViewerSession(
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability)
             _state.value = ConnectionState.CONNECTED
+            resetAgentPauseState(rescheduleIfBackgrounded = true)
             requestMuteListFromServer()
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
@@ -1034,7 +1047,7 @@ class ViewerSession(
         setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg; teleportRetriesLeft = 1
-        teleportAskedAt = clock()
+        teleportAskedAt = monotonicClock()
         circuit?.send(msg)
         val attempt = _teleportSession.value?.attemptId
         teleportDeadlineJob?.cancel()
@@ -1057,7 +1070,7 @@ class ViewerSession(
                         "TELEPORT_TIMEOUT",
                         "dest=${cur.destination} phase=${cur.phase} origin=${_region.value?.name ?: "?"} " +
                             "eqCap=${_capabilities.value.containsKey("EventQueueGet")} " +
-                            "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt} " +
+                            "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt} " +
                             "eqRecoveryAttempts=$eventQueueRecoveryAttempts",
                     )
                     failTeleportSession("The teleport timed out before the simulator responded", attemptId = attempt)
@@ -1214,7 +1227,7 @@ class ViewerSession(
 
     /** Set when we have asked for a teleport and not yet arrived or heard that it failed. */
     @Volatile private var teleportAskedAt = 0L
-    private val teleportInFlight get() = teleportAskedAt != 0L && clock() - teleportAskedAt < 60_000
+    private val teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
     private fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
         if (_state.value == ConnectionState.DISCONNECTED) return
@@ -1228,7 +1241,7 @@ class ViewerSession(
         val key = "$ip:$port"
         val root = circuit?.remote
         if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
-        val c = circuitFactory(scope, ip, port)
+        val c = createCircuit(ip, port)
         lateinit var child: Child
         c.start()
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1241,7 +1254,7 @@ class ViewerSession(
                 }
             }
         }
-        child = Child(c, job, clock(), circuitCode, null)
+        child = Child(c, job, monotonicClock(), circuitCode, null)
         children[key] = child
         c.send(Messages.useCircuitCode(circuitCode, sessionId, agentId))
     }
@@ -1264,16 +1277,19 @@ class ViewerSession(
      * a second of arriving next to the target. Bounded so a silent neighbour cannot stall a teleport.
      */
     private suspend fun settleChildren(maxWaitMs: Long = 3_000) {
-        val startWait = clock()
-        while (teleportInFlight && clock() - startWait < 30_000) delay(50)
+        val startWait = monotonicClock()
+        while (teleportInFlight && monotonicClock() - startWait < 30_000) delay(50)
         // Right after arriving, the new region's event queue has usually not announced its neighbours yet; if we sent the
         // request now they would be announced (and connected) in the middle of the teleport. Let that happen first.
-        val grace = arrivedAt + ARRIVAL_GRACE_MS - clock()
+        val grace = arrivedAt + ARRIVAL_GRACE_MS - monotonicClock()
         if (arrivedAt != 0L && grace > 0) delay(grace)
-        val end = clock() + maxWaitMs
-        while (clock() < end && children.values.any { !it.heard && clock() - it.openedAt < maxWaitMs }) delay(50)
+        val end = monotonicClock() + maxWaitMs
+        while (monotonicClock() < end && children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs }) delay(50)
         if (children.isNotEmpty()) delay(500) // the neighbour answered; let its presence finish setting up
     }
+
+    private fun createCircuit(ip: String, port: Int): Circuit =
+        circuitFactory?.invoke(scope, ip, port) ?: Circuit.to(scope, ip, port, monotonicClock = monotonicClock)
 
     private fun closeChildren() {
         pendingChildren.clear()
@@ -1307,9 +1323,10 @@ class ViewerSession(
         }
 
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
+        resetAgentPauseState(rescheduleIfBackgrounded = false)
         val promoted = children.remove("$ip:$port")
         promoted?.job?.cancel()
-        val fresh = promoted?.circuit ?: circuitFactory(scope, ip, port)
+        val fresh = promoted?.circuit ?: createCircuit(ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
         circuitJobs = mutableListOf()
@@ -1340,6 +1357,11 @@ class ViewerSession(
                 }
             }
         }
+        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            fresh.timedOut.collect {
+                circuitTimeoutSignal.trySend(fresh)
+            }
+        }
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
         promoted?.handshake?.let { onMessage(it) }
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
@@ -1351,12 +1373,20 @@ class ViewerSession(
             fresh.close(); circuitJobs.forEach { it.cancel() }
             // Go back to listening to the old simulator, if there was one.
             circuit = previous
-            circuitJobs = if (previous != null) mutableListOf(scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.messages.collect { onMessage(it) } }) else mutableListOf()
+            circuitJobs = if (previous != null) {
+                mutableListOf(
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.messages.collect { onMessage(it) } },
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) } },
+                )
+            } else {
+                mutableListOf()
+            }
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         }
         previous?.close()
         teleportAskedAt = 0
-        arrivedAt = clock()
+        arrivedAt = monotonicClock()
+        resetAgentPauseState(rescheduleIfBackgrounded = true)
         // The grid announces the new neighbours (including the region we just left) once we are in.
         closeChildren()
         processPendingChildren()
@@ -1380,7 +1410,8 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock false
         val root = circuit ?: return@withLock false
         if (!root.rebind()) return@withLock false
-        lastRebindStartedAt = clock()
+        lastRebindStartedAt = monotonicClock()
+        resetAgentPauseState(rescheduleIfBackgrounded = true)
         val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
         val p = _agentPosition.value
         val x = p?.x ?: 128f
@@ -1427,8 +1458,8 @@ class ViewerSession(
             val c = circuit ?: return
             val before = c.lastReceivedAt
             if (!rebindActiveTransport()) return
-            val deadline = clock() + reconnectProbeMs
-            while (clock() < deadline && _state.value == ConnectionState.CONNECTED && c.lastReceivedAt <= before) {
+            val deadline = monotonicClock() + reconnectProbeMs
+            while (monotonicClock() < deadline && _state.value == ConnectionState.CONNECTED && c.lastReceivedAt <= before) {
                 delay(50)
             }
             if (c.lastReceivedAt > before || _state.value != ConnectionState.CONNECTED) return
@@ -1438,8 +1469,8 @@ class ViewerSession(
             _state.value = ConnectionState.RECONNECTING
             val retryBefore = c.lastReceivedAt
             if (rebindActiveTransport()) {
-                val retryDeadline = clock() + reconnectProbeMs
-                while (clock() < retryDeadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= retryBefore) {
+                val retryDeadline = monotonicClock() + reconnectProbeMs
+                while (monotonicClock() < retryDeadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= retryBefore) {
                     delay(50)
                 }
             }
@@ -1544,7 +1575,7 @@ class ViewerSession(
                             }
                         },
                         onPollSuccess = {
-                            lastEventQueueOkAt = clock()
+                            lastEventQueueOkAt = monotonicClock()
                             eventQueueRecoveryAttempts = 0
                         },
                         onTransientFailure = { failures, message ->
@@ -1552,7 +1583,7 @@ class ViewerSession(
                                 errorRecoveryManager?.logTelemetry(
                                     "caps", "EVENT_QUEUE_FAILURE",
                                     "failures=$failures error=$message seedConsumed=$seedCapabilityConsumed " +
-                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt}",
+                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
                                 )
                             }
                         },
@@ -1572,7 +1603,7 @@ class ViewerSession(
                             errorRecoveryManager?.logTelemetry(
                                 "caps", "EVENT_QUEUE_RECOVERY",
                                 "attempt=$eventQueueRecoveryAttempts seedConsumed=$seedCapabilityConsumed " +
-                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else clock() - lastEventQueueOkAt}",
+                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
                             )
                             if (eventQueueRecoveryAttempts >= 2 && seedCapabilityConsumed &&
                                 _capabilities.value.containsKey("EventQueueGet")
@@ -1765,8 +1796,8 @@ class ViewerSession(
                         _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
                         updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
                         delay(1_000)
-                        teleportAskedAt = clock()
-                        retriedAt = clock(); awaitingRetryStart = true
+                        teleportAskedAt = monotonicClock()
+                        retriedAt = monotonicClock(); awaitingRetryStart = true
                         circuit?.send(retry)
                     } else {
                         if (!teleportCancelled && attempt != null) {
@@ -2255,7 +2286,7 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Teleport(m.message.ifBlank { "Teleporting…" }))
                 }
             }
-            is Incoming.TeleportFailed -> if (awaitingRetryStart && clock() - retriedAt < STALE_FAILURE_WINDOW_MS) {
+            is Incoming.TeleportFailed -> if (awaitingRetryStart && monotonicClock() - retriedAt < STALE_FAILURE_WINDOW_MS) {
                 // OpenSim reports the abandoned first attempt as failed before it starts the one we re-requested
                 // (it handles the new request only once the old transfer has timed out).
                 awaitingRetryStart = false
@@ -2311,7 +2342,7 @@ class ViewerSession(
                 if (waiter != null) {
                     val matched = target != null && m.blocks.any { it.name.equals(target, ignoreCase = true) }
                     val canonicalSentinel = m.blocks.any { it.x == 0 && it.y == 0 && it.name.isBlank() }
-                    val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && clock() >= mapBlockRequestActiveUntilMs
+                    val emptyReplyWithoutMapBlocks = m.blocks.isEmpty() && monotonicClock() >= mapBlockRequestActiveUntilMs
                     if (target == null || matched || canonicalSentinel || emptyReplyWithoutMapBlocks) {
                         waiter.complete(m.blocks)
                     }
@@ -3929,14 +3960,14 @@ class ViewerSession(
                     c.send(Messages.agentRequestSit(agentId, sessionId, eff.targetId))
                     c.send(Messages.agentSit(agentId, sessionId))
                     pendingSitState = true
-                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+                    pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
                     standUpLatchUntilMs = 0L
                     _isSeated.value = true
                 }
                 RlvaEffect.ForceUnsit -> {
                     pendingSitState = false
-                    pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-                    standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
+                    pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
+                    standUpLatchUntilMs = monotonicClock() + STAND_UP_LATCH_MS
                     _isSeated.value = false
                     sendAgentUpdate()
                 }
@@ -4077,7 +4108,7 @@ class ViewerSession(
         circuit!!.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
         circuit!!.send(Messages.agentSit(agentId, sessionId))
         pendingSitState = true
-        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = 0L
         _isSeated.value = true
         return true
@@ -4092,8 +4123,8 @@ class ViewerSession(
         }
         lovense.onSafetyStop("Stand up")
         pendingSitState = false
-        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
-        standUpLatchUntilMs = clock() + STAND_UP_LATCH_MS
+        pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
+        standUpLatchUntilMs = monotonicClock() + STAND_UP_LATCH_MS
         _isSeated.value = false
         sendAgentUpdate()
         return true
@@ -6792,7 +6823,7 @@ class ViewerSession(
     fun requestMapBlocks(minX: Int, maxX: Int, minY: Int, maxY: Int) {
         if (_state.value != ConnectionState.CONNECTED) return
         if (pendingMapNameTarget != null) return
-        mapBlockRequestActiveUntilMs = clock() + 3_000L
+        mapBlockRequestActiveUntilMs = monotonicClock() + 3_000L
         val loX = minOf(minX, maxX).coerceIn(0, 65535)
         val hiX = maxOf(minX, maxX).coerceIn(0, 65535)
         val loY = minOf(minY, maxY).coerceIn(0, 65535)
@@ -8338,6 +8369,8 @@ class ViewerSession(
     }
 
     private suspend fun teardown() {
+        resetAgentPauseState(rescheduleIfBackgrounded = false)
+        while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
         voice.onDisconnected()
         teleportDeadlineJob?.cancel()
         teleportCancelled = false
@@ -8483,7 +8516,7 @@ class ViewerSession(
     private fun sendAgentUpdate() {
         val p = _agentPosition.value
         val x = p?.x ?: 128f; val y = p?.y ?: 128f; val z = p?.z ?: 30f
-        var effectiveFlags = if (clock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
+        var effectiveFlags = if (monotonicClock() < standUpLatchUntilMs) controlFlags or AgentControl.STAND_UP else controlFlags
         if (_presenceConfig.value.status == PresenceStatus.AWAY) {
             effectiveFlags = effectiveFlags or AgentControl.AWAY
         }
@@ -8494,7 +8527,7 @@ class ViewerSession(
     private fun followOwnAvatar() {
         val me = scene.findByFullId(agentId) ?: return
         val parented = me.parentId != 0L
-        val now = clock()
+        val now = monotonicClock()
         val pending = pendingSitState
         if (pending != null) {
             if (parented == pending) {
@@ -8529,20 +8562,94 @@ class ViewerSession(
         private const val MAX_SEED_GONE_PROBES = 4
     }
 
+    /**
+     * Notifies the session whether the app UI is currently in the foreground.
+     * After [backgroundPauseDelayMs] in the background while connected, sends reliable `AgentPause`
+     * once and slows idle `AgentUpdate` cadence to [backgroundIdleUpdateIntervalMs]. Returning to
+     * foreground cancels any pending pause timer, sends reliable `AgentResume` if paused, and
+     * restores [foregroundIdleUpdateIntervalMs].
+     */
+    fun setForeground(inForeground: Boolean) {
+        val shouldResume: Boolean
+        synchronized(pauseLock) {
+            _inForeground.value = inForeground
+            if (inForeground) {
+                pauseTimerJob?.cancel()
+                pauseTimerJob = null
+                shouldResume = _agentPaused.value
+                _agentPaused.value = false
+            } else {
+                shouldResume = false
+                if (!_agentPaused.value && pauseTimerJob?.isActive != true && _state.value == ConnectionState.CONNECTED) {
+                    pauseTimerJob = launchBackgroundPauseTimer()
+                }
+            }
+        }
+        if (shouldResume && _state.value == ConnectionState.CONNECTED) {
+            val serial = pauseSerial.incrementAndGet()
+            circuit?.send(Messages.agentResume(agentId, sessionId, serial))
+        }
+    }
+
+    private fun launchBackgroundPauseTimer(): Job {
+        val deadline = monotonicClock() + backgroundPauseDelayMs
+        return scope.launch {
+            while (currentCoroutineContext().isActive && monotonicClock() < deadline) {
+                val remaining = deadline - monotonicClock()
+                delay(minOf(remaining, 100L).coerceAtLeast(10L))
+            }
+            val shouldSendPause = synchronized(pauseLock) {
+                if (_inForeground.value || _agentPaused.value || _state.value != ConnectionState.CONNECTED) {
+                    false
+                } else {
+                    _agentPaused.value = true
+                    pauseTimerJob = null
+                    true
+                }
+            }
+            if (shouldSendPause) {
+                val serial = pauseSerial.incrementAndGet()
+                circuit?.send(Messages.agentPause(agentId, sessionId, serial))
+            }
+        }
+    }
+
+    private fun resetAgentPauseState(rescheduleIfBackgrounded: Boolean = false) {
+        synchronized(pauseLock) {
+            pauseTimerJob?.cancel()
+            pauseTimerJob = null
+            _agentPaused.value = false
+            if (rescheduleIfBackgrounded && !_inForeground.value && _state.value == ConnectionState.CONNECTED) {
+                pauseTimerJob = launchBackgroundPauseTimer()
+            }
+        }
+    }
+
+    internal fun idleAgentUpdateIntervalMs(): Long =
+        if (_agentPaused.value) backgroundIdleUpdateIntervalMs else foregroundIdleUpdateIntervalMs
+
     private suspend fun agentUpdateLoop() {
         while (currentCoroutineContext().isActive) {
             followOwnAvatar()
             stepAutoPilot()
             sendAgentUpdate()
-            delay(if (controlFlags != 0L || _autoPilot.value !is AutoPilotState.Idle) 100 else 1_000)
+            val intervalMs = when {
+                controlFlags != 0L || _autoPilot.value !is AutoPilotState.Idle -> 100L
+                else -> idleAgentUpdateIntervalMs()
+            }
+            delay(intervalMs)
         }
     }
 
     private suspend fun watchdog() {
         while (currentCoroutineContext().isActive) {
-            delay(watchdogIntervalMs)
+            val timedOutCircuit = withTimeoutOrNull(watchdogIntervalMs) {
+                circuitTimeoutSignal.receive()
+            }
             val c = circuit ?: continue
-            if (_state.value == ConnectionState.CONNECTED && clock() - c.lastReceivedAt > silenceTimeoutMs) {
+            val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
+            val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
+            if (_state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
                 val recovery = errorRecoveryManager
                 if (recovery == null) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
@@ -8569,8 +8676,8 @@ class ViewerSession(
                         if (_state.value == ConnectionState.CONNECTED) return@enqueueRetry
                         val before = c.lastReceivedAt
                         rebindActiveTransport()
-                        val deadline = clock() + reconnectProbeMs
-                        while (clock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= before) {
+                        val deadline = monotonicClock() + reconnectProbeMs
+                        while (monotonicClock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= before) {
                             delay(50)
                         }
                         if (c.lastReceivedAt > before || _state.value == ConnectionState.CONNECTED) {

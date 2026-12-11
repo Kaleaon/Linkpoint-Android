@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -277,6 +278,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        monotonicClock = SystemClock::elapsedRealtime,
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
@@ -402,6 +404,12 @@ class ViewerHost(
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     /** True while MainActivity is started; message notifications post only when false. */
     val appInForeground = MutableStateFlow(true)
+
+    /** Updates foreground state from MainActivity lifecycle and notifies [session]. */
+    fun setAppInForeground(inForeground: Boolean) {
+        appInForeground.value = inForeground
+        session.setForeground(inForeground)
+    }
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
@@ -620,6 +628,7 @@ class ViewerHost(
             }
         }
         startBackgroundMessageNotifications()
+        bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
@@ -2727,5 +2736,19 @@ class ViewerHost(
                 )
             }
         }
+    }
+}
+
+/**
+ * Propagates [appInForeground] changes from [ViewerHost] into [ViewerSession.setForeground].
+ * Extracted as an internal top-level helper so pure-JVM tests can verify the exact wiring.
+ */
+internal fun bindForegroundLifecycle(
+    scope: CoroutineScope,
+    appInForeground: StateFlow<Boolean>,
+    session: ViewerSession,
+): kotlinx.coroutines.Job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+    appInForeground.collect { inForeground ->
+        session.setForeground(inForeground)
     }
 }

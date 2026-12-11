@@ -1,0 +1,493 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.*
+import app.linkpoint.core.net.*
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/**
+ * Tests for monotonic-clock Circuit keepalive probing, wall-clock jump immunity,
+ * watchdog ping-timeout escalation, rebind reset, and AgentPause/AgentResume background lifecycle.
+ */
+class MonotonicCircuitAndPauseTest {
+    private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+
+    private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
+        agentId = agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = port,
+        seedCapability = seed,
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5_000, f: () -> T?): T {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(20)
+        }
+        throw AssertionError("condition not met in ${timeoutMs}ms")
+    }
+
+    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private fun receiveMatching(peer: DatagramSocket, messageId: Int, timeoutMs: Long = 2_000): Packet {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        val buf = ByteArray(2048)
+        while (System.currentTimeMillis() < deadline) {
+            peer.soTimeout = (deadline - System.currentTimeMillis()).coerceIn(50, 500).toInt()
+            val dp = DatagramPacket(buf, buf.size)
+            val received = try {
+                peer.receive(dp)
+                true
+            } catch (_: java.net.SocketTimeoutException) {
+                false
+            }
+            if (!received) continue
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == messageId) return pkt
+        }
+        throw AssertionError("Did not receive messageId=$messageId within ${timeoutMs}ms")
+    }
+
+    private fun assertNoPacket(peer: DatagramSocket, waitMs: Long = 180) {
+        peer.soTimeout = waitMs.toInt()
+        val dp = DatagramPacket(ByteArray(2048), 2048)
+        try {
+            peer.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            fail("Expected no packet, but received messageId=${pkt.messageId}")
+        } catch (_: java.net.SocketTimeoutException) {
+            // Expected silence
+        }
+    }
+
+    // ---- Wire encoding for AgentPause / AgentResume ------------------------------------------
+
+    @Test
+    fun agentPauseAndResumeWireEncodingAndReliability() {
+        assertEquals((0xFFFF0000L or 78L).toInt(), Msg.AgentPause)
+        assertEquals((0xFFFF0000L or 79L).toInt(), Msg.AgentResume)
+
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+
+        val pause = Messages.agentPause(agentId, sessionId, serialNum = 1)
+        assertEquals(Msg.AgentPause, pause.id)
+        assertTrue(pause.reliable)
+        val pr = WireReader(pause.body)
+        assertEquals(agentId, pr.uuid())
+        assertEquals(sessionId, pr.uuid())
+        assertEquals(1L, pr.u32())
+
+        val resume = Messages.agentResume(agentId, sessionId, serialNum = 2)
+        assertEquals(Msg.AgentResume, resume.id)
+        assertTrue(resume.reliable)
+        val rr = WireReader(resume.body)
+        assertEquals(agentId, rr.uuid())
+        assertEquals(sessionId, rr.uuid())
+        assertEquals(2L, rr.u32())
+    }
+
+    // ---- Circuit active StartPingCheck probing at 10s, 15s, 20s & timeout at 25s -------------
+
+    @Test
+    fun circuitSendsStartPingCheckAt10s15s20sResetsOnPacketReceiptAndEmitsTimeoutAfter3Unanswered(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val fakeMono = AtomicLong(1_000L)
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 60_000, // keep resends out of the way of ping checks
+            ackIntervalMs = 20,
+            monotonicClock = fakeMono::get,
+        )
+        val timeouts = AtomicInteger(0)
+        val timeoutJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+            circuit.timedOut.collect { timeouts.incrementAndGet() }
+        }
+        circuit.start()
+        try {
+            // Send one reliable packet so pending has an unacked sequence number (seq = 1).
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            val firstReliable = receiveMatching(peer, Msg.AgentPause)
+            val expectedOldestUnacked = firstReliable.sequence
+
+            // Before 10s of silence: no StartPingCheck.
+            fakeMono.set(1_000L + 9_999L)
+            assertNoPacket(peer, 120)
+
+            // At 10s of silence: probe #1 with oldestUnacked.
+            fakeMono.set(1_000L + 10_000L)
+            val ping1 = receiveMatching(peer, Msg.StartPingCheck)
+            val r1 = WireReader(ping1.body)
+            val pingId1 = r1.u8()
+            assertEquals(expectedOldestUnacked.toLong(), r1.u32())
+            assertEquals(0, timeouts.get())
+
+            // At 15s of silence: probe #2.
+            fakeMono.set(1_000L + 15_000L)
+            val ping2 = receiveMatching(peer, Msg.StartPingCheck)
+            val pingId2 = WireReader(ping2.body).u8()
+            assertNotEquals(pingId1, pingId2)
+            assertEquals(0, timeouts.get())
+
+            // Receive a valid packet from peer -> resets silence timer and unanswered ping counter.
+            val reply = PacketCodec.encode(1, 0, Msg.CompletePingCheck, byteArrayOf(pingId2.toByte()))
+            peer.send(DatagramPacket(reply, reply.size, InetAddress.getByName("127.0.0.1"), circuit.localPort))
+            eventually { circuit.lastReceivedAt.takeIf { it == 1_000L + 15_000L } }
+
+            // 9.999s after reply: still no ping.
+            fakeMono.set(1_000L + 15_000L + 9_999L)
+            assertNoPacket(peer, 120)
+
+            // Now let 3 full probes go unanswered: +10s, +15s, +20s, then timeout at +25s.
+            val base = 1_000L + 15_000L
+            fakeMono.set(base + 10_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            assertEquals(0, timeouts.get())
+
+            fakeMono.set(base + 15_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            assertEquals(0, timeouts.get())
+
+            fakeMono.set(base + 20_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            assertEquals(0, timeouts.get())
+
+            // Still waiting for reply to 3rd probe at +24.999s.
+            fakeMono.set(base + 24_999L)
+            delay(80)
+            assertEquals(0, timeouts.get())
+            assertFalse(circuit.isTimedOut)
+
+            // At +25s, 3rd probe has gone unanswered -> timeout event emitted once.
+            fakeMono.set(base + 25_000L)
+            eventually { timeouts.get().takeIf { it == 1 } }
+            assertTrue(circuit.isTimedOut)
+            delay(100)
+            assertEquals("Timeout should emit once until reset", 1, timeouts.get())
+        } finally {
+            timeoutJob.cancel()
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    // ---- Wall-clock jump immunity (forward and backward by 1 hour) ---------------------------
+
+    @Test
+    fun wallClockJumpsDoNotTriggerCircuitResendsOrWatchdogDisconnect(): Unit = runBlocking {
+        FakeSim("ClockSim").use { sim ->
+            val fakeWall = AtomicLong(1_750_000_000_000L)
+            val fakeMono = AtomicLong(10_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                clock = fakeWall::get,
+                monotonicClock = fakeMono::get,
+                silenceTimeoutMs = 60_000L,
+                watchdogIntervalMs = 50L,
+            )
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            sc.launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Jump wall-clock forward by 1 hour.
+                fakeWall.addAndGet(3_600_000L)
+                delay(200)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertTrue(notices.filterIsInstance<ViewerNotice.Disconnected>().isEmpty())
+
+                // Jump wall-clock backward by 2 hours (-1 hour from start).
+                fakeWall.addAndGet(-7_200_000L)
+                delay(200)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertTrue(notices.filterIsInstance<ViewerNotice.Disconnected>().isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wallClockJumpDoesNotTriggerCircuitResends(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val fakeMono = AtomicLong(5_000L)
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 1_000,
+            ackIntervalMs = 20,
+            monotonicClock = fakeMono::get,
+        )
+        circuit.start()
+        try {
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            val first = receiveMatching(peer, Msg.AgentPause)
+            assertEquals(0, first.flags and PacketFlags.RESENT)
+
+            // Monotonic clock has NOT advanced -> even after real time passes, no resend fires.
+            assertNoPacket(peer, 180)
+
+            // Advance monotonic clock past resendIntervalMs -> resend fires with RESENT flag.
+            fakeMono.addAndGet(1_000L)
+            val resent = receiveMatching(peer, Msg.AgentPause)
+            assertNotEquals(0, resent.flags and PacketFlags.RESENT)
+            assertEquals(first.sequence, resent.sequence)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    // ---- Circuit timeout triggers ViewerSession.watchdog disconnect/rebind -------------------
+
+    @Test
+    fun watchdogDisconnectsImmediatelyOnCircuitPingTimeoutBeforeSilenceTimeout(): Unit = runBlocking {
+        val sim = FakeSim("TimeoutSim")
+        val fakeMono = AtomicLong(1_000L)
+        val sc = scope()
+        val session = ViewerSession(
+            http = noHttp,
+            scope = sc,
+            circuitFactory = { s, h, p ->
+                Circuit(
+                    scope = s,
+                    remote = InetSocketAddress(InetAddress.getByName(h), p),
+                    ackIntervalMs = 20,
+                    monotonicClock = fakeMono::get,
+                )
+            },
+            monotonicClock = fakeMono::get,
+            silenceTimeoutMs = 60_000L, // 60s passive fallback
+            watchdogIntervalMs = 5_000L,
+        )
+        val notices = CopyOnWriteArrayList<ViewerNotice>()
+        sc.launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+
+        try {
+            session.connect(login(sim.socket.localPort, sim.agent))
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+            sim.close() // Simulator goes completely silent.
+
+            // Drive the 3 unanswered StartPingCheck probes (10s, 15s, 20s) + timeout at 25s (< 60s silenceTimeoutMs).
+            fakeMono.set(11_000L); delay(60)
+            fakeMono.set(16_000L); delay(60)
+            fakeMono.set(21_000L); delay(60)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            fakeMono.set(26_000L)
+            val disconnected = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            assertTrue(disconnected.reason.contains("stopped responding"))
+            eventually { session.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+        } finally {
+            sim.close()
+            sc.cancel()
+        }
+    }
+
+    // ---- Circuit.rebind() & ViewerSession.rebindActiveTransport() reset ping counters --------
+
+    @Test
+    fun circuitRebindResetsPingCountersAndResumesKeepaliveProbing(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val fakeMono = AtomicLong(1_000L)
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 60_000,
+            ackIntervalMs = 20,
+            monotonicClock = fakeMono::get,
+        )
+        val timeouts = AtomicInteger(0)
+        val timeoutJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+            circuit.timedOut.collect { timeouts.incrementAndGet() }
+        }
+        circuit.start()
+        try {
+            // Reach full timeout (3 unanswered pings at 10s, 15s, 20s -> timeout at 25s).
+            fakeMono.set(11_000L); receiveMatching(peer, Msg.StartPingCheck)
+            fakeMono.set(16_000L); receiveMatching(peer, Msg.StartPingCheck)
+            fakeMono.set(21_000L); receiveMatching(peer, Msg.StartPingCheck)
+            fakeMono.set(26_000L); eventually { timeouts.get().takeIf { it == 1 } }
+            assertTrue(circuit.isTimedOut)
+
+            // Rebind resets timeout flag and ping failure counters, and does NOT falsify lastReceivedAt.
+            val lastRxBefore = circuit.lastReceivedAt
+            assertTrue(circuit.rebind())
+            assertFalse(circuit.isTimedOut)
+            assertEquals(lastRxBefore, circuit.lastReceivedAt)
+
+            // Normal keepalive probing resumes at +10s after rebind (not immediately).
+            fakeMono.set(26_000L + 9_999L)
+            assertNoPacket(peer, 120)
+
+            fakeMono.set(26_000L + 10_000L)
+            receiveMatching(peer, Msg.StartPingCheck)
+            assertEquals(1, timeouts.get())
+        } finally {
+            timeoutJob.cancel()
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    // ---- AgentPause / AgentResume background lifecycle & AgentUpdate throttling --------------
+
+    @Test
+    fun setForegroundSchedulesAgentPauseAfter10sSlowsAgentUpdatesAndResumesWithIncrementedSerial(): Unit = runBlocking {
+        FakeSim("PauseSim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 10_000L,
+                foregroundIdleUpdateIntervalMs = 1_000L,
+                backgroundIdleUpdateIntervalMs = 2_000L,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                assertTrue(session.inForeground.value)
+                assertFalse(session.agentPaused.value)
+                assertEquals(1_000L, session.idleAgentUpdateIntervalMs())
+
+                // Backgrounding schedules pause for 10s; returning before 10s cancels it without sending AgentPause.
+                session.setForeground(false)
+                assertFalse(session.inForeground.value)
+                fakeMono.addAndGet(5_000L)
+                delay(120)
+                assertFalse(session.agentPaused.value)
+                assertEquals(0, sim.packets.count { it.first == Msg.AgentPause })
+
+                session.setForeground(true)
+                assertTrue(session.inForeground.value)
+                fakeMono.addAndGet(15_000L)
+                delay(120)
+                assertFalse(session.agentPaused.value)
+                assertEquals(0, sim.packets.count { it.first == Msg.AgentPause })
+                assertEquals(0, sim.packets.count { it.first == Msg.AgentResume })
+
+                // Backgrounding for full 10s sends AgentPause once with SerialNum=1 and slows idle AgentUpdate to 2000ms.
+                session.setForeground(false)
+                fakeMono.addAndGet(9_999L)
+                delay(120)
+                assertFalse(session.agentPaused.value)
+                assertEquals(0, sim.packets.count { it.first == Msg.AgentPause })
+
+                fakeMono.addAndGet(1L) // reaches +10,000ms
+                val pauseBody = eventually {
+                    sim.packets.firstOrNull { it.first == Msg.AgentPause }?.second
+                }
+                assertTrue(session.agentPaused.value)
+                assertEquals(2_000L, session.idleAgentUpdateIntervalMs())
+                val pauseReader = WireReader(pauseBody)
+                assertEquals(sim.agent, pauseReader.uuid())
+                pauseReader.uuid() // sessionId
+                val pauseSerial1 = pauseReader.u32()
+                assertEquals(1L, pauseSerial1)
+
+                // Calling setForeground(false) again while already paused does not send a duplicate AgentPause.
+                session.setForeground(false)
+                delay(120)
+                assertEquals(1, sim.packets.count { it.first == Msg.AgentPause })
+
+                // Returning to foreground immediately sends AgentResume with incremented SerialNum=2 and restores 1000ms.
+                session.setForeground(true)
+                val resumeBody = eventually {
+                    sim.packets.firstOrNull { it.first == Msg.AgentResume }?.second
+                }
+                assertFalse(session.agentPaused.value)
+                assertEquals(1_000L, session.idleAgentUpdateIntervalMs())
+                val resumeReader = WireReader(resumeBody)
+                assertEquals(sim.agent, resumeReader.uuid())
+                resumeReader.uuid() // sessionId
+                val resumeSerial2 = resumeReader.u32()
+                assertEquals(2L, resumeSerial2)
+
+                // Rebind resets pause state cleanly while paused.
+                session.setForeground(false)
+                fakeMono.addAndGet(10_000L)
+                eventually { session.agentPaused.value.takeIf { it } }
+                assertTrue(session.rebindActiveTransport())
+                assertFalse("rebindActiveTransport must reset agentPaused flag", session.agentPaused.value)
+            } finally {
+                session.logout()
+                assertFalse("teardown must reset agentPaused flag", session.agentPaused.value)
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun backgroundPauseReducesObservedAgentUpdatePacketRate(): Unit = runBlocking {
+        FakeSim("CadenceSim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 10_000L,
+                foregroundIdleUpdateIntervalMs = 100L,
+                backgroundIdleUpdateIntervalMs = 250L,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                sim.agentUpdates.clear()
+                delay(550)
+                val foregroundCount = sim.agentUpdates.size
+
+                session.setForeground(false)
+                fakeMono.addAndGet(10_000L)
+                eventually { session.agentPaused.value.takeIf { it } }
+
+                sim.agentUpdates.clear()
+                delay(550)
+                val pausedCount = sim.agentUpdates.size
+
+                assertTrue(
+                    "Expected paused AgentUpdate count ($pausedCount) to be strictly lower than foreground ($foregroundCount)",
+                    pausedCount < foregroundCount,
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+}
