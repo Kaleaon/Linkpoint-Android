@@ -23,13 +23,9 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Water
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -62,6 +58,10 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class EepTab(val label: String) { SKY("Sky"), WATER("Water"), DAY_CYCLE("Day Cycle") }
 
@@ -303,13 +303,13 @@ fun EepEditorDialog(
                         EepTab.DAY_CYCLE -> {
                             ThemedSectionTitle("Day Cycle Mode & Scrubber")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
+                                ThemedChip(
                                     selected = !useFourPhaseCycle,
                                     onClick = { useFourPhaseCycle = false; previewLocally() },
                                     label = { Text(stringResource(R.string.world_eep_editor_fixed_sky_water)) },
                                     modifier = Modifier.testTag("eep_mode_fixed"),
                                 )
-                                FilterChip(
+                                ThemedChip(
                                     selected = useFourPhaseCycle,
                                     onClick = { useFourPhaseCycle = true; previewLocally() },
                                     label = { Text(stringResource(R.string.world_eep_editor_4_phase_day_cycle)) },
@@ -339,7 +339,7 @@ fun EepEditorDialog(
 
                             HorizontalDivider(Modifier.padding(vertical = 6.dp))
                             ThemedSectionTitle("Save Settings Asset to Inventory")
-                            OutlinedTextField(
+                            ThemedTextField(
                                 value = assetName,
                                 onValueChange = { assetName = it.take(63) },
                                 label = { Text(stringResource(R.string.world_eep_editor_settings_asset_name)) },
@@ -351,14 +351,14 @@ fun EepEditorDialog(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Day Cycle", "Sky", "Water").forEachIndexed { idx, label ->
-                                    FilterChip(
+                                    ThemedChip(
                                         selected = saveTargetIndex == idx,
                                         onClick = { saveTargetIndex = idx },
                                         label = { Text(label) },
                                     )
                                 }
                             }
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     working = true; errorText = null; statusText = null
                                     scope.launch {
@@ -415,7 +415,7 @@ fun EepEditorDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = {
                         host.session.clearFixedEnvironment()
                         statusText = "Reverted to region/parcel sky"
@@ -426,6 +426,7 @@ fun EepEditorDialog(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_revert_local"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.Restore, contentDescription = null)
                     Spacer(Modifier.padding(2.dp))

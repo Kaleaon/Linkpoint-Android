@@ -12,12 +12,14 @@ package app.linkpoint.core.scene
 data class AvatarShapeMorph(
     /** Per-joint non-uniform scale multipliers relative to rest scale (default 1, 1, 1). */
     val jointScales: Map<String, Vec3> = emptyMap(),
-    /** Per-joint local position offset deltas in meters (applied before height scale). */
+    /** Per-joint local position offset deltas in meters. */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
     /** Extra vertical hover offset from the Hover visual param (meters). */
     val extraHoverZ: Float = 0f,
     /** Overall height scale multiplier from the Height visual param (default 1.0). */
     val heightScale: Float = 1f,
+    /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
+    val hasVisualParams: Boolean = false,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -130,35 +132,61 @@ object VisualParams {
         val hover = signed(IDX_HOVER)
 
         val scales = HashMap<String, Vec3>(28)
-        val offsets = HashMap<String, Vec3>(18)
+        val offsets = HashMap<String, Vec3>(24)
 
         fun setScale(name: String, sx: Float, sy: Float, sz: Float) {
             scales[name] = Vec3(sx.coerceIn(0.45f, 2.2f), sy.coerceIn(0.45f, 2.2f), sz.coerceIn(0.45f, 2.2f))
         }
 
+        fun addOffset(name: String, dx: Float, dy: Float, dz: Float) {
+            val prev = offsets[name]
+            offsets[name] = if (prev == null) {
+                Vec3(dx, dy, dz)
+            } else {
+                Vec3(prev.x + dx, prev.y + dy, prev.z + dz)
+            }
+        }
+
+        // Height slider (IDX_HEIGHT): vertical Z-axis-only spine and leg offsets (no X/Y width distortion).
+        if (height != 0f) {
+            addOffset("mTorso", 0f, 0f, height * 0.035f)
+            addOffset("mSpine1", 0f, 0f, height * 0.0175f)
+            addOffset("mSpine2", 0f, 0f, height * 0.0175f)
+            addOffset("mChest", 0f, 0f, height * 0.065f)
+            addOffset("mSpine3", 0f, 0f, height * 0.0325f)
+            addOffset("mSpine4", 0f, 0f, height * 0.0325f)
+            addOffset("mNeck", 0f, 0f, height * 0.050f)
+            addOffset("mKneeLeft", 0f, 0f, -height * 0.11f)
+            addOffset("mAnkleLeft", 0f, 0f, -height * 0.10f)
+            addOffset("mFootLeft", 0f, 0f, -height * 0.015f)
+            addOffset("mKneeRight", 0f, 0f, -height * 0.11f)
+            addOffset("mAnkleRight", 0f, 0f, -height * 0.10f)
+            addOffset("mFootRight", 0f, 0f, -height * 0.015f)
+        }
+
         // Core structural bone offsets (torso/leg/arm/neck/shoulder proportions)
         if (torsoLen != 0f) {
-            offsets["mTorso"] = Vec3(0f, 0f, torsoLen * 0.04f)
-            offsets["mChest"] = Vec3(0f, 0f, torsoLen * 0.06f)
+            addOffset("mTorso", 0f, 0f, torsoLen * 0.04f)
+            addOffset("mChest", 0f, 0f, torsoLen * 0.06f)
         }
         if (neckLen != 0f) {
-            offsets["mHead"] = Vec3(0f, 0f, neckLen * 0.035f)
+            addOffset("mHead", 0f, 0f, neckLen * 0.035f)
         }
         if (shoulders != 0f) {
-            offsets["mCollarLeft"] = Vec3(0f, shoulders * 0.035f, 0f)
-            offsets["mCollarRight"] = Vec3(0f, -shoulders * 0.035f, 0f)
+            addOffset("mCollarLeft", 0f, shoulders * 0.035f, 0f)
+            addOffset("mCollarRight", 0f, -shoulders * 0.035f, 0f)
         }
         if (armLen != 0f) {
-            offsets["mElbowLeft"] = Vec3(0f, armLen * 0.045f, 0f)
-            offsets["mWristLeft"] = Vec3(0f, armLen * 0.040f, 0f)
-            offsets["mElbowRight"] = Vec3(0f, -armLen * 0.045f, 0f)
-            offsets["mWristRight"] = Vec3(0f, -armLen * 0.040f, 0f)
+            addOffset("mElbowLeft", 0f, armLen * 0.045f, 0f)
+            addOffset("mWristLeft", 0f, armLen * 0.040f, 0f)
+            addOffset("mElbowRight", 0f, -armLen * 0.045f, 0f)
+            addOffset("mWristRight", 0f, -armLen * 0.040f, 0f)
         }
         if (legLen != 0f) {
-            offsets["mKneeLeft"] = Vec3(0f, 0f, -legLen * 0.06f)
-            offsets["mAnkleLeft"] = Vec3(0f, 0f, -legLen * 0.055f)
-            offsets["mKneeRight"] = Vec3(0f, 0f, -legLen * 0.06f)
-            offsets["mAnkleRight"] = Vec3(0f, 0f, -legLen * 0.055f)
+            addOffset("mKneeLeft", 0f, 0f, -legLen * 0.06f)
+            addOffset("mAnkleLeft", 0f, 0f, -legLen * 0.055f)
+            addOffset("mKneeRight", 0f, 0f, -legLen * 0.06f)
+            addOffset("mAnkleRight", 0f, 0f, -legLen * 0.055f)
         }
 
         // Skeleton bone scales for classic & Bento meshes
@@ -212,8 +240,9 @@ object VisualParams {
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
-            extraHoverZ = (hover * 2.0f).coerceIn(-2.0f, 2.0f),
+            extraHoverZ = if (kotlin.math.abs(hover) < 0.005f) 0f else (hover * 2.0f).coerceIn(-2.0f, 2.0f),
             heightScale = heightScale,
+            hasVisualParams = true,
         )
     }
 
@@ -232,5 +261,32 @@ object VisualParams {
         }
         base[spec.paramIndex] = (normalized.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255).toByte()
         return base
+    }
+
+    /**
+     * Compute the avatar bounding-box size (`Size` LLVector3 in `AgentSetAppearance`)
+     * from synced visual shape parameters instead of using a static hardcoded size.
+     */
+    fun computeAvatarSize(visualParams: ByteArray): Vec3 {
+        if (visualParams.isEmpty()) return Vec3(0.45f, 0.60f, 1.75f)
+        fun normalized(index: Int, defaultValue: Float): Float =
+            if (index in visualParams.indices) (visualParams[index].toInt() and 0xFF) / 255f else defaultValue
+        fun signed(index: Int, neutral: Float = 0.5f): Float = (normalized(index, neutral) - neutral) * 2f
+
+        val heightNorm = normalized(IDX_HEIGHT, 0.50f)
+        val legLen = signed(IDX_LEG_LENGTH)
+        val torsoLen = signed(IDX_TORSO_LENGTH)
+        val neckLen = signed(IDX_NECK_LENGTH)
+        val headSize = signed(IDX_HEAD_SIZE)
+        val thickness = signed(IDX_BODY_THICKNESS, 0.45f)
+        val fat = signed(IDX_BODY_FAT, 0.25f)
+        val shoulders = signed(IDX_SHOULDER_WIDTH)
+
+        val girth = thickness * 0.5f + fat * 0.5f
+        val sizeX = (0.45f + girth * 0.08f).coerceIn(0.30f, 0.85f)
+        val sizeY = (0.60f + shoulders * 0.10f + girth * 0.06f).coerceIn(0.35f, 1.00f)
+        val sizeZ = (1.35f + heightNorm * 0.80f + legLen * 0.14f + torsoLen * 0.10f + neckLen * 0.04f + headSize * 0.04f)
+            .coerceIn(0.90f, 2.60f)
+        return Vec3(sizeX, sizeY, sizeZ)
     }
 }

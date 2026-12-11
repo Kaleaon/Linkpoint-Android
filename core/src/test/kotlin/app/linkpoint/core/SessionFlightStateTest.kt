@@ -161,17 +161,51 @@ class SessionFlightStateTest {
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
 
-                // 1. sitOn clears flight immediately.
+                // 1. sitOn clears flight upon AvatarSitResponse approval and transitions to seated when parented.
+                val seatId = UUID.randomUUID()
                 s.setFlying(true)
                 assertTrue(s.isFlying.value)
-                assertTrue(s.sitOn(UUID.randomUUID()))
-                assertFalse("sitOn must clear isFlying", s.isFlying.value)
-                assertFalse("sitOn must clear locomotion.isFlying", s.locomotion.value.isFlying)
+                assertTrue(s.sitOn(seatId))
+                val sitResp = WireWriter()
+                    .uuid(seatId)
+                    .bool(false)
+                    .vec3(0f, 0f, 0.5f)
+                    .quat(0f, 0f, 0f)
+                    .vec3(0f, 0f, 0f)
+                    .vec3(0f, 0f, 0f)
+                    .bool(false)
+                sim.inject(Outgoing(Msg.AvatarSitResponse, sitResp.toByteArray(), reliable = true))
+                eventually { if (!s.isFlying.value && !s.locomotion.value.isFlying) true else null }
+                assertFalse("sitOn approval must clear isFlying", s.isFlying.value)
+                assertFalse("sitOn approval must clear locomotion.isFlying", s.locomotion.value.isFlying)
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (s.isSeated.value) true else null }
                 assertTrue(s.isSeated.value)
                 assertEquals(AoSlot.SIT, s.locomotion.value.detectSlot())
 
-                // Stand up so we can test simulator-reported seating in followOwnAvatar.
+                // Stand up and unparent so we can test simulator-reported seating in followOwnAvatar.
                 s.standUp()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
                 nowMs.addAndGet(4_000L)
                 s.setFlying(true)
                 assertTrue(s.isFlying.value)

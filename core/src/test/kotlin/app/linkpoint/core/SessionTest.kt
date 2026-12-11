@@ -53,13 +53,19 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     @Volatile var running = true
     private var seq = 0
     private var client: java.net.SocketAddress? = null
+    /** Reliable datagrams awaiting the viewer's PacketAck, by sequence: a real simulator resends
+     * these until acked, so `inject(..., reliable = true)` must too — otherwise one lost loopback
+     * datagram under CI load hangs the test's waitUntil with no recovery. The viewer's Circuit
+     * dedupes by sequence and re-acks, so resends are delivered at most once. */
+    private class Unacked(val bytes: ByteArray, var lastSentAt: Long, var tries: Int = 0)
+    private val unackedReliable = java.util.concurrent.ConcurrentHashMap<Int, Unacked>()
     val agent: UUID = UUID.randomUUID()
     val friend: UUID = UUID.randomUUID()
     private val thread = Thread {
         val buf = ByteArray(2048)
         while (running) {
             val dp = DatagramPacket(buf, buf.size)
-            try { socket.receive(dp) } catch (_: java.net.SocketTimeoutException) { continue } catch (_: Exception) { return@Thread }
+            try { socket.receive(dp) } catch (_: java.net.SocketTimeoutException) { resendUnacked(); continue } catch (_: Exception) { return@Thread }
             val from = dp.socketAddress
             if (from !in knownClients) { knownClients += from; if (ignoredClients.size < ignoreFirstClients) ignoredClients += from }
             if (from in ignoredClients) continue
@@ -67,7 +73,15 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
             val p = PacketCodec.decode(buf, dp.length)
             received += p.messageId
             packets += p.messageId to p.body
+            for (a in p.acks) unackedReliable.remove(a)
+            if (p.messageId == Msg.PacketAck) {
+                runCatching {
+                    val r = WireReader(p.body)
+                    repeat(r.u8()) { unackedReliable.remove(r.u32().toInt()) }
+                }.getOrNull()
+            }
             if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+            resendUnacked()
             when (p.messageId) {
                 Msg.CompleteAgentMovement -> {
                     send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
@@ -101,6 +115,53 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
                 }
+                Msg.LinkInventoryItem -> {
+                    val r = WireReader(p.body)
+                    r.uuid(); r.uuid()
+                    val callbackId = r.u32()
+                    val folderId = r.uuid()
+                    val transactionId = r.uuid()
+                    val oldItemId = r.uuid()
+                    val assetType = r.u8()
+                    val invType = r.u8()
+                    val name = r.str1()
+                    val description = r.str1()
+                    val linkId = UUID.randomUUID()
+                    send(
+                        Outgoing(
+                            Msg.UpdateCreateInventoryItem,
+                            WireWriter()
+                                .uuid(agent)
+                                .bool(true)
+                                .uuid(transactionId)
+                                .u8(1)
+                                .uuid(linkId)
+                                .uuid(folderId)
+                                .u32(callbackId)
+                                .uuid(agent)
+                                .uuid(agent)
+                                .uuid(Messages.NULL_UUID)
+                                .u32(0x7FFFFFFFL)
+                                .u32(0x7FFFFFFFL)
+                                .u32(0L)
+                                .u32(0L)
+                                .u32(0x7FFFFFFFL)
+                                .bool(false)
+                                .uuid(oldItemId)
+                                .u8(assetType and 0xFF)
+                                .u8(invType and 0xFF)
+                                .u32(0L)
+                                .u8(0)
+                                .s32(0)
+                                .str1(name)
+                                .str1(description)
+                                .s32(0)
+                                .u32(0L)
+                                .toByteArray(),
+                            true,
+                        ),
+                    )
+                }
             }
         }
     }.apply { isDaemon = true; start() }
@@ -113,7 +174,23 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
         val s = ++seq
         val flags = if (m.reliable) PacketFlags.RELIABLE else 0
         val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+        if (m.reliable) unackedReliable[s] = Unacked(b, System.currentTimeMillis())
         socket.send(DatagramPacket(b, b.size, c))
+    }
+
+    private fun resendUnacked() {
+        val c = client ?: return
+        val now = System.currentTimeMillis()
+        for ((s, u) in unackedReliable) {
+            if (now - u.lastSentAt < 400) continue
+            if (++u.tries > 25) {
+                unackedReliable.remove(s, u)
+                continue
+            }
+            u.lastSentAt = now
+            val resent = u.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
+            runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }.getOrNull()
+        }
     }
     override fun close() { running = false; socket.close() }
 }
