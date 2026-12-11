@@ -1064,10 +1064,14 @@ class ViewerHost(
             )
             return
         }
+        val localHosting = if (grid.key == Grid.LOCAL.key) LocalGridRuntime.status.value as? LocalGridStatus.Hosting else null
+        val localSecret = if (localHosting != null) LocalGridRuntime.activeSecret() else null
+        val effectiveGrid = if (localHosting != null) grid.copy(loginUrl = localHosting.loginUrl) else grid
+        val effectivePassword = localSecret ?: password
         userWantsConnected = true
         retainedGrid = grid
         retainedName = name
-        retainedSecret = password
+        retainedSecret = if (localSecret != null) "" else password
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
@@ -1081,9 +1085,9 @@ class ViewerHost(
             connectivityObserver.start()
             try {
                 val req = LoginRequest(
-                    grid = grid,
+                    grid = effectiveGrid,
                     username = name,
-                    password = password,
+                    password = effectivePassword,
                     start = start,
                     mfaToken = cleanToken,
                     // Never send a stored trusted-device hash alongside a fresh TOTP code.
@@ -1106,10 +1110,12 @@ class ViewerHost(
                 prefs.savePasswordEnabled = savePassword
                 prefs.startLocation = start
                 prefs.rememberedName = if (remember) name else ""
-                if (savePassword && remember) {
-                    prefs.savePassword(grid.key, name, password)
-                } else {
-                    prefs.clearSavedPassword(grid.key, name)
+                if (localSecret == null) {
+                    if (savePassword && remember) {
+                        prefs.savePassword(grid.key, name, password)
+                    } else {
+                        prefs.clearSavedPassword(grid.key, name)
+                    }
                 }
                 if (remember && name.trim().isNotEmpty()) {
                     savedAccounts.value = prefs.upsertSavedAccount(
@@ -1378,7 +1384,8 @@ class ViewerHost(
         val grid = retainedGrid ?: return
         val name = retainedName
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
-        if (name.isBlank() || secret.isEmpty()) return
+        val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
+        if (name.isBlank() || (secret.isEmpty() && !hasLocalSecret)) return
         autoReconnectJob = scope.launch {
             connectivityObserver.start()
             try {
