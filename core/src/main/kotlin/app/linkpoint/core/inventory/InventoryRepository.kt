@@ -74,7 +74,7 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String =
+    ): String? =
         createLinkWithVersions(folderId, targetId, assetType, invType, name, description).value
 
     suspend fun createLinkWithVersions(
@@ -84,9 +84,12 @@ class InventoryRepository(
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): AisMutationResult<String> =
+    ): AisMutationResult<String?> =
         withFallback(
-            aisCall = { it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description) },
+            aisCall = {
+                val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
+                AisMutationResult(value = res.value, categoryVersions = res.categoryVersions, usedAis = res.usedAis)
+            },
             udpCall = {
                 AisMutationResult(
                     value = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description),
