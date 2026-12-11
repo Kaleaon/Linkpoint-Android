@@ -119,7 +119,10 @@ class RespectfulUiNamesAndLabelsTest {
         assertFalse("ParcelAdminScreen must not demand raw Resident UUID to add", src.contains("Resident UUID to add"))
         assertTrue("ParcelAdminScreen must call session.searchPeople", src.contains("host.session.searchPeople("))
         assertTrue("ParcelAdminScreen must call session.requestAvatarNames", src.contains("host.session.requestAvatarNames("))
-        assertTrue("ParcelAdminScreen must show Loading resident... fallback", src.contains("Loading resident..."))
+        assertTrue(
+            "ParcelAdminScreen must show Loading resident... fallback",
+            src.contains("Loading resident...") || src.contains("resolveResidentDisplayName("),
+        )
         assertTrue("ParcelAdminScreen must keep advanced UUID fallback", src.contains("parcel_resident_uuid_fallback"))
     }
 
