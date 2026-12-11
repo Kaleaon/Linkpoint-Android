@@ -81,7 +81,7 @@ class PresenceAutoReplyPolicy(
         if (lastRepliedBySender.size > MAX_TRACKED_SENDERS) {
             val iter = lastRepliedBySender.entries.iterator()
             if (iter.hasNext()) {
-                iter.next()
+                checkNotNull(iter.next())
                 iter.remove()
             }
         }
