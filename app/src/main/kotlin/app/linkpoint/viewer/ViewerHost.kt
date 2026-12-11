@@ -307,7 +307,7 @@ class ViewerHost(
     }
 
     fun closeNotificationDrawer() {
-        notificationDrawerOpen.value = false
+        closeNotificationDrawerIfOpen(notificationDrawerOpen, session::markAllNotificationsRead)
     }
 
     fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
@@ -3367,4 +3367,17 @@ class ViewerHost(
             unpackProgress.value = UnpackProgressState.Idle
         }
     }
+}
+
+/**
+ * Transitions [drawerOpen] from `true` to `false` and invokes [onClosed] only on that transition,
+ * ensuring repeated close calls when the drawer is already closed do not mark newly arrived alerts read.
+ */
+internal fun closeNotificationDrawerIfOpen(
+    drawerOpen: MutableStateFlow<Boolean>,
+    onClosed: () -> Unit,
+): Boolean {
+    if (!drawerOpen.compareAndSet(expect = true, update = false)) return false
+    onClosed()
+    return true
 }
