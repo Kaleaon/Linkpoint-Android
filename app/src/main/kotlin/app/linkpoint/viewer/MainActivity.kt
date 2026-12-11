@@ -39,12 +39,13 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     override fun onStart() {
         super.onStart()
-        if (::host.isInitialized) host.appInForeground.value = true
+        if (::host.isInitialized) host.onActivityStarted()
     }
 
     override fun onStop() {
-        // Session stays alive in ViewerService; IMs/groups notify from there.
-        if (::host.isInitialized) host.appInForeground.value = false
+        // Session stays alive in ViewerService; IMs/groups notify from there and AgentPause
+        // throttles background simulator traffic after ~10s with no visible activities.
+        if (::host.isInitialized) host.onActivityStopped()
         super.onStop()
     }
 

@@ -33,6 +33,13 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     @Volatile var greetsOnUseCircuitCode = false
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
+    /** When true, StartPingCheck is not answered with CompletePingCheck, simulating a silent UDP drop for ping timeout tests. */
+    @Volatile var suppressPingReply = false
+    /** Serial numbers received in AgentPause and AgentResume packets. */
+    val agentPauses = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    val agentResumes = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    /** Ping IDs received in StartPingCheck packets. */
+    val pingChecksSeen = java.util.concurrent.CopyOnWriteArrayList<Int>()
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
@@ -82,6 +89,17 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                 }
                 Msg.TeleportLocationRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); teleportRequests += r.u64() }
                 Msg.AgentUpdate -> agentUpdates += p.body
+                Msg.StartPingCheck -> if (p.body.isNotEmpty()) {
+                    val pingId = p.body[0].toInt() and 0xFF
+                    pingChecksSeen += pingId
+                    if (!suppressPingReply) send(Messages.completePingCheck(pingId))
+                }
+                Msg.AgentPause -> {
+                    val r = WireReader(p.body); r.uuid(); r.uuid(); agentPauses += r.u32().toInt()
+                }
+                Msg.AgentResume -> {
+                    val r = WireReader(p.body); r.uuid(); r.uuid(); agentResumes += r.u32().toInt()
+                }
                 Msg.ImprovedInstantMessage -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val to = r.uuid(); r.u32(); r.uuid(); r.vec3(); r.u8(); val dialog = r.u8(); r.uuid(); r.u32(); r.str1(); imsSent += Triple(dialog, to, r.str2()) }
                 Msg.StartLure -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val text = r.str1(); r.u8(); lureOffers += r.uuid() to text }
                 Msg.UseCircuitCode -> if (greetsOnUseCircuitCode) send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Neighbour").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("hi neighbour").toByteArray(), true), zero = false)

@@ -96,6 +96,8 @@ class EventQueue(
     private val isOnline: StateFlow<Boolean>? = null,
     private val maxTransientFailures: Int = 15,
     private val baseBackoffMs: Long = 1_000L,
+    private val initialAck: Int? = null,
+    private val onAckUpdated: (Int) -> Unit = {},
 ) {
     suspend fun run(
         scope: CoroutineScope,
@@ -104,12 +106,13 @@ class EventQueue(
         onPollSuccess: () -> Unit = {},
         onTransientFailure: (failures: Int, message: String?) -> Unit = { _, _ -> },
     ): EventQueueExit {
-        var ack: Int? = null
+        var ack: Int? = initialAck
         var failures = 0
         while (scope.isActive) {
             if (isOnline != null && !isOnline.value) {
                 isOnline.first { it }
                 if (!scope.isActive) return EventQueueExit.CANCELLED
+                failures = 0
             }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
@@ -122,8 +125,8 @@ class EventQueue(
                     maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
                 )
                 when {
-                    r.status == 404 -> {
-                        onError("The event queue is gone (HTTP 404)")
+                    r.status == 404 || r.status == 410 -> {
+                        onError("The event queue is gone (HTTP ${r.status})")
                         return EventQueueExit.GONE_404
                     }
                     r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
@@ -137,7 +140,10 @@ class EventQueue(
                 failures = 0
                 onPollSuccess()
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
-                (root["id"] as? Int)?.let { ack = it }
+                (root["id"] as? Number)?.toInt()?.let {
+                    ack = it
+                    onAckUpdated(it)
+                }
                 for (e in root["events"].asLlsdList().orEmpty()) {
                     val m = e.asLlsdMap() ?: continue
                     val name = m["message"] as? String ?: continue
@@ -145,9 +151,34 @@ class EventQueue(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: java.net.SocketTimeoutException) {
+                if (isOnline != null && !isOnline.value) {
+                    isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
+                    continue
+                }
+                val isConnectTimeout = e.message?.contains("connect", ignoreCase = true) == true
+                if (!isConnectTimeout) {
+                    // Normal long-poll read timeout with no events: keep ack and re-poll.
+                    failures = 0
+                    onPollSuccess()
+                    if (baseBackoffMs > 0L) delay(minOf(baseBackoffMs, 250L))
+                    continue
+                }
+                failures++
+                onTransientFailure(failures, e.message)
+                if (failures >= maxTransientFailures) {
+                    onError("The event queue keeps failing: ${e.message}")
+                    return EventQueueExit.MAX_FAILURES
+                }
+                val backoff = minOf(baseBackoffMs * failures, baseBackoffMs * 15)
+                if (backoff > 0L) delay(backoff)
             } catch (e: Exception) {
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
                     continue
                 }
                 failures++
