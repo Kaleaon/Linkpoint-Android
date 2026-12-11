@@ -72,6 +72,7 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WornWearable
@@ -1672,6 +1673,7 @@ fun GroupsScreen(host: ViewerHost) {
         val isActive = current.id == activeGroupId
 
         LaunchedEffect(current.id) {
+            host.session.markGroupNoticesRead(current.id)
             runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupNotices(current.id)
@@ -2376,11 +2378,12 @@ fun OffersBanner(host: ViewerHost) {
                 if (blockableSenderId != null) {
                     TextButton(
                         onClick = {
+                            val blockType = offerBlockMuteType(first)
                             host.session.declineOffer(first)
                             host.session.muteEntity(
                                 blockableSenderId,
                                 if (showNames) first.fromName else "",
-                                isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
+                                muteType = blockType,
                             )
                         },
                         modifier = Modifier
@@ -2393,4 +2396,11 @@ fun OffersBanner(host: ViewerHost) {
             }
         }
     }
+}
+
+internal fun offerBlockMuteType(offer: PendingOffer): MuteType = when {
+    offer is PendingOffer.InventoryOffer && offer.isTaskOffer ->
+        if (offer.fromGroup) MuteType.GROUP else MuteType.AGENT
+    offer is PendingOffer.GroupInvitation -> MuteType.GROUP
+    else -> MuteType.AGENT
 }

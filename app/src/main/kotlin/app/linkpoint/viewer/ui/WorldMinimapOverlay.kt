@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import java.util.UUID
@@ -77,6 +78,7 @@ fun WorldMinimapOverlay(
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val pips = remember(nearbyAvatars, selfId, selfPos.z) {
         MiniMapNavigation.buildAvatarPips(nearbyAvatars, selfId, selfPos.z)
     }
@@ -157,11 +159,11 @@ fun WorldMinimapOverlay(
                     val h = size.height
                     val center = Offset(w * 0.5f, h * 0.5f)
 
-                    // Subtle radar grid rings
-                    drawCircle(color = cs.outlineVariant.copy(alpha = 0.45f), radius = w * 0.25f, center = center, style = Stroke(1f))
-                    drawCircle(color = cs.outlineVariant.copy(alpha = 0.45f), radius = w * 0.48f, center = center, style = Stroke(1f))
-                    drawLine(cs.outlineVariant.copy(alpha = 0.3f), Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
-                    drawLine(cs.outlineVariant.copy(alpha = 0.3f), Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
+                    // Clamped >= 3.0:1 radar grid rings and crosshairs
+                    drawCircle(color = lp.trackOutline, radius = w * 0.25f, center = center, style = Stroke(1f))
+                    drawCircle(color = lp.trackOutline, radius = w * 0.48f, center = center, style = Stroke(1f))
+                    drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
+                    drawLine(lp.trackOutline, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
 
                     // Camera FOV cone
                     val coneAngle = if (state.rotateWithCamera) {

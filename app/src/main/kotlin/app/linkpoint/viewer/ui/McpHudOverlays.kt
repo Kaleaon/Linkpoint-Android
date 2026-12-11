@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import kotlinx.coroutines.delay
@@ -142,6 +143,13 @@ fun McpApprovalOverlayCard(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
             )
+            if (McpRelayProtocol.isUntrustedRelayClientName(pending.clientName)) {
+                Text(
+                    text = stringResource(R.string.settings_mcp_hud_untrusted_relay_identity),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                )
+            }
             Surface(
                 color = cs.surfaceContainerLowest,
                 shape = MaterialTheme.shapes.small,
