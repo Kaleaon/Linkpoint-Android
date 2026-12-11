@@ -942,7 +942,7 @@ sealed class AutoPilotState {
         val label: String,
         val targetX: Float,
         val targetY: Float,
-        val targetZ: Float,
+        val targetZ: Float?,
         val distanceMeters: Float,
     ) : AutoPilotState()
     data class Following(
