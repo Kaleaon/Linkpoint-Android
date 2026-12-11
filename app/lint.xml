@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        Upstream androidx.lifecycle:lifecycle-runtime:2.9.1 bundles a lint.jar
+        (androidx.lifecycle.lint.LifecycleRuntimeIssueRegistry / LifecycleWhenChecksKt)
+        that references KtLightModifierList#getKotlinOrigin(), which is incompatible
+        with the Kotlin/Lint API bundled in AGP 9.5.3. Scope this ignore strictly to
+        that upstream library check until androidx.lifecycle is upgraded to a release
+        compatible with AGP 9.5.3's lint runtime.
+    -->
+    <issue id="ObsoleteLintCustomCheck">
+        <ignore regexp=".*LifecycleRuntimeIssueRegistry.*" />
+    </issue>
+</lint>
