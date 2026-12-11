@@ -1120,9 +1120,9 @@ class AvatarSystemTest {
             neckScale.z * headScale.z,
         )
 
-        // All 47 standard/Bento descendants of mHead inherit neck * head world scale.
+        // All 49 standard/Bento descendants of mHead inherit neck * head world scale.
         val headDescendants = standardDescendantsOf("mHead")
-        assertEquals("Expected 47 standard/Bento descendants of mHead", 47, headDescendants.size)
+        assertEquals("Expected 49 standard/Bento descendants of mHead", 49, headDescendants.size)
         for (j in headDescendants) {
             val ws = scaledPose.jointScale(j.name)
             assertEquals("${j.name} worldScale.x", expectedHeadWorldScale.x, ws.x, 1e-4f)
@@ -1912,10 +1912,14 @@ class AvatarSystemTest {
         assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, VisualParams.estimateAvatarSize(ByteArray(VisualParams.IDX_HEIGHT)))
 
         val minParams = VisualParams.defaultParams().apply { this[VisualParams.IDX_HEIGHT] = 0 }
+        val midParams = VisualParams.defaultParams().apply { this[VisualParams.IDX_HEIGHT] = 128.toByte() }
         val maxParams = VisualParams.defaultParams().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
         assertEquals(1.10f, VisualParams.estimateAvatarSize(minParams).z, 1e-4f)
+        assertEquals(1.75f, VisualParams.estimateAvatarSize(midParams).z, 0.01f)
         assertEquals(2.40f, VisualParams.estimateAvatarSize(maxParams).z, 1e-4f)
-        assertEquals(1.75f, VisualParams.estimateAvatarSize(VisualParams.defaultParams()).z, 0.02f)
+        val defaultParams = VisualParams.defaultParams()
+        val expectedDefaultHeight = 1.10f + ((defaultParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF) / 255f) * 1.30f
+        assertEquals(expectedDefaultHeight, VisualParams.estimateAvatarSize(defaultParams).z, 1e-4f)
     }
 
     @Test

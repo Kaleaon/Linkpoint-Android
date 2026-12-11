@@ -122,6 +122,7 @@ internal object ControllerMappingLabels {
         WorldAction.FOCUS_CHAT -> "Local Chat"
         WorldAction.TOGGLE_ZEN_HUD -> "Hide HUD"
         WorldAction.OPEN_QUICK_MENU -> "Quick Menu"
+        WorldAction.TOGGLE_MASTER_MUTE -> "Mute Audio"
     }
 
     fun leftStickSummary(mode: LeftStickMode): String = when (mode) {
