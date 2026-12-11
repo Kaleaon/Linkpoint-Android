@@ -539,4 +539,80 @@ class RlvaSharedFolderAndVisionTest {
             }
         }
     }
+
+    @Test
+    fun `dropped UDP LinkInventoryItem replies do not stall RLVa getinvworn after shared attach`(): Unit = runBlocking {
+        val cofId = UUID(0, 76)
+        val rlvRootId = UUID(0, 80)
+        val outfitsId = UUID(0, 81)
+        val formalId = UUID(0, 82)
+        val casualId = UUID(0, 83)
+
+        val shirtId = UUID(12, 1)
+        val cuffId = UUID(12, 2)
+
+        val grid = MockGrid().apply {
+            replyToLinkInventoryItem = false
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(formalId, outfitsId, "Formal", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(casualId, outfitsId, "Casual", typeDefault = -1),
+            )
+            extraFolderItems[formalId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtId,
+                    parentId = formalId,
+                    name = "Silk Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = UUID(22, 1),
+                    flags = 4,
+                ),
+            )
+            extraFolderItems[casualId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = cuffId,
+                    parentId = casualId,
+                    name = "Wrist Cuff",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(22, 2),
+                ),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-drop-link-test"),
+                )
+                val session = ViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val relayId = UUID.randomUUID()
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Formal=force,attach:Outfits/Casual=force,getinvworn:Outfits=107")
+
+                val deadline = System.currentTimeMillis() + 4_000L
+                while (grid.chatMessagesWithChannel.none { it.first == 107 } && System.currentTimeMillis() < deadline) {
+                    delay(20)
+                }
+                val reply = grid.chatMessagesWithChannel.firstOrNull { it.first == 107 }?.second
+                assertEquals("|03,Casual|30,Formal|30", reply)
+                val worn = session.wornItemIdsSnapshot()
+                assertTrue(shirtId in worn)
+                assertTrue(cuffId in worn)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
