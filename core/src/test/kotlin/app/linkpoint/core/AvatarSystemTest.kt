@@ -199,6 +199,74 @@ class AvatarSystemTest {
     }
 
     @Test
+    fun avatarTextureSlotsMatchSecondLifeETextureIndexWireNumbers() {
+        // Classic layer slots per LLAvatarAppearanceDefines::ETextureIndex.
+        assertEquals(0, AvatarTextureSlots.HEAD_BODYPAINT)
+        assertEquals(1, AvatarTextureSlots.UPPER_SHIRT)
+        assertEquals(2, AvatarTextureSlots.LOWER_PANTS)
+        assertEquals(3, AvatarTextureSlots.EYES_IRIS)
+        assertEquals(4, AvatarTextureSlots.HAIR)
+        assertEquals(5, AvatarTextureSlots.UPPER_BODYPAINT)
+        assertEquals(6, AvatarTextureSlots.LOWER_BODYPAINT)
+        assertEquals(18, AvatarTextureSlots.SKIRT)
+
+        // All 11 server-side baked / Bakes on Mesh slots per ETextureIndex.
+        val expectedBomChannels = listOf(
+            AvatarTextureSlots.BOM_HEAD to 8,
+            AvatarTextureSlots.BOM_UPPER to 9,
+            AvatarTextureSlots.BOM_LOWER to 10,
+            AvatarTextureSlots.BOM_EYES to 11,
+            AvatarTextureSlots.BOM_SKIRT to 19,
+            AvatarTextureSlots.BOM_HAIR to 20,
+            AvatarTextureSlots.BOM_LEFTARM to 40,
+            AvatarTextureSlots.BOM_LEFTLEG to 41,
+            AvatarTextureSlots.BOM_AUX1 to 42,
+            AvatarTextureSlots.BOM_AUX2 to 43,
+            AvatarTextureSlots.BOM_AUX3 to 44,
+        )
+        assertEquals(expectedBomChannels.size, AvatarTextureSlots.BOM_UUID_TO_SLOT.size)
+
+        val bakedTexturesByRawIndex = expectedBomChannels.associate { (_, rawIdx) ->
+            rawIdx to UUID.randomUUID()
+        }
+        val avatarTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            bakedTexturesByRawIndex.mapValues { (_, texId) -> face(texId) },
+        )
+        val state = AvatarAppearanceState(UUID.randomUUID(), textures = avatarTe)
+
+        for ((bomUuid, rawIdx) in expectedBomChannels) {
+            assertEquals("BOM_UUID_TO_SLOT mismatch for face $rawIdx", rawIdx, AvatarTextureSlots.BOM_UUID_TO_SLOT[bomUuid])
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, state, null)
+            assertTrue("Expected isBom=true for face $rawIdx", resolved.isBom)
+            assertFalse("Expected isInvisible=false for face $rawIdx", resolved.isInvisible)
+            assertEquals("Expected bomSlot=$rawIdx", rawIdx, resolved.bomSlot)
+            assertEquals("Expected resolved texture for raw ETextureIndex $rawIdx", bakedTexturesByRawIndex[rawIdx], resolved.textureId)
+        }
+
+        // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
+        val classicFallbacks = listOf(
+            Triple(AvatarTextureSlots.BOM_HEAD, 0, UUID.randomUUID()),
+            Triple(AvatarTextureSlots.BOM_UPPER, 1, UUID.randomUUID()), // UPPER_SHIRT
+            Triple(AvatarTextureSlots.BOM_UPPER, 5, UUID.randomUUID()), // UPPER_BODYPAINT
+            Triple(AvatarTextureSlots.BOM_LOWER, 2, UUID.randomUUID()), // LOWER_PANTS
+            Triple(AvatarTextureSlots.BOM_LOWER, 6, UUID.randomUUID()), // LOWER_BODYPAINT
+            Triple(AvatarTextureSlots.BOM_EYES, 3, UUID.randomUUID()),  // EYES_IRIS
+            Triple(AvatarTextureSlots.BOM_HAIR, 4, UUID.randomUUID()),  // HAIR
+            Triple(AvatarTextureSlots.BOM_SKIRT, 18, UUID.randomUUID()), // SKIRT
+        )
+        for ((bomUuid, rawClassicIdx, texId) in classicFallbacks) {
+            val fallbackState = AvatarAppearanceState(
+                UUID.randomUUID(),
+                textures = TextureEntry(face(FaceAppearance.BLANK_ID), mapOf(rawClassicIdx to face(texId))),
+            )
+            val resolved = AvatarAppearanceResolver.resolveTexture(bomUuid, fallbackState, null)
+            assertTrue("Expected isBom=true for classic fallback $rawClassicIdx", resolved.isBom)
+            assertEquals("Expected classic fallback texture at raw index $rawClassicIdx", texId, resolved.textureId)
+        }
+    }
+
+    @Test
     fun rigCoversAllBodyAttachmentPointsAndDistinctMotionPoses() {
         val stand = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, motion = AvatarMotionPose.STAND, phaseSeconds = 0f)
         val walk = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.35f)
