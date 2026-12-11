@@ -458,11 +458,21 @@ object AvatarRig {
         shapeMorph: AvatarShapeMorph? = null,
         jointPosOverrides: Map<String, Vec3> = emptyMap(),
         poserOverrides: Map<String, Quat> = emptyMap(),
+        collisionPlane: Vec4? = null,
+        avatarWorldPos: Vec3? = null,
     ): AvatarPose {
         val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val hScale = clampedH / REST_HEIGHT
         val extraHover = shapeMorph?.extraHoverZ ?: 0f
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
+        val defaultSoleZ = -0.5f * clampedH
+        val groundedSoleZ = resolveGroundedSoleZ(
+            defaultSoleZ = defaultSoleZ,
+            clampedH = clampedH,
+            motion = motion,
+            collisionPlane = collisionPlane,
+            avatarWorldPos = avatarWorldPos,
+        )
+        val pelvisBaseZ = groundedSoleZ + SOLE_TO_PELVIS * hScale + (if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f) + extraHover
 
         val localRot = HashMap(proceduralLocalRotations(motion, phaseSeconds))
         val pelvisOffsetZ = proceduralPelvisOffsetZ(motion, phaseSeconds, hScale)
@@ -558,6 +568,41 @@ object AvatarRig {
         }
 
         return AvatarPose(hScale, pelvisBaseZ + effectivePelvisOffsetZ, worldPos, worldRot, worldMat)
+    }
+
+    /**
+     * Resolve the avatar's sole height in avatar-root local Z using the simulator's 4-float
+     * collision plane `(nx, ny, nz, d)` (`n · p + d = 0`) when standing/walking/running/crouching
+     * on a valid floor surface. Falls back to [defaultSoleZ] (`-0.5 * clampedH`) for invalid,
+     * zero-normal, wall-normal, out-of-range, or airborne/seated states.
+     */
+    private fun resolveGroundedSoleZ(
+        defaultSoleZ: Float,
+        clampedH: Float,
+        motion: AvatarMotionPose,
+        collisionPlane: Vec4?,
+        avatarWorldPos: Vec3?,
+    ): Float {
+        if (collisionPlane == null || avatarWorldPos == null) return defaultSoleZ
+        when (motion) {
+            AvatarMotionPose.STAND, AvatarMotionPose.WALK, AvatarMotionPose.RUN, AvatarMotionPose.CROUCH -> Unit
+            else -> return defaultSoleZ
+        }
+        val nx = collisionPlane.x
+        val ny = collisionPlane.y
+        val nz = collisionPlane.z
+        val d = collisionPlane.w
+        if (!nx.isFinite() || !ny.isFinite() || !nz.isFinite() || !d.isFinite()) return defaultSoleZ
+        val nLen = collisionPlane.normalLength()
+        if (!nLen.isFinite() || nLen < 1e-4f) return defaultSoleZ
+        // Floor normal must point substantially upward (reject walls/ceilings).
+        if (nz / nLen < 0.2f) return defaultSoleZ
+        val signedDist = nx * avatarWorldPos.x + ny * avatarWorldPos.y + nz * avatarWorldPos.z + d
+        val groundLocalZ = -signedDist / nz
+        if (!groundLocalZ.isFinite()) return defaultSoleZ
+        // Reject stale/uninitialized planes (e.g. default (0,0,1,0) at z=25m) far from leg reach.
+        if (kotlin.math.abs(groundLocalZ - defaultSoleZ) > 0.75f * clampedH) return defaultSoleZ
+        return groundLocalZ
     }
 
     /** Intrinsic Z * Y * X Euler angles (radians) -> unit quaternion. */

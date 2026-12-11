@@ -7636,7 +7636,7 @@ class ViewerSession(
             if (!isHudOrSelfAttached) {
                 val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
                 val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
-                    ?: _region.value?.position?.takeIf { it.size >= 3 }?.let { Vec3(it[0], it[1], it[2]) }
+                    ?: _agentPosition.value
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y

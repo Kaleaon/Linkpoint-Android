@@ -1394,7 +1394,7 @@ class WorldRenderer(
     private fun update(dt: Float, now: Long) {
         elapsedSeconds += dt
         val own = ownLocalId?.let { session.scene.get(it) }
-        val ownPos = own?.let { session.scene.worldTransform(it)?.first }
+        val ownPos = own?.let { session.scene.interpolatedWorldTransform(it, now)?.first }
         val rp = session.agentPosition.value
         if (ownPos != null) { targetX = ownPos.x; targetY = ownPos.y; targetZ = ownPos.z }
         else if (rp != null) { targetX = rp.x; targetY = rp.y; targetZ = rp.z }
@@ -1454,10 +1454,12 @@ class WorldRenderer(
             lastStructuralVersion = structuralVer; lastSync = now; forceSync = false
             syncObjects(now, dt)
             posesUpdatedThisFrame = true
+            patchActiveMovingTransforms(now)
         } else {
             if (motionBatch.localIds.isNotEmpty()) {
-                patchMovedDrawnTransforms(motionBatch.localIds)
+                patchMovedDrawnTransforms(motionBatch.localIds, now)
             }
+            patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
             if (currentBudget.predictivePreloadsAllowed && now - lastPredictivePreloadScheduleNs >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 schedulePredictiveTexturePreloadAsync(now)
             }
@@ -1571,30 +1573,31 @@ class WorldRenderer(
 
     /**
      * Fast-path O(k) transform patch for objects that received texture-free `ObjectChange.Motion`
-     * updates without bumping [SceneStore.structuralVersion]. Updates Filament `TransformManager`
-     * matrices in place and skips `refreshTextures` / `ResolvedPbr.resolve`.
+     * updates or have active dead-reckoning kinematics without bumping [SceneStore.structuralVersion].
+     * Updates Filament `TransformManager` matrices in place and skips `refreshTextures` / `ResolvedPbr.resolve`.
      */
-    private fun patchMovedDrawnTransforms(movedIds: LongArray) {
+    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
         for (i in movedIds.indices) {
             val localId = movedIds[i]
+            if (skipIds != null && skipIds.isNotEmpty() && localId in skipIds) continue
             val d = drawn[localId] ?: continue
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null)) {
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
             } else if (d.ownerAvatarLocalId != null) {
                 if (localId !in animatedDrawnIds) {
                     val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
                     val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                    val avatarWt = session.scene.worldTransform(owner) ?: continue
+                    val avatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
                     val tr = avatarRenderer.attachmentWorldTransform(
                         owner, avatarWt.first, avatarWt.second, attachRoot, o, session.scene, d.isRiggedAttachment,
                     ) ?: continue
                     applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
                 }
             } else {
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 applyTransformIfChanged(
                     d,
                     wt.first.x, wt.first.y, wt.first.z,
@@ -1612,6 +1615,13 @@ class WorldRenderer(
                     }
                 }
             }
+        }
+    }
+
+    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null) {
+        val activeIds = session.scene.activeMovingLocalIds(nowNanos)
+        if (activeIds.isNotEmpty()) {
+            patchMovedDrawnTransforms(activeIds, nowNanos, skipIds = skipIds)
         }
     }
 
@@ -2355,14 +2365,14 @@ class WorldRenderer(
             val d = drawn[localId] ?: continue
             if (d.isAnimesh && d.riggedDecoded != null) {
                 val o = session.scene.get(localId) ?: continue
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, now) ?: continue
                 reskinRiggedIfWithinDistance(localId, isAnimesh = true, wt.first, d, maxSkinD2, maxGpuSkinD2)
                 continue
             }
             val ownerId = d.ownerAvatarLocalId ?: continue
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar) {
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, now) ?: continue
                 val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
@@ -2371,7 +2381,7 @@ class WorldRenderer(
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
-                val avatarWt = session.scene.worldTransform(owner) ?: continue
+                val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
                 if (d.isRiggedAttachment && d.riggedDecoded != null) {
                     reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
                 }

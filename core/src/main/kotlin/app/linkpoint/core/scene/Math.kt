@@ -1,5 +1,8 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class Vec3(val x: Float, val y: Float, val z: Float) {
@@ -16,6 +19,12 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
     companion object { val ZERO = Vec3(0f, 0f, 0f) }
 }
 
+/** 4-component vector, used for simulator collision planes `(nx, ny, nz, d)` where `n · p + d = 0`. */
+data class Vec4(val x: Float, val y: Float, val z: Float, val w: Float) {
+    fun normalLength(): Float = sqrt(x * x + y * y + z * z)
+    companion object { val ZERO = Vec4(0f, 0f, 0f, 0f) }
+}
+
 data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
     operator fun times(o: Quat) = Quat(
         w * o.x + x * o.w + y * o.z - z * o.y,
@@ -23,6 +32,8 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
         w * o.z + x * o.y - y * o.x + z * o.w,
         w * o.w - x * o.x - y * o.y - z * o.z,
     )
+
+    fun dot(o: Quat): Float = x * o.x + y * o.y + z * o.z + w * o.w
 
     fun rotate(v: Vec3): Vec3 {
         val u = Vec3(x, y, z)
@@ -38,6 +49,22 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
         return if (l > eps) Quat(x / l, y / l, z / l, w / l) else fallback
     }
 
+    /**
+     * Advance this orientation by parent-frame angular velocity [omega] (rad/s) over [dtSeconds],
+     * returning a unit-length quaternion.
+     */
+    fun stepAngularVelocity(omega: Vec3, dtSeconds: Float): Quat {
+        if (!dtSeconds.isFinite() || dtSeconds == 0f) return normalized()
+        val speed = omega.length()
+        val angle = speed * dtSeconds
+        if (!angle.isFinite() || angle < 1e-6f) return normalized()
+        val invSpeed = 1f / speed
+        val half = angle * 0.5f
+        val s = sin(half)
+        val delta = Quat(omega.x * invSpeed * s, omega.y * invSpeed * s, omega.z * invSpeed * s, cos(half))
+        return (delta * this).normalized()
+    }
+
     companion object {
         val IDENTITY = Quat(0f, 0f, 0f, 1f)
 
@@ -47,7 +74,48 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
             return Quat(x, y, z, if (s > 0f) sqrt(s) else 0f)
         }
 
-        fun aroundZ(angle: Float) = Quat(0f, 0f, kotlin.math.sin(angle / 2), kotlin.math.cos(angle / 2))
+        fun aroundZ(angle: Float) = Quat(0f, 0f, sin(angle / 2), cos(angle / 2))
+
+        fun fromAxisAngle(axis: Vec3, angleRad: Float): Quat {
+            val len = axis.length()
+            if (!angleRad.isFinite() || len < 1e-6f) return IDENTITY
+            val half = angleRad * 0.5f
+            val s = sin(half) / len
+            return Quat(axis.x * s, axis.y * s, axis.z * s, cos(half)).normalized()
+        }
+
+        /** Shortest-path spherical linear interpolation between unit quaternions [a] and [b]. */
+        fun slerp(a: Quat, b: Quat, t: Float): Quat {
+            val u = a.normalized()
+            var v = b.normalized()
+            val clamped = t.coerceIn(0f, 1f)
+            if (clamped <= 0f) return u
+            if (clamped >= 1f) return v
+            var d = u.dot(v)
+            if (d < 0f) {
+                v = Quat(-v.x, -v.y, -v.z, -v.w)
+                d = -d
+            }
+            if (d > 0.9995f) {
+                val w0 = 1f - clamped
+                return Quat(
+                    w0 * u.x + clamped * v.x,
+                    w0 * u.y + clamped * v.y,
+                    w0 * u.z + clamped * v.z,
+                    w0 * u.w + clamped * v.w,
+                ).normalized()
+            }
+            val theta = acos(d.coerceIn(-1f, 1f))
+            val sinTheta = sin(theta)
+            val w0 = sin((1f - clamped) * theta) / sinTheta
+            val w1 = sin(clamped * theta) / sinTheta
+            return Quat(
+                w0 * u.x + w1 * v.x,
+                w0 * u.y + w1 * v.y,
+                w0 * u.z + w1 * v.z,
+                w0 * u.w + w1 * v.w,
+            ).normalized()
+        }
     }
 }
 

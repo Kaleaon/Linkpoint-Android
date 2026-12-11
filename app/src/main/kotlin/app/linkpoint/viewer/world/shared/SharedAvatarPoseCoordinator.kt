@@ -34,6 +34,7 @@ class SharedAvatarPoseCoordinator(
         var jellyDolled: Boolean = false,
         var jointPosOverrides: Map<String, Vec3> = emptyMap(),
         var overridesDirty: Boolean = false,
+        var lastCollisionPlane: Vec4? = null,
     )
 
     class AnimeshState(
@@ -236,7 +237,7 @@ class SharedAvatarPoseCoordinator(
         cameraPos: Vec3?,
         readyAttachmentIds: Set<Long>?,
     ) {
-        val wt = scene.worldTransform(o) ?: return
+        val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
         val appState = scene.avatarAppearance(o.fullId)
         val hidden = AvatarAppearanceResolver.hiddenClassicSlots(attachments, readyAttachmentIds = readyAttachmentIds)
@@ -253,7 +254,12 @@ class SharedAvatarPoseCoordinator(
 
         val existing = states[o.localId]
         if (existing == null) {
-            val rawMotion = AvatarAnimations.classify(appState?.animations.orEmpty(), 0f)
+            val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
+                sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y).coerceAtMost(12f)
+            } else {
+                0f
+            }
+            val rawMotion = AvatarAnimations.classify(appState?.animations.orEmpty(), initialSpeed)
             val motion = resolveSeatedMotion(o, rawMotion)
             val vpBytes = appState?.visualParams ?: ByteArray(0)
             val morph = VisualParams.decode(vpBytes)
@@ -275,11 +281,14 @@ class SharedAvatarPoseCoordinator(
                 shapeMorph = morph,
                 jointPosOverrides = overrides,
                 poserOverrides = poser,
+                collisionPlane = o.collisionPlane,
+                avatarWorldPos = pos,
             )
             states[o.localId] = AvatarState(
                 localId = o.localId,
                 fullId = o.fullId,
                 lastPos = pos,
+                speedMps = initialSpeed,
                 motion = motion,
                 pose = pose,
                 hiddenClassicSlots = hidden,
@@ -291,14 +300,19 @@ class SharedAvatarPoseCoordinator(
                 complexity = report,
                 jellyDolled = report.isJellyDoll,
                 jointPosOverrides = overrides,
+                lastCollisionPlane = o.collisionPlane,
             )
         } else {
             existing.fullId = o.fullId
             existing.complexity = report
             existing.jellyDolled = report.isJellyDoll
-            val dx = pos.x - existing.lastPos.x
-            val dy = pos.y - existing.lastPos.y
-            val instantSpeed = if (dt > 1e-4f) sqrt(dx * dx + dy * dy) / dt else 0f
+            val instantSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
+                sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y)
+            } else {
+                val dx = pos.x - existing.lastPos.x
+                val dy = pos.y - existing.lastPos.y
+                if (dt > 1e-4f) sqrt(dx * dx + dy * dy) / dt else 0f
+            }
             existing.speedMps = existing.speedMps * 0.78f + instantSpeed.coerceAtMost(12f) * 0.22f
             existing.lastPos = pos
             existing.hiddenClassicSlots = hidden
@@ -316,7 +330,9 @@ class SharedAvatarPoseCoordinator(
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
             val motion = resolveSeatedMotion(o, rawMotion)
             val motionChanged = motion != existing.motion
+            val planeChanged = o.collisionPlane != existing.lastCollisionPlane
             existing.motion = motion
+            existing.lastCollisionPlane = o.collisionPlane
             existing.phaseSeconds += dt
 
             val camDistSq = if (cameraPos != null) {
@@ -339,7 +355,7 @@ class SharedAvatarPoseCoordinator(
                 else -> baseCadence
             }
 
-            if (motionChanged || morphChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
+            if (motionChanged || morphChanged || planeChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
                 existing.overridesDirty = false
                 val blended = stepAnimations(
                     existing.animPlayer,
@@ -357,6 +373,8 @@ class SharedAvatarPoseCoordinator(
                     shapeMorph = existing.shapeMorph,
                     jointPosOverrides = existing.jointPosOverrides,
                     poserOverrides = poser,
+                    collisionPlane = o.collisionPlane,
+                    avatarWorldPos = pos,
                 )
                 existing.poseRevision++
                 existing.lastSkinNanos = nowNanos

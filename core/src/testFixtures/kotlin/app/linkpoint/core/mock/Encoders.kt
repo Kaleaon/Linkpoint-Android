@@ -392,13 +392,24 @@ object ObjectPackets {
         return WireWriter().u64(0).u16(0).u8(1).u32(flags).bin2(d.toByteArray()).toByteArray()
     }
 
-    fun terse(localId: Long, pos: Vec3, rot: Quat = Quat.IDENTITY, avatar: Boolean = false): ByteArray {
+    fun terse(
+        localId: Long,
+        pos: Vec3,
+        rot: Quat = Quat.IDENTITY,
+        avatar: Boolean = false,
+        velocity: Vec3 = Vec3.ZERO,
+        acceleration: Vec3 = Vec3.ZERO,
+        angularVelocity: Vec3 = Vec3.ZERO,
+        collisionPlane: Vec4 = Vec4(0f, 0f, 1f, 0f),
+    ): ByteArray {
         fun u16(v: Float, lo: Float, hi: Float) = (((v - lo) / (hi - lo)) * 65535f).roundToInt().coerceIn(0, 65535)
         val d = WireWriter().u32(localId).u8(0).u8(if (avatar) 1 else 0)
-        if (avatar) d.f32(0f).f32(0f).f32(1f).f32(0f)
-        d.vec3(pos.x, pos.y, pos.z).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768)
+        if (avatar) d.f32(collisionPlane.x).f32(collisionPlane.y).f32(collisionPlane.z).f32(collisionPlane.w)
+        d.vec3(pos.x, pos.y, pos.z)
+        d.u16(u16(velocity.x, -128f, 128f)).u16(u16(velocity.y, -128f, 128f)).u16(u16(velocity.z, -128f, 128f))
+        d.u16(u16(acceleration.x, -64f, 64f)).u16(u16(acceleration.y, -64f, 64f)).u16(u16(acceleration.z, -64f, 64f))
         d.u16(u16(rot.x, -1f, 1f)).u16(u16(rot.y, -1f, 1f)).u16(u16(rot.z, -1f, 1f)).u16(u16(rot.w, -1f, 1f))
-        d.u16(32768).u16(32768).u16(32768)
+        d.u16(u16(angularVelocity.x, -64f, 64f)).u16(u16(angularVelocity.y, -64f, 64f)).u16(u16(angularVelocity.z, -64f, 64f))
         return WireWriter().u64(0).u16(0).u8(1).bin1(d.toByteArray()).bin2(ByteArray(0)).toByteArray()
     }
 
