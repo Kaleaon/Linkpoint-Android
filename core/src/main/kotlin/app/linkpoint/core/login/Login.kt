@@ -31,6 +31,10 @@ data class Grid(
     val statusApiUrl: String = "",
     /** Where this grid's Terms of Service can be read, shown on the login screen before acceptance. */
     val termsUrl: String = "",
+    /** HTTPS web portal URL for purchasing grid currency (L$), or empty when unsupported. */
+    val buyCurrencyUrl: String = "",
+    /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
+    val transactionHistoryUrl: String = "",
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
@@ -47,6 +51,8 @@ data class Grid(
             destinationsUrl = "https://secondlife.com/destinations",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
+            buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
+            transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
         )
         val ADITI = Grid(
             key = "aditi",
@@ -56,6 +62,8 @@ data class Grid(
             destinationsUrl = "https://secondlife.com/destinations",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
+            buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
+            transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
         )
         val OSGRID = Grid(
             key = "osgrid",
@@ -117,6 +125,8 @@ data class Grid(
                     gridInfoUrl = LoginClient.sanitizeOptionalHttpUrl(g.gridInfoUrl),
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
                     termsUrl = LoginClient.sanitizeOptionalHttpUrl(g.termsUrl),
+                    buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
+                    transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -475,6 +485,16 @@ object LoginClient {
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
         val scheme = uri.scheme?.lowercase() ?: return ""
         if ((scheme != "http" && scheme != "https") || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
+        return trimmed
+    }
+
+    /** Validate an optional external commerce URL, accepting only `https://` with a non-blank host and no userInfo. */
+    fun sanitizeOptionalHttpsUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
+        val scheme = uri.scheme?.lowercase() ?: return ""
+        if (scheme != "https" || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
         return trimmed
     }
 

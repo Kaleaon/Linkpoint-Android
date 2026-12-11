@@ -65,7 +65,6 @@
       "title": "Ktheme & Layout Pack Sync Loop",
       "targetMetric": "Orthogonal Ktheme token parity with Kaleaon/linkpoint-design and Stitch UI exports",
       "sources": [
-        "core/src/main/kotlin/app/linkpoint/core/diagnostics/StitchLoopIntegration.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/theme/Palettes.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/theme/LayoutPacks.kt"
       ]
