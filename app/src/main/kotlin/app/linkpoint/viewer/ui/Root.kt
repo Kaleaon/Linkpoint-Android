@@ -198,6 +198,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
 
+    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
+    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
+    var splitCockpitAvailable by remember { mutableStateOf(false) }
+
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val paymentTarget by host.paymentTarget.collectAsState()
@@ -206,15 +210,25 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
         if (imTarget != null) {
-            tab = Tab.CHAT
             zenMode = false
+            if (shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)) {
+                splitCockpitEnabled = true
+                splitPaneTab = SplitCockpitPane.CHAT
+            } else {
+                tab = Tab.CHAT
+            }
         }
     }
     val groupTarget by host.groupTarget.collectAsState()
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) {
-            tab = Tab.CHAT
             zenMode = false
+            if (shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)) {
+                splitCockpitEnabled = true
+                splitPaneTab = SplitCockpitPane.CHAT
+            } else {
+                tab = Tab.CHAT
+            }
         }
     }
     val debugTab by host.debugTab.collectAsState()
@@ -297,8 +311,6 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val residentSubtitle = session.selfName.orEmpty()
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
-    var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
-    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     var worldVisited by rememberSaveable { mutableStateOf(tab == Tab.WORLD) }
     LaunchedEffect(tab) {
@@ -311,6 +323,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val worldViewport = remember(host) {
         movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
+            val isSplitCockpitDocked = isWorldVisible && !isZen && splitCockpitAvailable && splitCockpitEnabled
             WorldScreen(
                 host = host,
                 isActive = isWorldVisible,
@@ -321,6 +334,12 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     returnTab = Tab.WORLD
                     host.openSettingsRequested.value = true
                     tab = Tab.MORE
+                },
+                isSplitCockpitDocked = isSplitCockpitDocked,
+                onOpenDockedPane = { pane ->
+                    zenMode = false
+                    splitCockpitEnabled = true
+                    splitPaneTab = pane
                 },
             )
         }
@@ -351,7 +370,9 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val availWidth = maxWidth
-                        val useSplitCockpit = currentTab == Tab.WORLD && !isZen && availWidth >= 840.dp && splitCockpitEnabled
+                        val canSplit = availWidth >= 840.dp
+                        SideEffect { splitCockpitAvailable = canSplit }
+                        val useSplitCockpit = currentTab == Tab.WORLD && !isZen && canSplit && splitCockpitEnabled
                         val keepWorldReady = keepWorldInBackground && worldVisited
                         if (useSplitCockpit) {
                             Row(Modifier.fillMaxSize()) {
@@ -2021,7 +2042,7 @@ private fun LcarsSplitFrameShell(
     val lcarsCodes = listOf("01-CHT", "02-PPL", "03-MAP", "04-WRL", "05-SYS")
 
     Scaffold(
-        containerColor = Color.Black,
+        containerColor = cs.background,
         snackbarHost = { SnackbarHost(snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
@@ -2030,7 +2051,7 @@ private fun LcarsSplitFrameShell(
                 .padding(pad)
                 .consumeWindowInsets(pad)
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(cs.background)
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .testTag("shell_lcars_frame"),
@@ -2176,7 +2197,7 @@ private fun LcarsSplitFrameShell(
                     Tab.entries.forEachIndexed { idx, t ->
                         val active = selectedTab == t
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
-                        val fg = if (active) Color.Black else blockOnColors[idx % blockOnColors.size]
+                        val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
                         val code = lcarsCodes.getOrElse(idx) { "0${idx + 1}-LP" }
                         val shape = RoundedCornerShape(
                             topStart = 2.dp,

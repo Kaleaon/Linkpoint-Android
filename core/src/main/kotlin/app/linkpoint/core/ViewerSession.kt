@@ -7429,9 +7429,10 @@ class ViewerSession(
         _state.value == ConnectionState.CONNECTED && !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
 
     /**
-     * Step 1 of Second Life's `NewFileAgentInventory` capability: POST asset metadata (and
-     * `asset_resources` for meshes) to obtain a server-quoted `upload_price`, Land Impact weights,
-     * and one-time `uploader` URL without transmitting step 2 bytes or deducting L$.
+     * Step 1 of Second Life's `NewFileAgentInventory` capability (with `MeshUploadFlag` fallback
+     * for mesh uploads): POST asset metadata (and `asset_resources` for meshes) to obtain a
+     * server-quoted `upload_price`, Land Impact weights, and one-time `uploader` URL without
+     * transmitting step 2 bytes or deducting L$.
      */
     suspend fun requestAssetUploadQuote(
         assetType: String,
@@ -7447,7 +7448,12 @@ class ViewerSession(
         assetResources: Map<String, Any?>? = null,
     ): AssetUploadQuote {
         requireConnected()
-        val cap = _capabilities.value["NewFileAgentInventory"]
+        val cap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
+            ?: if (assetType == "mesh") {
+                _capabilities.value["MeshUploadFlag"]?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
             ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
         val targetFolder = targetFolderId
             ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
@@ -7478,16 +7484,20 @@ class ViewerSession(
             ?: throw java.io.IOException("Malformed upload quote response")
         val state = m1["state"]?.toString().orEmpty()
         val uploader = m1["uploader"]?.toString()
-        if (state != "upload" || uploader.isNullOrBlank()) {
-            val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: state.ifBlank { "Upload denied" }
+        if ((state != "upload" && state != "complete") || uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+                ?: m1["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: state.ifBlank { "Upload denied" }
             throw java.io.IOException(err)
         }
         val quotedPrice = (m1["upload_price"] as? Number)?.toInt()
+            ?: (m1["upload_fee"] as? Number)?.toInt()
             ?: (m1["expected_upload_cost"] as? Number)?.toInt()
             ?: (expectedCost ?: 0)
         val resourceCost = (m1["resource_cost"] as? Number)?.toDouble()
         val downloadCost = (m1["mesh_streaming_cost"] as? Number)?.toDouble()
             ?: (m1["download_cost"] as? Number)?.toDouble()
+            ?: (m1["streaming_cost"] as? Number)?.toDouble()
             ?: resourceCost
         val physicsCost = (m1["physics_cost"] as? Number)?.toDouble()
         val serverCost = (m1["simulation_cost"] as? Number)?.toDouble()
@@ -7515,7 +7525,8 @@ class ViewerSession(
     /**
      * Step 2 of `NewFileAgentInventory`: transmit encoded [payload] bytes to [quote.uploaderUrl],
      * immediately insert `new_inventory_item` into [_inventory], and call [refreshBalance] so
-     * the resident's L$ balance reflects any fee charged.
+     * the resident's L$ balance reflects any fee charged. Throws [UploadQuoteExpiredException] if
+     * the one-time uploader URL has expired (HTTP 404/410 or expired-uploader simulator error).
      */
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -7530,6 +7541,11 @@ class ViewerSession(
             mapOf("Accept" to "application/llsd+xml"),
             60_000,
         )
+        if (step2.status == 404 || step2.status == 410) {
+            throw UploadQuoteExpiredException(
+                "Upload quote expired (HTTP ${step2.status}). Request a fresh quote and try again.",
+            )
+        }
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
         val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
         val state = m2["state"]?.toString()
@@ -7537,6 +7553,9 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()
                 ?: m2["message"]?.toString()
                 ?: "Asset upload failed ($state)"
+            if (err.contains("expired", ignoreCase = true) || err.contains("invalid uploader", ignoreCase = true)) {
+                throw UploadQuoteExpiredException(err)
+            }
             throw java.io.IOException(err)
         }
         val newAssetId = (m2["new_asset"] as? UUID) ?: (m2["new_inventory_item"] as? UUID) ?: UUID(0, 0)
@@ -7566,6 +7585,12 @@ class ViewerSession(
             uploadPrice = quote.uploadPrice,
         )
     }
+
+    /** Convenience wrapper for [confirmAssetUpload] returning only the created asset UUID. */
+    suspend fun completeAssetUpload(
+        quote: AssetUploadQuote,
+        payload: ByteArray,
+    ): UUID = confirmAssetUpload(quote, payload).assetId
 
     /** Request a server fee quote for a JPEG2000 (`.j2c`) texture upload. */
     suspend fun requestTextureUploadQuote(
@@ -7608,6 +7633,38 @@ class ViewerSession(
         nextOwnerMask = nextOwnerMask,
         assetResources = assetResources,
     )
+
+    /** Convenience overload for requesting a mesh upload quote directly from encoded LLMesh bytes. */
+    suspend fun requestMeshUploadQuote(
+        name: String,
+        llMeshBytes: ByteArray,
+        description: String = "Uploaded from Linkpoint",
+        targetFolderId: UUID? = null,
+        nextOwnerMask: Int = 581632,
+    ): AssetUploadQuote {
+        val resources = linkedMapOf<String, Any?>(
+            "metric" to "MUT_Unspecified",
+            "mesh_list" to listOf(llMeshBytes),
+            "texture_list" to emptyList<ByteArray>(),
+            "instance_list" to listOf(
+                linkedMapOf(
+                    "mesh" to 0,
+                    "mesh_name" to name.take(63),
+                    "position" to listOf(0.0, 0.0, 0.0),
+                    "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
+                    "scale" to listOf(1.0, 1.0, 1.0),
+                    "physics_shape_type" to 2,
+                ),
+            ),
+        )
+        return requestMeshUploadQuote(
+            name = name,
+            assetResources = resources,
+            description = description,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+        )
+    }
 
     /** Request a server fee quote for an Ogg Vorbis sound upload. */
     suspend fun requestSoundUploadQuote(
@@ -7712,9 +7769,10 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val quote = requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, imageBytes).assetId
+        val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(activeQuote, imageBytes).assetId
     }
 
     /**
@@ -7727,25 +7785,15 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
     ): UUID {
-        val resources = assetResources ?: linkedMapOf(
-            "metric" to "MUT_Unspecified",
-            "mesh_list" to listOf(llMeshBytes),
-            "texture_list" to emptyList<ByteArray>(),
-            "instance_list" to listOf(
-                linkedMapOf(
-                    "mesh" to 0,
-                    "mesh_name" to name.take(63),
-                    "position" to listOf(0.0, 0.0, 0.0),
-                    "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
-                    "scale" to listOf(1.0, 1.0, 1.0),
-                    "physics_shape_type" to 2,
-                ),
-            ),
-        )
-        val quote = requestMeshUploadQuote(name, resources, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, llMeshBytes).assetId
+        val activeQuote = quote ?: if (assetResources != null) {
+            requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
+        } else {
+            requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
+        }
+        return confirmAssetUpload(activeQuote, llMeshBytes).assetId
     }
 
     /** Upload an Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
@@ -7755,9 +7803,10 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val quote = requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, wavBytes).assetId
+        val activeQuote = quote ?: requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(activeQuote, wavBytes).assetId
     }
 
     /** Upload a binary `.anim` animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
@@ -7767,9 +7816,10 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val quote = requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, animBytes).assetId
+        val activeQuote = quote ?: requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(activeQuote, animBytes).assetId
     }
 
     /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
@@ -7779,9 +7829,10 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val quote = requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, gltfMaterialBytes).assetId
+        val activeQuote = quote ?: requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(activeQuote, gltfMaterialBytes).assetId
     }
 
     /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
@@ -7791,9 +7842,10 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val quote = requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, notecardBytes).assetId
+        val activeQuote = quote ?: requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(activeQuote, notecardBytes).assetId
     }
 
     /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
@@ -7803,9 +7855,10 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        quote: AssetUploadQuote? = null,
     ): UUID {
-        val quote = requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(quote, scriptBytes).assetId
+        val activeQuote = quote ?: requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
+        return confirmAssetUpload(activeQuote, scriptBytes).assetId
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */

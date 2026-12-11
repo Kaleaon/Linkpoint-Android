@@ -1302,6 +1302,9 @@ sealed class PaymentSubmissionResult {
     data object Disconnected : PaymentSubmissionResult()
 }
 
+/** Raised when a one-time simulator `uploader` capability URL has expired and a fresh quote is required. */
+class UploadQuoteExpiredException(message: String) : java.io.IOException(message)
+
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {
     data object Available : ParcelBuyAvailability()
