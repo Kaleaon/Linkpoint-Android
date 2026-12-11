@@ -26,8 +26,6 @@
     <string name="more_controls_subtitle">Movement pad, camera &amp; shortcuts</string>
     <string name="more_area_search_label">Area search</string>
     <string name="more_area_search_subtitle">Find objects across the region</string>
-    <string name="more_objects_label">Nearby objects</string>
-    <string name="more_objects_subtitle">Inspect, touch, sit or edit prims</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
@@ -105,6 +103,17 @@
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Report</string>
     <string name="shell_error_recovery_return_to_login">Return to Login</string>
+    <string name="shell_grid_splash_start_destination_selected">Start destination selected</string>
+    <string name="shell_grid_splash_this_grid_does_not_publish">This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints.</string>
+    <string name="shell_grid_splash_tap_any_destination_or_slurl">Tap any destination or SLurl link below to set your login region.</string>
+    <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
+    <string name="shell_grid_splash_querying_live_grid_status">Querying live grid status…</string>
+    <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_note">Note: %1$s</string>
+    <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
+    <string name="shell_grid_splash_reload">Reload</string>
+    <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
     <string name="shell_login_grid_authentication_terminal">// GRID AUTHENTICATION TERMINAL</string>
     <string name="shell_login_orbital_cockpit_link">ORBITAL COCKPIT LINK</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // SIGN IN ]</string>
@@ -159,7 +168,6 @@
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
-    <string name="shell_more_open_bug_reports_mobile_filamat">Open Bug Reports &amp; Mobile .filamat Shader Diagnostics (%1$s)</string>
     <string name="shell_more_a_compact_single_region_opensim">A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime.</string>
     <string name="shell_more_access">Access</string>
     <string name="shell_more_copy">Copy</string>

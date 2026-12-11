@@ -256,7 +256,7 @@ internal class StreamPlayer(
                         val body = resp.body.source().let { src ->
                             src.request(65_536L)
                             src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
-                        }.orEmpty()
+                        }
                         val parsed = StreamUrlResolver.parsePlaylistBody(body, finalUrl, ct)
                         if (parsed != null) {
                             if (parsed.isHls) {
@@ -335,7 +335,7 @@ internal class StreamPlayer(
                     val text = resp.body.source().let { src ->
                         src.request(65_536L)
                         src.buffer.clone().readUtf8(minOf(src.buffer.size, 65_536L))
-                    }.orEmpty()
+                    }
                     text to ct
                 }
             }.getOrNull()

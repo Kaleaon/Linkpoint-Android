@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
@@ -53,6 +55,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val region by host.session.region.collectAsState()
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val gridSearch by host.session.gridSearch.collectAsState()
     var activeTab by rememberSaveable { mutableStateOf(ParcelAdminTab.GENERAL) }
     val p = parcel
 
@@ -61,6 +67,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var musicUrl by remember(p?.localId, p?.musicUrl) { mutableStateOf(p?.musicUrl.orEmpty()) }
     var mediaUrl by remember(p?.localId, p?.mediaUrl) { mutableStateOf(p?.mediaUrl.orEmpty()) }
     var flags by remember(p?.localId, p?.parcelFlags) { mutableLongStateOf(p?.parcelFlags ?: 0L) }
+    var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf<String?>(null) }
 
@@ -77,6 +84,27 @@ fun ParcelAdminScreen(host: ViewerHost) {
     LaunchedEffect(activeTab, p?.localId) {
         if (activeTab == ParcelAdminTab.ACCESS && p != null && p.localId >= 0) {
             val _ = runCatching { host.session.requestParcelAccessLists() }
+        }
+    }
+
+    LaunchedEffect(p?.ownerId, allowedList, bannedList) {
+        val ids = buildList {
+            p?.ownerId?.takeIf { it != Messages.NULL_UUID }?.let(::add)
+            allowedList.forEach { if (it.name.isBlank()) add(it.agentId) }
+            bannedList.forEach { if (it.name.isBlank()) add(it.agentId) }
+        }
+        if (ids.isNotEmpty()) {
+            host.session.requestAvatarNames(ids)
+        }
+    }
+
+    LaunchedEffect(activeTab, residentQuery) {
+        if (activeTab == ParcelAdminTab.ACCESS) {
+            val trimmed = residentQuery.trim()
+            if (trimmed.length >= 2) {
+                delay(250)
+                host.session.searchPeople(trimmed)
+            }
         }
     }
 
@@ -153,7 +181,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 when (activeTab) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
-                        Text(stringResource(R.string.settings_parcel_admin_owner_uuid, p.ownerId ?: "—"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
+                            resolveResidentDisplayName(knownNames[oid].orEmpty(), null)
+                        } ?: "—"
+                        Text(
+                            stringResource(R.string.settings_parcel_admin_owner_uuid, ownerLabel),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
@@ -242,18 +277,81 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.ACCESS -> {
                         ThemedSectionTitle("Allowed & Banned Residents")
                         OutlinedTextField(
+                            value = residentQuery,
+                            onValueChange = { residentQuery = it },
+                            label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_to_add)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("parcel_resident_search_input"),
+                        )
+                        val suggestions = remember(
+                            residentQuery,
+                            gridSearch.people,
+                            nearbyAvatars,
+                            friends,
+                            knownNames,
+                            host.session.selfId,
+                        ) {
+                            buildResidentSuggestions(
+                                query = residentQuery,
+                                directoryPeople = gridSearch.people,
+                                nearbyAvatars = nearbyAvatars,
+                                friends = friends,
+                                knownNames = knownNames,
+                                selfId = host.session.selfId,
+                            ).take(8)
+                        }
+                        for (suggestion in suggestions) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        suggestion.source,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        host.session.updateParcelAccessList(
+                                            false,
+                                            (allowedList + ParcelAccessEntry(suggestion.agentId, name = suggestion.name)).distinctBy { it.agentId },
+                                        )
+                                        statusText = "Added ${suggestion.name} to Allowed list."
+                                    },
+                                ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
+                                OutlinedButton(
+                                    onClick = {
+                                        host.session.updateParcelAccessList(
+                                            true,
+                                            (bannedList + ParcelAccessEntry(suggestion.agentId, name = suggestion.name)).distinctBy { it.agentId },
+                                        )
+                                        statusText = "Added ${suggestion.name} to Ban list."
+                                    },
+                                ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
+                            }
+                        }
+
+                        OutlinedTextField(
                             value = addUuidText,
                             onValueChange = { addUuidText = it },
                             label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_to_add)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput),
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("parcel_resident_uuid_fallback"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    val uid = runCatching { UUID.fromString(addUuidText.trim()) }.getOrNull()
+                                    val uid = parseFallbackUuid(addUuidText) ?: parseFallbackUuid(residentQuery)
                                     if (uid == null) {
                                         statusText = "Enter a valid resident UUID."
                                     } else {
@@ -266,7 +364,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
                             OutlinedButton(
                                 onClick = {
-                                    val uid = runCatching { UUID.fromString(addUuidText.trim()) }.getOrNull()
+                                    val uid = parseFallbackUuid(addUuidText) ?: parseFallbackUuid(residentQuery)
                                     if (uid == null) {
                                         statusText = "Enter a valid resident UUID."
                                     } else {
@@ -282,7 +380,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         Text(stringResource(R.string.settings_parcel_admin_allowed, allowedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in allowedList) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.name.ifBlank { entry.agentId.toString() }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    resolveResidentDisplayName(entry.name, knownNames[entry.agentId]),
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 IconButton(onClick = {
                                     host.session.updateParcelAccessList(false, allowedList.filterNot { it.agentId == entry.agentId })
                                 }) { Icon(Icons.Filled.Delete, contentDescription = "Remove allowed") }
@@ -292,7 +394,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         Text(stringResource(R.string.settings_parcel_admin_banned, bannedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in bannedList) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.name.ifBlank { entry.agentId.toString() }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    resolveResidentDisplayName(entry.name, knownNames[entry.agentId]),
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 IconButton(onClick = {
                                     host.session.updateParcelAccessList(true, bannedList.filterNot { it.agentId == entry.agentId })
                                 }) { Icon(Icons.Filled.Delete, contentDescription = "Unban") }

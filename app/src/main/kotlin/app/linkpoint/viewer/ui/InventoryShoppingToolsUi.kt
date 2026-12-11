@@ -616,7 +616,7 @@ fun InventoryUnpackStatusBanner(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_unpack_banner_delete_box"),
                     ) {
-                        Text("Delete Box", color = content)
+                        Text(stringResource(R.string.social_info_delete_box), color = content)
                     }
                 }
             }
