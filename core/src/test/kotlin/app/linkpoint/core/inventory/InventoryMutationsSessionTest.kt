@@ -3,6 +3,8 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -52,6 +54,7 @@ class InventoryMutationsSessionTest {
         val method: String,
         val url: String,
         val body: String?,
+        val contentType: String?,
         val headers: Map<String, String>,
     )
 
@@ -118,7 +121,7 @@ class InventoryMutationsSessionTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse {
-            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
+            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
             return when {
                 url == "http://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>().apply {
@@ -200,22 +203,40 @@ class InventoryMutationsSessionTest {
                     if (aisWebDavStatusOverride != null) {
                         HttpResponse(aisWebDavStatusOverride, "Unsupported".toByteArray())
                     } else if (method == "POST") {
+                        val parentFromPath = url.substringAfter("/category/").substringBefore("?")
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
-                        if (reqText.contains("\"links\"")) {
-                            HttpResponse(
-                                201,
-                                """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]}}"""
-                                    .toByteArray(Charsets.UTF_8),
+                        val respXml = if (reqText.contains("<key>links</key>") || reqText.contains("\"links\"")) {
+                            val newLinkId = UUID.randomUUID()
+                            Llsd.toXml(
+                                mapOf(
+                                    "category_id" to UUID.fromString(parentFromPath),
+                                    "_embedded" to mapOf(
+                                        "links" to mapOf(
+                                            newLinkId.toString() to mapOf(
+                                                "item_id" to newLinkId,
+                                            ),
+                                        ),
+                                    ),
+                                ),
                             )
                         } else {
-                            HttpResponse(
-                                201,
-                                """{"_embedded":{"categories":[{"category_id":"$aisCreatedFolderId","name":"AIS Created"}]}}"""
-                                    .toByteArray(Charsets.UTF_8),
+                            Llsd.toXml(
+                                mapOf(
+                                    "category_id" to UUID.fromString(parentFromPath),
+                                    "_embedded" to mapOf(
+                                        "categories" to mapOf(
+                                            aisCreatedFolderId.toString() to mapOf(
+                                                "category_id" to aisCreatedFolderId,
+                                                "name" to "AIS Created",
+                                            ),
+                                        ),
+                                    ),
+                                ),
                             )
                         }
+                        HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
                     } else {
-                        HttpResponse(200, """{"status":"ok"}""".toByteArray(Charsets.UTF_8))
+                        HttpResponse(200, Llsd.toXml(mapOf("status" to "ok")).toByteArray(Charsets.UTF_8))
                     }
                 }
                 else -> HttpResponse(404, ByteArray(0))
@@ -299,13 +320,27 @@ class InventoryMutationsSessionTest {
                 assertTrue("Purging Trash must clear Trash items", session.inventory.value.items[trashId].orEmpty().isEmpty())
                 assertNotNull("Trash system folder itself must remain", session.inventory.value.folders[trashId])
 
-                // Verify AISv3 HTTP endpoints were called and zero UDP inventory mutation packets were sent
+                // Verify AISv3 HTTP endpoints were called with LLSD-XML and zero UDP inventory mutation packets were sent
                 val aisCalls = calls.filter { it.url.startsWith("http://sim.test/ais/") }
-                assertTrue(aisCalls.any { it.method == "POST" && it.url.endsWith("/category/$userFolderId") })
-                assertTrue(aisCalls.any { it.method == "PATCH" && it.url.endsWith("/category/$createdId") })
-                assertTrue(aisCalls.any { it.method == "PATCH" && it.url.endsWith("/item/$notecardItemId") })
-                assertTrue(aisCalls.any { it.method == "MOVE" && it.url.endsWith("/item/$notecardItemId") })
-                assertTrue(aisCalls.any { it.method == "MOVE" && it.url.endsWith("/category/$createdId") })
+                val createCall = aisCalls.single { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$userFolderId?tid=") }
+                assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, createCall.contentType)
+                UUID.fromString(createCall.url.substringAfter("?tid="))
+                val createMap = Llsd.parseXml(createCall.body!!).asLlsdMap()!!
+                assertEquals("AIS Subfolder", createMap["categories"].asLlsdList()!!.single().asLlsdMap()!!["name"])
+
+                val categoryPatches = aisCalls.filter { it.method == "PATCH" && it.url.endsWith("/category/$createdId") }
+                assertEquals(2, categoryPatches.size)
+                assertTrue(categoryPatches.all { it.contentType == AisClient.CONTENT_TYPE_LLSD_XML })
+                assertTrue(categoryPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["name"] == "AIS Renamed Folder" })
+                assertTrue(categoryPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["parent_id"] == trashId })
+
+                val itemPatches = aisCalls.filter { it.method == "PATCH" && it.url.endsWith("/item/$notecardItemId") }
+                assertEquals(2, itemPatches.size)
+                assertTrue(itemPatches.all { it.contentType == AisClient.CONTENT_TYPE_LLSD_XML })
+                assertTrue(itemPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["name"] == "Updated Welcome Guide" })
+                assertTrue(itemPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["parent_id"] == createdId })
+
+                assertTrue("AISv3 mutations must not send WebDAV MOVE", aisCalls.none { it.method == "MOVE" })
                 assertTrue(aisCalls.any { it.method == "DELETE" && it.url.endsWith("/category/$trashId/children") })
 
                 val udpMutationIds = setOf(
@@ -447,24 +482,23 @@ class InventoryMutationsSessionTest {
                 assertFalse(savedId in session.inventory.value.loaded)
 
                 val folderPost = calls.firstOrNull {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$myOutfitsId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$myOutfitsId?tid=")
                 }
                 assertNotNull("Expected AISv3 folder creation POST", folderPost)
-                assertTrue(folderPost!!.body.orEmpty().contains("\"folder_type\":47"))
-                assertTrue(folderPost.body.orEmpty().contains("\"type_default\":47"))
+                assertTrue(folderPost!!.body.orEmpty().contains("<key>type_default</key><integer>47</integer>"))
 
                 val itemLinkPosts = calls.filter {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$serverFolderId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")
                 }
                 assertEquals(1, itemLinkPosts.size)
-                assertTrue(itemLinkPosts.single().body.orEmpty().contains("\"linked_id\":\"$wornItemId\""))
+                assertTrue(itemLinkPosts.single().body.orEmpty().contains("<key>linked_id</key><uuid>$wornItemId</uuid>"))
 
                 val cofLinkPosts = calls.filter {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$currentOutfitId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=")
                 }
                 assertEquals(1, cofLinkPosts.size)
-                assertTrue(cofLinkPosts.single().body.orEmpty().contains("\"linked_id\":\"$serverFolderId\""))
-                assertTrue(cofLinkPosts.single().body.orEmpty().contains("\"type\":25"))
+                assertTrue(cofLinkPosts.single().body.orEmpty().contains("<key>linked_id</key><uuid>$serverFolderId</uuid>"))
+                assertTrue(cofLinkPosts.single().body.orEmpty().contains("<key>type</key><integer>25</integer>"))
 
                 val cofFolderLinks = session.inventory.value.items[currentOutfitId].orEmpty()
                     .filter { it.assetType == 25 }
@@ -563,13 +597,13 @@ class InventoryMutationsSessionTest {
                 assertEquals(serverFolderId, savedId)
                 assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
                 val itemLinkPosts = calls.filter {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$serverFolderId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")
                 }
                 assertEquals(1, itemLinkPosts.size)
-                assertTrue(itemLinkPosts.single().body.orEmpty().contains("\"linked_id\":\"$wornShapeId\""))
+                assertTrue(itemLinkPosts.single().body.orEmpty().contains("<key>linked_id</key><uuid>$wornShapeId</uuid>"))
                 assertTrue(
                     "Missing COF must not attempt a COF base-outfit link update",
-                    calls.none { it.url.endsWith("/category/$currentOutfitId") },
+                    calls.none { it.url.contains("/category/$currentOutfitId") },
                 )
             } finally {
                 scope.cancel()
@@ -644,6 +678,28 @@ class InventoryMutationsSessionTest {
                 eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
             } finally {
                 scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aisV3Http400And415AutomaticallyFallBackToUdpPackets(): Unit = runBlocking {
+        for (status in listOf(400, 415)) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                    val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = status, calls = calls)
+                    val session = ViewerSession(http, scope)
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                    session.moveInventoryFolderAsync(childFolderId, rootId)
+                    assertEquals(rootId, session.inventory.value.folders[childFolderId]?.parentId)
+                    eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+                } finally {
+                    scope.cancel()
+                }
             }
         }
     }
@@ -793,7 +849,7 @@ class InventoryMutationsSessionTest {
                         maxResponseBytes: Int,
                     ): HttpResponse {
                         if (method == "COPY" && url == "http://sim.test/ais/item/$notecardItemId") {
-                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
                             return HttpResponse(
                                 200,
                                 """{"_embedded":{"items":[{"item_id":"$serverCopiedId","name":"Welcome Guide"}]}}"""
