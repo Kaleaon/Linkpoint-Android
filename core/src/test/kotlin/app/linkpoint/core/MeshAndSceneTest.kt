@@ -91,6 +91,29 @@ class MeshAndSceneTest {
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(meshAsset().copyOf(40)) }
         val bad = meshAsset(); bad[bad.size - 5] = (bad[bad.size - 5] + 1).toByte()
         runCatching { LlMesh.decode(bad) } // corrupt zlib must throw a normal exception, never hang
+
+        // Truncated notation UUID, out-of-bounds start/binary lengths, and deeply nested containers must fail with IllegalArgumentException.
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse("{'a':u123}".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse(ByteArray(0), start = -1) }
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse(ByteArray(0), start = 1) }
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse("{'a':b(-1)\"\"}".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse("{'a':b(2147483647)\"\"}".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse("{'a':b(10)\"123\"}".toByteArray()) }
+
+        val deepNotation = "{'a':" + "[".repeat(100) + "]".repeat(100) + "}"
+        assertThrows(IllegalArgumentException::class.java) { LlsdBinary.parse(deepNotation.toByteArray()) }
+
+        // 6000 nested binary '[' arrays inside a mesh LOD block must throw IllegalArgumentException, not StackOverflowError.
+        val deepBlock = B().apply {
+            repeat(6000) { arr(1) }
+            raw('!'.code)
+            repeat(6000) { endArr() }
+        }.bytes()
+        val deflatedDeep = deflate(deepBlock)
+        val deepHeader = B().map(1).key("high_lod").map(2)
+            .key("offset").int(0).key("size").int(deflatedDeep.size)
+            .endMap().endMap().bytes()
+        assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(deepHeader + deflatedDeep) }
     }
 
     @Test fun notationHeaderParses() {

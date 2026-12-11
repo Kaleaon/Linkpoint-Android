@@ -9,11 +9,13 @@ published APKs and report they work well).
 
 ## Run the tests, lint, and guardrails
 
-CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
+CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, Android Lint gate, and workflow SHA-pinning check on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
-- Full CI check suite (all modules + AAR metadata + lint + debug APK):
-  `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
+- Full CI check suite (Kotlin style + all modules + AAR metadata + lint + debug APK):
+  `./gradlew spotlessCheck :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --build-cache`
 - Individual checks:
+  - Workflow SHA-pinning guardrail: `./tools/ci/check_pinned_actions.sh`
+  - Kotlin style check on modified `.kt`/`.kts` files (Spotless + ktlint + `.editorconfig`, ratcheted from `origin/main`): `./gradlew spotlessCheck` (auto-format modified files with `./gradlew spotlessApply`)
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest`
   - MockGrid compilation: `./gradlew :mockgrid:classes`
@@ -27,13 +29,13 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
 
 ## Git hooks (`pre-commit` & `pre-push`)
 
-Enable the tracked Git guardrails once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` are executable; `pre-push` rejects direct pushes to `refs/heads/main`):
+The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/*`, and `tools/ci/*` are executable. You can also run it manually:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-Run the pre-commit guardrail directly at any time: `./.githooks/pre-commit`
+`.githooks/pre-commit` enforces `100755` executable mode on `gradlew`, `.githooks/*`, and `tools/**/*.sh`, checks workflow SHA pinning, guards binary J2K fixtures against UTF-8 corruption, and runs `spotlessCheck` alongside unit tests, compilation, AAR metadata checks, and Android Lint. `.githooks/pre-push` rejects direct pushes to `refs/heads/main`. Run the pre-commit guardrail directly at any time: `./.githooks/pre-commit`
 
 ## Conventions
 

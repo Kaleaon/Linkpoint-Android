@@ -1240,7 +1240,7 @@ class ViewerSession(
                     _state.value = ConnectionState.CONNECTED
                     errorRecoveryManager?.clearActiveError()
                 }
-                onMessage(rx)
+                dispatchMessage(rx)
             }
         }
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1266,7 +1266,7 @@ class ViewerSession(
             fresh.close(); circuitJobs.forEach { it.cancel() }
             // Go back to listening to the old simulator, if there was one.
             circuit = previous
-            circuitJobs = if (previous != null) mutableListOf(scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.messages.collect { onMessage(it) } }) else mutableListOf()
+            circuitJobs = if (previous != null) mutableListOf(scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.messages.collect { dispatchMessage(it) } }) else mutableListOf()
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         }
         previous?.close()
@@ -2382,6 +2382,16 @@ class ViewerSession(
     /** Unknown GenericStreamingMessage methods seen so far, each recorded once. */
     val unknownStreamingMethodsSeen: Set<Int> get() = unknownStreamingMethods.toSet()
 
+    private fun dispatchMessage(rx: Received) {
+        try {
+            onMessage(rx)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Isolate per-packet failures so one malformed message does not terminate the UDP collector.
+        }
+    }
+
     private fun onGenericStreaming(m: Incoming.GenericStreaming) {
         if (m.method != METHOD_GLTF_MATERIAL_OVERRIDE) {
             unknownStreamingMethods += m.method
@@ -2389,7 +2399,7 @@ class ViewerSession(
         }
         try {
             scene.applyOverride(parseOverridePayload(m.data))
-        } catch (_: IllegalArgumentException) {
+        } catch (_: RuntimeException) {
             // Malformed override payload: drop it, apply nothing.
         }
     }

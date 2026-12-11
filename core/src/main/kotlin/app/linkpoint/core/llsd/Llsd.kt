@@ -1,11 +1,9 @@
 package app.linkpoint.core.llsd
 
-import java.io.ByteArrayInputStream
+import app.linkpoint.core.util.XmlSupport
 import java.util.Base64
 import java.util.UUID
-import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
-import org.w3c.dom.Node
 
 /**
  * LLSD (Linden Lab Structured Data) in its XML form, as used by capabilities and the event queue.
@@ -20,31 +18,11 @@ object Llsd {
     fun parseXml(xml: String): Any? = parseXml(xml.toByteArray(Charsets.UTF_8))
 
     fun parseXml(bytes: ByteArray): Any? {
-        val factory = DocumentBuilderFactory.newInstance()
-        // Responses come from a remote host; never resolve DTDs or external entities.
-        for ((feature, value) in listOf(
-            "http://apache.org/xml/features/disallow-doctype-decl" to true,
-            "http://xml.org/sax/features/external-general-entities" to false,
-            "http://xml.org/sax/features/external-parameter-entities" to false,
-        )) {
-            try { factory.setFeature(feature, value) } catch (_: Exception) { /* not supported by this parser */ }
-        }
-        factory.isExpandEntityReferences = false
-        val doc = factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+        val doc = XmlSupport.parseDocument(bytes)
         val root = doc.documentElement
         require(root.tagName == "llsd") { "Not an LLSD document" }
-        val first = children(root).firstOrNull() ?: return null
+        val first = XmlSupport.childElements(root).firstOrNull() ?: return null
         return parseElement(first)
-    }
-
-    private fun children(e: Element): List<Element> {
-        val out = ArrayList<Element>()
-        var n: Node? = e.firstChild
-        while (n != null) {
-            if (n is Element) out.add(n)
-            n = n.nextSibling
-        }
-        return out
     }
 
     private fun parseElement(e: Element): Any? {
@@ -60,7 +38,7 @@ object Llsd {
             "date" -> LlsdDate(text.trim())
             "binary" -> Base64.getMimeDecoder().decode(text.trim())
             "map" -> {
-                val kids = children(e)
+                val kids = XmlSupport.childElements(e)
                 val map = LinkedHashMap<String, Any?>()
                 var i = 0
                 while (i + 1 < kids.size) {
@@ -70,7 +48,7 @@ object Llsd {
                 }
                 map
             }
-            "array" -> children(e).map { parseElement(it) }
+            "array" -> XmlSupport.childElements(e).map { parseElement(it) }
             else -> throw IllegalArgumentException("Unknown LLSD element <${e.tagName}>")
         }
     }
@@ -89,14 +67,14 @@ object Llsd {
             is Long -> sb.append("<integer>").append(v.toInt()).append("</integer>")
             is Double -> sb.append("<real>").append(v).append("</real>")
             is Float -> sb.append("<real>").append(v.toDouble()).append("</real>")
-            is String -> sb.append("<string>").append(escape(v)).append("</string>")
+            is String -> sb.append("<string>").append(XmlSupport.escapeXml(v)).append("</string>")
             is UUID -> sb.append("<uuid>").append(v).append("</uuid>")
-            is LlsdDate -> sb.append("<date>").append(escape(v.iso)).append("</date>")
+            is LlsdDate -> sb.append("<date>").append(XmlSupport.escapeXml(v.iso)).append("</date>")
             is ByteArray -> sb.append("<binary encoding=\"base64\">").append(Base64.getEncoder().encodeToString(v)).append("</binary>")
             is Map<*, *> -> {
                 sb.append("<map>")
                 for ((k, x) in v) {
-                    sb.append("<key>").append(escape(k.toString())).append("</key>")
+                    sb.append("<key>").append(XmlSupport.escapeXml(k.toString())).append("</key>")
                     write(sb, x)
                 }
                 sb.append("</map>")
@@ -107,13 +85,6 @@ object Llsd {
                 sb.append("</array>")
             }
             else -> throw IllegalArgumentException("Cannot encode ${v::class.simpleName} as LLSD")
-        }
-    }
-
-    private fun escape(s: String) = buildString(s.length) {
-        for (c in s) when (c) {
-            '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;")
-            else -> append(c)
         }
     }
 

@@ -41,6 +41,32 @@ class TextureTest {
         assertNull(J2kHeader.size(byteArrayOf(1, 2, 3)))
     }
 
+    @Test(timeout = 5_000L) fun headerSizeRejectsMalformedJp2BoxesAndOverflowDimensions() {
+        val zeroStepBox = byteArrayOf(0, 0, 0, 1, 0x6A, 0x50, 0x20, 0x20, 0, 0, 0, 1, 0, 0, 0, 0)
+        assertNull(J2kHeader.size(zeroStepBox))
+
+        val truncatedExtBox = byteArrayOf(0, 0, 0, 1, 0x6A, 0x50, 0x20, 0x20, 0, 0, 0, 0)
+        assertNull(J2kHeader.size(truncatedExtBox))
+
+        val zeroExtLenBox = byteArrayOf(0, 0, 0, 1, 0x6A, 0x50, 0x20, 0x20, 0, 0, 0, 0, 0, 0, 0, 0)
+        assertNull(J2kHeader.size(zeroExtLenBox))
+
+        // Valid JP2 with len == 0 on the final jp2c box (extends to EOF) must still parse.
+        val cs = fixture("rev5.j2k")
+        val jp2Sig = byteArrayOf(0, 0, 0, 12, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87.toByte(), 0x0A)
+        val jp2cZeroLen = byteArrayOf(0, 0, 0, 0, 0x6A, 0x70, 0x32, 0x63) + cs
+        assertEquals(61 to 37, J2kHeader.size(jp2Sig + jp2cZeroLen))
+
+        // SIZ with xo > xsiz (unsigned) must not wrap to a positive width.
+        val overflowSiz = ByteArray(48)
+        overflowSiz[0] = 0xFF.toByte(); overflowSiz[1] = 0x4F
+        overflowSiz[2] = 0xFF.toByte(); overflowSiz[3] = 0x51
+        overflowSiz[11] = 64 // xsiz = 64
+        overflowSiz[15] = 64 // ysiz = 64
+        overflowSiz[16] = 0xFF.toByte(); overflowSiz[17] = 0xFF.toByte(); overflowSiz[18] = 0xFF.toByte(); overflowSiz[19] = 0xF0.toByte()
+        assertNull(J2kHeader.size(overflowSiz))
+    }
+
     @Test fun fetcherDownloadsDecodesAndRemembersFailures() = runBlocking {
         val good = UUID.randomUUID(); val bad = UUID.randomUUID()
         val bytes = fixture("rev5.j2k")
