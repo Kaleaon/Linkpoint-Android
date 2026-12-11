@@ -25,7 +25,19 @@ enum class InventoryPrimaryTapDecision {
     OPEN_NOTECARD_READER,
     OPEN_TEXTURE_PREVIEW,
     OPEN_LINKED_FOLDER,
+    OPEN_SCRIPT_EDITOR,
     OPEN_ACTION_SHEET,
+}
+
+enum class InventoryAssetFilter(
+    val label: String,
+    val assetTypes: Set<Int>,
+) {
+    CLOTHING("Clothing", setOf(InventoryActionLogic.ASSET_CLOTHING, InventoryActionLogic.ASSET_BODY_PART)),
+    OBJECTS("Objects", setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH)),
+    LANDMARKS("Landmarks", setOf(InventoryActionLogic.ASSET_LANDMARK)),
+    NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD)),
+    TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE)),
 }
 
 data class InventoryActionCapabilities(
@@ -35,6 +47,8 @@ data class InventoryActionCapabilities(
     val canRename: Boolean,
     val canMove: Boolean,
     val canCopy: Boolean,
+    val canCreateLink: Boolean,
+    val canRestoreFromTrash: Boolean,
     val canMoveToTrash: Boolean,
     val canDeletePermanentlyWithConfirm: Boolean,
     val canEmptyTrashWithConfirm: Boolean,
@@ -57,6 +71,7 @@ object InventoryActionLogic {
     const val ASSET_CLOTHING = 5
     const val ASSET_OBJECT = 6
     const val ASSET_NOTECARD = 7
+    const val ASSET_SCRIPT = 10
     const val ASSET_BODY_PART = 13
     const val ASSET_ANIMATION = 20
     const val ASSET_GESTURE = 21
@@ -74,7 +89,7 @@ object InventoryActionLogic {
         ASSET_CLOTHING -> "Clothing"
         ASSET_OBJECT -> "Object"
         ASSET_NOTECARD -> "Notecard"
-        10 -> "Script"
+        ASSET_SCRIPT -> "Script"
         ASSET_BODY_PART -> "Body part"
         ASSET_ANIMATION -> "Animation"
         ASSET_GESTURE -> "Gesture"
@@ -104,14 +119,52 @@ object InventoryActionLogic {
     }
 
     /**
+     * Validates full parent ancestry for [path] starting from [InventoryState.rootId].
+     * - Returns [path] unchanged when every segment exists and its `parentId` matches the prior segment.
+     * - If an ancestor or leaf folder was moved, follows the deepest existing folder reachable from `rootId`.
+     * - If folders were deleted or orphaned, truncates safely to the deepest valid ancestor (or empty list).
+     */
+    fun reconcileNavigationPath(state: InventoryState, path: List<UUID>): List<UUID> {
+        val rootId = state.rootId ?: return emptyList()
+        if (path.isEmpty()) return emptyList()
+
+        fun isValidChain(chain: List<UUID>): Boolean {
+            var expectedParent = rootId
+            val visited = HashSet<UUID>(chain.size)
+            for (folderId in chain) {
+                if (!visited.add(folderId)) return false
+                val folder = state.folders[folderId] ?: return false
+                if (folder.parentId != expectedParent) return false
+                expectedParent = folderId
+            }
+            return true
+        }
+
+        if (isValidChain(path)) return path
+
+        for (i in path.lastIndex downTo 0) {
+            val folderId = path[i]
+            if (folderId !in state.folders) continue
+            val candidate = state.navigationPathTo(folderId)
+            if (candidate.isNotEmpty() && isValidChain(candidate)) {
+                return candidate
+            }
+        }
+        return emptyList()
+    }
+
+    /**
      * Resolves visible folders and items:
      * - When [query] is blank, shows the direct children and items of [currentFolderId].
-     * - When [query] is non-blank, searches across ALL loaded folders and items in [state].
+     * - When [query] is non-blank, searches across ALL loaded folders and items in [state],
+     *   excluding Trash by default unless [includeTrash] is true and optionally filtering by [assetFilter].
      */
     fun resolveVisibleEntries(
         state: InventoryState,
         currentFolderId: UUID,
         query: String,
+        assetFilter: InventoryAssetFilter? = null,
+        includeTrash: Boolean = false,
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
@@ -123,8 +176,16 @@ object InventoryActionLogic {
         } else {
             InventoryVisibleEntries(
                 isGlobalSearch = true,
-                folders = state.searchFolders(trimmed),
-                items = state.searchItems(trimmed),
+                folders = if (assetFilter == null) {
+                    state.searchFolders(trimmed, includeTrash = includeTrash)
+                } else {
+                    emptyList()
+                },
+                items = state.searchItems(
+                    query = trimmed,
+                    assetTypes = assetFilter?.assetTypes,
+                    includeTrash = includeTrash,
+                ),
             )
         }
     }
@@ -145,6 +206,7 @@ object InventoryActionLogic {
         ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
+        ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
 
@@ -163,13 +225,16 @@ object InventoryActionLogic {
                 val protected = state.isProtectedFolder(folder.id)
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
+                val inTrashSubtree = isTrashRoot || inTrash
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
-                    canCreateSubfolder = !isTrashRoot,
+                    canCreateSubfolder = !inTrashSubtree,
                     canRename = !protected,
                     canMove = !protected,
                     canCopy = false,
+                    canCreateLink = false,
+                    canRestoreFromTrash = !protected && inTrash,
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
@@ -185,6 +250,8 @@ object InventoryActionLogic {
                     canRename = true,
                     canMove = true,
                     canCopy = !inTrash && !item.isLink,
+                    canCreateLink = !inTrash && !item.isLink,
+                    canRestoreFromTrash = inTrash,
                     canMoveToTrash = trashId != null && !inTrash,
                     canDeletePermanentlyWithConfirm = inTrash || trashId == null,
                     canEmptyTrashWithConfirm = false,
