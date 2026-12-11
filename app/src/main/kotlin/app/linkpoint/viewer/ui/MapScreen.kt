@@ -269,6 +269,24 @@ fun MapScreen(host: ViewerHost) {
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
     val terrainVersion by host.session.terrainVersion.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val worldMapBlocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenWorldMap()
+    }
+    val showLocationAllowed = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowLocation()
+    }
+    if (worldMapBlocked) {
+        RlvaLockedScreenPlaceholder(
+            title = "World Map Locked by RLVa",
+            message = "An active attachment restriction (@showworldmap=n) is currently blocking World Map access.",
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("map_rlva_locked"),
+        )
+        return
+    }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     @Suppress("DEPRECATION")
@@ -738,8 +756,14 @@ fun MapScreen(host: ViewerHost) {
 
                 val sel = selectedTarget
                 val curZ = (r.position?.getOrNull(2) ?: 30f).toInt()
-                val headerTitle = sel?.regionName ?: (r.name ?: "—")
-                val headerSubtitle = if (sel != null) {
+                val headerTitle = if (!showLocationAllowed) {
+                    "Location hidden (RLVa)"
+                } else {
+                    sel?.regionName ?: (r.name ?: "—")
+                }
+                val headerSubtitle = if (!showLocationAllowed) {
+                    "Region name & coordinates hidden by @showloc=n"
+                } else if (sel != null) {
                     "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, $curZ) · ${MapTiles.ratingName(sel.access)} · region ${sel.gridX}, ${sel.gridY}"
                 } else {
                     val pos = r.position

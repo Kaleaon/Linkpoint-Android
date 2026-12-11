@@ -487,6 +487,14 @@ fun RadarScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val navChrome = layout.navChrome
@@ -983,7 +991,7 @@ fun RadarScreen(host: ViewerHost) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = target.name ?: "—",
+                                    text = if (hideNames) "A resident" else (target.name ?: "—"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -995,8 +1003,9 @@ fun RadarScreen(host: ViewerHost) {
                                     isFriend -> " · Friend"
                                     else -> ""
                                 }
+                                val coordsText = if (hideLocation) "(—, —, —)" else "(${target.x}, ${target.y}, ${target.z})"
                                 Text(
-                                    text = "(${target.x}, ${target.y}, ${target.z}) · $distLabel$relBadge",
+                                    text = "$coordsText · $distLabel$relBadge",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                 )
@@ -1175,14 +1184,15 @@ fun RadarScreen(host: ViewerHost) {
                     val blocked = a.id in mutedIds
                     val isFriend = friends.any { it.id == a.id }
                     val isSelected = selectedAvatar?.id == a.id
-                    val detail = "x ${a.x}  y ${a.y}  z ≈ ${a.z}  ·  " +
+                    val coordsDetail = if (hideLocation) "x —  y —  z —" else "x ${a.x}  y ${a.y}  z ≈ ${a.z}"
+                    val detail = "$coordsDetail  ·  " +
                         (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
                         (if (isFriend) "  ·  Friend" else "") +
                         (if (blocked) "  ·  Blocked" else "")
                     SafeListItem(
                         headlineContent = {
                             Text(
-                                text = a.name ?: "—",
+                                text = if (hideNames) "A resident" else (a.name ?: "—"),
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

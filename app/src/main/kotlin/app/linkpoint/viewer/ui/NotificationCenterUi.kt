@@ -908,6 +908,11 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.OFFER -> if (liveOffer != null) {
+                            val rlvaEnabled by host.rlvaEnabled.collectAsState()
+                            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+                            val lureBlocked = remember(liveOffer, rlvaEnabled, rlvaRestrictions) {
+                                liveOffer is PendingOffer.Lure && rlvaEnabled && !host.session.rlva.canAcceptTeleportLure(liveOffer.fromAgentId)
+                            }
                             val blockableId = if (liveOffer is PendingOffer.GroupInvitation) {
                                 null
                             } else {
@@ -919,9 +924,10 @@ private fun NotificationCard(
                             ) {
                                 Button(
                                     onClick = { host.session.acceptOffer(liveOffer) },
+                                    enabled = !lureBlocked,
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Accept", maxLines = 1)
+                                    Text(if (lureBlocked) "Locked" else "Accept", maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = { host.session.declineOffer(liveOffer) },
