@@ -324,42 +324,48 @@ const val PARAMS_RENDER_MATERIAL = 0x80
 
 /**
  * Parse an LLRenderMaterialParams payload (the ParamData of a PARAMS_RENDER_MATERIAL
- * extra parameter in an ObjectUpdate): a little-endian U32 face count followed by
- * one UUID per face, in face order (LLRenderMaterialParams::unpack,
- * llprimitive.cpp:2350). A null UUID means that face has no material. Throws
- * IllegalArgumentException when the bytes are too short for the claimed count.
+ * extra parameter in an ObjectUpdate): a U8 entry count followed by [count] entries
+ * of (U8 te_idx, 16-byte UUID) (LLRenderMaterialParams::unpack, llprimitive.cpp:2350;
+ * OpenSim PrimitiveBaseShape.ReadRenderMaterials). Returns a face-indexed list where
+ * omitted faces have the null UUID. Throws IllegalArgumentException when the bytes
+ * are empty or too short for the claimed count.
  */
 fun parseRenderMaterialParams(data: ByteArray): List<java.util.UUID> {
-    if (data.size < 4) throw IllegalArgumentException("RenderMaterialParams: fewer than 4 bytes")
-    val count = ((data[0].toLong() and 0xFF) or ((data[1].toLong() and 0xFF) shl 8) or
-        ((data[2].toLong() and 0xFF) shl 16) or ((data[3].toLong() and 0xFF) shl 24))
-    require(4 + count * 16 <= data.size.toLong()) { "RenderMaterialParams: count $count exceeds payload" }
-    val out = ArrayList<java.util.UUID>(count.toInt())
-    var p = 4
-    repeat(count.toInt()) {
+    if (data.isEmpty()) throw IllegalArgumentException("RenderMaterialParams: empty payload")
+    val count = data[0].toInt() and 0xFF
+    require(1 + count * 17 <= data.size) { "RenderMaterialParams: count $count exceeds payload" }
+    if (count == 0) return emptyList()
+    val entries = ArrayList<Pair<Int, java.util.UUID>>(count)
+    var maxFace = -1
+    var p = 1
+    repeat(count) {
+        val teIdx = data[p++].toInt() and 0xFF
         var msb = 0L; var lsb = 0L
         for (i in 0 until 8) msb = (msb shl 8) or (data[p + i].toLong() and 0xFF)
         for (i in 8 until 16) lsb = (lsb shl 8) or (data[p + i].toLong() and 0xFF)
-        out += java.util.UUID(msb, lsb)
         p += 16
+        entries += teIdx to java.util.UUID(msb, lsb)
+        if (teIdx > maxFace) maxFace = teIdx
     }
+    val out = MutableList(maxFace + 1) { java.util.UUID(0, 0) }
+    for ((teIdx, id) in entries) out[teIdx] = id
     return out
 }
 
 /**
- * Encode an LLRenderMaterialParams payload: a little-endian U32 face count
- * followed by one UUID per face, most-significant byte first — the inverse of
+ * Encode an LLRenderMaterialParams payload: a U8 entry count followed by one
+ * (U8 te_idx, 16-byte big-endian UUID) entry per face — the inverse of
  * [parseRenderMaterialParams] and the ParamData the viewer sends in
- * ObjectExtraParams for type 0x80. Used by the live 0x80 probe (and any future
- * material edit path); the simulator is the authority on whether it stores it.
+ * ObjectExtraParams for type 0x80 (LLRenderMaterialParams::pack / OpenSim
+ * PrimitiveBaseShape.ReadRenderMaterials).
  */
 fun renderMaterialPayload(ids: List<java.util.UUID>): ByteArray {
-    val out = ByteArray(4 + ids.size * 16)
-    val n = ids.size
-    out[0] = (n and 0xFF).toByte(); out[1] = ((n ushr 8) and 0xFF).toByte()
-    out[2] = ((n ushr 16) and 0xFF).toByte(); out[3] = ((n ushr 24) and 0xFF).toByte()
-    var p = 4
-    for (id in ids) {
+    require(ids.size <= 255) { "RenderMaterialParams: count ${ids.size} exceeds U8 max" }
+    val out = ByteArray(1 + ids.size * 17)
+    out[0] = ids.size.toByte()
+    var p = 1
+    ids.forEachIndexed { idx, id ->
+        out[p++] = idx.toByte()
         for (s in 56 downTo 0 step 8) out[p++] = ((id.mostSignificantBits ushr s) and 0xFF).toByte()
         for (s in 56 downTo 0 step 8) out[p++] = ((id.leastSignificantBits ushr s) and 0xFF).toByte()
     }
