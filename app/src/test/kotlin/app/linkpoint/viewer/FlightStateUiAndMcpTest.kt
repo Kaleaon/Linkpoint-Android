@@ -8,6 +8,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import java.io.File
 import java.net.DatagramPacket
@@ -76,7 +77,8 @@ class FlightStateUiAndMcpTest {
         }, "flight-mcp-sim").apply { isDaemon = true; start() }
 
         private fun send(to: InetSocketAddress, msg: Outgoing) {
-            val bytes = PacketCodec.encode(msg, seq.incrementAndGet())
+            val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+            val bytes = PacketCodec.encode(seq.incrementAndGet(), flags, msg.id, msg.body)
             socket.send(DatagramPacket(bytes, bytes.size, to))
         }
 
