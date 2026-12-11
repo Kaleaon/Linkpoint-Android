@@ -109,6 +109,9 @@ internal fun GraphicsSettingsPanel(
     val vsyncMode by host.vsyncMode.collectAsState()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val autoReconnect by host.autoReconnect.collectAsState()
+    val notifyImGroup by host.notifyImGroup.collectAsState()
+    val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
@@ -520,6 +523,39 @@ internal fun GraphicsSettingsPanel(
                     checked = keepWorldInBackground,
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
                     modifier = Modifier.testTag("settings_keep_world_background_toggle"),
+                )
+                ThemedSwitchRow(
+                    title = "Auto-Reconnect After Network Change",
+                    summary = if (autoReconnect) {
+                        "Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically"
+                    } else {
+                        "Off — a dropped connection stays logged out until you sign in again"
+                    },
+                    checked = autoReconnect,
+                    onCheckedChange = { host.setAutoReconnect(it) },
+                    modifier = Modifier.testTag("settings_auto_reconnect_toggle"),
+                )
+                ThemedSwitchRow(
+                    title = "IM & Group Notifications in Background",
+                    summary = if (notifyImGroup) {
+                        "Active — incoming IMs and group chat notify while Linkpoint runs in the background"
+                    } else {
+                        "Off — no message notifications while backgrounded"
+                    },
+                    checked = notifyImGroup,
+                    onCheckedChange = { host.setNotifyImGroup(it) },
+                    modifier = Modifier.testTag("settings_notify_im_group_toggle"),
+                )
+                ThemedSwitchRow(
+                    title = "Local Chat Notifications in Background",
+                    summary = if (notifyLocalChat) {
+                        "Active — nearby local chat also notifies while backgrounded"
+                    } else {
+                        "Off — nearby chat stays quiet in the background"
+                    },
+                    checked = notifyLocalChat,
+                    onCheckedChange = { host.setNotifyLocalChat(it) },
+                    modifier = Modifier.testTag("settings_notify_local_chat_toggle"),
                 )
             }
 

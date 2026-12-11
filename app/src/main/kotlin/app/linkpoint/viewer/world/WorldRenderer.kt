@@ -104,6 +104,34 @@ data class WorldStats(
 )
 
 /**
+ * Issue #51 ("weird shader overlay on screen itself"): an all-alpha-blend
+ * object (e.g. a glass sheet) whose bounds contain the camera renders as a
+ * uniform tinted layer over the whole viewport. Hide such objects while the
+ * camera is inside their oriented bounds; opaque objects (rooms you are
+ * legitimately inside) and avatars/attachments are never hidden.
+ */
+internal object CameraInsideAlphaPolicy {
+    fun shouldHide(
+        shaderPaths: Array<String>,
+        isAvatarOrAttachment: Boolean,
+        eye: Vec3,
+        center: Vec3,
+        halfExtents: Vec3,
+        worldRot: Quat,
+        nearMargin: Float = 0.05f,
+    ): Boolean {
+        if (isAvatarOrAttachment) return false
+        if (shaderPaths.isEmpty()) return false
+        if (!shaderPaths.all { it == "prim_blend" || it == "hidden" }) return false
+        if (shaderPaths.none { it == "prim_blend" }) return false
+        val local = Quat(-worldRot.x, -worldRot.y, -worldRot.z, worldRot.w).rotate(eye - center)
+        return abs(local.x) <= halfExtents.x + nearMargin &&
+            abs(local.y) <= halfExtents.y + nearMargin &&
+            abs(local.z) <= halfExtents.z + nearMargin
+    }
+}
+
+/**
  * Draws the region with Filament: prims and meshes from the scene store, full avatars
  * (skinned system bodies, Bakes on Mesh, `.anim` keyframe blending, VisualParams morphs,
  * Animesh, and rigged/rigid body attachments), particles, 3D beacons, terrain and water.
@@ -219,6 +247,8 @@ class WorldRenderer(
         val appliedPbrAlpha = arrayOfNulls<String>(faces.size)
         val appliedInvisibleTex = BooleanArray(faces.size)
         val appliedFaceAlpha = FloatArray(faces.size) { 1f }
+        /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
+        var hiddenByCameraInsideAlpha = false
     }
 
     private val drawn = HashMap<Long, Drawn>()
@@ -1880,6 +1910,24 @@ class WorldRenderer(
         while (it.hasNext()) {
             val e = it.next()
             if (e.key !in keep) { destroyDrawn(e.value); it.remove() }
+        }
+        // Issue #51: hide all-alpha-blend objects whose bounds contain the
+        // camera (glass sheet = full-screen tint overlay); restore on exit.
+        val eyeForAlpha = lastCameraPose.eye
+        for (d in drawn.values) {
+            val hide = CameraInsideAlphaPolicy.shouldHide(
+                shaderPaths = d.appliedShaderPath,
+                isAvatarOrAttachment = d.ownerAvatarLocalId != null || d.isSelfAvatar ||
+                    d.isBodyAttachment || d.isSelfAttachment,
+                eye = eyeForAlpha,
+                center = d.worldCenterPos,
+                halfExtents = d.worldHalfExtents,
+                worldRot = d.worldCenterRot,
+            )
+            if (hide != d.hiddenByCameraInsideAlpha) {
+                d.hiddenByCameraInsideAlpha = hide
+                if (hide) d.owner.remove(d.entity) else d.owner.addEntity(d.entity)
+            }
         }
         if (newlyUploaded.isNotEmpty()) {
             for ((localId, d) in drawn) {

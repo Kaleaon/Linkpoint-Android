@@ -11,6 +11,16 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
+ * Effective VRAM budget: the user's setting, clamped to 64..1024 MB and to at
+ * most 40% of the Java heap (the shared pools are heap-resident; issues
+ * #44/#50/#37 OOM/LMK reports came from budgets sized without the heap).
+ */
+internal fun effectiveVramBudgetMb(requestedMb: Int, maxHeapBytes: Long): Int {
+    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt()
+    return requestedMb.coerceIn(64, 1024).coerceAtMost(heapCapMb.coerceAtLeast(64))
+}
+
+/**
  * Backend-agnostic lookup key for tessellated/decoded geometry shared across Filament and OpenGL ES.
  */
 sealed interface SharedGeometryKey {
@@ -217,7 +227,10 @@ class SharedRenderResourcePool(
 
     /** Update shared texture & geometry RAM budgets proportionally to Settings -> VRAM Budget. */
     fun updateVramBudgetMb(vramBudgetMb: Int) {
-        val clampedMb = vramBudgetMb.coerceIn(64, 1024).toLong()
+        // Issues #44/#50/#37: the pools live in the Java heap, so a fixed
+        // 256 MB budget on a 256 MB-heap device is an OOM by construction.
+        // Cap the effective budget at 40% of the actual heap.
+        val clampedMb = effectiveVramBudgetMb(vramBudgetMb, Runtime.getRuntime().maxMemory()).toLong()
         val nextTexCap = (clampedMb / 2L).coerceIn(32L, 256L) * 1024L * 1024L
         val nextGeomCap = (clampedMb / 3L).coerceIn(32L, 192L) * 1024L * 1024L
         maxTexturePoolBytes = nextTexCap

@@ -538,6 +538,26 @@ class Prefs(private val sp: SharedPreferences) {
             )
         }
 
+    /** Lumiya-style recovery: silently re-login at last location after an unexpected disconnect. */
+    var autoReconnect: Boolean
+        get() = sp.getBoolean("auto_reconnect", true)
+        set(v) = sp.edit { putBoolean("auto_reconnect", v) }
+
+    /** Post notifications for incoming IMs and group chat while the app is backgrounded. */
+    var notifyImGroup: Boolean
+        get() = sp.getBoolean("notify_im_group", true)
+        set(v) = sp.edit { putBoolean("notify_im_group", v) }
+
+    /** Post notifications for nearby local chat while backgrounded (off: local chat is chatty). */
+    var notifyLocalChat: Boolean
+        get() = sp.getBoolean("notify_local_chat", false)
+        set(v) = sp.edit { putBoolean("notify_local_chat", v) }
+
+    /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
+    var keepWifiOn: Boolean
+        get() = sp.getBoolean("keep_wifi_on", true)
+        set(v) = sp.edit { putBoolean("keep_wifi_on", v) }
+
     /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
         get() = sp.getBoolean("keep_world_scene_in_background", true)

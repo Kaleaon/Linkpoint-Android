@@ -147,16 +147,25 @@ internal fun safeTextureNativeObject(texture: Texture?): Long {
  * renderable bindings by native handle (`Long`) rather than Java wrapper reference identity.
  */
 internal object MaterialRetirementLogic {
+    /**
+     * Destroy every retired item whose native handle is not in [activeNativeObjects].
+     *
+     * [onDestroy] returns true when the native destroy succeeded. A failed destroy
+     * (Filament precondition: instance still bound to a renderable the active-set
+     * scan missed — issue #71) keeps the item retired for the next pass instead of
+     * crashing the frame: leaking one instance until it detaches beats dying.
+     * [onRemoveRetired] runs only for items actually leaving retirement, so
+     * texture-binding tracking stays intact for failed destroys.
+     */
     fun <T> reclaimUnused(
         retired: MutableCollection<T>,
         activeNativeObjects: Set<Long>,
         nativeObjectOf: (T) -> Long,
         onRemoveRetired: (T) -> Unit = {},
-        onBatchDestroy: (List<T>) -> Unit,
+        onDestroy: (T) -> Boolean,
     ): Int {
         if (retired.isEmpty()) return 0
-        val toDestroy = ArrayList<T>()
-        val staleDestroyed = ArrayList<T>()
+        var reclaimed = 0
         val it = retired.iterator()
         while (it.hasNext()) {
             val item = it.next()
@@ -166,20 +175,20 @@ internal object MaterialRetirementLogic {
                     // Already destroyed natively: purge from tracking without double-destroying.
                     it.remove()
                     onRemoveRetired(item)
-                    staleDestroyed.add(item)
                 }
                 handle !in activeNativeObjects -> {
-                    it.remove()
-                    onRemoveRetired(item)
-                    toDestroy.add(item)
+                    if (onDestroy(item)) {
+                        it.remove()
+                        onRemoveRetired(item)
+                        reclaimed++
+                    }
+                    // Destroy refused (still in use somewhere the scan missed):
+                    // keep retired and retry on a later pass.
                 }
                 // Still bound to at least one live renderable primitive: keep retired until detached.
             }
         }
-        if (toDestroy.isNotEmpty() || staleDestroyed.isNotEmpty()) {
-            onBatchDestroy(toDestroy)
-        }
-        return toDestroy.size
+        return reclaimed
     }
 }
 
@@ -395,7 +404,6 @@ class Materials(private val engine: Engine, private val context: Context) {
      */
     fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int {
         if (retiredInstances.isEmpty()) return 0
-        val purged = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
         return MaterialRetirementLogic.reclaimUnused(
             retired = retiredInstances,
             activeNativeObjects = activeNativeObjects,
@@ -405,25 +413,39 @@ class Materials(private val engine: Engine, private val context: Context) {
                 retiredLitMaskedInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
                 retiredUnlitBlendInstances.remove(mi)
-                purged.add(mi)
-            },
-            onBatchDestroy = { toDestroy ->
-                if (purged.isNotEmpty()) {
-                    val tbIt = textureBindings.entries.iterator()
-                    while (tbIt.hasNext()) {
-                        val entry = tbIt.next()
-                        entry.value.removeAll { it.instance in purged }
-                        if (entry.value.isEmpty()) tbIt.remove()
-                    }
+                val tbIt = textureBindings.entries.iterator()
+                while (tbIt.hasNext()) {
+                    val entry = tbIt.next()
+                    entry.value.removeAll { it.instance === mi }
+                    if (entry.value.isEmpty()) tbIt.remove()
                 }
-                for (mi in toDestroy) {
+            },
+            onDestroy = { mi ->
+                // Issue #71: destroyMaterialInstance throws IllegalArgumentException
+                // when the instance is still bound to a renderable the active-set
+                // scan did not enumerate. Never let that kill the frame — keep the
+                // instance retired and retry once it detaches.
+                try {
                     if (safeMaterialNativeObject(mi) != 0L) {
                         engine.destroyMaterialInstance(mi)
                     }
+                    true
+                } catch (e: IllegalArgumentException) {
+                    if (!loggedRetiredDestroyRefusal) {
+                        loggedRetiredDestroyRefusal = true
+                        android.util.Log.w(
+                            "LinkpointMaterials",
+                            "Retired MaterialInstance still in use; keeping it retired for a later pass",
+                            e,
+                        )
+                    }
+                    false
                 }
             },
         )
     }
+
+    private var loggedRetiredDestroyRefusal = false
 
     /**
      * Rebind every cached/retired [MaterialInstance] sampler that currently references [oldTexture]

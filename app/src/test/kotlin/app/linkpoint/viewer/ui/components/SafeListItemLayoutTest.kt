@@ -292,45 +292,28 @@ class SafeListItemLayoutTest {
     }
 
     @Test
-    fun noMaterial3ListItemInAppUsesRowInsideTrailingContent() {
+    fun noRawMaterial3ListItemAnywhereInUi() {
+        // Issues #46/#55: Material3 ListItemMeasurePolicy can throw
+        // IllegalArgumentException (maxWidth >= minWidth) whenever leading +
+        // trailing + padding exceed the available width. Every row uses
+        // SafeListItem instead; keep it that way.
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val ktFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue("Expected Kotlin UI source files under $uiDir", ktFiles.isNotEmpty())
-
         val rawListItemRegex = Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""")
         val violations = mutableListOf<String>()
-
         for (file in ktFiles) {
             val content = file.readText()
             for (match in rawListItemRegex.findAll(content)) {
-                val start = match.range.first
-                // Extract balanced parenthesis block for ListItem(...)
-                val openParen = content.indexOf('(', start)
-                if (openParen < 0) continue
-                var depth = 0
-                var end = openParen
-                for (i in openParen until content.length) {
-                    when (content[i]) {
-                        '(' -> depth++
-                        ')' -> {
-                            depth--
-                            if (depth == 0) {
-                                end = i
-                                break
-                            }
-                        }
-                    }
-                }
-                val block = content.substring(openParen, end + 1)
-                if (block.contains("trailingContent") && Regex("""Row\s*[({]""").containsMatchIn(block)) {
-                    val lineNum = content.substring(0, start).count { it == '\n' } + 1
-                    violations += "${file.name}:$lineNum"
-                }
+                val lineNum = content.substring(0, match.range.first).count { it == '\n' } + 1
+                violations += "${file.name}:$lineNum"
+            }
+            if (content.contains("import androidx.compose.material3.ListItem")) {
+                violations += "${file.name}:import"
             }
         }
-
         assertTrue(
-            "Found Material3 ListItem with Row inside trailingContent (issue #46 crash pattern): $violations",
+            "Raw Material3 ListItem found (use SafeListItem): $violations",
             violations.isEmpty(),
         )
     }

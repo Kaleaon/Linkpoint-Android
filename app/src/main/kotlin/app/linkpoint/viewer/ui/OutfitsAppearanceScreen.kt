@@ -37,7 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -533,7 +533,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(folders, key = { it.id }) { folder ->
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text(folder.name) },
                     leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = cs.primary) },
                     modifier = Modifier.clickable(role = Role.Button) { path = path + folder.id },
@@ -621,7 +621,7 @@ private fun InventoryWearAndRezTab(host: ViewerHost) {
             text = {
                 LazyColumn(modifier = Modifier.height(300.dp)) {
                     items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text(ptName) },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 val ok = host.session.attachInventoryItem(pendingAttach, ptId)

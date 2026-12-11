@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -1030,8 +1031,7 @@ internal fun HeaderActionIcons(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            SafeListItem(
                                 leadingContent = { Icon(Icons.Filled.SwitchAccount, contentDescription = null, tint = cs.primary) },
                                 headlineContent = { Text("Switch Alt Account") },
                                 supportingContent = {

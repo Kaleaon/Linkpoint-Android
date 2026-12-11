@@ -57,6 +57,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
@@ -76,7 +77,6 @@ import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoProfile
@@ -124,6 +124,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -360,6 +362,22 @@ class ViewerHost(
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
+    /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
+    val autoReconnect = MutableStateFlow(prefs.autoReconnect)
+    val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
+    val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    /** True while MainActivity is started; message notifications post only when false. */
+    val appInForeground = MutableStateFlow(true)
+
+    // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
+    // process lifetime). Cleared on explicit logout / alt switch; never persisted
+    // beyond the existing opt-in saved-password store.
+    @Volatile private var userWantsConnected = false
+    @Volatile private var retainedGrid: Grid? = null
+    @Volatile private var retainedName: String = ""
+    @Volatile private var retainedSecret: String = ""
+    @Volatile private var wasConnected = false
+    private var autoReconnectJob: kotlinx.coroutines.Job? = null
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
@@ -559,10 +577,12 @@ class ViewerHost(
                 }
             }
         }
+        startBackgroundMessageNotifications()
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.CONNECTED) {
+                    wasConnected = true
                     userInitiatedLogout = false
                     lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
@@ -597,6 +617,10 @@ class ViewerHost(
                         activeSetName = aoProfile.value.activeSet().name,
                     )
                     sharedRenderPool.clear()
+                    if (wasConnected && userWantsConnected && autoReconnect.value) {
+                        scheduleAutoReconnect()
+                    }
+                    wasConnected = false
                 }
             }
         }
@@ -700,12 +724,18 @@ class ViewerHost(
             }
         }
         scope.launch {
-            session.region.collect { r ->
-                if (r != null) {
-                    r.name?.takeIf { it.isNotBlank() }?.let { lastKnownRegionName = it }
-                    bugReporter.recordBreadcrumb("region", "Entered region ${r.name}")
+            // RegionInfo.position is a FloatArray (reference equality), so every
+            // ~1 s position sync re-emits an "unequal" region. Breadcrumb only
+            // actual region changes, not position updates (issue #50).
+            session.region
+                .map { r -> r?.let { it.handle to it.name } }
+                .distinctUntilChanged()
+                .collect { r ->
+                    r?.second?.takeIf { it.isNotBlank() }?.let { name ->
+                        lastKnownRegionName = name
+                        bugReporter.recordBreadcrumb("region", "Entered region $name")
+                    }
                 }
-            }
         }
         scope.launch {
             session.teleportHistory.collect { hist ->
@@ -797,6 +827,10 @@ class ViewerHost(
             )
             return
         }
+        userWantsConnected = true
+        retainedGrid = grid
+        retainedName = name
+        retainedSecret = password
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
@@ -1075,7 +1109,135 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Lumiya Reconnect(): after an unexpected disconnect, re-login at "last"
+     * with the retained credentials, up to 10 attempts. Stops on explicit
+     * logout, MFA demand, or success. The foreground service notification
+     * shows the reconnecting state meanwhile.
+     */
+    private fun scheduleAutoReconnect() {
+        if (autoReconnectJob?.isActive == true) return
+        val grid = retainedGrid ?: return
+        val name = retainedName
+        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
+        if (name.isBlank() || secret.isEmpty()) return
+        autoReconnectJob = scope.launch {
+            repeat(10) { attempt ->
+                if (!userWantsConnected || !autoReconnect.value) return@launch
+                if (session.state.value == ConnectionState.CONNECTED) return@launch
+                bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
+                withContext(Dispatchers.Main) {
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            app,
+                            Intent(app, ViewerService::class.java)
+                                .putExtra(ViewerService.EXTRA_STATUS, "Reconnecting…"),
+                        )
+                    }
+                }
+                delay(3_000L)
+                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
+                login(
+                    grid = grid,
+                    name = name,
+                    password = secret,
+                    remember = true,
+                    start = "last",
+                    mfaToken = "",
+                    savePassword = prefs.savePasswordEnabled,
+                    tosAccepted = true,
+                )
+                // Wait for the attempt to resolve.
+                var waitedMs = 0L
+                while (waitedMs < 45_000L && userWantsConnected) {
+                    if (session.state.value == ConnectionState.CONNECTED) return@launch
+                    val ui = loginUi.value
+                    if (ui is LoginUi.NeedsMfa) return@launch
+                    if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
+                    delay(500L); waitedMs += 500L
+                }
+                if (session.state.value == ConnectionState.CONNECTED) return@launch
+            }
+            bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
+        }
+    }
+
+    /**
+     * Lumiya-style background message notifications: while the activity is not
+     * in the foreground and the session stays alive in the foreground service,
+     * incoming IMs/group chat (and optionally local chat) post notifications.
+     */
+    private fun startBackgroundMessageNotifications() {
+        scope.launch {
+            var lastChatId = -1L
+            var firstEmission = true
+            session.chat.collect { entries ->
+                if (firstEmission) {
+                    // History loaded at login is not new mail.
+                    firstEmission = false
+                    if (entries.isNotEmpty()) lastChatId = entries.maxOf { it.id }
+                    return@collect
+                }
+                val fresh = entries.filter { it.id > lastChatId }
+                if (entries.isNotEmpty()) lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
+                if (appInForeground.value) return@collect
+                for (e in fresh) {
+                    if (e.outgoing) continue
+                    val wanted = when (e.kind) {
+                        ChatKind.IM,
+                        ChatKind.OBJECT_IM -> notifyImGroup.value
+                        ChatKind.LOCAL -> notifyLocalChat.value
+                        ChatKind.SYSTEM -> false
+                    }
+                    if (wanted) postMessageNotification(e.fromName, e.text, e.sessionId?.hashCode() ?: 100)
+                }
+            }
+        }
+        scope.launch {
+            val seenCounts = HashMap<java.util.UUID, Int>()
+            session.groupChat.collect { byGroup ->
+                for ((gid, list) in byGroup) {
+                    val prev = seenCounts[gid] ?: list.size
+                    seenCounts[gid] = list.size
+                    if (appInForeground.value || !notifyImGroup.value) continue
+                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                    for (idx in prev until list.size) {
+                        val g = list[idx]
+                        if (!g.outgoing) {
+                            postMessageNotification("$groupName · ${g.fromName}", g.text, gid.hashCode())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun postMessageNotification(title: String, text: String, id: Int) {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            android.app.NotificationChannel(
+                "messages", "Messages", android.app.NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
+        val open = android.app.PendingIntent.getActivity(
+            app, id, Intent(app, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(app, "messages")
+            .setContentTitle(title.ifBlank { "Linkpoint" })
+            .setContentText(text.take(240))
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text.take(1000)))
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(2000 + (id and 0x3FF), n) }
+    }
+
     fun logout() {
+        userWantsConnected = false
+        retainedSecret = ""
+        autoReconnectJob?.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
         scope.launch {
@@ -1301,6 +1463,10 @@ class ViewerHost(
         prefs.keepWorldSceneInBackground = enabled
         keepWorldSceneInBackground.value = enabled
     }
+
+    fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
+    fun setNotifyImGroup(on: Boolean) { prefs.notifyImGroup = on; notifyImGroup.value = on }
+    fun setNotifyLocalChat(on: Boolean) { prefs.notifyLocalChat = on; notifyLocalChat.value = on }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
@@ -2335,6 +2501,9 @@ class ViewerHost(
      * otherwise lands on LoginScreen pre-filled for that alt.
      */
     fun switchToSavedAccount(profile: SavedAccountProfile) {
+        userWantsConnected = false
+        retainedSecret = ""
+        autoReconnectJob?.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null

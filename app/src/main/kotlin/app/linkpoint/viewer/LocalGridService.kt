@@ -76,6 +76,12 @@ class LocalGridService : Service() {
         return START_STICKY
     }
 
+    // Android 15 dataSync cap: stop cleanly instead of being killed (#79 class).
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopServer()
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         stopServer()
         if (LocalGridRuntime.status.value !is LocalGridStatus.Failed) {

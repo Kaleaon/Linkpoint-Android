@@ -664,7 +664,7 @@ fun InventoryScreen(host: ViewerHost) {
                         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                             items(destinations, key = { it.id }) { dest ->
                                 val isCurrentParent = dest.id == currentParentId
-                                ListItem(
+                                SafeListItem(
                                     headlineContent = {
                                         Text(
                                             text = dest.name.ifBlank { "My Inventory" },
@@ -972,7 +972,7 @@ private fun FolderRow(
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
-    ListItem(
+    SafeListItem(
         headlineContent = { Text(folder.name) },
         supportingContent = if (parentPath != null) {
             { Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -1023,7 +1023,7 @@ private fun ItemRow(
         InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
         else -> null
     }
-    ListItem(
+    SafeListItem(
         headlineContent = { Text(item.name) },
         supportingContent = {
             Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1122,7 +1122,7 @@ private fun InventoryActionBottomSheet(
 
             // Folder shopping & authoring actions
             if (target is InventoryTarget.Folder && !caps.isTrashRootFolder) {
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text("Wear / Add Outfit Items") },
                     supportingContent = { Text("Attach & wear clothing, body parts, and objects in this folder") },
                     leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
@@ -1130,7 +1130,7 @@ private fun InventoryActionBottomSheet(
                         .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
                         .testTag("inventory_sheet_wear_folder"),
                 )
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text("New Notecard Here") },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
                     modifier = Modifier
@@ -1144,7 +1144,7 @@ private fun InventoryActionBottomSheet(
                 val item = target.item
                 when (item.assetType) {
                     InventoryActionLogic.ASSET_TEXTURE -> {
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Preview Texture") },
                             leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
                             modifier = Modifier
@@ -1153,19 +1153,19 @@ private fun InventoryActionBottomSheet(
                         )
                     }
                     InventoryActionLogic.ASSET_LANDMARK -> {
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Teleport to Landmark…") },
                             leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(item) },
                         )
                     }
                     InventoryActionLogic.ASSET_NOTECARD -> {
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Read Notecard") },
                             leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(item) },
                         )
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Edit Notecard") },
                             leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
                             modifier = Modifier
@@ -1174,7 +1174,7 @@ private fun InventoryActionBottomSheet(
                         )
                     }
                     InventoryActionLogic.ASSET_OBJECT -> {
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Wear / Attach") },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) {
@@ -1182,7 +1182,7 @@ private fun InventoryActionBottomSheet(
                                 host.session.attachInventoryItem(item)
                             },
                         )
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
                             supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
                             leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
@@ -1194,7 +1194,7 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
                         val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Wear") },
                             supportingContent = item.wearableType?.let { wt -> { Text(wt.label) } },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
@@ -1207,7 +1207,7 @@ private fun InventoryActionBottomSheet(
                         )
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
-                            ListItem(
+                            SafeListItem(
                                 headlineContent = { Text("Take Off") },
                                 supportingContent = if (isMandatory) {
                                     { Text("Required body part cannot be removed without a replacement") }
@@ -1235,7 +1235,7 @@ private fun InventoryActionBottomSheet(
                         }
                     }
                     InventoryActionLogic.ASSET_ANIMATION -> {
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Add to Client-Side AO…") },
                             supportingContent = { Text("Assign to Stand, Walk, Run, Fly, Sit, or other AO slot") },
                             leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
@@ -1245,14 +1245,14 @@ private fun InventoryActionBottomSheet(
                         )
                     }
                     InventoryActionLogic.ASSET_GESTURE -> {
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Play Gesture") },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
                                 host.session.playGestureItem(item)
                             },
                         )
-                        ListItem(
+                        SafeListItem(
                             headlineContent = { Text("Activate Gesture") },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
@@ -1268,7 +1268,7 @@ private fun InventoryActionBottomSheet(
                     is InventoryTarget.Folder -> target.folder.id
                     is InventoryTarget.Item -> target.item.parentId
                 }
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text("New Folder") },
                     leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onCreateSubfolder(parentForNew) },
@@ -1276,7 +1276,7 @@ private fun InventoryActionBottomSheet(
             }
 
             if (caps.canRename) {
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text("Rename") },
                     leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onRename(target) },
@@ -1284,7 +1284,7 @@ private fun InventoryActionBottomSheet(
             }
 
             if (caps.canMove) {
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text("Move to Folder…") },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onMove(target) },
@@ -1292,7 +1292,7 @@ private fun InventoryActionBottomSheet(
             }
 
             if (caps.canMoveToTrash) {
-                ListItem(
+                SafeListItem(
                     headlineContent = { Text("Move to Trash") },
                     leadingContent = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onMoveToTrash(target) },
@@ -1300,7 +1300,7 @@ private fun InventoryActionBottomSheet(
             }
 
             if (caps.canDeletePermanentlyWithConfirm) {
-                ListItem(
+                SafeListItem(
                     headlineContent = {
                         Text("Delete Permanently…", color = MaterialTheme.colorScheme.error)
                     },
@@ -1316,7 +1316,7 @@ private fun InventoryActionBottomSheet(
             }
 
             if (caps.canEmptyTrashWithConfirm) {
-                ListItem(
+                SafeListItem(
                     headlineContent = {
                         Text("Empty Trash…", color = MaterialTheme.colorScheme.error)
                     },

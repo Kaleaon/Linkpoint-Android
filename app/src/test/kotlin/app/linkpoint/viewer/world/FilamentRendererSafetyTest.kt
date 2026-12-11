@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.LightManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,7 +82,7 @@ class FilamentRendererSafetyTest {
             retired = retired,
             activeNativeObjects = activeHandles,
             nativeObjectOf = { it.nativeHandle },
-            onBatchDestroy = { batch -> destroyed.addAll(batch) },
+            onDestroy = { destroyed.add(it); true },
         )
 
         assertEquals(1, reclaimed)
@@ -103,13 +105,64 @@ class FilamentRendererSafetyTest {
             activeNativeObjects = setOf(0x1234L),
             nativeObjectOf = { it.nativeHandle },
             onRemoveRetired = { removed.add(it) },
-            onBatchDestroy = { destroyed.addAll(it) },
+            onDestroy = { destroyed.add(it); true },
         )
 
         assertEquals(0, reclaimed)
         assertEquals(listOf(alreadyDestroyed), removed)
         assertTrue("Already-destroyed instance must not be passed to destroyMaterialInstance", destroyed.isEmpty())
         assertEquals(listOf(stillBound), retired)
+    }
+
+    @Test
+    fun `reclaimUnused keeps instance retired when native destroy is refused`() {
+        // Issue #71: destroyMaterialInstance throws when the instance is still bound
+        // to a renderable the active-set scan missed. The refusal must keep the
+        // instance retired (and its tracking intact) for a later pass, not crash.
+        val stillInUse = FakeMaterialInstance("prim_lit#in-use", nativeHandle = 0xABCD_0001L)
+        val free = FakeMaterialInstance("prim_lit#free", nativeHandle = 0xABCD_0002L)
+        val retired = mutableListOf(stillInUse, free)
+        val removed = mutableListOf<FakeMaterialInstance>()
+
+        val reclaimed = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = emptySet(),
+            nativeObjectOf = { it.nativeHandle },
+            onRemoveRetired = { removed.add(it) },
+            onDestroy = { it !== stillInUse },
+        )
+
+        assertEquals(1, reclaimed)
+        assertEquals(listOf(stillInUse), retired)
+        assertEquals("Tracking purge runs only for instances actually destroyed", listOf(free), removed)
+
+        // Once it detaches, the next pass destroys it.
+        val secondPass = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = emptySet(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = { true },
+        )
+        assertEquals(1, secondPass)
+        assertTrue(retired.isEmpty())
+    }
+
+    @Test
+    fun `camera inside all-blend bounds hides, opaque and avatar never hide`() {
+        // Issue #51: glass sheet containing the camera = full-screen tint overlay.
+        val eye = Vec3(128f, 128f, 30f)
+        val center = Vec3(128f, 128f, 30f)
+        val half = Vec3(0.05f, 11f, 17.5f)
+        assertTrue(CameraInsideAlphaPolicy.shouldHide(
+            arrayOf("prim_blend", "prim_blend"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("opaque room you are inside stays visible", CameraInsideAlphaPolicy.shouldHide(
+            arrayOf("prim_lit"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("mixed opaque+blend stays visible", CameraInsideAlphaPolicy.shouldHide(
+            arrayOf("prim_blend", "prim_lit"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("avatar/attachment never hidden", CameraInsideAlphaPolicy.shouldHide(
+            arrayOf("prim_blend"), true, eye, center, half, Quat.IDENTITY))
+        assertFalse("camera outside bounds stays visible", CameraInsideAlphaPolicy.shouldHide(
+            arrayOf("prim_blend"), false, Vec3(100f, 128f, 30f), center, half, Quat.IDENTITY))
     }
 
     @Test

@@ -37,6 +37,17 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         setContent { Root(host) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::host.isInitialized) host.appInForeground.value = true
+    }
+
+    override fun onStop() {
+        // Session stays alive in ViewerService; IMs/groups notify from there.
+        if (::host.isInitialized) host.appInForeground.value = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
         inputManager?.unregisterInputDeviceListener(this)
         super.onDestroy()

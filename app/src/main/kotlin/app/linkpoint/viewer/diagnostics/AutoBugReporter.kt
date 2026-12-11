@@ -230,6 +230,11 @@ class AutoBugReporter(
     fun recordBreadcrumb(category: String, message: String) {
         val sanitized = BugReportSanitizer.sanitize(message).take(240)
         synchronized(breadcrumbLock) {
+            // Suppress consecutive duplicates: a repeating state emission (e.g.
+            // "Entered region X" on every ~1 s position sync, issue #50) must
+            // not flood the ring and evict the diagnostics that explain a crash.
+            val last = breadcrumbs.lastOrNull()
+            if (last != null && last.category == category && last.message == sanitized) return
             if (breadcrumbs.size >= MAX_BREADCRUMBS) breadcrumbs.removeFirst()
             breadcrumbs.addLast(BugBreadcrumb(System.currentTimeMillis(), category, sanitized))
         }

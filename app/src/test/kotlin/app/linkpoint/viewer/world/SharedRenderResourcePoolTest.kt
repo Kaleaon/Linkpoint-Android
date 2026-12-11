@@ -581,4 +581,14 @@ class SharedRenderResourcePoolTest {
         assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
         pool.shutdown()
     }
+
+    @Test
+    fun `effective VRAM budget is capped by heap size`() {
+        // Issues #44/#50/#37: 256 MB budget on a 256 MB heap is an OOM by construction.
+        val mb = 1024L * 1024L
+        assertEquals(102, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(256, 256 * mb))
+        assertEquals(256, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(256, 1024 * mb))
+        assertEquals(64, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(64, 128 * mb))
+        assertEquals(1024, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(4096, 8192 * mb))
+    }
 }

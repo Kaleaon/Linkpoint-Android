@@ -23,7 +23,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -417,7 +417,7 @@ fun WorldAoDrawer(
                                 .verticalScroll(rememberScrollState()),
                         ) {
                             for (item in filtered.take(80)) {
-                                ListItem(
+                                SafeListItem(
                                     headlineContent = {
                                         Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     },
