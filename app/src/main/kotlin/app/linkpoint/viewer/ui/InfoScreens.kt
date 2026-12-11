@@ -376,7 +376,7 @@ fun InventoryScreen(host: ViewerHost) {
             onValueChange = { filterQuery = it },
             placeholder = {
                 Text(
-                    text = "Search loaded folders & items…",
+                    text = stringResource(R.string.shell_inventory_search_placeholder),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -429,7 +429,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("inventory_wear_current_folder"),
                 )
                 Text(
-                    text = "Outfit items in folder",
+                    text = stringResource(R.string.shell_inventory_outfit_items_in_folder),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -605,7 +605,7 @@ fun InventoryScreen(host: ViewerHost) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Inside: $parentName",
+                        text = stringResource(R.string.shell_inventory_inside_folder, parentName),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -713,7 +713,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.shell_inventory_no_matching_destinations),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -799,7 +799,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = "No matching destination folders.",
+                            text = stringResource(R.string.shell_inventory_no_matching_destinations),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -1386,7 +1386,7 @@ private fun InventoryActionBottomSheet(
                             },
                         )
                         Text(
-                            text = "Attach to slot",
+                            text = stringResource(R.string.shell_inventory_attach_to_slot),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
@@ -1424,7 +1424,7 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = {
                                 Text(
-                                    text = "Rez in World",
+                                    text = stringResource(R.string.shell_inventory_rez_in_world),
                                     modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                 )
                             },

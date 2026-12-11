@@ -168,4 +168,8 @@
     <string name="world_world_menu">Menu</string>
     <string name="world_world_capturing_360_panorama">Capturing 360° Panorama</string>
     <string name="world_world_holding_steady_display_while_6">Holding steady display while 6 cubemap views are rendered…</string>
+    <string name="world_build_contents_copy_to_inventory">Copy to Inventory</string>
+    <string name="world_build_contents_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_contents_remove_title">Remove from object?</string>
+    <string name="world_build_contents_remove_message">Permanently remove \"%1$s\" from this object\'s contents?</string>
 </resources>

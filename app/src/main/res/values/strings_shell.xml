@@ -217,4 +217,10 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regions you teleport from or arrive in appear here.</string>
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
+    <string name="shell_inventory_search_placeholder">Search loaded folders &amp; items…</string>
+    <string name="shell_inventory_outfit_items_in_folder">Outfit items in folder</string>
+    <string name="shell_inventory_inside_folder">Inside: %1$s</string>
+    <string name="shell_inventory_no_matching_destinations">No matching destination folders.</string>
+    <string name="shell_inventory_attach_to_slot">Attach to slot</string>
+    <string name="shell_inventory_rez_in_world">Rez in World</string>
 </resources>

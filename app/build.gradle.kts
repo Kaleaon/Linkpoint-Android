@@ -126,6 +126,9 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        // Upstream androidx.lifecycle:lifecycle-runtime ships a lint.jar referencing an
+        // obsolete Kotlin PSI API under AGP 9.5.3; keep strict warningsAsErrors for app code.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }
