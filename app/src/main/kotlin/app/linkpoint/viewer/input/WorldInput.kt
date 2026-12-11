@@ -4,6 +4,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.sign
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -456,15 +457,114 @@ data class InputConfig(
             return InputConfig(keys, pads, deadzone, sensitivity, turnSpeed, invertY, invertX, kb, pad, leftStick)
         }
 
-        /** Apply radial deadzone + quadratic smoothing to a raw [-1, 1] analog stick axis. */
+        /** Apply 1D deadzone + quadratic smoothing to a raw single-axis input (e.g. analog triggers). */
         fun shapeAxis(raw: Float, deadzone: Float): Float {
             val a = abs(raw)
             if (a <= deadzone) return 0f
             val norm = ((a - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
             return sign(raw) * norm * norm
         }
+
+        /**
+         * Apply a 2D circular radial deadzone to an analog stick vector ([rawX], [rawY]),
+         * rescaling `[deadzone, 1f]` into `[0f, 1f]` while preserving stick direction.
+         *
+         * Clamps input magnitude to `1f` so square-gate controllers reporting `(1f, 1f)`
+         * on diagonals do not exceed unit magnitude. When [quadratic] is `true`, applies
+         * quadratic radial smoothing (`norm * norm`) for fine camera-look control; otherwise
+         * uses linear radial rescaling.
+         */
+        fun shapeStick(
+            rawX: Float,
+            rawY: Float,
+            deadzone: Float,
+            quadratic: Boolean = false,
+        ): Pair<Float, Float> {
+            val dz = deadzone.coerceAtLeast(0f)
+            val mag = hypot(rawX, rawY)
+            if (!mag.isFinite() || mag <= dz || mag <= 0f) return 0f to 0f
+            val clampedMag = mag.coerceAtMost(1f)
+            if (clampedMag <= dz) return 0f to 0f
+            val norm = ((clampedMag - dz) / (1f - dz).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val shapedMag = if (quadratic) norm * norm else norm
+            val scale = shapedMag / mag
+            return (rawX * scale) to (rawY * scale)
+        }
     }
 }
+
+/** Pure-Kotlin projection of [InputDevice.MotionRange] used for axis routing and hardware flat zones. */
+data class StickAxisRange(
+    val min: Float,
+    val max: Float,
+    val flat: Float = 0f,
+) {
+    /** True when the axis spans both negative and positive values (e.g. `-1f..1f` analog stick). */
+    val isBipolar: Boolean get() = min < 0f && max > 0f
+}
+
+/** Resolved right-stick axis pair and their corresponding motion ranges, if available. */
+data class ResolvedStickAxes(
+    val xAxis: Int,
+    val yAxis: Int,
+    val xRange: StickAxisRange? = null,
+    val yRange: StickAxisRange? = null,
+)
+
+/**
+ * Resolve which axis pair drives right-stick camera look based on connected device motion ranges.
+ *
+ * - When [rangeProvider] is `null` (synthetic or virtual motion event with no [InputDevice]),
+ *   falls back directly to `AXIS_Z`/`AXIS_RZ` without falling through to `AXIS_RX`/`AXIS_RY`.
+ * - Otherwise selects `AXIS_Z`/`AXIS_RZ` when both report bipolar ranges, else `AXIS_RX`/`AXIS_RY`
+ *   when both report bipolar ranges.
+ * - Returns `null` when neither pair is bipolar so unipolar triggers never leak into camera look.
+ */
+internal fun resolveRightStickAxes(
+    rangeProvider: ((axis: Int) -> StickAxisRange?)?,
+): ResolvedStickAxes? {
+    if (rangeProvider == null) {
+        return ResolvedStickAxes(
+            xAxis = MotionEvent.AXIS_Z,
+            yAxis = MotionEvent.AXIS_RZ,
+        )
+    }
+    val zRange = rangeProvider(MotionEvent.AXIS_Z)
+    val rzRange = rangeProvider(MotionEvent.AXIS_RZ)
+    if (zRange?.isBipolar == true && rzRange?.isBipolar == true) {
+        return ResolvedStickAxes(
+            xAxis = MotionEvent.AXIS_Z,
+            yAxis = MotionEvent.AXIS_RZ,
+            xRange = zRange,
+            yRange = rzRange,
+        )
+    }
+    val rxRange = rangeProvider(MotionEvent.AXIS_RX)
+    val ryRange = rangeProvider(MotionEvent.AXIS_RY)
+    if (rxRange?.isBipolar == true && ryRange?.isBipolar == true) {
+        return ResolvedStickAxes(
+            xAxis = MotionEvent.AXIS_RX,
+            yAxis = MotionEvent.AXIS_RY,
+            xRange = rxRange,
+            yRange = ryRange,
+        )
+    }
+    return null
+}
+
+/** Compute the effective radial deadzone honoring both user configuration and hardware flat zones. */
+internal fun effectiveStickDeadzone(
+    configuredDeadzone: Float,
+    rangeX: StickAxisRange?,
+    rangeY: StickAxisRange?,
+): Float = maxOf(
+    configuredDeadzone,
+    (rangeX?.flat ?: 0f).coerceAtLeast(0f),
+    (rangeY?.flat ?: 0f).coerceAtLeast(0f),
+)
+
+private fun InputDevice.MotionRange.toStickAxisRange(): StickAxisRange =
+    StickAxisRange(min = min, max = max, flat = flat)
 
 /** Per-frame continuous input axes sampled by the 3D World loop. */
 data class InputAxesState(
@@ -652,16 +752,38 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         if (!canCapture && !canPreview && !canControlWorld) return false
 
         val dz = _config.value.stickDeadzone
-        val lx = InputConfig.shapeAxis(event.getAxisValue(MotionEvent.AXIS_X), dz)
-        val ly = InputConfig.shapeAxis(event.getAxisValue(MotionEvent.AXIS_Y), dz)
-        val rx = InputConfig.shapeAxis(
-            event.getAxisValue(MotionEvent.AXIS_Z).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_RX),
-            dz,
+        val device = event.device
+        val rangeProvider: ((Int) -> StickAxisRange?)? = device?.let { dev ->
+            val source = event.source
+            { axis -> dev.getMotionRange(axis, source)?.toStickAxisRange() }
+        }
+        val leftDz = effectiveStickDeadzone(
+            configuredDeadzone = dz,
+            rangeX = rangeProvider?.invoke(MotionEvent.AXIS_X),
+            rangeY = rangeProvider?.invoke(MotionEvent.AXIS_Y),
         )
-        val ry = InputConfig.shapeAxis(
-            event.getAxisValue(MotionEvent.AXIS_RZ).takeIf { it != 0f } ?: event.getAxisValue(MotionEvent.AXIS_RY),
-            dz,
+        val (lx, ly) = InputConfig.shapeStick(
+            rawX = event.getAxisValue(MotionEvent.AXIS_X),
+            rawY = event.getAxisValue(MotionEvent.AXIS_Y),
+            deadzone = leftDz,
+            quadratic = false,
         )
+        val rightAxes = resolveRightStickAxes(rangeProvider)
+        val (rx, ry) = if (rightAxes != null) {
+            val rightDz = effectiveStickDeadzone(
+                configuredDeadzone = dz,
+                rangeX = rightAxes.xRange,
+                rangeY = rightAxes.yRange,
+            )
+            InputConfig.shapeStick(
+                rawX = event.getAxisValue(rightAxes.xAxis),
+                rawY = event.getAxisValue(rightAxes.yAxis),
+                deadzone = rightDz,
+                quadratic = true,
+            )
+        } else {
+            0f to 0f
+        }
         val rawLt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
         val rawRt = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
         val lt = InputConfig.shapeAxis(rawLt, dz)

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.input
 
 import android.view.KeyEvent
+import android.view.MotionEvent
+import kotlin.math.hypot
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +86,123 @@ class WorldInputTest {
         val mid = InputConfig.shapeAxis(0.575f, deadzone = 0.15f)
         assertEquals(0.25f, mid, 0.02f)
         assertEquals(-1.0f, InputConfig.shapeAxis(-1.0f, deadzone = 0.15f), 1e-4f)
+    }
+
+    @Test
+    fun radialStickShapingHonorsDeadzoneBoundariesAndCurves() {
+        val dz = 0.15f
+        // Inside circular deadzone (including diagonal vector whose magnitude is ~0.1414 <= 0.15)
+        assertEquals(0f to 0f, InputConfig.shapeStick(0f, 0f, dz, quadratic = false))
+        assertEquals(0f to 0f, InputConfig.shapeStick(0.14f, 0f, dz, quadratic = false))
+        assertEquals(0f to 0f, InputConfig.shapeStick(0.15f, 0f, dz, quadratic = false))
+        assertEquals(0f to 0f, InputConfig.shapeStick(0.10f, -0.10f, dz, quadratic = false))
+
+        // Just outside deadzone on cardinal axis engages immediately above 0.01f with linear rescaling
+        val (justOutX, justOutY) = InputConfig.shapeStick(0.16f, 0f, dz, quadratic = false)
+        assertTrue("Linear radial response just past deadzone should exceed 0.01f, was $justOutX", justOutX > 0.01f)
+        assertEquals(0f, justOutY, 1e-6f)
+
+        // Midpoint [0.15, 1.0] -> 0.575 yields 0.5 linear and 0.25 quadratic
+        val (linMidX, linMidY) = InputConfig.shapeStick(0.575f, 0f, dz, quadratic = false)
+        assertEquals(0.5f, linMidX, 1e-4f)
+        assertEquals(0f, linMidY, 1e-6f)
+
+        val (quadMidX, quadMidY) = InputConfig.shapeStick(0.575f, 0f, dz, quadratic = true)
+        assertEquals(0.25f, quadMidX, 1e-4f)
+        assertEquals(0f, quadMidY, 1e-6f)
+
+        // Full cardinal deflection reaches unit magnitude in both modes
+        val (fullLinX, fullLinY) = InputConfig.shapeStick(0f, -1f, dz, quadratic = false)
+        assertEquals(0f, fullLinX, 1e-6f)
+        assertEquals(-1f, fullLinY, 1e-4f)
+
+        val (fullQuadX, fullQuadY) = InputConfig.shapeStick(-1f, 0f, dz, quadratic = true)
+        assertEquals(-1f, fullQuadX, 1e-4f)
+        assertEquals(0f, fullQuadY, 1e-6f)
+    }
+
+    @Test
+    fun radialStickShapingPreservesDiagonalsAndClampsSquareGate() {
+        val dz = 0.15f
+        // Diagonal (0.12, 0.12) has magnitude ~0.1697 > 0.15 even though each axis is < 0.15:
+        // axial deadzone would zero it out, whereas radial deadzone preserves the 45-degree vector.
+        val (diagX, diagY) = InputConfig.shapeStick(0.12f, 0.12f, dz, quadratic = false)
+        assertTrue("Diagonal past circular deadzone must not snap to zero", diagX > 0f && diagY > 0f)
+        assertEquals("45-degree diagonal direction must be preserved", diagX, diagY, 1e-5f)
+        val expectedMag = (hypot(0.12f, 0.12f) - dz) / (1f - dz)
+        assertEquals(expectedMag, hypot(diagX, diagY), 1e-4f)
+
+        // Square-gate full diagonal (1f, 1f) must clamp to unit magnitude while preserving direction.
+        val (sqX, sqY) = InputConfig.shapeStick(1f, -1f, dz, quadratic = false)
+        assertEquals(1f, hypot(sqX, sqY), 1e-4f)
+        assertEquals(sqX, -sqY, 1e-5f)
+
+        val (sqQuadX, sqQuadY) = InputConfig.shapeStick(1f, 1f, dz, quadratic = true)
+        assertEquals(1f, hypot(sqQuadX, sqQuadY), 1e-4f)
+        assertEquals(sqQuadX, sqQuadY, 1e-5f)
+    }
+
+    @Test
+    fun rightStickResolverSelectsBipolarPairOverUnipolarTriggers() {
+        val bipolar = StickAxisRange(min = -1f, max = 1f, flat = 0.05f)
+        val unipolarTrigger = StickAxisRange(min = 0f, max = 1f, flat = 0f)
+
+        // Standard gamepad: Z/RZ are bipolar -> select Z/RZ.
+        val standard = resolveRightStickAxes { axis ->
+            when (axis) {
+                MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ -> bipolar
+                MotionEvent.AXIS_RX, MotionEvent.AXIS_RY -> unipolarTrigger
+                else -> null
+            }
+        }
+        assertNotNull(standard)
+        assertEquals(MotionEvent.AXIS_Z, standard!!.xAxis)
+        assertEquals(MotionEvent.AXIS_RZ, standard.yAxis)
+
+        // Controller with unipolar triggers on Z/RZ and bipolar right stick on RX/RY -> select RX/RY.
+        val altStick = resolveRightStickAxes { axis ->
+            when (axis) {
+                MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ -> unipolarTrigger
+                MotionEvent.AXIS_RX, MotionEvent.AXIS_RY -> bipolar
+                else -> null
+            }
+        }
+        assertNotNull(altStick)
+        assertEquals(MotionEvent.AXIS_RX, altStick!!.xAxis)
+        assertEquals(MotionEvent.AXIS_RY, altStick.yAxis)
+
+        // Device with only unipolar triggers and no bipolar right-stick pair -> return null (emit 0f).
+        val triggersOnly = resolveRightStickAxes { axis ->
+            when (axis) {
+                MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ -> unipolarTrigger
+                else -> null
+            }
+        }
+        assertNull("Unipolar triggers must not be selected as right-stick look axes", triggersOnly)
+
+        // Null device (synthetic/virtual MotionEvent) -> fall back directly to AXIS_Z/AXIS_RZ.
+        val synthetic = resolveRightStickAxes(null)
+        assertNotNull(synthetic)
+        assertEquals(MotionEvent.AXIS_Z, synthetic!!.xAxis)
+        assertEquals(MotionEvent.AXIS_RZ, synthetic.yAxis)
+        assertNull(synthetic.xRange)
+        assertNull(synthetic.yRange)
+    }
+
+    @Test
+    fun effectiveStickDeadzoneHonorsHardwareFlatZones() {
+        val lowFlat = StickAxisRange(min = -1f, max = 1f, flat = 0.04f)
+        val highFlatX = StickAxisRange(min = -1f, max = 1f, flat = 0.22f)
+        val highFlatY = StickAxisRange(min = -1f, max = 1f, flat = 0.28f)
+
+        assertEquals(0.15f, effectiveStickDeadzone(0.15f, lowFlat, lowFlat), 1e-6f)
+        assertEquals(0.22f, effectiveStickDeadzone(0.15f, highFlatX, lowFlat), 1e-6f)
+        assertEquals(0.28f, effectiveStickDeadzone(0.15f, highFlatX, highFlatY), 1e-6f)
+        assertEquals(0.15f, effectiveStickDeadzone(0.15f, null, null), 1e-6f)
+
+        // Hardware drift inside the flat zone is suppressed even when configured deadzone is lower.
+        val effectiveDz = effectiveStickDeadzone(0.08f, highFlatX, lowFlat)
+        assertEquals(0f to 0f, InputConfig.shapeStick(0.18f, 0.05f, effectiveDz, quadratic = false))
     }
 
     @Test

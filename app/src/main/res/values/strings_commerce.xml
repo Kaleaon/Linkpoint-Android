@@ -2,8 +2,8 @@
     <string name="upload_choose_file">Choose %1$s File…</string>
     <string name="upload_selected_file">Selected: %1$s</string>
     <string name="upload_section_details">3. Inventory Details &amp; Permissions</string>
-    <string name="upload_grid_ready">Grid Ready · NewFileAgentInventory active · Target: %1$s</string>
-    <string name="upload_grid_no_cap">Connected region does not advertise NewFileAgentInventory.</string>
+    <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
+    <string name="upload_grid_no_cap">Grid asset upload unavailable in this region</string>
     <string name="upload_grid_offline">Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally.</string>
     <string name="upload_folder_current">Current Folder</string>
     <string name="upload_folder_default">Default (%1$s)</string>
@@ -61,4 +61,11 @@
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
     <string name="commerce_mesh_upload_description">Description</string>
     <string name="commerce_mesh_upload_next_owner_permissions">Next-Owner Permissions</string>
+    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS HULL</string>
+    <string name="commerce_upload_animation_priority_range">Animation Priority (0–6)</string>
+    <string name="commerce_upload_server_fee_quote">SERVER FEE QUOTE</string>
+    <string name="commerce_upload_land_impact_breakdown">Land Impact: %1$s  ·  Download %2$s · Physics %3$s · Server %4$s</string>
+    <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
+    <string name="commerce_upload_refresh_balance">Refresh Balance</string>
+    <string name="commerce_upload_balance_pill">Balance: %1$s</string>
 </resources>
