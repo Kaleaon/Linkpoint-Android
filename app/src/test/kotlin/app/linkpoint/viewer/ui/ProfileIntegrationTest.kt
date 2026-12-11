@@ -161,8 +161,23 @@ class ProfileIntegrationTest {
         assertTrue("WorldActionSheet details must expose Creator Profile button", worldSheetSrc.contains("world_details_creator_profile"))
 
         val searchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        assertTrue("GridSearchScreen must open parcel details", searchSrc.contains("requestParcelInfo("))
+        assertTrue("GridSearchScreen must expose parcel detail dialog", searchSrc.contains("grid_search_place_dialog"))
+        assertTrue("GridSearchScreen must allow teleporting to parcels", searchSrc.contains("grid_search_place_teleport"))
+        assertTrue("GridSearchScreen must allow opening parcel owner profile", searchSrc.contains("grid_search_place_owner_profile"))
+        assertTrue("GridSearchScreen must open event details", searchSrc.contains("requestEventInfo("))
+        assertTrue("GridSearchScreen must expose event detail dialog", searchSrc.contains("grid_search_event_dialog"))
+        assertTrue("GridSearchScreen must allow teleporting to events", searchSrc.contains("grid_search_event_teleport"))
+        assertTrue("GridSearchScreen must allow opening event host profile", searchSrc.contains("grid_search_event_host_profile"))
+        assertTrue("GridSearchScreen must open group details", searchSrc.contains("requestGroupProfileAsync("))
+        assertTrue("GridSearchScreen must expose group detail dialog", searchSrc.contains("grid_search_group_dialog"))
+        assertTrue("GridSearchScreen must expose group founder profile action", searchSrc.contains("grid_search_group_founder_profile"))
+        assertTrue("GridSearchScreen must allow joining open groups", searchSrc.contains("grid_search_group_join"))
+        assertTrue("GridSearchScreen must confirm positive group membership fees", searchSrc.contains("grid_search_group_join_confirm"))
+        assertTrue("GridSearchScreen must disable joins for invite-only groups", searchSrc.contains("grid_search_group_invite_only"))
         assertTrue("GridSearchScreen must open classified details", searchSrc.contains("requestClassifiedDetail("))
         assertTrue("GridSearchScreen must allow teleporting to classifieds", searchSrc.contains("grid_search_classified_teleport"))
         assertTrue("GridSearchScreen must allow opening classified creator profile", searchSrc.contains("grid_search_classified_creator_profile"))
+        assertTrue("GridSearchScreen result buttons must meet 48dp minimum height", !searchSrc.contains("minHeight = 40.dp"))
     }
 }
