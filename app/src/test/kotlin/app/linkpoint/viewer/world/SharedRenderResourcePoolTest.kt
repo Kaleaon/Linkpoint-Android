@@ -410,13 +410,15 @@ class SharedRenderResourcePoolTest {
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
         val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val preloadCoordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
 
         // Filament backend async stream & pre-draw upload wiring
         assertTrue("GpuTextures must pump async streams on beginFrame", gpuTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = true)"))
         assertTrue("GpuTextures must route enqueuePriority to shared async streamer", gpuTex.contains("requestTextureAsync("))
         assertTrue("GpuTextures must expose spare-budget prefetch warmer", gpuTex.contains("fun warmReadyPrefetches("))
         assertTrue("WorldRenderer must wire shared pool texture-ready callback", filament.contains("onTexturePooled"))
-        assertTrue("WorldRenderer must prefetch mips via shared streamer", filament.contains("prefetchTextureMipAsync("))
+        assertTrue("WorldRenderer must delegate predictive preload to SharedPredictivePreloadCoordinator", filament.contains("SharedPredictivePreloadCoordinator("))
+        assertTrue("SharedPredictivePreloadCoordinator must prefetch mips via shared streamer", preloadCoordinator.contains("prefetchTextureMipAsync("))
 
         // GLES backend async stream & pre-draw upload ordering before glDrawElements
         assertTrue("GlesTextureCache must pump async streams on beginFrame", glesTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = false)"))
@@ -430,6 +432,7 @@ class SharedRenderResourcePoolTest {
         assertTrue("GLES must drain ready visible textures before retainedDrawCache.getOrRebuild", drainPreIdx in 1 until rebuildIdx)
         assertTrue("GLES must rebuild draw list with uploaded textures before renderWorldViewport", rebuildIdx in 1 until drawCallIdx)
         assertTrue("GLES must trigger predictive mip prefetching in syncSceneObjects", gles.contains("runPredictiveTexturePreload("))
+        assertTrue("GLES must delegate predictive preload to SharedPredictivePreloadCoordinator", gles.contains("SharedPredictivePreloadCoordinator("))
         assertTrue("GLES must clear texture callback on destroy", gles.contains("sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener"))
 
         val particlePreIdx = glesEnv.indexOf("// Pre-upload particle textures")

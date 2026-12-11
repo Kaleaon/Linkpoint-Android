@@ -644,6 +644,11 @@ class PredictiveTexturePreloader(
             AvatarTextureSlots.EYES_BAKED,
             AvatarTextureSlots.HAIR_BAKED,
             AvatarTextureSlots.SKIRT_BAKED,
+            AvatarTextureSlots.LEFTARM_BAKED,
+            AvatarTextureSlots.LEFTLEG_BAKED,
+            AvatarTextureSlots.AUX1_BAKED,
+            AvatarTextureSlots.AUX2_BAKED,
+            AvatarTextureSlots.AUX3_BAKED,
         )
 
         /**

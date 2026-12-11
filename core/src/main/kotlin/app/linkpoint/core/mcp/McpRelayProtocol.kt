@@ -3,10 +3,10 @@ package app.linkpoint.core.mcp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.URI
 import java.security.MessageDigest
@@ -141,9 +141,10 @@ object McpRelayProtocol {
      * 1. Keepalive: `{"type":"ping"}` -> `{"type":"pong"}`
      * 2. Authenticated relay envelope:
      *    `{"bearerToken":"...","clientName":"...","correlationId":"...","payload":{...jsonrpc...}}`
-     *    Wait — `bearerToken` is verified in constant time against [server].
-     * 3. Direct JSON-RPC 2.0 frame (`{"jsonrpc":"2.0",...}`) ONLY when [allowUnenvelopedOnAuthenticatedSocket]
-     *    is true AND (if `bearerToken` field is optionally included) it matches [server].
+     *    `bearerToken` is verified in constant time against [server], and any relay-supplied
+     *    `clientName` is sanitized and marked untrusted before reaching approval prompts or audit logs.
+     * 3. Direct JSON-RPC 2.0 frame (`{"jsonrpc":"2.0",...}`) is rejected whenever
+     *    [allowUnenvelopedOnAuthenticatedSocket] is false (the required setting for relay sockets).
      */
     fun handleIncomingRelayFrame(
         rawText: String,
@@ -160,7 +161,7 @@ object McpRelayProtocol {
             )
         }
 
-        val frameType = root["type"]?.jsonPrimitive?.contentOrNull
+        val frameType = (root["type"] as? JsonPrimitive)?.contentOrNull
         if (frameType == "ping") {
             return McpRelayFrameOutcome.ReplyText("""{"type":"pong"}""")
         }
@@ -169,7 +170,8 @@ object McpRelayProtocol {
         }
 
         val payloadObj = root["payload"] as? JsonObject
-        val tokenInFrame = root["bearerToken"]?.jsonPrimitive?.contentOrNull
+        val tokenInFrame = (root["bearerToken"] as? JsonPrimitive)?.contentOrNull
+        val rawClaimedClientName = (root["clientName"] as? JsonPrimitive)?.contentOrNull
         if (payloadObj != null) {
             if (!server.verifyRawToken(tokenInFrame)) {
                 return McpRelayFrameOutcome.Rejected(
@@ -182,8 +184,7 @@ object McpRelayProtocol {
                     ),
                 )
             }
-            val clientName = root["clientName"]?.jsonPrimitive?.contentOrNull
-                ?.trim()?.take(48)?.takeIf { it.isNotEmpty() } ?: defaultClientName
+            val clientName = formatRelayClientName(rawClaimedClientName, defaultClientName)
             val responseJson = server.processJsonRpc(payloadObj.toString(), clientName)
                 ?: return McpRelayFrameOutcome.NoReply
             val corr = root["correlationId"]
@@ -201,23 +202,26 @@ object McpRelayProtocol {
             }
         }
 
-        // Direct JSON-RPC frame (requires authenticated WebSocket upgrade or matching bearerToken)
+        // Unenveloped JSON-RPC frames are strictly rejected unless explicitly opted in.
         if (!allowUnenvelopedOnAuthenticatedSocket) {
-            if (!server.verifyRawToken(tokenInFrame)) {
-                return McpRelayFrameOutcome.Rejected(
-                    reason = "Unauthenticated relay frame rejected",
-                    errorResponseText = """{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Unauthorized: relay envelope with bearerToken required"}}""",
-                )
-            }
-        } else if (tokenInFrame != null && !server.verifyRawToken(tokenInFrame)) {
+            return McpRelayFrameOutcome.Rejected(
+                reason = "Unenveloped relay frame rejected",
+                errorResponseText = buildEnvelopeError(
+                    correlationId = root["correlationId"],
+                    rpcId = root["id"],
+                    code = -32001,
+                    message = "Unauthorized: relay envelope with bearerToken required",
+                ),
+            )
+        }
+        if (tokenInFrame != null && !server.verifyRawToken(tokenInFrame)) {
             return McpRelayFrameOutcome.Rejected(
                 reason = "Invalid bearerToken on frame",
                 errorResponseText = """{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Unauthorized: invalid bearerToken"}}""",
             )
         }
 
-        val clientName = root["clientName"]?.jsonPrimitive?.contentOrNull
-            ?.trim()?.take(48)?.takeIf { it.isNotEmpty() } ?: defaultClientName
+        val clientName = formatRelayClientName(rawClaimedClientName, defaultClientName)
         val rpcBody = buildJsonObject {
             for ((k, v) in root) {
                 if (k != "bearerToken" && k != "clientName") put(k, v)
@@ -227,6 +231,42 @@ object McpRelayProtocol {
             ?: return McpRelayFrameOutcome.NoReply
         return McpRelayFrameOutcome.ReplyText(responseJson)
     }
+
+    /**
+     * Sanitize a relay-supplied `clientName` and tag it explicitly as untrusted so a compromised
+     * relay or remote caller cannot spoof trusted local client names in approval prompts.
+     */
+    fun formatRelayClientName(
+        claimedName: String?,
+        defaultClientName: String = "Internet Relay Client",
+    ): String {
+        val sanitizedClaim = claimedName
+            ?.replace(Regex("[\\p{Cntrl}]+"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.take(32)
+            ?.takeIf { it.isNotEmpty() }
+        if (sanitizedClaim != null) {
+            return "$UNTRUSTED_RELAY_PREFIX$sanitizedClaim)"
+        }
+        val safeDefault = defaultClientName
+            .replace(Regex("[\\p{Cntrl}]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(32)
+            .ifEmpty { "Internet Relay Client" }
+        return if (isUntrustedRelayClientName(safeDefault)) {
+            safeDefault
+        } else {
+            "$safeDefault (untrusted)"
+        }
+    }
+
+    /** Returns true if [clientName] represents an unverified/untrusted relay-supplied identity. */
+    fun isUntrustedRelayClientName(clientName: String): Boolean =
+        clientName.startsWith(UNTRUSTED_RELAY_PREFIX) || clientName.contains("(untrusted)", ignoreCase = true)
+
+    private const val UNTRUSTED_RELAY_PREFIX = "Relay (untrusted: "
 
     private fun buildEnvelopeError(
         correlationId: JsonElement?,

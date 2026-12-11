@@ -1,11 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
+import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpToolPermission
 import kotlinx.coroutines.flow.first
@@ -21,13 +23,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.BufferedInputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509TrustManager
 
 class McpServerAndPolicyTest {
 
@@ -463,6 +476,236 @@ class McpServerAndPolicyTest {
             assertEquals("image", content[1].jsonObject["type"]?.jsonPrimitive?.content)
             assertEquals("AQIDBA==", content[1].jsonObject["data"]?.jsonPrimitive?.content)
             assertEquals("image/jpeg", content[1].jsonObject["mimeType"]?.jsonPrimitive?.content)
+        }
+    }
+
+    private fun postMcpRawToHost(
+        host: String,
+        port: Int,
+        body: String,
+        token: String,
+        hostHeader: String = "$host:$port",
+    ): RawHttpResponse {
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        Socket(host, port).use { sock ->
+            sock.soTimeout = 3000
+            val req = buildString {
+                append("POST /mcp HTTP/1.1\r\n")
+                append("Host: ").append(hostHeader).append("\r\n")
+                append("Content-Type: application/json\r\n")
+                append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+                append("Authorization: Bearer ").append(token).append("\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().write(bodyBytes)
+            sock.getOutputStream().flush()
+
+            val raw = BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.UTF_8)
+            val splitIdx = raw.indexOf("\r\n\r\n")
+            val head = if (splitIdx >= 0) raw.substring(0, splitIdx) else raw
+            val responseBody = if (splitIdx >= 0) raw.substring(splitIdx + 4) else ""
+            val statusLine = head.lineSequence().firstOrNull().orEmpty()
+            val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+            return RawHttpResponse(code, responseBody)
+        }
+    }
+
+    private fun postMcpTlsPinned(
+        host: String,
+        port: Int,
+        body: String,
+        token: String,
+        expectedSha256Fingerprint: String,
+        hostHeader: String = "$host:$port",
+    ): Pair<RawHttpResponse, X509Certificate> {
+        var capturedCert: X509Certificate? = null
+        val pinningTm = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {
+                val leaf = chain?.firstOrNull() ?: throw SecurityException("Missing server certificate")
+                val digest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
+                val actualFp = digest.joinToString(":") { b -> "%02X".format(Locale.US, b.toInt() and 0xFF) }
+                if (actualFp != expectedSha256Fingerprint) {
+                    throw SecurityException("Fingerprint mismatch: expected $expectedSha256Fingerprint, got $actualFp")
+                }
+                capturedCert = leaf
+            }
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val sslCtx = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(pinningTm), SecureRandom())
+        }
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        (sslCtx.socketFactory.createSocket(host, port) as SSLSocket).use { sock ->
+            sock.soTimeout = 5000
+            sock.startHandshake()
+            val req = buildString {
+                append("POST /mcp HTTP/1.1\r\n")
+                append("Host: ").append(hostHeader).append("\r\n")
+                append("Content-Type: application/json\r\n")
+                append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+                append("Authorization: Bearer ").append(token).append("\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().write(bodyBytes)
+            sock.getOutputStream().flush()
+
+            val raw = BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.UTF_8)
+            val splitIdx = raw.indexOf("\r\n\r\n")
+            val head = if (splitIdx >= 0) raw.substring(0, splitIdx) else raw
+            val responseBody = if (splitIdx >= 0) raw.substring(splitIdx + 4) else ""
+            val statusLine = head.lineSequence().firstOrNull().orEmpty()
+            val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+            return RawHttpResponse(code, responseBody) to checkNotNull(capturedCert)
+        }
+    }
+
+    private fun findLivePrivateLanIpv4(): String? {
+        val ifaces = NetworkInterface.getNetworkInterfaces() ?: return null
+        return Collections.list(ifaces)
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+            .flatMap { Collections.list(it.inetAddresses) }
+            .filterIsInstance<Inet4Address>()
+            .mapNotNull { it.hostAddress }
+            .firstOrNull { McpRelayProtocol.isPrivateLanIpv4(it) }
+    }
+
+    private fun assertRejectsStart(
+        bindAddress: String,
+        advertisedHost: String,
+        scope: McpAccessScope,
+    ) {
+        val server = McpLocalServer(
+            policy = McpPolicyController(),
+            bridge = FakeBridge(),
+            bearerToken = McpLocalServer.generateBearerToken(),
+            advertisedHost = advertisedHost,
+            bindAddress = bindAddress,
+            port = 0,
+            accessScope = scope,
+        )
+        try {
+            server.start().close()
+            fail("Expected McpLocalServer.start() to reject bindAddress=$bindAddress advertisedHost=$advertisedHost scope=$scope")
+        } catch (_: IllegalArgumentException) {
+            // Expected
+        }
+    }
+
+    @Test
+    fun `rejects wildcard 0_0_0_0 bind in REMOTE_PUBLIC and enforces scope-specific bind addresses`() {
+        // Wildcard addresses are prohibited in every scope
+        for (scope in McpAccessScope.entries) {
+            assertRejectsStart("0.0.0.0", "127.0.0.1", scope)
+            assertRejectsStart("::", "127.0.0.1", scope)
+        }
+
+        // REMOTE_PUBLIC, LOOPBACK, INTERNET_RELAY must bind strictly to loopback
+        assertRejectsStart("192.168.1.50", "192.168.1.50", McpAccessScope.REMOTE_PUBLIC)
+        assertRejectsStart("192.168.1.50", "192.168.1.50", McpAccessScope.LOOPBACK)
+        assertRejectsStart("192.168.1.50", "192.168.1.50", McpAccessScope.INTERNET_RELAY)
+
+        // LAN must bind strictly to a private RFC-1918 IPv4 matching advertisedHost
+        assertRejectsStart("127.0.0.1", "127.0.0.1", McpAccessScope.LAN)
+        assertRejectsStart("8.8.8.8", "8.8.8.8", McpAccessScope.LAN)
+        assertRejectsStart("192.168.1.50", "127.0.0.1", McpAccessScope.LAN)
+        assertRejectsStart("192.168.1.50", "192.168.1.51", McpAccessScope.LAN)
+
+        // Host header check must not fall back to allowing arbitrary LAN IPs via 0.0.0.0
+        assertFalse(
+            McpLocalServer.isAllowedHostHeader(
+                hostHeader = "192.168.1.99:8765",
+                advertisedHost = "192.168.1.50",
+                bindAddress = "0.0.0.0",
+                scope = McpAccessScope.LAN,
+            ),
+        )
+        assertTrue(
+            McpLocalServer.isAllowedHostHeader(
+                hostHeader = "192.168.1.50:8765",
+                advertisedHost = "192.168.1.50",
+                bindAddress = "192.168.1.50",
+                scope = McpAccessScope.LAN,
+            ),
+        )
+    }
+
+    @Test
+    fun `rejects plaintext HTTP connections when TLS is required and serves pinned TLS requests`() {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val token = McpLocalServer.generateBearerToken()
+        val initBody = """{"jsonrpc":"2.0","id":50,"method":"initialize","params":{"clientInfo":{"name":"TlsClient"}}}"""
+
+        // 1. Always verify TLS plaintext rejection + pinned TLS handshake on loopback with requireTls=true
+        McpLocalServer(
+            policy = policy,
+            bridge = bridge,
+            bearerToken = token,
+            port = 0,
+            requireTls = true,
+        ).start().use { server ->
+            val ep = server.endpoint
+            assertTrue("TLS must be enabled", ep.tlsEnabled)
+            assertTrue("Endpoint URL must use https://", ep.mcpUrl.startsWith("https://127.0.0.1:"))
+            val fp = ep.tlsCertSha256Fingerprint
+            assertNotNull("TLS SHA-256 fingerprint must be exposed", fp)
+            assertEquals(95, fp!!.length) // 32 hex pairs + 31 colons
+
+            // Plaintext HTTP over raw TCP socket must be rejected (no HTTP 200)
+            val plaintextStatus = runCatching {
+                postMcpRawToHost("127.0.0.1", ep.port, initBody, token).statusCode
+            }.getOrDefault(0)
+            assertEquals("Plaintext HTTP must be rejected on TLS socket", 0, plaintextStatus)
+
+            // Pinned TLS request succeeds
+            val (tlsResp, peerCert) = postMcpTlsPinned("127.0.0.1", ep.port, initBody, token, fp)
+            assertEquals(200, tlsResp.statusCode)
+            assertTrue(tlsResp.body.contains(McpCatalog.PROTOCOL_VERSION))
+            val sanIps = peerCert.subjectAlternativeNames
+                ?.filter { it[0] == 7 }
+                ?.map { it[1].toString() }
+                .orEmpty()
+            assertTrue("Certificate SAN must include 127.0.0.1, got $sanIps", "127.0.0.1" in sanIps)
+        }
+
+        // 2. When a live private RFC-1918 IPv4 interface exists, verify LAN mode binds strictly to it with mandatory TLS
+        val lanIp = findLivePrivateLanIpv4()
+        if (lanIp != null) {
+            McpLocalServer(
+                policy = policy,
+                bridge = bridge,
+                bearerToken = token,
+                advertisedHost = lanIp,
+                bindAddress = lanIp,
+                port = 0,
+                accessScope = McpAccessScope.LAN,
+            ).start().use { server ->
+                val ep = server.endpoint
+                assertEquals(lanIp, ep.bindAddress)
+                assertEquals(lanIp, ep.advertisedHost)
+                assertTrue("Non-loopback LAN listener must enforce TLS automatically", ep.tlsEnabled)
+                assertEquals("https://$lanIp:${ep.port}/mcp", ep.mcpUrl)
+                val fp = checkNotNull(ep.tlsCertSha256Fingerprint)
+
+                // Plaintext HTTP connection to the LAN IPv4 address must be rejected
+                val plaintextStatus = runCatching {
+                    postMcpRawToHost(lanIp, ep.port, initBody, token).statusCode
+                }.getOrDefault(0)
+                assertEquals("Non-loopback plaintext HTTP must be rejected", 0, plaintextStatus)
+
+                // Pinned TLS connection to the LAN IPv4 address succeeds
+                val (tlsResp, peerCert) = postMcpTlsPinned(lanIp, ep.port, initBody, token, fp)
+                assertEquals(200, tlsResp.statusCode)
+                assertTrue(tlsResp.body.contains(McpCatalog.PROTOCOL_VERSION))
+                val sanIps = peerCert.subjectAlternativeNames
+                    ?.filter { it[0] == 7 }
+                    ?.map { it[1].toString() }
+                    .orEmpty()
+                assertTrue("LAN certificate SAN must include $lanIp, got $sanIps", lanIp in sanIps)
+            }
         }
     }
 }

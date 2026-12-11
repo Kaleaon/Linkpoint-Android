@@ -288,6 +288,63 @@ class PredictiveTexturePreloaderTest {
     }
 
     @Test
+    fun avatarPreloaderWarmsAllElevenBakedBomSlotsIncludingExtendedIndices() {
+        val preloader = PredictiveTexturePreloader()
+        val store = SceneStore()
+        val pose = CameraPose(
+            eye = Vec3(0f, 0f, 20f),
+            center = Vec3(1f, 0f, 20f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val bakedBySlot = mapOf(
+            AvatarTextureSlots.HEAD_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.UPPER_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LOWER_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.EYES_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
+            AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
+        )
+        val roundTrippedTe = TextureEntry.parse(
+            TextureEntry(
+                default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                faces = bakedBySlot.mapValues { (_, id) ->
+                    FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+                },
+            ).serialize(),
+        )!!
+
+        store.putForTest(
+            SimObject(
+                localId = 42L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.AVATAR,
+                position = Vec3(18f, -13f, 20f),
+                textures = roundTrippedTe,
+            ),
+        )
+
+        val (_, plan) = preloader.planPreloads(
+            pose = pose,
+            aspect = 1.0f,
+            viewportFovDegrees = 60f,
+            drawDistanceMeters = 100f,
+            scene = store,
+            selfId = null,
+        )
+        val plannedIds = plan.map { it.textureId }.toSet()
+        for ((slot, texId) in bakedBySlot) {
+            assertTrue("Expected baked slot $slot to be preloaded", texId in plannedIds)
+        }
+    }
+
+    @Test
     fun cameraPanLookAheadPrioritizesObjectsInTurnDirectionAndRespectsToggleAndBatterySaver() {
         val preloader = PredictiveTexturePreloader(minIntervalMs = 100L)
         val store = SceneStore()

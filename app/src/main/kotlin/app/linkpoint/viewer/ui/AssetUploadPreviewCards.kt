@@ -412,8 +412,8 @@ private fun PipelineStageBadge(stage: MeshConversionStage) {
     }
     Surface(
         shape = MaterialTheme.shapes.extraSmall,
-        color = tint.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.55f)),
+        color = lp.hudScrim,
+        border = BorderStroke(1.dp, tint),
     ) {
         Text(
             text = label,
