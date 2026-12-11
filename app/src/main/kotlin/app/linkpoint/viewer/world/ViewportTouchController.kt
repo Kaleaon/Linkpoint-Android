@@ -1,0 +1,209 @@
+package app.linkpoint.viewer.world
+
+import android.view.MotionEvent
+import android.view.View
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
+
+/**
+ * Shared 3D viewport touch controller used by both Filament (`WorldRenderer`) and
+ * OpenGL ES (`GlesWorldRenderer`) renderers.
+ *
+ * - Delegates pointer-ID-scoped tap/drag/pinch discrimination to [ViewportTapDetector] so
+ *   two-thumb play works in either touch order without Compose joystick touches triggering
+ *   pinch-zoom or dropping viewport drags.
+ * - Routes viewport pinch-zoom through [CameraRig.zoom] so `MIN_DISTANCE..MAX_DISTANCE` (64f),
+ *   RLVa camera limits, and Mouselook transitions stay consistent across renderers.
+ * - Preserves `HUD_SCALE_MIN..HUD_SCALE_MAX` pinch scaling and HUD panning while
+ *   `hudEditLayoutMode` is active.
+ * - Preserves `WorldSurfaceView` accessibility tap handling (`TouchExploration`,
+ *   `recordTapPosition`, and `performClick`).
+ */
+class ViewportTouchController(
+    private val cameraRig: CameraRig,
+    touchSlopPx: Float = ViewportTapDetector.DEFAULT_TOUCH_SLOP_PX,
+    tapMaxDurationMs: Long = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
+    private val isHudEditActive: () -> Boolean = { false },
+    private val onHudPinch: (pinchRatio: Float) -> Unit = {},
+    private val onHudPan: (panDx: Float, panDy: Float, viewHeight: Int) -> Unit = { _, _, _ -> },
+    private val isHapticsEnabled: () -> Boolean = { true },
+    private val onFallbackTap: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
+) : View.OnTouchListener {
+
+    private val tapDetector = ViewportTapDetector(
+        touchSlopPx = touchSlopPx,
+        tapMaxDurationMs = tapMaxDurationMs,
+    )
+
+    private var lastDownTimeMs = 0L
+    private var mouselookExitAccumMeters = 0f
+
+    override fun onTouch(v: View, e: MotionEvent): Boolean {
+        val worldSv = v as? WorldSurfaceView
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val idx = e.actionIndex
+                val pid = e.getPointerId(idx)
+                val ownedCount = handlePointerDown(pid, e.getX(idx), e.getY(idx), e.eventTime)
+                if (ownedCount == 1) {
+                    worldSv?.onViewportTouchDown?.invoke()
+                }
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                syncOwnedPointerCoords(e)
+                val idx = e.actionIndex
+                val pid = e.getPointerId(idx)
+                val ownedCount = handlePointerDown(pid, e.getX(idx), e.getY(idx), e.eventTime)
+                if (ownedCount == 1) {
+                    worldSv?.onViewportTouchDown?.invoke()
+                } else if (ownedCount == 2) {
+                    LinkpointHaptics.perform(v, HapticEffect.GESTURE_START, isHapticsEnabled())
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                handlePointersMove(viewHeight = v.height.coerceAtLeast(1)) { pid ->
+                    val idx = e.findPointerIndex(pid)
+                    if (idx >= 0) e.getX(idx) to e.getY(idx) else null
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                syncOwnedPointerCoords(e)
+                val idx = e.actionIndex
+                val pid = e.getPointerId(idx)
+                val x = e.getX(idx)
+                val y = e.getY(idx)
+                val touchExploration = worldSv?.isTouchExplorationEnabled() == true
+                val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
+                if (handlePointerUp(pid, x, y, upTimeMs)) {
+                    dispatchTap(v, worldSv, x, y)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                handleCancel()
+            }
+            MotionEvent.ACTION_UP -> {
+                val idx = e.actionIndex
+                val pid = e.getPointerId(idx)
+                val x = e.getX(idx)
+                val y = e.getY(idx)
+                val touchExploration = worldSv?.isTouchExplorationEnabled() == true
+                val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
+                if (handlePointerUp(pid, x, y, upTimeMs)) {
+                    dispatchTap(v, worldSv, x, y)
+                }
+            }
+        }
+        return true
+    }
+
+    /** Pure JVM-testable entry point for pointer-down events. Returns viewport-owned pointer count. */
+    internal fun handlePointerDown(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Int {
+        val ownedCount = tapDetector.onPointerDown(pointerId, x, y, eventTimeMs)
+        if (ownedCount == 1) {
+            lastDownTimeMs = eventTimeMs
+            mouselookExitAccumMeters = 0f
+        }
+        return ownedCount
+    }
+
+    /** Pure JVM-testable entry point for pointer-move events. */
+    internal fun handlePointersMove(
+        viewHeight: Int = 1000,
+        lookup: (pointerId: Int) -> Pair<Float, Float>?,
+    ): ViewportTapDetector.MoveResult {
+        val hudEditActive = isHudEditActive()
+        val move = tapDetector.onPointersMove(lookup)
+        if (move.isPinching) {
+            if (hudEditActive) {
+                onHudPinch(move.pinchRatio)
+            } else {
+                applyPinchZoom(move.pinchRatio)
+            }
+        } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
+            mouselookExitAccumMeters = 0f
+            if (hudEditActive) {
+                onHudPan(move.panDx, move.panDy, viewHeight.coerceAtLeast(1))
+            } else {
+                cameraRig.handleTouchDrag(move.panDx, move.panDy)
+            }
+        }
+        return move
+    }
+
+    /** Pure JVM-testable entry point for pointer-up events. Returns true iff a short tap occurred. */
+    internal fun handlePointerUp(pointerId: Int, x: Float, y: Float, eventTimeMs: Long): Boolean {
+        val tapped = tapDetector.onPointerUp(pointerId, x, y, eventTimeMs)
+        if (tapDetector.ownedPointerCount < 2) {
+            mouselookExitAccumMeters = 0f
+        }
+        return tapped
+    }
+
+    /** Pure JVM-testable entry point for gesture cancellation. */
+    internal fun handleCancel() {
+        tapDetector.onCancel()
+        mouselookExitAccumMeters = 0f
+    }
+
+    /** Refresh an already-owned pointer's coordinates prior to secondary down/up handoff. */
+    internal fun updateOwnedPointer(pointerId: Int, x: Float, y: Float) {
+        tapDetector.updateOwnedPointer(pointerId, x, y)
+    }
+
+    private fun applyPinchZoom(pinchRatio: Float) {
+        val safeRatio = pinchRatio.coerceAtLeast(MIN_PINCH_RATIO)
+        val deltaMeters = pinchRatioToDeltaMeters(cameraRig.distance, safeRatio)
+        if (cameraRig.mode == CameraMode.MOUSELOOK) {
+            if (deltaMeters > 0f) {
+                mouselookExitAccumMeters += deltaMeters
+                if (mouselookExitAccumMeters > MOUSELOOK_EXIT_THRESHOLD_METERS) {
+                    val exitDelta = mouselookExitAccumMeters
+                    mouselookExitAccumMeters = 0f
+                    cameraRig.zoom(exitDelta)
+                }
+            } else {
+                mouselookExitAccumMeters = 0f
+            }
+        } else {
+            mouselookExitAccumMeters = 0f
+            cameraRig.zoom(deltaMeters)
+        }
+    }
+
+    private fun syncOwnedPointerCoords(e: MotionEvent) {
+        for (pid in tapDetector.ownedPointerIds()) {
+            val idx = e.findPointerIndex(pid)
+            if (idx >= 0) {
+                tapDetector.updateOwnedPointer(pid, e.getX(idx), e.getY(idx))
+            }
+        }
+    }
+
+    private fun dispatchTap(v: View, worldSv: WorldSurfaceView?, x: Float, y: Float) {
+        if (worldSv != null) {
+            worldSv.recordTapPosition(x, y)
+            v.performClick()
+        } else {
+            v.performClick()
+            onFallbackTap(v, x, y)
+        }
+    }
+
+    companion object {
+        private const val MIN_PINCH_RATIO = 0.05f
+        private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
+
+        /**
+         * Convert a multiplicative [pinchRatio] (`curSpread / lastSpread`) into an additive
+         * delta in meters for [CameraRig.zoom]. Spreading fingers (`pinchRatio > 1f`) yields a
+         * negative delta (zoom in); pinching together (`pinchRatio < 1f`) yields a positive delta.
+         */
+        fun pinchRatioToDeltaMeters(currentDistance: Float, pinchRatio: Float): Float {
+            val safeRatio = pinchRatio.coerceAtLeast(MIN_PINCH_RATIO)
+            val baseDistance = currentDistance.coerceAtLeast(CameraRig.MIN_DISTANCE)
+            return baseDistance * (1f / safeRatio - 1f)
+        }
+    }
+}
