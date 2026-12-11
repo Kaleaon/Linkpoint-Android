@@ -673,6 +673,7 @@ class GlesWorldRenderer(
             ownAvatarId = selfId,
             cameraPos = pose.eye,
             readyAttachmentIds = drawn.keys,
+            pbrResolver = ::resolvePbrNoFetch,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -859,7 +860,7 @@ class GlesWorldRenderer(
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys)
+        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch)
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
@@ -901,6 +902,13 @@ class GlesWorldRenderer(
             waterPrims = waterPrimMeshes.size,
             engineLabel = glContext.engineLabel,
         )
+    }
+
+    private fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? {
+        val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (matId == null && matOverride == null) return null
+        return ResolvedPbr.resolve(matId?.let { materialFetcher?.peek(it) }, matOverride)
     }
 
     private fun buildDrawnObject(
@@ -1296,16 +1304,21 @@ class GlesWorldRenderer(
     ) {
         val faceJoints = d.faceActiveJoints
         if (faceJoints != null) {
-            val pal = MeshSkinner.palette(skin, pose)
+            val flatPal = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
+            d.boneScratch = flatPal
             val scratch = d.faceBoneScratch?.takeIf { it.size == d.faces.size }
                 ?: arrayOfNulls<FloatArray?>(d.faces.size).also { d.faceBoneScratch = it }
+            var cpuPal: Array<FloatArray>? = null
             for (i in d.faces.indices) {
                 val active = faceJoints.getOrNull(i)
                 if (active != null && d.faces[i].isRigged) {
-                    scratch[i] = MeshSkinner.flattenCompactedPalette(pal, active, scratch[i])
+                    scratch[i] = MeshSkinner.flattenCompactedPalette(flatPal, active, scratch[i])
                 } else {
                     val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
                     if (rawFace != null) {
+                        val pal = cpuPal ?: Array(skin.jointNames.size) { j ->
+                            flatPal.copyOfRange(j * 16, j * 16 + 16)
+                        }.also { cpuPal = it }
                         GlesGeometryBuilder.updateStaticVertices(
                             d.faces[i],
                             MeshSkinner.skinFace(rawFace, skin, pose, pal),
