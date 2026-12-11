@@ -412,9 +412,7 @@ class GlesWorldRenderer(
             { session.selfId },
             sharedPool,
             textureFetcher,
-            peekMaterial = { id ->
-                materialFetcher?.peek(id)
-            },
+            peekMaterial = { id -> materialFetcher?.peek(id) },
             prepareTopDownSlab = false,
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
