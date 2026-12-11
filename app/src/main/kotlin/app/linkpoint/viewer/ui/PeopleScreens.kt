@@ -11,11 +11,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -66,7 +64,10 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -248,7 +249,7 @@ fun AutoPilotStatusBanner(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -348,18 +349,74 @@ fun FriendsScreen(host: ViewerHost) {
                         null -> "Status unknown"
                     } + if (blocked) " · Blocked" else ""
                     Column(Modifier.fillMaxWidth()) {
+                        val friendOverflowActions = listOf(
+                            OverflowMenuAction(
+                                label = "Offer Teleport",
+                                icon = Icons.Filled.Place,
+                                enabled = f.id != host.session.selfId,
+                                onClick = { host.session.offerTeleport(f.id) },
+                                testTag = "friend_offer_tp_${f.id}",
+                            ),
+                            OverflowMenuAction(
+                                label = "Request Teleport",
+                                icon = Icons.AutoMirrored.Filled.Send,
+                                enabled = f.id != host.session.selfId,
+                                onClick = { host.session.requestTeleport(f.id) },
+                                testTag = "friend_request_tp_${f.id}",
+                            ),
+                            OverflowMenuAction(
+                                label = "Pay L$",
+                                icon = Icons.Filled.AttachMoney,
+                                enabled = f.id != host.session.selfId,
+                                onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
+                            ),
+                            OverflowMenuAction(
+                                label = "Profile",
+                                icon = Icons.Filled.Info,
+                                enabled = f.name != null,
+                                onClick = { profileOf = f.id to (f.name ?: "") },
+                            ),
+                            OverflowMenuAction(
+                                label = if (saved) "Saved to contacts" else "Save to contacts",
+                                icon = Icons.Filled.PersonAdd,
+                                enabled = !saved && f.name != null,
+                                onClick = {
+                                    val now = System.currentTimeMillis()
+                                    val friendName = f.name ?: return@OverflowMenuAction
+                                    host.saveContact(Contact(f.id.toString(), friendName, savedAt = now, updatedAt = now))
+                                },
+                            ),
+                            OverflowMenuAction(
+                                label = "Remove Friend",
+                                icon = Icons.Filled.PersonRemove,
+                                destructive = true,
+                                onClick = { confirmRemoveFriend = f },
+                                testTag = "friend_remove_${f.id}",
+                            ),
+                            OverflowMenuAction(
+                                label = if (blocked) "Unblock" else "Block",
+                                icon = Icons.Filled.Block,
+                                destructive = !blocked,
+                                onClick = {
+                                    val label = f.name.orEmpty()
+                                    if (blocked) host.session.unmuteEntity(f.id, label)
+                                    else host.session.muteEntity(f.id, label, isObject = false)
+                                },
+                                testTag = "friend_block_${f.id}",
+                            ),
+                        )
                         SafeListItem(
                             headlineContent = {
                                 Text(
                                     text = f.name ?: "—",
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             supportingContent = {
                                 Text(
                                     text = statusLabel,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
@@ -374,59 +431,20 @@ fun FriendsScreen(host: ViewerHost) {
                                         ),
                                 )
                             },
-                            bottomContent = {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(start = 32.dp, end = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    IconButton(
-                                        enabled = f.id != host.session.selfId,
-                                        onClick = { host.session.offerTeleport(f.id) },
-                                        modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
-                                    ) { Icon(Icons.Filled.Place, "Offer Teleport") }
-                                    IconButton(
-                                        enabled = f.id != host.session.selfId,
-                                        onClick = { host.session.requestTeleport(f.id) },
-                                        modifier = Modifier.testTag("friend_request_tp_${f.id}"),
-                                    ) { Icon(Icons.AutoMirrored.Filled.Send, "Request Teleport") }
-                                    IconButton(
-                                        enabled = f.id != host.session.selfId,
-                                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
-                                    ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
                                         enabled = f.name != null,
-                                        onClick = { profileOf = f.id to (f.name ?: "") },
-                                    ) { Icon(Icons.Filled.Info, "Profile") }
-                                    IconButton(
-                                        enabled = !saved && f.name != null,
-                                        onClick = {
-                                            val now = System.currentTimeMillis()
-                                            host.saveContact(Contact(f.id.toString(), f.name ?: return@IconButton, savedAt = now, updatedAt = now))
-                                        },
-                                    ) { Icon(Icons.Filled.PersonAdd, if (saved) "Saved to contacts" else "Save to contacts") }
-                                    IconButton(
-                                        onClick = { confirmRemoveFriend = f },
-                                        modifier = Modifier.testTag("friend_remove_${f.id}"),
+                                        onClick = { host.imTarget.value = f.id to (f.name ?: "") },
+                                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                     ) {
-                                        Icon(
-                                            Icons.Filled.PersonRemove,
-                                            contentDescription = "Remove Friend",
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
+                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chat with ${f.name ?: "resident"}")
                                     }
-                                    TextButton(
-                                        onClick = {
-                                            val label = f.name.orEmpty()
-                                            if (blocked) host.session.unmuteEntity(f.id, label)
-                                            else host.session.muteEntity(f.id, label, isObject = false)
-                                        },
-                                        modifier = Modifier.testTag("friend_block_${f.id}"),
-                                    ) {
-                                        Text(if (blocked) "Unblock" else "Block")
-                                    }
+                                    ThemedOverflowActionMenu(
+                                        actions = friendOverflowActions,
+                                        contentDescription = "More actions for ${f.name ?: "resident"}",
+                                        triggerTestTag = "friend_more_${f.id}",
+                                    )
                                 }
                             },
                             modifier = Modifier.clickable(
@@ -435,13 +453,12 @@ fun FriendsScreen(host: ViewerHost) {
                             ) { host.imTarget.value = f.id to (f.name ?: "") },
                         )
                         // Lumiya-style Friend Rights toggles (Online visibility, Map location, Modify objects).
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
                                 .padding(start = 48.dp, end = 12.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 6.dp,
                         ) {
                             Text(
                                 text = stringResource(R.string.social_people_permissions),
@@ -561,10 +578,10 @@ fun RadarScreen(host: ViewerHost) {
             }
         }
         Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
             ) {
                 FilterChip(
                     selected = showMapBackdrop,
@@ -1006,7 +1023,7 @@ fun RadarScreen(host: ViewerHost) {
                                     text = if (hideNames) "A resident" else (target.name ?: "—"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 val distLabel = target.distance?.let { "%.0f m".format(it) } ?: "— m"
@@ -1025,15 +1042,15 @@ fun RadarScreen(host: ViewerHost) {
                         }
 
                         // Primary Action Bar: Teleport, Offer, Request, Follow
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp,
                         ) {
                             Button(
                                 onClick = { host.session.teleportToAvatar(target.id) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_teleport"),
                             ) {
@@ -1043,7 +1060,6 @@ fun RadarScreen(host: ViewerHost) {
                                 onClick = { host.session.offerTeleport(target.id) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_offer"),
                             ) {
@@ -1053,7 +1069,6 @@ fun RadarScreen(host: ViewerHost) {
                                 onClick = { host.session.requestTeleport(target.id) },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_request"),
                             ) {
@@ -1077,7 +1092,6 @@ fun RadarScreen(host: ViewerHost) {
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("radar_action_follow"),
                             ) {
@@ -1086,12 +1100,10 @@ fun RadarScreen(host: ViewerHost) {
                         }
 
                         // Secondary Tactical & Social Row: Look-At, Walk To, IM, Friend, Pay L$, Profile, Block
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        ThemedFlowActionRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp,
                         ) {
                             AssistChip(
                                 onClick = {
@@ -1201,12 +1213,36 @@ fun RadarScreen(host: ViewerHost) {
                         (a.distance?.let { "%.0f m".format(it) } ?: "— m") +
                         (if (isFriend) "  ·  Friend" else "") +
                         (if (blocked) "  ·  Blocked" else "")
+                    val radarRowOverflowActions = listOf(
+                        OverflowMenuAction(
+                            label = "Pay L$",
+                            icon = Icons.Filled.AttachMoney,
+                            enabled = a.id != host.session.selfId,
+                            onClick = { host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—")) },
+                        ),
+                        OverflowMenuAction(
+                            label = "Profile",
+                            icon = Icons.Filled.Info,
+                            onClick = { profileOf = a.id to (a.name ?: "—") },
+                        ),
+                        OverflowMenuAction(
+                            label = if (blocked) "Unblock" else "Block",
+                            icon = Icons.Filled.Block,
+                            destructive = !blocked,
+                            onClick = {
+                                val label = a.name.orEmpty()
+                                if (blocked) host.session.unmuteEntity(a.id, label)
+                                else host.session.muteEntity(a.id, label, isObject = false)
+                            },
+                            testTag = "radar_block_${a.id}",
+                        ),
+                    )
                     SafeListItem(
                         headlineContent = {
                             Text(
                                 text = if (hideNames) "A resident" else (a.name ?: "—"),
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
@@ -1218,45 +1254,25 @@ fun RadarScreen(host: ViewerHost) {
                             )
                         },
                         containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
-                        bottomContent = {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     enabled = a.id != host.session.selfId,
                                     onClick = {
                                         selectedAvatarId = a.id
                                         host.session.teleportToAvatar(a.id)
                                     },
-                                    modifier = Modifier.testTag("radar_row_tp_${a.id}"),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("radar_row_tp_${a.id}"),
                                 ) {
                                     Icon(Icons.Filled.MyLocation, contentDescription = "Teleport to resident")
                                 }
-                                IconButton(
-                                    enabled = a.id != host.session.selfId,
-                                    onClick = { host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—")) },
-                                ) { Icon(Icons.Filled.AttachMoney, "Pay L$") }
-                                IconButton(
-                                    onClick = { profileOf = a.id to (a.name ?: "—") },
-                                ) { Icon(Icons.Filled.Info, "Profile") }
-                                IconButton(
-                                    onClick = {
-                                        val label = a.name.orEmpty()
-                                        if (blocked) host.session.unmuteEntity(a.id, label)
-                                        else host.session.muteEntity(a.id, label, isObject = false)
-                                    },
-                                    modifier = Modifier.testTag("radar_block_${a.id}"),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Block,
-                                        contentDescription = if (blocked) "Unblock" else "Block",
-                                        tint = if (blocked) cs.error else cs.onSurfaceVariant,
-                                    )
-                                }
+                                ThemedOverflowActionMenu(
+                                    actions = radarRowOverflowActions,
+                                    contentDescription = "More actions for ${if (hideNames) "resident" else (a.name ?: "resident")}",
+                                    triggerTestTag = "radar_more_${a.id}",
+                                )
                             }
                         },
                         modifier = Modifier

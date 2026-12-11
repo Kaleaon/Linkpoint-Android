@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportPhase
@@ -54,6 +53,7 @@ import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -166,6 +166,7 @@ fun TeleportModalSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TeleportModalSheetContent(
     teleport: TeleportSessionState,
@@ -260,7 +261,7 @@ fun TeleportModalSheetContent(
                                 "Teleporting to ${teleport.regionName ?: teleport.destination.ifBlank { "Destination" }}"
                             },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -270,7 +271,8 @@ fun TeleportModalSheetContent(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = if (isFailed) cs.onErrorContainer else cs.onSurfaceVariant,
                             ),
-                            maxLines = 2,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = if (isFailed) {
                                 Modifier.linkpointAssertiveAlert(
                                     announcement = teleport.error ?: teleport.statusText,
@@ -353,9 +355,10 @@ fun TeleportModalSheetContent(
                 if (!isFailed) {
                     Spacer(Modifier.height(6.dp))
                     val milestoneThresholds = TELEPORT_MILESTONES.map { it.minPercent }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         TELEPORT_MILESTONES.forEachIndexed { index, stage ->
                             val reached = percent >= stage.minPercent
@@ -378,7 +381,6 @@ fun TeleportModalSheetContent(
                             )
                             Row(
                                 modifier = Modifier
-                                    .weight(1f)
                                     .semantics(
                                         mergeDescendants = true,
                                         properties = AccessibleControlsDefaults.buildMilestoneSemantics(
@@ -387,24 +389,22 @@ fun TeleportModalSheetContent(
                                         ),
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
                                     imageVector = stage.icon,
                                     contentDescription = null,
                                     tint = milestoneColors.iconTint,
-                                    modifier = Modifier.size(12.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
-                                Spacer(Modifier.width(3.dp))
                                 Text(
                                     text = stage.label,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (reached) FontWeight.SemiBold else FontWeight.Normal,
-                                        fontSize = 10.sp,
                                         color = milestoneColors.textTint,
                                     ),
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
+                                    textAlign = TextAlign.Start,
+                                    maxLines = 2,
                                     modifier = Modifier.clearAndSetSemantics {},
                                 )
                             }
@@ -420,15 +420,13 @@ fun TeleportModalSheetContent(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
                     ) {
                         Button(
                             onClick = onRetry,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.primary,
                                 contentColor = cs.onPrimary,
@@ -439,9 +437,7 @@ fun TeleportModalSheetContent(
                         }
                         OutlinedButton(
                             onClick = onRetryHome,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             shape = MaterialTheme.shapes.small,
                         ) {
                             Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)

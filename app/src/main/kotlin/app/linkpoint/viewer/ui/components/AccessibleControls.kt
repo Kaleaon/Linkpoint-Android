@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -10,8 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -25,7 +37,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -562,6 +576,7 @@ fun ThemedRadioRow(
         leadingPreview?.invoke()
         Column(modifier = Modifier.weight(1f)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -570,8 +585,9 @@ fun ThemedRadioRow(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 titleAccessory?.invoke()
             }
@@ -580,12 +596,125 @@ fun ThemedRadioRow(
                     text = summary,
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
+}
+
+/**
+ * Single menu entry rendered inside [ThemedOverflowActionMenu] with guaranteed `48.dp` height,
+ * semantic coloring for destructive actions, and preserved [testTag] for UI automation.
+ */
+data class OverflowMenuAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val icon: ImageVector? = null,
+    val enabled: Boolean = true,
+    val destructive: Boolean = false,
+    val testTag: String? = null,
+)
+
+/**
+ * Shared progressive-disclosure overflow menu (`48.dp` trigger + themed [DropdownMenu]) so
+ * headers and resident rows stay unclipped on `320.dp` viewports and at `200%` text scale
+ * (WCAG 2.2 SC 1.4.4 / SC 1.4.10, Technique C31).
+ */
+@Composable
+fun ThemedOverflowActionMenu(
+    actions: List<OverflowMenuAction>,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "More actions",
+    icon: ImageVector = Icons.Filled.MoreVert,
+    iconTint: Color = LocalContentColor.current,
+    triggerTestTag: String? = null,
+    menuTestTag: String? = null,
+) {
+    if (actions.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .then(if (triggerTestTag != null) Modifier.testTag(triggerTestTag) else Modifier),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
+        ) {
+            for (action in actions) {
+                val fg = when {
+                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    action.destructive -> cs.error
+                    else -> cs.onSurface
+                }
+                val iconFg = when {
+                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    action.destructive -> cs.error
+                    else -> cs.onSurfaceVariant
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = action.label,
+                            color = fg,
+                        )
+                    },
+                    leadingIcon = action.icon?.let { vec ->
+                        {
+                            Icon(
+                                imageVector = vec,
+                                contentDescription = null,
+                                tint = iconFg,
+                            )
+                        }
+                    },
+                    enabled = action.enabled,
+                    onClick = {
+                        expanded = false
+                        action.onClick()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared wrapping action/chip container built on [FlowRow] so button bars and filter strips
+ * reflow cleanly onto multiple lines at `320.dp` width and `200%` text scale (Technique C31).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemedFlowActionRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 6.dp,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = horizontalArrangement,
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+        content = content,
+    )
 }
 
 /**

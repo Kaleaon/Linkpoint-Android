@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -59,6 +56,7 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -205,11 +203,13 @@ fun VoiceControlsSheet(
         subtitle = statusSubtitle,
         accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
         onClose = onClose,
+        scrollableBody = true,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
         ) {
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
                 ThemedHudChip(
@@ -219,7 +219,7 @@ fun VoiceControlsSheet(
                     onClick = {
                         voice.setMicrophoneMuted(!micMuted)
                     },
-                    modifier = Modifier.weight(1f).testTag("voice_toggle_mic_button"),
+                    modifier = Modifier.testTag("voice_toggle_mic_button"),
                 )
                 ThemedHudChip(
                     label = "Leave",
@@ -277,13 +277,11 @@ fun VoiceControlsSheet(
                 color = cs.onSurfaceVariant,
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 220.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(participants.values.sortedByDescending { it.speaking }, key = { it.agentId }) { p ->
+                participants.values.sortedByDescending { it.speaking }.forEach { p ->
                     ParticipantMixerRow(
                         participant = p,
                         displayName = host.session.knownName(p.agentId) ?: p.agentId.toString().take(8),
@@ -311,9 +309,10 @@ fun VoiceControlsSheet(
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.social_voice_noise_suppression), style = MaterialTheme.typography.labelMedium)
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
             ) {
                 for ((lvl, lbl) in listOf(
                     VoiceProcessingSettings.NS_NONE to "Off",
@@ -326,6 +325,7 @@ fun VoiceControlsSheet(
                         selected = processing.noiseSuppressionLevel == lvl,
                         onClick = { host.session.updateVoiceProcessingSettings(processing.copy(noiseSuppressionLevel = lvl)) },
                         label = { Text(lbl) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
             }

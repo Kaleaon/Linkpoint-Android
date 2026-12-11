@@ -86,6 +86,7 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -154,6 +155,7 @@ fun CrashDetectedDialog(
             subtitle = "${report.severity.label} · ${formatReportTime(report.timestampMs)}",
             accentColor = cs.error,
             onClose = { host.bugReporter.dismissCrashPrompt(report.id) },
+            scrollableBody = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
@@ -193,9 +195,7 @@ fun CrashDetectedDialog(
                     color = cs.surfaceContainerLowest,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 160.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = report.stackTrace.ifBlank { report.message },
@@ -204,9 +204,7 @@ fun CrashDetectedDialog(
                             fontSize = 10.sp,
                         ),
                         color = cs.onSurface,
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(8.dp),
+                        modifier = Modifier.padding(8.dp),
                     )
                 }
             }
@@ -344,9 +342,10 @@ fun CrashDetectedDialog(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.shell_bug_report_share))
             }
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
                 TextButton(
                     onClick = {
@@ -437,10 +436,10 @@ fun PostCrashLoginBanner(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
         ) {
             Button(
                 onClick = { host.bugReporter.sendBugReportToGitHub(ctx, crashReport) },
@@ -449,7 +448,6 @@ fun PostCrashLoginBanner(
                     contentColor = cs.onError,
                 ),
                 modifier = Modifier
-                    .weight(1f)
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = "Send bug report to GitHub" }
@@ -1341,6 +1339,30 @@ private fun BugReportCard(
     }
     val hasScene = report.sceneReportMarkdown.isNotBlank()
     val hasSnapshot = !report.snapshotFileName.isNullOrBlank() || !report.snapshotThumbnailDataUri.isNullOrBlank()
+    var inspectedDetail by remember(report.id) { mutableStateOf<Pair<String, String>?>(null) }
+
+    inspectedDetail?.let { (detailTitle, detailBody) ->
+        Dialog(onDismissRequest = { inspectedDetail = null }) {
+            ThemedToolPanel(
+                title = detailTitle,
+                subtitle = report.title,
+                accentColor = accent,
+                onClose = { inspectedDetail = null },
+                scrollableBody = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp),
+            ) {
+                Text(
+                    text = detailBody,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = cs.onSurface,
+                )
+            }
+        }
+    }
 
     ThemedToolPanel(
         title = report.title,
@@ -1421,7 +1443,7 @@ private fun BugReportCard(
                     color = cs.surfaceContainerLowest,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = report.stackTrace.take(4000),
@@ -1429,8 +1451,18 @@ private fun BugReportCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                         ),
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp),
                     )
+                }
+                OutlinedButton(
+                    onClick = { inspectedDetail = "Stack Trace" to report.stackTrace },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Text("Inspect Full Stack Trace")
                 }
             }
             if (hasScene) {
@@ -1445,7 +1477,6 @@ private fun BugReportCard(
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 220.dp)
                         .testTag("bug_card_scene_preview_${report.fingerprint}"),
                 ) {
                     Text(
@@ -1454,8 +1485,18 @@ private fun BugReportCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                         ),
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp),
                     )
+                }
+                OutlinedButton(
+                    onClick = { inspectedDetail = "3D Scene Report" to report.sceneReportMarkdown },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Text("Inspect Full 3D Scene Report")
                 }
             }
             if (report.breadcrumbs.isNotEmpty()) {
@@ -1501,12 +1542,10 @@ private fun BugReportCard(
                 Text(if (uploadingReports) "Sending to Endpoint..." else "Send to Reporting Endpoint")
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = 4.dp,
+            verticalSpacing = 4.dp,
         ) {
             TextButton(
                 onClick = onToggleExpand,
