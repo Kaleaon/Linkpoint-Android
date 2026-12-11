@@ -363,7 +363,7 @@ class AgentWearablesAndCofTest {
                     flags = 0,
                 )
 
-                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentIsNowWearing).
+                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentIsNowWearing, never outbound AgentWearablesUpdate).
                 assertTrue(session.attachInventoryItem(jacket, 0))
                 waitUntil {
                     sim.nowWearing.isNotEmpty() &&
@@ -373,9 +373,12 @@ class AgentWearablesAndCofTest {
 
                 assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.itemId)
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
-                assertTrue("Client must NOT send simulator-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
-                assertEquals(WearableType.JACKET.code, sim.nowWearing.last().single().second)
+                val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, lastWearing.size)
+                assertEquals(jacket.id, lastWearing[WearableType.JACKET.code])
+                assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
                 assertTrue(
                     "Clothing must link into COF with AT_LINK (24)",
                     sim.linkedItems.any { it.first == cofId && it.second == jacket.id && it.third == ViewerSession.AT_LINK },
@@ -429,13 +432,14 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentIsNowWearing & removing COF link.
-                val prevUpdates = sim.nowWearing.size
+                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing COF link.
+                val prevWearing = sim.nowWearing.size
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
-                waitUntil { sim.nowWearing.size > prevUpdates && sim.removedItems.isNotEmpty() }
-                assertTrue(sim.nowWearing.last().none { it.second == WearableType.SHIRT.code })
-                assertTrue(sim.wearablesUpdates.isEmpty())
+                waitUntil { sim.nowWearing.size > prevWearing && sim.removedItems.isNotEmpty() }
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
+                assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
                 assertTrue(sim.removedItems.isNotEmpty())
             } finally {
                 session.logout()

@@ -160,6 +160,72 @@ class ViewerParityTest {
     }
 
     @Test
+    fun visualParamsWireIndicesAndPayloadCountMatchAvatarLad() {
+        assertEquals(253, VisualParams.STANDARD_PARAM_COUNT)
+        assertEquals(253, VisualParams.defaultParams().size)
+
+        assertEquals(25, VisualParams.IDX_HEIGHT)
+        assertEquals(26, VisualParams.IDX_BODY_THICKNESS)
+        assertEquals(101, VisualParams.IDX_BODY_FAT)
+        assertEquals(28, VisualParams.IDX_SHOULDER_WIDTH)
+        assertEquals(29, VisualParams.IDX_HIP_WIDTH)
+        assertEquals(30, VisualParams.IDX_TORSO_LENGTH)
+        assertEquals(125, VisualParams.IDX_LEG_LENGTH)
+        assertEquals(126, VisualParams.IDX_ARM_LENGTH)
+        assertEquals(120, VisualParams.IDX_HEAD_SIZE)
+        assertEquals(148, VisualParams.IDX_NECK_LENGTH)
+        assertEquals(121, VisualParams.IDX_NECK_THICKNESS)
+        assertEquals(35, VisualParams.IDX_BREAST_SIZE)
+        assertEquals(60, VisualParams.IDX_BELLY_SIZE)
+        assertEquals(165, VisualParams.IDX_BUTT_SIZE)
+        assertEquals(117, VisualParams.IDX_HAND_SIZE)
+        assertEquals(85, VisualParams.IDX_FOOT_SIZE)
+        assertEquals(179, VisualParams.IDX_WAIST_HEIGHT)
+        assertEquals(252, VisualParams.IDX_HOVER)
+
+        // UI slider IDs stay stable for Compose test tags while paramIndex uses aligned wire indices.
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HOVER }
+        assertEquals(33, heightSpec.id)
+        assertEquals(50, hoverSpec.id)
+    }
+
+    @Test
+    fun visualParamsHoverDecodingHeightScaleAndShortArrayFallback() {
+        val neutral = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
+        val neutralMorph = VisualParams.decode(neutral)
+        assertEquals(1.0f, neutralMorph.heightScale, 1e-5f)
+
+        val tall = neutral.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
+        val short = neutral.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 0.toByte() }
+        assertEquals(1.25f, VisualParams.decode(tall).heightScale, 1e-4f)
+        assertEquals(0.75f, VisualParams.decode(short).heightScale, 1e-4f)
+
+        val hoverMin = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 0.toByte() }
+        val hoverMax = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 255.toByte() }
+        val hoverPlusHalf = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 159.toByte() }
+        val hoverMinusHalf = neutral.copyOf().apply { this[VisualParams.IDX_HOVER] = 96.toByte() }
+        assertEquals(-2.0f, VisualParams.decode(hoverMin).extraHoverZ, 1e-4f)
+        assertEquals(2.0f, VisualParams.decode(hoverMax).extraHoverZ, 1e-4f)
+        assertEquals(0.5f, VisualParams.decode(hoverPlusHalf).extraHoverZ, 0.01f)
+        assertEquals(-0.5f, VisualParams.decode(hoverMinusHalf).extraHoverZ, 0.01f)
+
+        // Short legacy 218-byte payload must decode safely with neutral hover and preserve leading bytes on writeSlider.
+        val legacy218 = ByteArray(218) { 128.toByte() }.apply {
+            this[VisualParams.IDX_HEIGHT] = 200.toByte()
+        }
+        val legacyMorph = VisualParams.decode(legacy218)
+        assertEquals(0f, legacyMorph.extraHoverZ, 1e-6f)
+        assertTrue(legacyMorph.heightScale > 1.0f)
+
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HOVER }
+        assertEquals(hoverSpec.defaultNormalized, VisualParams.readSlider(legacy218, hoverSpec), 1e-6f)
+        val extended = VisualParams.writeSlider(legacy218, hoverSpec, 0.625f)
+        assertEquals(VisualParams.STANDARD_PARAM_COUNT, extended.size)
+        assertEquals(200, extended[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+    }
+
+    @Test
     fun worldPickerHitsClosestOrientedBox() {
         val scene = SceneStore()
         val nearObj = SimObject(

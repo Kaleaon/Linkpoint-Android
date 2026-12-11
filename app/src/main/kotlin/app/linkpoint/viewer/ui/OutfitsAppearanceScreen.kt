@@ -68,6 +68,46 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
+ * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
+ * failures surface a clean status message instead of crashing uncaught on the main thread.
+ */
+internal suspend fun executeOutfitWearAction(
+    folderName: String,
+    replace: Boolean,
+    action: suspend () -> Any,
+): String = try {
+    when (val res = action()) {
+        is WearOutfitResult.Applied -> if (replace) "Wearing $folderName" else "Added $folderName"
+        is WearOutfitResult.BlockedByRlva -> res.message
+        is WearOutfitResult.Failed -> res.message
+        true -> if (replace) "Wearing $folderName" else "Added $folderName"
+        false -> "Blocked by RLVa"
+        else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() }
+        ?: if (replace) "Could not wear $folderName" else "Could not add $folderName"
+}
+
+/**
+ * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
+ * returning a user-facing error message on failure (or `null` on success).
+ */
+internal suspend fun executeInventoryFolderFetch(
+    fallbackError: String = "Could not load inventory folder.",
+    fetch: suspend () -> Unit,
+): String? = try {
+    fetch()
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    e.message?.takeIf { it.isNotBlank() } ?: fallbackError
+}
+
+/**
  * **Outfits & Body Shape Studio**:
  * - Tab 0: **Outfits & Worn** (`My Outfits` 1-tap Wear/Add + `Current Outfit` live Detach)
  * - Tab 1: **Body Shape** (`VisualParams.EDITABLE_SLIDERS` + Sync Shape to Grid)
@@ -119,13 +159,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     LaunchedEffect(cofId, myOutfitsId) {
         loading = true
-        if (cofId != null && cofId !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(cofId) }
+        try {
+            var fetchError: String? = null
+            if (cofId != null && cofId !in inv.loaded) {
+                fetchError = executeInventoryFolderFetch("Could not load Current Outfit folder.") {
+                    host.session.fetchInventoryFolder(cofId)
+                }
+            }
+            if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+                val outfitsErr = executeInventoryFolderFetch("Could not load My Outfits folder.") {
+                    host.session.fetchInventoryFolder(myOutfitsId)
+                }
+                if (fetchError == null) fetchError = outfitsErr
+            }
+            if (fetchError != null) status = fetchError
+        } finally {
+            loading = false
         }
-        if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
-            runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
-        }
-        loading = false
     }
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -167,9 +217,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         onClick = {
                             scope.launch {
                                 loading = true
-                                if (cofId != null) runCatching { host.session.fetchInventoryFolder(cofId) }
-                                if (myOutfitsId != null) runCatching { host.session.fetchInventoryFolder(myOutfitsId) }
-                                loading = false
+                                try {
+                                    var fetchError: String? = null
+                                    if (cofId != null) {
+                                        fetchError = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
+                                            host.session.fetchInventoryFolder(cofId)
+                                        }
+                                    }
+                                    if (myOutfitsId != null) {
+                                        val outfitsErr = executeInventoryFolderFetch("Could not refresh My Outfits folder.") {
+                                            host.session.fetchInventoryFolder(myOutfitsId)
+                                        }
+                                        if (fetchError == null) fetchError = outfitsErr
+                                    }
+                                    if (fetchError != null) status = fetchError
+                                } finally {
+                                    loading = false
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfits_refresh_button"),
@@ -248,10 +312,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         active = true,
                         onClick = {
                             scope.launch {
-                                status = when (val res = host.session.wearOutfitFolderResult(folder.id, replace = true)) {
-                                    is WearOutfitResult.Applied -> "Wearing ${folder.name}"
-                                    is WearOutfitResult.BlockedByRlva -> res.message
-                                    is WearOutfitResult.Failed -> res.message
+                                status = executeOutfitWearAction(folder.name, replace = true) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
                                 }
                             }
                         },
@@ -261,10 +323,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Add",
                         onClick = {
                             scope.launch {
-                                status = when (val res = host.session.wearOutfitFolderResult(folder.id, replace = false)) {
-                                    is WearOutfitResult.Applied -> "Added ${folder.name}"
-                                    is WearOutfitResult.BlockedByRlva -> res.message
-                                    is WearOutfitResult.Failed -> res.message
+                                status = executeOutfitWearAction(folder.name, replace = false) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
                                 }
                             }
                         },
@@ -390,9 +450,14 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             onSave = { outfitName ->
                 showSaveOutfit = false
                 scope.launch {
-                    runCatching { host.session.saveCurrentOutfitAs(outfitName) }
-                        .onSuccess { status = if (it != null) "Saved outfit \"$outfitName\"" else "Could not save outfit" }
-                        .onFailure { status = it.message ?: "Save failed" }
+                    try {
+                        val savedId = host.session.saveCurrentOutfitAs(outfitName)
+                        status = if (savedId != null) "Saved outfit \"$outfitName\"" else "Could not save outfit"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Save failed"
+                    }
                 }
             },
         )
@@ -414,7 +479,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        status = e.message ?: "Could not rename outfit"
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit"
                     }
                 }
             },
@@ -440,7 +505,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                status = e.message ?: "Could not delete outfit \"${target.name}\""
+                                status = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete outfit \"${target.name}\""
                             }
                         }
                     },

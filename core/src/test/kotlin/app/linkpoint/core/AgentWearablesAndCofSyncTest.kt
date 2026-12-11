@@ -216,14 +216,6 @@ class AgentWearablesAndCofSyncTest {
         return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
     }
 
-    private fun decodeAgentIsNowWearing(body: ByteArray): List<Pair<UUID, Int>> {
-        val r = app.linkpoint.core.net.WireReader(body)
-        r.uuid() // agentId
-        r.uuid() // sessionId
-        val count = r.u8()
-        return List(count) { r.uuid() to r.u8() }
-    }
-
     @Test
     fun inboundAgentWearablesUpdatePopulatesWornWearablesAndIgnoresNullSlots() = runBlocking {
         FakeSim().use { sim ->
@@ -313,10 +305,18 @@ class AgentWearablesAndCofSyncTest {
                 val wearingPacket = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                 }
-                val decoded = decodeAgentIsNowWearing(wearingPacket.second)
-                assertTrue(decoded.any { it.first == jacketItemId && it.second == WearableType.JACKET.code })
+                val r = app.linkpoint.core.net.WireReader(wearingPacket.second)
+                r.uuid(); r.uuid()
+                val slotCount = r.u8()
+                val slots = (0 until slotCount).associate {
+                    val itemId = r.uuid()
+                    val code = r.u8()
+                    code to itemId
+                }
+                assertEquals(WearableType.entries.size, slots.size)
+                assertEquals(jacketItemId, slots[WearableType.JACKET.code])
                 assertFalse(
-                    "Client must never send Trusted simulator-only AgentWearablesUpdate",
+                    "Client must never send server-only AgentWearablesUpdate",
                     sim.received.any { it == Msg.AgentWearablesUpdate },
                 )
                 assertFalse(
@@ -387,14 +387,22 @@ class AgentWearablesAndCofSyncTest {
                 assertEquals(hairItemId, worn[WearableType.HAIR]?.itemId)
                 assertEquals(eyesItemId, worn[WearableType.EYES]?.itemId)
 
-                // Verify AgentIsNowWearing carried true WearableType codes, RezSingleAttachmentFromInv was sent ONLY for the 3D object,
+                // Verify AgentIsNowWearing carried all WearableType codes, RezSingleAttachmentFromInv was sent ONLY for the 3D object,
                 // UDP LinkInventoryItem fallback was used for COF links, and AgentSetAppearance was sent.
                 val wearablesPkt = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                 }
-                val decoded = decodeAgentIsNowWearing(wearablesPkt.second)
-                assertTrue(decoded.any { it.first == jacketItemId && it.second == WearableType.JACKET.code })
-                assertTrue(decoded.any { it.first == newShapeItemId && it.second == WearableType.SHAPE.code })
+                val r = app.linkpoint.core.net.WireReader(wearablesPkt.second)
+                r.uuid(); r.uuid()
+                val slotCount = r.u8()
+                val slots = (0 until slotCount).associate {
+                    val itemId = r.uuid()
+                    val code = r.u8()
+                    code to itemId
+                }
+                assertEquals(jacketItemId, slots[WearableType.JACKET.code])
+                assertEquals(newShapeItemId, slots[WearableType.SHAPE.code])
+                assertEquals(Messages.NULL_UUID, slots[WearableType.SHIRT.code])
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
 
                 eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
