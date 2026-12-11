@@ -107,6 +107,13 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(objectItem),
         )
+        val scriptItem = trashedItem.copy(name = "Door Script", assetType = InventoryActionLogic.ASSET_SCRIPT, invType = 10)
+        assertEquals(10, InventoryActionLogic.ASSET_SCRIPT)
+        assertEquals("Script", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_SCRIPT))
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
+            InventoryActionLogic.primaryTapDecision(scriptItem),
+        )
     }
 
     @Test

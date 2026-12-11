@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -90,6 +89,7 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -155,6 +155,7 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
@@ -284,13 +285,15 @@ fun InventoryScreen(host: ViewerHost) {
     val isLoaded = (visible.isGlobalSearch || current in inv.loaded) && !loading && error == null
 
     fun handlePrimaryItemTap(item: InventoryItem) {
-        when (InventoryActionLogic.primaryTapDecision(item)) {
-            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = item
+        val resolved = inv.resolveItem(item)
+        when (InventoryActionLogic.primaryTapDecision(inv, item)) {
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = resolved
             InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
                 notecardReloadNonce = 0
-                readingNotecard = item
+                readingNotecard = resolved
             }
-            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = item
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = resolved
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
     }
@@ -1315,6 +1318,15 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Inventory LSL Script Editor Modal (compiles via UpdateScriptAgent)
+    editingScript?.let { scriptItem ->
+        LslScriptEditorDialog(
+            host = host,
+            inventoryItem = scriptItem,
+            onDismiss = { editingScript = null },
+        )
+    }
+
     // Create / Edit Notecard Modal
     notecardEditorMode?.let { mode ->
         NotecardEditorDialog(
@@ -2300,15 +2312,20 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                Text(
-                    text = notice.body,
+                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { "Group Notice" }
+                LinkifiedMessageText(
+                    messageId = notice.id,
+                    rawText = notice.body,
+                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
                     style = MaterialTheme.typography.bodyMedium,
+                    resolveAgentName = { host.session.knownName(it) },
+                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                 )
             }
 
             if (notice.hasAttachment) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -2501,7 +2518,7 @@ fun OffersBanner(host: ViewerHost) {
                     )
                     if (first is PendingOffer.InventoryOffer) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ) {
@@ -2555,7 +2572,7 @@ fun OffersBanner(host: ViewerHost) {
                     )
                     val paid = first.membershipFee > 0
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.testTag("group_invite_fee_badge"),
