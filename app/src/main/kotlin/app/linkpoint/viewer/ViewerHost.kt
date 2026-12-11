@@ -250,11 +250,9 @@ class ViewerHost(
             }.getOrElse { dir.usableSpace }
         },
         initialGridKey = initialGridCacheKey,
-    ).also { manager ->
-        for (bucket in CacheBucket.entries) {
-            manager.setBucketEnabled(bucket, prefs.isCacheBucketEnabled(bucket))
-        }
-    }
+        initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
+        eagerScan = false,
+    )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())

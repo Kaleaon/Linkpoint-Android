@@ -13,6 +13,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +115,7 @@ class BackgroundAssetCacheEngine(
     private var writerJob: Job? = null
     private var monitorJob: Job? = null
     private var prefetchJob: Job? = null
+    @Volatile private var indexedSignal: CompletableDeferred<Unit> = CompletableDeferred()
 
     /**
      * Attach non-blocking write-behind hooks to every managed [DiskByteCache] and start the
@@ -148,8 +150,17 @@ class BackgroundAssetCacheEngine(
             }
         }
 
+        val signal = CompletableDeferred<Unit>()
+        indexedSignal = signal
         monitorJob = scope.launch(ioDispatcher) {
-            // Initial startup sweep clears stale assets or low-disk overflow from previous sessions.
+            try {
+                // Index any lazily-initialized buckets on IO before running the first sweep.
+                cacheManager.ensureIndexed()
+            } finally {
+                signal.complete(Unit)
+            }
+            // Initial startup sweep clears stale assets or low-disk overflow from previous sessions
+            // and emits an updated CacheOverview once indexed usage is known.
             runSweepInternal(force = false)
             while (isActive) {
                 var force = false
@@ -336,6 +347,11 @@ class BackgroundAssetCacheEngine(
     /** Trigger an immediate background disk-space / high-water purge sweep. */
     suspend fun runMaintenanceNow(forceSweep: Boolean = true): AutoPurgeSummary = withContext(ioDispatcher) {
         runSweepInternal(force = forceSweep)
+    }
+
+    /** Suspend until initial background directory indexing has finished. */
+    suspend fun awaitIndexed() {
+        indexedSignal.await()
     }
 
     /** Wait until all currently queued background writes have finished flushing to disk. */
