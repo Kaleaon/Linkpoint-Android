@@ -183,6 +183,10 @@ object Msg {
     val UpdateInventoryFolder = low(274)
     val MoveInventoryFolder = low(275)
     val RemoveInventoryFolder = low(276)
+    /** FetchInventoryDescendents: Low 277, NotTrusted, Zerocoded (message_template.msg). Request folder children over UDP. */
+    val FetchInventoryDescendents = low(277)
+    /** InventoryDescendents: Low 278, Trusted, Zerocoded (message_template.msg). Reply with folder children over UDP. */
+    val InventoryDescendents = low(278)
     val BulkUpdateInventory = low(281)
     val PurgeInventoryDescendents = low(285)
     val RemoveTaskInventory = low(287)

@@ -4,14 +4,20 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.net.Http
+import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.longOrNull
 
 open class AisHttpException(
     val statusCode: Int,
@@ -190,6 +196,45 @@ class AisClient(
         isLenient = true
     }
 
+    companion object {
+        const val CONTENT_TYPE_LLSD_XML = "application/llsd+xml"
+    }
+
+    private fun llsdHeaders(): Map<String, String> = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML)
+
+    private fun llsdUuidOrString(value: String): Any =
+        runCatching { UUID.fromString(value) }.getOrDefault(value)
+
+    private fun jsonElementToLlsd(element: JsonElement): Any? = when (element) {
+        is JsonNull -> null
+        is JsonPrimitive -> {
+            if (element.isString) {
+                element.content
+            } else {
+                element.booleanOrNull
+                    ?: element.intOrNull
+                    ?: element.longOrNull?.toInt()
+                    ?: element.doubleOrNull
+                    ?: element.content
+            }
+        }
+        is JsonObject -> element.entries.associate { (k, v) -> k to jsonElementToLlsd(v) }
+        is JsonArray -> element.map { jsonElementToLlsd(it) }
+    }
+
+    private fun toLlsdXmlBody(payload: String): String {
+        val trimmed = payload.trimStart()
+        if (trimmed.startsWith("<?xml") || trimmed.startsWith("<llsd")) {
+            return payload
+        }
+        val parsed = runCatching { json.parseToJsonElement(payload) }.getOrNull()
+        return if (parsed != null) {
+            Llsd.toXml(jsonElementToLlsd(parsed))
+        } else {
+            Llsd.toXml(payload)
+        }
+    }
+
     override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
         val response = transport.execute(
             method = "COPY",
@@ -200,26 +245,36 @@ class AisClient(
     }
 
     override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+        val bodyPayload = Llsd.toXml(
+            mapOf("parent_id" to llsdUuidOrString(targetFolderId))
+        )
         val response = transport.execute(
-            method = "MOVE",
+            method = "PATCH",
             url = "$baseUrl/category/$folderId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+            body = bodyPayload,
+            headers = llsdHeaders()
         )
         return extractIdFromResponse(response.body, folderId)
     }
 
     override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-        val bodyPayload = buildJsonObject {
-            put("name", name)
-            put("folder_type", folderType)
-            put("type_default", folderType)
-            put("parent_id", parentId)
-        }.toString()
+        val bodyPayload = Llsd.toXml(
+            mapOf(
+                "categories" to listOf(
+                    mapOf(
+                        "name" to name,
+                        "folder_type" to folderType,
+                        "type_default" to folderType,
+                        "parent_id" to llsdUuidOrString(parentId)
+                    )
+                )
+            )
+        )
         val response = transport.execute(
             method = "POST",
             url = "$baseUrl/category/$parentId",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = llsdHeaders()
         )
         val createdId = extractIdFromResponse(response.body, "")
         if (createdId.isBlank() || createdId.equals(parentId, ignoreCase = true)) {
@@ -229,42 +284,41 @@ class AisClient(
     }
 
     override suspend fun renameFolder(folderId: String, newName: String): String {
-        val bodyPayload = buildJsonObject {
-            put("name", newName)
-        }.toString()
+        val bodyPayload = Llsd.toXml(mapOf("name" to newName))
         val response = transport.execute(
             method = "PATCH",
             url = "$baseUrl/category/$folderId",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = llsdHeaders()
         )
         return extractIdFromResponse(response.body, folderId)
     }
 
     override suspend fun renameItem(itemId: String, newName: String): String {
-        val bodyPayload = buildJsonObject {
-            put("name", newName)
-        }.toString()
+        val bodyPayload = Llsd.toXml(mapOf("name" to newName))
         val response = transport.execute(
             method = "PATCH",
             url = "$baseUrl/item/$itemId",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = llsdHeaders()
         )
         return extractIdFromResponse(response.body, itemId)
     }
 
     override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {
-        val response = transport.execute(
-            method = "MOVE",
-            url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
-        )
-        val resolvedId = extractIdFromResponse(response.body, itemId)
+        val fields = LinkedHashMap<String, Any>()
+        fields["parent_id"] = llsdUuidOrString(targetFolderId)
         if (newName.isNotBlank()) {
-            renameItem(resolvedId, newName)
+            fields["name"] = newName
         }
-        return resolvedId
+        val bodyPayload = Llsd.toXml(fields)
+        val response = transport.execute(
+            method = "PATCH",
+            url = "$baseUrl/item/$itemId",
+            body = bodyPayload,
+            headers = llsdHeaders()
+        )
+        return extractIdFromResponse(response.body, itemId)
     }
 
     override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
@@ -306,11 +360,12 @@ class AisClient(
     }
 
     override suspend fun postInventory(folderId: String, jsonPayload: String): String {
+        val bodyPayload = toLlsdXmlBody(jsonPayload)
         val response = transport.execute(
             method = "POST",
             url = "$baseUrl/category/$folderId",
-            body = jsonPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            body = bodyPayload,
+            headers = llsdHeaders()
         )
         return extractIdFromResponse(response.body, folderId)
     }
@@ -323,21 +378,24 @@ class AisClient(
         name: String,
         description: String,
     ): String {
-        val linkEntry = buildJsonObject {
-            put("linked_id", targetId)
-            put("type", assetType)
-            put("inv_type", invType)
-            put("name", name)
-            put("desc", description)
-        }
-        val bodyPayload = buildJsonObject {
-            put("links", JsonArray(listOf(linkEntry)))
-        }.toString()
+        val bodyPayload = Llsd.toXml(
+            mapOf(
+                "links" to listOf(
+                    mapOf(
+                        "linked_id" to llsdUuidOrString(targetId),
+                        "type" to assetType,
+                        "inv_type" to invType,
+                        "name" to name,
+                        "desc" to description
+                    )
+                )
+            )
+        )
         val response = transport.execute(
             method = "POST",
             url = "$baseUrl/category/$folderId",
             body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
+            headers = llsdHeaders()
         )
         return extractIdFromResponse(response.body, targetId)
     }

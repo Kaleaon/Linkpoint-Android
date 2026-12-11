@@ -1,5 +1,9 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -142,31 +146,80 @@ class AisClientTest {
             }
         }
         val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val parentUuid = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val targetUuid = UUID.fromString("00000000-0000-4000-8000-000000000009")
 
-        val createdId = aisClient.createFolder("parent-1", """Quotes " & \ Folder""", -1)
+        val createdId = aisClient.createFolder(parentUuid.toString(), """Quotes " & <Folder>""", -1)
         assertEquals("created-cat-001", createdId)
         assertEquals("POST", calls[0].first)
-        assertEquals("http://grid.example/ais/category/parent-1", calls[0].second)
-        assertTrue(calls[0].third!!.contains("""Quotes \" & \\ Folder"""))
+        assertEquals("http://grid.example/ais/category/$parentUuid", calls[0].second)
+        assertEquals("application/llsd+xml", headersSeen[0]["Content-Type"])
+        val createMap = Llsd.parseXml(calls[0].third!!).asLlsdMap()!!
+        val categories = createMap["categories"].asLlsdList()!!
+        assertEquals(1, categories.size)
+        val folderEntry = categories.single().asLlsdMap()!!
+        assertEquals("""Quotes " & <Folder>""", folderEntry["name"])
+        assertEquals(-1, folderEntry["folder_type"])
+        assertEquals(-1, folderEntry["type_default"])
+        assertEquals(parentUuid, folderEntry["parent_id"])
 
         aisClient.renameFolder("created-cat-001", "Renamed Folder")
         assertEquals("PATCH", calls[1].first)
         assertEquals("http://grid.example/ais/category/created-cat-001", calls[1].second)
-        assertEquals("""{"name":"Renamed Folder"}""", calls[1].third)
+        assertEquals("application/llsd+xml", headersSeen[1]["Content-Type"])
+        assertEquals(mapOf("name" to "Renamed Folder"), Llsd.parseXml(calls[1].third!!).asLlsdMap())
 
         aisClient.renameItem("item-42", "Renamed Notecard")
         assertEquals("PATCH", calls[2].first)
         assertEquals("http://grid.example/ais/item/item-42", calls[2].second)
-        assertEquals("""{"name":"Renamed Notecard"}""", calls[2].third)
+        assertEquals("application/llsd+xml", headersSeen[2]["Content-Type"])
+        assertEquals(mapOf("name" to "Renamed Notecard"), Llsd.parseXml(calls[2].third!!).asLlsdMap())
 
-        aisClient.moveItem("item-42", "target-folder-9")
-        assertEquals("MOVE", calls[3].first)
-        assertEquals("http://grid.example/ais/item/item-42", calls[3].second)
-        assertEquals("http://grid.example/ais/category/target-folder-9", headersSeen[3]["Destination"])
+        aisClient.moveCategory("created-cat-001", targetUuid.toString())
+        assertEquals("PATCH", calls[3].first)
+        assertEquals("http://grid.example/ais/category/created-cat-001", calls[3].second)
+        assertEquals("application/llsd+xml", headersSeen[3]["Content-Type"])
+        assertEquals(mapOf("parent_id" to targetUuid), Llsd.parseXml(calls[3].third!!).asLlsdMap())
+
+        aisClient.moveItem("item-42", targetUuid.toString())
+        assertEquals("PATCH", calls[4].first)
+        assertEquals("http://grid.example/ais/item/item-42", calls[4].second)
+        assertEquals("application/llsd+xml", headersSeen[4]["Content-Type"])
+        assertEquals(mapOf("parent_id" to targetUuid), Llsd.parseXml(calls[4].third!!).asLlsdMap())
+
+        aisClient.moveItem("item-42", targetUuid.toString(), "Moved & Renamed")
+        assertEquals("PATCH", calls[5].first)
+        assertEquals("http://grid.example/ais/item/item-42", calls[5].second)
+        assertEquals("application/llsd+xml", headersSeen[5]["Content-Type"])
+        assertEquals(
+            mapOf("parent_id" to targetUuid, "name" to "Moved & Renamed"),
+            Llsd.parseXml(calls[5].third!!).asLlsdMap(),
+        )
+
+        val linkTargetUuid = UUID.fromString("10000000-0000-4000-8000-000000000042")
+        aisClient.createLink(parentUuid.toString(), linkTargetUuid.toString(), 24, 18, "Outfit Link", "Linked shirt")
+        assertEquals("POST", calls[6].first)
+        assertEquals("http://grid.example/ais/category/$parentUuid", calls[6].second)
+        assertEquals("application/llsd+xml", headersSeen[6]["Content-Type"])
+        val links = Llsd.parseXml(calls[6].third!!).asLlsdMap()!!["links"].asLlsdList()!!
+        val linkEntry = links.single().asLlsdMap()!!
+        assertEquals(linkTargetUuid, linkEntry["linked_id"])
+        assertEquals(24, linkEntry["type"])
+        assertEquals(18, linkEntry["inv_type"])
+        assertEquals("Outfit Link", linkEntry["name"])
+        assertEquals("Linked shirt", linkEntry["desc"])
+
+        aisClient.postInventory(parentUuid.toString(), """{"name":"Posted Item","type":7}""")
+        assertEquals("POST", calls[7].first)
+        assertEquals("http://grid.example/ais/category/$parentUuid", calls[7].second)
+        assertEquals("application/llsd+xml", headersSeen[7]["Content-Type"])
+        val postedMap = Llsd.parseXml(calls[7].third!!).asLlsdMap()!!
+        assertEquals("Posted Item", postedMap["name"])
+        assertEquals(7, postedMap["type"])
 
         assertTrue(aisClient.purgeFolder("trash-folder-14"))
-        assertEquals("DELETE", calls[4].first)
-        assertEquals("http://grid.example/ais/category/trash-folder-14/children", calls[4].second)
+        assertEquals("DELETE", calls[8].first)
+        assertEquals("http://grid.example/ais/category/trash-folder-14/children", calls[8].second)
     }
 
     @Test
@@ -220,10 +273,11 @@ class AisClientTest {
     }
 
     @Test
-    fun testUrlConnectionHttpSupportsPatchAndMoveOverLoopbackSocket() = runBlocking {
+    fun testUrlConnectionHttpSupportsPatchAndLlsdXmlOverLoopbackSocket() = runBlocking {
         java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
             val seenRequestLines = java.util.concurrent.CopyOnWriteArrayList<String>()
-            val seenDestinations = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val seenContentTypes = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val seenBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
             val worker = Thread {
                 repeat(2) {
                     server.accept().use { client ->
@@ -237,13 +291,19 @@ class AisClientTest {
                             if (header.startsWith("Content-Length:", ignoreCase = true)) {
                                 contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
                             }
-                            if (header.startsWith("Destination:", ignoreCase = true)) {
-                                seenDestinations += header.substringAfter(':').trim()
+                            if (header.startsWith("Content-Type:", ignoreCase = true)) {
+                                seenContentTypes += header.substringAfter(':').trim()
                             }
                         }
                         if (contentLength > 0) {
                             val chars = CharArray(contentLength)
-                            reader.read(chars)
+                            var offset = 0
+                            while (offset < contentLength) {
+                                val read = reader.read(chars, offset, contentLength - offset)
+                                if (read < 0) break
+                                offset += read
+                            }
+                            seenBodies += String(chars, 0, offset)
                         }
                         val respBody = """{"id":"loopback-ok"}""".toByteArray(Charsets.UTF_8)
                         val out = client.getOutputStream()
@@ -266,8 +326,11 @@ class AisClientTest {
             worker.join(3000)
 
             assertEquals("PATCH /ais/category/cat-1 HTTP/1.1", seenRequestLines[0])
-            assertEquals("MOVE /ais/item/item-9 HTTP/1.1", seenRequestLines[1])
-            assertEquals("$base/category/cat-2", seenDestinations[0])
+            assertEquals("PATCH /ais/item/item-9 HTTP/1.1", seenRequestLines[1])
+            assertTrue(seenContentTypes[0].startsWith("application/llsd+xml"))
+            assertTrue(seenContentTypes[1].startsWith("application/llsd+xml"))
+            assertEquals(mapOf("name" to "Updated"), Llsd.parseXml(seenBodies[0]).asLlsdMap())
+            assertEquals(mapOf("parent_id" to "cat-2"), Llsd.parseXml(seenBodies[1]).asLlsdMap())
         }
     }
 

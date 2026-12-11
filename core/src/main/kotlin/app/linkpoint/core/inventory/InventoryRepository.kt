@@ -1,9 +1,22 @@
 package app.linkpoint.core.inventory
 
+import java.io.IOException
+import java.util.UUID
+
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource
 ) {
+    @Volatile
+    private var aisDisabled: Boolean = false
+
+    val isAisDisabled: Boolean
+        get() = aisDisabled
+
+    fun resetAisFallback() {
+        aisDisabled = false
+    }
+
     suspend fun copyCategory(folderId: String, targetFolderId: String): String =
         withFallback(
             aisCall = { it.copyCategory(folderId, targetFolderId) },
@@ -16,10 +29,15 @@ class InventoryRepository(
             udpCall = { udpDataSource.moveFolder(folderId, targetFolderId) },
         )
 
-    suspend fun createFolder(parentId: String, name: String, folderType: Int = -1): String =
+    suspend fun createFolder(
+        parentId: String,
+        name: String,
+        folderType: Int = -1,
+        preferredFolderId: UUID? = null,
+    ): String =
         withFallback(
             aisCall = { it.createFolder(parentId, name, folderType) },
-            udpCall = { udpDataSource.createFolder(parentId, name, folderType) },
+            udpCall = { udpDataSource.createFolder(parentId, name, folderType, preferredFolderId) },
         )
 
     suspend fun renameFolder(folderId: String, parentId: String, newName: String, folderType: Int = -1): String =
@@ -77,21 +95,34 @@ class InventoryRepository(
             udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },
         )
 
+    private fun shouldFallbackToUdp(statusCode: Int): Boolean =
+        statusCode == 400 ||
+            statusCode == 404 ||
+            statusCode == 405 ||
+            statusCode == 415 ||
+            statusCode == 501 ||
+            statusCode in 500..599
+
     private suspend inline fun <T> withFallback(
         aisCall: (AisOperations) -> T,
         udpCall: () -> T,
     ): T {
-        val ais = aisClient ?: return udpCall()
+        val ais = aisClient?.takeUnless { aisDisabled } ?: return udpCall()
         return try {
             aisCall(ais)
-        } catch (e: AisCapabilityUnavailableException) {
+        } catch (_: AisCapabilityUnavailableException) {
+            aisDisabled = true
             udpCall()
         } catch (e: AisHttpException) {
-            if (e.statusCode == 405 || e.statusCode == 501) {
+            if (shouldFallbackToUdp(e.statusCode)) {
+                aisDisabled = true
                 udpCall()
             } else {
                 throw e
             }
+        } catch (_: IOException) {
+            aisDisabled = true
+            udpCall()
         }
     }
 }

@@ -209,4 +209,88 @@ class InventoryRepositoryTest {
             // The request is rejected before a UDP packet can be sent.
         }
     }
+
+    @Test
+    fun testBroadenedHttpErrorsAndIoExceptionTriggerFallbackAndTripCircuitBreaker() = runBlocking {
+        val fallbackTriggers = listOf<Pair<String, () -> Nothing>>(
+            "HTTP 400" to { throw AisHttpException(400, "Bad Request") },
+            "HTTP 404" to { throw AisHttpException(404, "Not Found") },
+            "HTTP 415" to { throw AisHttpException(415, "Unsupported Media Type") },
+            "HTTP 500" to { throw AisHttpException(500, "Internal Server Error") },
+            "HTTP 503" to { throw AisHttpException(503, "Service Unavailable") },
+            "IOException" to { throw java.io.IOException("Connection reset") },
+        )
+
+        for ((label, failure) in fallbackTriggers) {
+            var aisCalls = 0
+            val udp = UdpInventoryDataSource()
+            val failingAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
+                    aisCalls++; failure()
+                }
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                    aisCalls++; failure()
+                }
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
+                    aisCalls++; failure()
+                }
+                override suspend fun deleteFolder(folderId: String): Boolean {
+                    aisCalls++; failure()
+                }
+                override suspend fun deleteItem(itemId: String): Boolean {
+                    aisCalls++; failure()
+                }
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String {
+                    aisCalls++; failure()
+                }
+            }
+            val repository = InventoryRepository(failingAis, udp)
+
+            // First call hits AIS, fails, falls back to UDP, and trips the per-region circuit breaker.
+            assertEquals("folder-1", repository.moveCategory("folder-1", "folder-2"))
+            assertEquals("$label should call AIS once before tripping", 1, aisCalls)
+            assertTrue("$label must trip AIS circuit breaker", repository.isAisDisabled)
+            assertEquals(1, udp.operationLog.size)
+
+            // Second call bypasses AIS completely and goes straight to UDP.
+            assertEquals("udp-folder-Sub-folder-1", repository.createFolder("folder-1", "Sub", -1))
+            assertEquals("$label circuit breaker must prevent subsequent AIS calls", 1, aisCalls)
+            assertEquals(2, udp.operationLog.size)
+
+            // Resetting the circuit breaker re-enables AIS (e.g. on region crossing).
+            repository.resetAisFallback()
+            assertFalse(repository.isAisDisabled)
+            assertTrue(repository.deleteItem("item-1"))
+            assertEquals("$label should retry AIS after reset", 2, aisCalls)
+            assertTrue(repository.isAisDisabled)
+        }
+    }
+
+    @Test
+    fun testNonFallbackHttpErrorDoesNotTripCircuitBreaker() = runBlocking {
+        var aisCalls = 0
+        val udp = UdpInventoryDataSource()
+        val forbiddenAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                aisCalls++
+                throw AisHttpException(403, "Forbidden")
+            }
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val repository = InventoryRepository(forbiddenAis, udp)
+
+        try {
+            repository.moveCategory("folder-1", "folder-2")
+            fail("Expected HTTP 403 to propagate")
+        } catch (e: AisHttpException) {
+            assertEquals(403, e.statusCode)
+        }
+        assertFalse("HTTP 403 must not trip the per-region AIS circuit breaker", repository.isAisDisabled)
+        assertTrue(udp.operationLog.isEmpty())
+        assertEquals(1, aisCalls)
+    }
 }
