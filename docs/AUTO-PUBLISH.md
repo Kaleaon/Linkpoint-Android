@@ -9,7 +9,7 @@ Every `pull_request` and `push` to `main` (including documentation-only PRs so r
 1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon`, followed by `:mockgrid:runOar` writing `${RUNNER_TEMP:-/tmp}/linkpoint-test.oar` and verifying a non-empty `.oar` archive (exercising `/mock/` classpath assets at runtime)
 2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon`
 
-Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.1` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 To enable the matching local pre-commit guardrail in your clone:
 
@@ -136,6 +136,6 @@ a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 `chmod +x` in CI), or Maven Central rate-limiting on a cold cache
 (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper distribution,
 Maven artifacts, and `--build-cache` task outputs across runs alongside
-`actions/cache@v5` for Android SDK `platforms;android-37.0` and
+`actions/cache@v5` for Android SDK `platforms;android-37.1` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).
