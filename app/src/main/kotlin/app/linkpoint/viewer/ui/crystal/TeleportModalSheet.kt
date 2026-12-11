@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.crystal
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +54,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 data class TeleportMilestone(
@@ -138,13 +137,7 @@ fun TeleportModalSheet(
         lastTeleport = teleportState
     }
 
-    val context = LocalContext.current
-    val animatorScale = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-    }
-    val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+    val reducedMotion = rememberReducedMotionEnabled()
 
     AnimatedVisibility(
         visible = shouldShow,

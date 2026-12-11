@@ -178,4 +178,5 @@
     <string name="world_hud_pan_down_cd">Move HUD down</string>
     <string name="world_hud_pan_left_cd">Move HUD left</string>
     <string name="world_hud_pan_right_cd">Move HUD right</string>
+    <string name="world_area_search_freeze_order">Freeze order</string>
 </resources>

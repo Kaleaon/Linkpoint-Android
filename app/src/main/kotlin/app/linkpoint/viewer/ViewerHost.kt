@@ -530,6 +530,8 @@ class ViewerHost(
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+    /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
+    val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
@@ -2312,6 +2314,11 @@ class ViewerHost(
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         prefs.hapticFeedbackEnabled = enabled
         hapticFeedbackEnabled.value = enabled
+    }
+
+    fun setReduceMotionEnabled(enabled: Boolean) {
+        prefs.reduceMotionEnabled = enabled
+        reduceMotionEnabled.value = enabled
     }
 
     fun setDeveloperModeEnabled(enabled: Boolean) {

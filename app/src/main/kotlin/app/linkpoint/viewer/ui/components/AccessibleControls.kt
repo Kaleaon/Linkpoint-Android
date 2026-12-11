@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,15 +21,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -291,6 +299,129 @@ object AccessibleControlsDefaults {
             }
         }
         return "${entries.size} new messages. Latest from $sender: $latestBody"
+    }
+
+    /**
+     * Pure reduced-motion gate combining Android's [Settings.Global.ANIMATOR_DURATION_SCALE]
+     * with the in-app `"Reduce motion"` preference (WCAG 2.2 SC 2.2.2 / SC 2.3.3).
+     */
+    fun isReducedMotionActive(
+        animatorDurationScale: Float,
+        inAppReduceMotion: Boolean = false,
+    ): Boolean = inAppReduceMotion || animatorDurationScale <= 0f
+
+    fun readSystemAnimatorDurationScale(context: Context): Float = runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+    }.getOrDefault(1f)
+}
+
+/**
+ * In-app `"Reduce motion"` preference propagated from [app.linkpoint.viewer.ViewerHost.reduceMotionEnabled].
+ */
+val LocalReduceMotionPreference = staticCompositionLocalOf { false }
+
+/**
+ * Live reduced-motion state backed by a [ContentObserver] on
+ * [Settings.Global.ANIMATOR_DURATION_SCALE] plus the in-app [LocalReduceMotionPreference].
+ * Responds immediately to system Remove Animations changes without restarting the activity.
+ */
+@Composable
+fun rememberReducedMotionEnabled(): Boolean {
+    val inAppReduceMotion = LocalReduceMotionPreference.current
+    val context = LocalContext.current
+    var animatorScale by remember(context) {
+        mutableFloatStateOf(AccessibleControlsDefaults.readSystemAnimatorDurationScale(context))
+    }
+
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                animatorScale = AccessibleControlsDefaults.readSystemAnimatorDurationScale(context)
+            }
+        }
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val registered = uri != null && runCatching {
+            resolver.registerContentObserver(uri, false, observer)
+        }.isSuccess
+        // Sync once after registering in case the setting changed between remember and effect.
+        animatorScale = AccessibleControlsDefaults.readSystemAnimatorDurationScale(context)
+        onDispose {
+            if (registered) {
+                runCatching { resolver.unregisterContentObserver(observer) }
+            }
+        }
+    }
+
+    return AccessibleControlsDefaults.isReducedMotionActive(
+        animatorDurationScale = animatorScale,
+        inAppReduceMotion = inAppReduceMotion,
+    )
+}
+
+/**
+ * Pure, JVM-testable order stabilizer for live-updating lists (WCAG 2.2 SC 2.2.2, Technique G186).
+ *
+ * - When [frozen] is `false`, returns [incoming] in live-sorted order and records the key sequence.
+ * - When [frozen] is `true`, keeps existing items in their locked order (with refreshed payloads)
+ *   and appends newly discovered items at the end without shifting earlier focused indices.
+ */
+class LiveListOrderStabilizer<K> {
+    private var lockedKeys: List<K> = emptyList()
+
+    fun <T> stabilize(
+        incoming: List<T>,
+        frozen: Boolean,
+        keySelector: (T) -> K,
+    ): List<T> {
+        if (!frozen) {
+            lockedKeys = incoming.map(keySelector)
+            return incoming
+        }
+        if (incoming.isEmpty()) {
+            lockedKeys = emptyList()
+            return emptyList()
+        }
+        val byKey = LinkedHashMap<K, T>(incoming.size)
+        for (item in incoming) {
+            byKey[keySelector(item)] = item
+        }
+        val result = ArrayList<T>(incoming.size)
+        val seen = HashSet<K>(incoming.size)
+        for (key in lockedKeys) {
+            val fresh = byKey[key]
+            if (fresh != null && seen.add(key)) {
+                result += fresh
+            }
+        }
+        for (item in incoming) {
+            val key = keySelector(item)
+            if (seen.add(key)) {
+                result += item
+            }
+        }
+        lockedKeys = result.map(keySelector)
+        return result
+    }
+}
+
+/**
+ * Remembers a [LiveListOrderStabilizer] so a live-updating list locks row order while [frozen]
+ * is active (manual toggle, focus inside list, or active scroll).
+ */
+@Composable
+fun <T, K> rememberFrozenOrderList(
+    items: List<T>,
+    frozen: Boolean,
+    keySelector: (T) -> K,
+): List<T> {
+    val stabilizer = remember { LiveListOrderStabilizer<K>() }
+    return remember(items, frozen) {
+        stabilizer.stabilize(items, frozen, keySelector)
     }
 }
 

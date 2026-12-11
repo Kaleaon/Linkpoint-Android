@@ -145,4 +145,5 @@
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
     <string name="social_info_delete_box">Delete Box</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
+    <string name="social_radar_freeze_order">Freeze order</string>
 </resources>

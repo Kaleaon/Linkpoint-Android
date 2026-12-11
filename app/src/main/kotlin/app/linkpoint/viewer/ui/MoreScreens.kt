@@ -884,6 +884,7 @@ internal fun SettingsScreen(
     val lovenseConfig by host.lovenseConfig.collectAsState()
     val lovenseStatus by host.lovenseStatus.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
@@ -1009,6 +1010,19 @@ internal fun SettingsScreen(
                             }
                         },
                         modifier = Modifier.testTag("settings_haptics_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.settings_reduce_motion),
+                        summary = stringResource(
+                            if (reduceMotionEnabled) {
+                                R.string.settings_reduce_motion_enabled_summary
+                            } else {
+                                R.string.settings_reduce_motion_disabled_summary
+                            },
+                        ),
+                        checked = reduceMotionEnabled,
+                        onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
+                        modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                     )
                     Surface(
                         shape = MaterialTheme.shapes.small,
