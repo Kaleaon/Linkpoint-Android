@@ -395,7 +395,7 @@ class WorldRenderer(
         set(v) { cameraRig.distance = v }
     override var fovDegrees: Float
         get() = cameraRig.fovDegrees
-        set(v) { cameraRig.fovDegrees = v.coerceIn(25f, 110f) }
+        set(v) { cameraRig.fovDegrees = CameraRig.clampFovDegrees(v) }
 
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile override var stereoPreviewEnabled: Boolean = false
@@ -1413,7 +1413,7 @@ class WorldRenderer(
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
         frustumCuller = FrustumCuller.fromCamera(
-            pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(120f)),
+            pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(165f)),
             aspect = aspect.toFloat().coerceAtLeast(0.2f),
             near = CAMERA_NEAR,
             far = drawDistanceMeters + 32f,
@@ -3916,12 +3916,19 @@ class WorldRenderer(
                 ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
             }
+            val threeWay = CinematicLook.threeWayWeights(grade)
             val newGrading = ColorGrading.Builder()
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
                 .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, 0f)
+                .whiteBalance(grade.temperature, grade.tint)
+                .shadowsMidtonesHighlights(
+                    threeWay.shadows,
+                    threeWay.midtones,
+                    threeWay.highlights,
+                    threeWay.ranges,
+                )
                 .build(engine)
             view.colorGrading = newGrading
             appliedColorGrading = newGrading

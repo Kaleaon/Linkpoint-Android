@@ -42,6 +42,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.core.scene.WaypointTarget
@@ -417,8 +418,8 @@ class ViewerHost(
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
-    /** Saved Phototools camera bookmarks. */
-    val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(emptyList())
+    /** Saved Phototools camera bookmarks (persisted in Prefs). */
+    val cameraBookmarks = MutableStateFlow(prefs.loadCameraBookmarks())
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
     val focusCameraTarget = MutableStateFlow<Vec3?>(null)
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
@@ -464,8 +465,12 @@ class ViewerHost(
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
-    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
-    val cinematicLook = MutableStateFlow(CinematicLookSettings.DEFAULT)
+    /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops (persisted in Prefs). */
+    val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+    /** User-saved named Phototools look presets (persisted in Prefs). */
+    val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
+    /** Live Phototools drawer sky preset, sun angle, and active section state preserved across drawer unmounts / Hide HUD. */
+    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -1270,6 +1275,7 @@ class ViewerHost(
             pendingTeleportPrompt.value = null
             notificationDrawerOpen.value = false
             pendingWebLinkModal.value = null
+            phototoolsSkyState.value = PhototoolsSkyState()
             session.logout()
             app.stopService(Intent(app, ViewerService::class.java))
         }
@@ -1525,11 +1531,64 @@ class ViewerHost(
     }
 
     fun updateCinematicLook(next: CinematicLookSettings) {
-        cinematicLook.value = next
+        val sanitized = next.sanitized()
+        cinematicLook.value = sanitized
+        prefs.saveCinematicLook(sanitized)
     }
 
     fun resetCinematicLook() {
         cinematicLook.value = CinematicLookSettings.DEFAULT
+        prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
+    }
+
+    fun saveLookPreset(name: String, settings: CinematicLookSettings = cinematicLook.value) {
+        val trimmed = name.trim().take(SavedLookPreset.MAX_NAME_LENGTH)
+        if (trimmed.isEmpty()) return
+        val preset = SavedLookPreset(
+            id = UUID.randomUUID().toString(),
+            name = trimmed,
+            settings = settings.sanitized(),
+        ).sanitized()
+        val updated = (savedLookPresets.value.filterNot { it.name.equals(preset.name, ignoreCase = true) } + preset)
+            .takeLast(SavedLookPreset.MAX_SAVED_LOOK_PRESETS)
+        savedLookPresets.value = updated
+        prefs.saveSavedLookPresets(updated)
+    }
+
+    fun removeLookPreset(idOrName: String) {
+        val updated = savedLookPresets.value.filterNot {
+            it.id == idOrName || it.name.equals(idOrName, ignoreCase = true)
+        }
+        savedLookPresets.value = updated
+        prefs.saveSavedLookPresets(updated)
+    }
+
+    fun applyLookPreset(preset: SavedLookPreset) {
+        updateCinematicLook(preset.settings)
+    }
+
+    fun setPhototoolsSection(section: PhototoolsSection) {
+        phototoolsSkyState.update { it.copy(activeSection = section) }
+    }
+
+    fun setPhototoolsSkyPreset(preset: String, azimuthDeg: Float? = null, elevationDeg: Float? = null) {
+        phototoolsSkyState.update { cur ->
+            cur.copy(
+                activePreset = preset,
+                sunAzimuthDeg = azimuthDeg?.coerceIn(0f, 360f) ?: cur.sunAzimuthDeg,
+                sunElevationDeg = elevationDeg?.coerceIn(-35f, 88f) ?: cur.sunElevationDeg,
+            )
+        }
+    }
+
+    fun setPhototoolsCustomSun(azimuthDeg: Float, elevationDeg: Float) {
+        phototoolsSkyState.update { cur ->
+            cur.copy(
+                activePreset = "Custom",
+                sunAzimuthDeg = azimuthDeg.coerceIn(0f, 360f),
+                sunElevationDeg = elevationDeg.coerceIn(-35f, 88f),
+            )
+        }
     }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
@@ -2039,11 +2098,17 @@ class ViewerHost(
     }
 
     fun addCameraBookmark(bookmark: CameraBookmark) {
-        cameraBookmarks.update { list -> list.filterNot { it.name == bookmark.name } + bookmark }
+        val safe = bookmark.sanitized()
+        val updated = (cameraBookmarks.value.filterNot { it.name == safe.name } + safe)
+            .takeLast(CameraBookmark.MAX_SAVED_BOOKMARKS)
+        cameraBookmarks.value = updated
+        prefs.saveCameraBookmarks(updated)
     }
 
     fun removeCameraBookmark(name: String) {
-        cameraBookmarks.update { list -> list.filterNot { it.name == name } }
+        val updated = cameraBookmarks.value.filterNot { it.name == name }
+        cameraBookmarks.value = updated
+        prefs.saveCameraBookmarks(updated)
     }
 
     fun updateInputConfig(newConfig: InputConfig) {
@@ -2669,3 +2734,18 @@ class ViewerHost(
         }
     }
 }
+
+/** Active section tab inside the Phototools Studio drawer. */
+enum class PhototoolsSection(val label: String) {
+    CAMERA("Camera"),
+    LOOK_GRADE("Look & Grade"),
+    SKY("Sky"),
+}
+
+/** Session-scoped Phototools sky & section state preserved across drawer unmounts and Hide HUD. */
+data class PhototoolsSkyState(
+    val activePreset: String = "Region",
+    val sunAzimuthDeg: Float = 45f,
+    val sunElevationDeg: Float = 55f,
+    val activeSection: PhototoolsSection = PhototoolsSection.LOOK_GRADE,
+)
