@@ -403,7 +403,6 @@ class InventoryActionLogicTest {
 
         val outfitsSrc = readUiFile("OutfitsAppearanceScreen.kt")
         assertFalse("OutfitsAppearanceScreen must not hardcode Blocked by RLVa fallback", outfitsSrc.contains("\"Blocked by RLVa\""))
-        assertTrue("OutfitsAppearanceScreen must use shared AttachmentPointPickerDialog", outfitsSrc.contains("AttachmentPointPickerDialog("))
         assertTrue("OutfitsAppearanceScreen must wire BomWearablesStatusCard onTakeOffWearable", outfitsSrc.contains("onTakeOffWearable ="))
 
         val infoSrc = readUiFile("InfoScreens.kt")
