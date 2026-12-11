@@ -16,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -436,14 +438,16 @@ fun AssetUploadScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (assetKind in UploadAssetKind.entries) {
                     ThemedHudChip(
                         label = assetKind.shortLabel,
                         icon = iconForKind(assetKind),
-                        active = kind == assetKind,
+                        selected = kind == assetKind,
+                        role = Role.Tab,
                         onClick = {
                             if (kind != assetKind) {
                                 kind = assetKind
@@ -612,18 +616,22 @@ fun AssetUploadScreen(
 
             if (initialFolderId != null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.upload_folder_current),
-                        active = useCurrentFolder,
+                        selected = useCurrentFolder,
+                        role = Role.RadioButton,
                         onClick = { useCurrentFolder = true },
                         modifier = Modifier.testTag("upload_folder_current"),
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabel),
-                        active = !useCurrentFolder,
+                        selected = !useCurrentFolder,
+                        role = Role.RadioButton,
                         onClick = { useCurrentFolder = false },
                         modifier = Modifier.testTag("upload_folder_default"),
                     )
@@ -662,13 +670,13 @@ fun AssetUploadScreen(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_modify),
-                    active = permModify,
+                    checked = permModify,
                     onClick = { permModify = !permModify },
                     modifier = Modifier.testTag("upload_perm_modify"),
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_copy),
-                    active = permCopy,
+                    checked = permCopy,
                     onClick = {
                         permCopy = !permCopy
                         if (!permCopy && !permTransfer) permTransfer = true
@@ -677,7 +685,7 @@ fun AssetUploadScreen(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.upload_perm_transfer),
-                    active = permTransfer,
+                    checked = permTransfer,
                     onClick = {
                         permTransfer = !permTransfer
                         if (!permCopy && !permTransfer) permCopy = true

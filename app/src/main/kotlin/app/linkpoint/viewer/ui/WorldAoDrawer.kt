@@ -172,13 +172,13 @@ fun WorldAoDrawer(
                 ThemedHudChip(
                     label = "Next Stand",
                     icon = Icons.Filled.SkipNext,
-                    active = profile.enabled && activeSet.animationsFor(AoSlot.STAND).size > 1,
+                    enabled = profile.enabled && activeSet.animationsFor(AoSlot.STAND).size > 1,
                     onClick = host::cycleAoStandNow,
                     modifier = Modifier.testTag("ao_next_stand_button"),
                 )
                 ThemedHudChip(
                     label = if (activeSet.randomizeStands) "Shuffle: On" else "Shuffle: Off",
-                    active = activeSet.randomizeStands,
+                    checked = activeSet.randomizeStands,
                     onClick = {
                         host.updateAoSetOptions(activeSet.id, randomizeStands = !activeSet.randomizeStands)
                     },

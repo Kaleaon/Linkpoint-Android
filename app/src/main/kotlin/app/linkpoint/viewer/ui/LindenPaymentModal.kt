@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -477,14 +479,17 @@ fun LindenPaymentModal(
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup(),
                             ) {
                                 for (amt in presets) {
                                     val isSelected = selectedPreset == amt && customInput.isEmpty()
                                     ThemedHudChip(
                                         label = "L$ $amt",
                                         icon = Icons.Filled.AttachMoney,
-                                        active = isSelected,
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
                                         onClick = {
                                             selectedPreset = amt
                                             customInput = ""

@@ -2831,4 +2831,16 @@ class ViewerHost(
             unpackProgress.value = UnpackProgressState.Idle
         }
     }
+
+    fun recordInventoryDelivery(
+        itemName: String,
+        source: String,
+        itemCount: Int = 1,
+        confirmed: Boolean = false,
+    ) {
+        val status = if (confirmed) "Delivered" else "Accepted"
+        val suffix = if (itemCount > 1) " ($itemCount items)" else ""
+        val origin = if (source.isNotBlank()) " from $source" else ""
+        android.util.Log.i("Linkpoint", "Inventory $status: $itemName$suffix$origin")
+    }
 }

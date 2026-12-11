@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -166,7 +167,9 @@ fun PresenceSettingsDialog(
             ) {
                 ThemedSectionTitle("Current Status")
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -174,7 +177,8 @@ fun PresenceSettingsDialog(
                         ThemedHudChip(
                             label = st.label,
                             icon = st.icon(),
-                            active = presence.status == st,
+                            selected = presence.status == st,
+                            role = Role.RadioButton,
                             onClick = { host.setPresenceStatus(st) },
                             modifier = Modifier.testTag("presence_select_${st.name.lowercase()}"),
                         )
@@ -421,14 +425,16 @@ fun ChatLogHistorySheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((key, label) in channels) {
                         val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${allRecords.size})" else label
                         ThemedHudChip(
                             label = chipLabel,
-                            active = selectedChannel == key,
+                            selected = selectedChannel == key,
+                            role = Role.Tab,
                             onClick = { selectedChannel = key },
                             modifier = Modifier.testTag("chat_logs_filter_$key"),
                         )
@@ -617,7 +623,9 @@ fun AltAccountSwitcherDialog(
                     }
                 }
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -625,7 +633,8 @@ fun AltAccountSwitcherDialog(
                         ThemedHudChip(
                             label = st.label,
                             icon = st.icon(),
-                            active = presence.status == st,
+                            selected = presence.status == st,
+                            role = Role.RadioButton,
                             onClick = { host.setPresenceStatus(st) },
                             modifier = Modifier.testTag("alt_dialog_presence_${st.name.lowercase()}"),
                         )

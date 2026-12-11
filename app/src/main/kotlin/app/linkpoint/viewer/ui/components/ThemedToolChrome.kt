@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +39,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -46,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription as semanticsStateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -879,6 +885,28 @@ internal fun hudChipColors(
     }
 }
 
+/**
+ * Computes the high-contrast border / accent-bar color for an active stateful [ThemedHudChip]
+ * so the non-color active indicator (`2.dp` border on framed [NavChrome] packs or `3.dp` bottom
+ * bar on [NavChrome.TOP_PIVOT]) meets WCAG contrast across every palette × layout pair.
+ */
+internal fun hudChipActiveBorderColor(
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Color {
+    val bg = accent.copy(alpha = 1f)
+    return activeAccentForeground(bg, colorScheme, extra)
+}
+
+/**
+ * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
+ * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `2.dp` active border for all framed packs.
+ */
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp =
+    if (navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+
 /** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
 @Composable
 fun ThemedHudChip(
@@ -890,12 +918,16 @@ fun ThemedHudChip(
     accent: Color = MaterialTheme.colorScheme.primary,
     role: Role = Role.Button,
     selected: Boolean? = null,
+    checked: Boolean? = null,
     enabled: Boolean = true,
+    stateDescription: String? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val isActive = selected ?: active
+    val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
+    val isActive = checked ?: selected ?: active
+    val showStatefulActiveCue = isStateful && isActive
     val shape: Shape = when (pack.navChrome) {
         NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
         NavChrome.LCARS_SPLIT_FRAME,
@@ -919,6 +951,12 @@ fun ThemedHudChip(
         colorScheme = cs,
         extra = lp,
     )
+    val activeCueColor = hudChipActiveBorderColor(
+        accent = accent,
+        navChrome = pack.navChrome,
+        colorScheme = cs,
+        extra = lp,
+    )
     val bg = when {
         isActive -> baseBg
         pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.85f)
@@ -932,21 +970,43 @@ fun ThemedHudChip(
         pack.navChrome == NavChrome.ORBITAL_HUD -> cs.surfaceContainerHigh.copy(alpha = 0.82f)
         else -> cs.surfaceContainerHigh.copy(alpha = 0.86f)
     }
-    val border = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.PIP_BOY -> BorderStroke(1.5.dp, if (isActive) accent else accent.copy(alpha = 0.55f))
-        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.LIQUID_GLASS -> if (isActive) BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)) else null
-        NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (isActive) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.35f))
-        NavChrome.PSP_XMB -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant.copy(alpha = 0.45f))
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, accent)
-        NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
-        NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
+    val border = if (showStatefulActiveCue) {
+        if (pack.navChrome == NavChrome.TOP_PIVOT) {
+            null
+        } else {
+            BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+        }
+    } else {
+        when (pack.navChrome) {
+            NavChrome.BOTTOM_TERMINAL -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.PIP_BOY -> BorderStroke(1.5.dp, if (isActive) accent else accent.copy(alpha = 0.55f))
+            NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.ORBITAL_HUD -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.LIQUID_GLASS -> if (isActive) BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)) else null
+            NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (isActive) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.35f))
+            NavChrome.PSP_XMB -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant.copy(alpha = 0.45f))
+            NavChrome.MAC_AQUA -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, accent)
+            NavChrome.LEFT_RAIL, NavChrome.BOTTOM_EDITORIAL -> BorderStroke(1.dp, cs.outlineVariant)
+            NavChrome.COMPACT_DOCK -> BorderStroke(0.75.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.BOTTOM_DOCK -> BorderStroke(1.dp, if (isActive) accent else cs.outlineVariant)
+            NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> null
+        }
+    }
+    val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {
+        val barHeight = hudChipActiveCueThickness(NavChrome.TOP_PIVOT)
+        Modifier.drawWithContent {
+            drawContent()
+            val px = barHeight.toPx()
+            drawRect(
+                color = activeCueColor,
+                topLeft = Offset(0f, size.height - px),
+                size = Size(size.width, px),
+            )
+        }
+    } else {
+        Modifier
     }
     val displayLabel = when {
         pack.navChrome == NavChrome.PIP_BOY && isActive -> "> ${label.uppercase()}"
@@ -957,25 +1017,35 @@ fun ThemedHudChip(
     val hapticClick = {
         if (enabled) {
             performHaptic(
-                if (selected != null || role == Role.Tab) HapticEffect.SELECTION_TICK
+                if (isStateful) HapticEffect.SELECTION_TICK
                 else HapticEffect.CHIP_TAP,
             )
             onClick()
         }
     }
-    val interactionModifier = if (selected != null || role == Role.Tab) {
-        Modifier.selectable(
+    val interactionModifier = when {
+        checked != null -> Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = if (role == Role.Button) Role.Checkbox else role,
+            onValueChange = { hapticClick() },
+        )
+        selected != null || role == Role.Tab || role == Role.RadioButton -> Modifier.selectable(
             selected = isActive,
             enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
-    } else {
-        Modifier.clickable(
+        else -> Modifier.clickable(
             enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
+    }
+    val stateSemanticsModifier = if (stateDescription != null) {
+        Modifier.semantics { semanticsStateDescription = stateDescription }
+    } else {
+        Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skinSurfaceModifier = when {
@@ -995,6 +1065,7 @@ fun ThemedHudChip(
 
     Row(
         modifier = modifier
+            .then(stateSemanticsModifier)
             .then(interactionModifier)
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 36.dp)
@@ -1002,6 +1073,7 @@ fun ThemedHudChip(
             .clip(shape)
             .then(if (bg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) Modifier.background(bg, shape) else Modifier)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(topPivotBarModifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1014,7 +1086,14 @@ fun ThemedHudChip(
                     .background(if (isActive) fg else cs.outlineVariant.copy(alpha = 0.55f)),
             )
         }
-        if (icon != null) {
+        if (showStatefulActiveCue) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = effectiveFg,
+                modifier = Modifier.size(14.dp),
+            )
+        } else if (icon != null) {
             Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
         }
         Text(

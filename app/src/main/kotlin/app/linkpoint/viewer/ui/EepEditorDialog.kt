@@ -445,7 +445,7 @@ fun EepEditorDialog(
                     ThemedHudChip(
                         label = "Parcel",
                         icon = Icons.Filled.Public,
-                        active = parcel != null,
+                        enabled = parcel != null,
                         onClick = {
                             val pid = parcel?.localId ?: return@ThemedHudChip
                             working = true; errorText = null; statusText = null

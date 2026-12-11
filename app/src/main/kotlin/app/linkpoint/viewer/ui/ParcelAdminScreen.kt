@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -40,64 +41,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.delay
-
-internal data class ResidentSuggestion(
-    val agentId: UUID,
-    val name: String,
-    val source: String,
-)
-
-internal fun resolveResidentDisplayName(primary: String, fallback: String?): String =
-    primary.trim().ifBlank { fallback?.trim().orEmpty() }.ifBlank { "Loading resident..." }
-
-internal fun parseFallbackUuid(raw: String): UUID? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return null
-    val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
-    return parsed.takeUnless { it == Messages.NULL_UUID }
-}
-
-internal fun buildResidentSuggestions(
-    query: String,
-    directoryPeople: List<DirPeopleResult>,
-    nearbyAvatars: List<NearbyAvatar>,
-    friends: List<Friend>,
-    knownNames: Map<UUID, String>,
-    selfId: UUID?,
-): List<ResidentSuggestion> {
-    val q = query.trim().lowercase()
-    val seen = LinkedHashSet<UUID>()
-    val out = ArrayList<ResidentSuggestion>()
-
-    fun addCandidate(id: UUID, name: String, source: String) {
-        if (id == Messages.NULL_UUID || id == selfId) return
-        if (!seen.add(id)) return
-        val resolved = name.trim().ifBlank { knownNames[id]?.trim().orEmpty() }.ifBlank { "Loading resident..." }
-        if (q.isEmpty() || resolved.lowercase().contains(q)) {
-            out += ResidentSuggestion(agentId = id, name = resolved, source = source)
-        }
-    }
-
-    if (q.isNotEmpty()) {
-        for (person in directoryPeople) {
-            val fullName = listOf(person.firstName, person.lastName)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .joinToString(" ")
-            val source = if (person.online) "Directory · Online" else "Directory"
-            addCandidate(person.agentId, fullName, source)
-        }
-    }
-    for (avatar in nearbyAvatars) {
-        val resolved = avatar.name?.trim().orEmpty().ifBlank { knownNames[avatar.id].orEmpty() }
-        addCandidate(avatar.id, resolved, "Nearby")
-    }
-    for (friend in friends) {
-        val resolved = friend.name?.trim().orEmpty().ifBlank { knownNames[friend.id].orEmpty() }
-        addCandidate(friend.id, resolved, "Friend")
-    }
-    return out
-}
 
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
@@ -186,41 +129,49 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ThemedHudChip(
                     label = ParcelAdminTab.GENERAL.label,
                     icon = Icons.Filled.Tune,
-                    active = activeTab == ParcelAdminTab.GENERAL,
+                    selected = activeTab == ParcelAdminTab.GENERAL,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.GENERAL },
                     modifier = Modifier.testTag("parcel_tab_general"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.PERMISSIONS.label,
                     icon = Icons.Filled.Lock,
-                    active = activeTab == ParcelAdminTab.PERMISSIONS,
+                    selected = activeTab == ParcelAdminTab.PERMISSIONS,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.PERMISSIONS },
                     modifier = Modifier.testTag("parcel_tab_options"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.ACCESS.label,
                     icon = Icons.Filled.People,
-                    active = activeTab == ParcelAdminTab.ACCESS,
+                    selected = activeTab == ParcelAdminTab.ACCESS,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.ACCESS },
                     modifier = Modifier.testTag("parcel_tab_access"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.TERRAFORM.label,
                     icon = Icons.Filled.Landscape,
-                    active = activeTab == ParcelAdminTab.TERRAFORM,
+                    selected = activeTab == ParcelAdminTab.TERRAFORM,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.TERRAFORM },
                     modifier = Modifier.testTag("parcel_tab_terraform"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.ESTATE.label,
                     icon = Icons.Filled.Gavel,
-                    active = activeTab == ParcelAdminTab.ESTATE,
+                    selected = activeTab == ParcelAdminTab.ESTATE,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.ESTATE },
                     modifier = Modifier.testTag("parcel_tab_estate"),
                 )
@@ -243,7 +194,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                            resolveResidentDisplayName(knownNames[oid].orEmpty(), null)
+                            resolveResidentDisplayName(knownNames[oid], "Loading resident...")
                         } ?: "—"
                         Text(
                             stringResource(R.string.settings_parcel_admin_owner_uuid, ownerLabel),

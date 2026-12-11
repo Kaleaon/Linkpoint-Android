@@ -125,7 +125,13 @@ fun VoiceCockpitPill(
         ThemedHudChip(
             label = label,
             icon = icon,
-            active = voiceState == VoiceSessionState.CONNECTED,
+            checked = voiceState == VoiceSessionState.CONNECTED,
+            stateDescription = when (voiceState) {
+                VoiceSessionState.CONNECTED -> if (micMuted) "Connected, muted" else "Connected, live"
+                VoiceSessionState.CONNECTING -> "Connecting"
+                VoiceSessionState.FAILED -> "Failed"
+                else -> "Disconnected"
+            },
             accent = if (voiceState == VoiceSessionState.FAILED) cs.error else cs.primary,
             onClick = {
                 when (voiceState) {
@@ -215,7 +221,7 @@ fun VoiceControlsSheet(
                 ThemedHudChip(
                     label = if (micMuted) "Unmute Mic" else "Mute Mic",
                     icon = if (micMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                    active = !micMuted,
+                    checked = !micMuted,
                     onClick = {
                         voice.setMicrophoneMuted(!micMuted)
                     },
