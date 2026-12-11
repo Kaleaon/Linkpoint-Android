@@ -6,6 +6,32 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * Configuration for [J2kEncoder].
+ *
+ * Second Life limits uploaded textures to 1024×1024 pixels and expects power-of-two dimensions.
+ */
+data class J2kEncodeOptions(
+    val maxDimension: Int = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
+    val resizeToPowerOfTwo: Boolean = true,
+) {
+    init {
+        require(maxDimension in 4..J2kEncoder.SL_MAX_TEXTURE_DIMENSION) {
+            "maxDimension ($maxDimension) must be between 4 and ${J2kEncoder.SL_MAX_TEXTURE_DIMENSION}"
+        }
+    }
+}
+
+/** Result of encoding an image to a JPEG 2000 (`.j2c`) codestream. */
+data class J2kEncodeResult(
+    val bytes: ByteArray,
+    val width: Int,
+    val height: Int,
+    val components: Int,
+    val resized: Boolean,
+    val hasAlpha: Boolean,
+)
+
+/**
  * Pure-Kotlin ISO 15444-1 reversible 5/3 JPEG 2000 codestream encoder for Second Life / OpenSim
  * texture uploads.
  *
@@ -14,10 +40,133 @@ import kotlin.math.min
  * and conforms to the grid's texture upload expectations.
  */
 object J2kEncoder {
-    const val MAX_SL_TEXTURE_DIMENSION = 1024
+    const val SL_MAX_TEXTURE_DIMENSION = 1024
+    const val MAX_SL_TEXTURE_DIMENSION = SL_MAX_TEXTURE_DIMENSION
+    private const val MIN_POT_DIMENSION = 4
     private const val CODE_BLOCK_LOG2 = 6 // 64x64 code-blocks
     private const val GUARD_BITS = 2
     private const val MAX_DWT_LEVELS = 5
+
+    /**
+     * Encode interleaved 8-bit [pixels] (`1 = grey`, `2 = grey+alpha`, `3 = RGB`, `4 = RGBA`,
+     * top row first) into a raw ISO 15444-1 `.j2c` codestream with optional power-of-two resize.
+     */
+    fun encode(
+        width: Int,
+        height: Int,
+        components: Int,
+        pixels: ByteArray,
+        options: J2kEncodeOptions = J2kEncodeOptions(),
+    ): J2kEncodeResult {
+        require(width > 0 && height > 0) { "Image dimensions must be positive (${width}x$height)" }
+        require(components in 1..4) { "Unsupported component count: $components (expected 1..4)" }
+        require(pixels.size >= width * height * components) {
+            "Pixel buffer too small: ${pixels.size} < ${width * height * components}"
+        }
+
+        val maxDim = options.maxDimension.coerceAtMost(SL_MAX_TEXTURE_DIMENSION)
+        val (targetW, targetH) = computeTargetDimensions(width, height, maxDim, options.resizeToPowerOfTwo)
+        val resized = targetW != width || targetH != height
+        val src = if (resized) {
+            resizeBilinear(pixels, width, height, targetW, targetH, components)
+        } else {
+            pixels
+        }
+
+        val hasAlpha = (components == 2 || components == 4) && hasNonOpaqueAlpha(src, targetW * targetH, components)
+        val encodedBytes = encode(src, targetW, targetH, components)
+        return J2kEncodeResult(
+            bytes = encodedBytes,
+            width = targetW,
+            height = targetH,
+            components = components,
+            resized = resized,
+            hasAlpha = hasAlpha,
+        )
+    }
+
+    /** Compute power-of-two (or clamped) target dimensions within Second Life's 1024 px limit. */
+    fun computeTargetDimensions(
+        width: Int,
+        height: Int,
+        maxDimension: Int = SL_MAX_TEXTURE_DIMENSION,
+        resizeToPowerOfTwo: Boolean = true,
+    ): Pair<Int, Int> {
+        val clampedMax = maxDimension.coerceIn(MIN_POT_DIMENSION, SL_MAX_TEXTURE_DIMENSION)
+        if (!resizeToPowerOfTwo) {
+            var w = width.coerceAtLeast(1)
+            var h = height.coerceAtLeast(1)
+            if (w > clampedMax || h > clampedMax) {
+                val scale = clampedMax.toDouble() / max(w, h).toDouble()
+                w = (w * scale).toInt().coerceIn(1, clampedMax)
+                h = (h * scale).toInt().coerceIn(1, clampedMax)
+            }
+            return w to h
+        }
+        return nearestPowerOfTwoClamped(width, clampedMax) to nearestPowerOfTwoClamped(height, clampedMax)
+    }
+
+    private fun nearestPowerOfTwoClamped(v: Int, maxDim: Int): Int {
+        val clamped = v.coerceIn(MIN_POT_DIMENSION, maxDim)
+        var lo = MIN_POT_DIMENSION
+        while ((lo shl 1) <= clamped && (lo shl 1) <= maxDim) {
+            lo = lo shl 1
+        }
+        val hi = (lo shl 1).coerceAtMost(maxDim)
+        return if (hi == lo || clamped - lo <= hi - clamped) lo else hi
+    }
+
+    private fun hasNonOpaqueAlpha(pixels: ByteArray, pixelCount: Int, components: Int): Boolean {
+        val alphaIdx = components - 1
+        for (i in 0 until pixelCount) {
+            if ((pixels[i * components + alphaIdx].toInt() and 0xFF) < 255) return true
+        }
+        return false
+    }
+
+    private fun resizeBilinear(
+        src: ByteArray,
+        srcW: Int,
+        srcH: Int,
+        dstW: Int,
+        dstH: Int,
+        components: Int,
+    ): ByteArray {
+        val dst = ByteArray(dstW * dstH * components)
+        val scaleX = if (dstW > 1) (srcW - 1).toFloat() / (dstW - 1).toFloat() else 0f
+        val scaleY = if (dstH > 1) (srcH - 1).toFloat() / (dstH - 1).toFloat() else 0f
+        for (y in 0 until dstH) {
+            val fy = y * scaleY
+            val y0 = fy.toInt().coerceIn(0, srcH - 1)
+            val y1 = (y0 + 1).coerceAtMost(srcH - 1)
+            val wy = fy - y0
+            val wy0 = 1f - wy
+            for (x in 0 until dstW) {
+                val fx = x * scaleX
+                val x0 = fx.toInt().coerceIn(0, srcW - 1)
+                val x1 = (x0 + 1).coerceAtMost(srcW - 1)
+                val wx = fx - x0
+                val wx0 = 1f - wx
+
+                val i00 = (y0 * srcW + x0) * components
+                val i10 = (y0 * srcW + x1) * components
+                val i01 = (y1 * srcW + x0) * components
+                val i11 = (y1 * srcW + x1) * components
+                val outOff = (y * dstW + x) * components
+
+                for (c in 0 until components) {
+                    val v00 = src[i00 + c].toInt() and 0xFF
+                    val v10 = src[i10 + c].toInt() and 0xFF
+                    val v01 = src[i01 + c].toInt() and 0xFF
+                    val v11 = src[i11 + c].toInt() and 0xFF
+                    val top = v00 * wx0 + v10 * wx
+                    val bot = v01 * wx0 + v11 * wx
+                    dst[outOff + c] = (top * wy0 + bot * wy + 0.5f).toInt().coerceIn(0, 255).toByte()
+                }
+            }
+        }
+        return dst
+    }
 
     /**
      * Computes the nearest valid Second Life power-of-two texture dimensions for [width] × [height],

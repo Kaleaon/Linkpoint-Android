@@ -69,8 +69,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.ZoomIn
@@ -172,7 +174,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -312,6 +314,8 @@ fun WorldScreen(
     val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.session.lovenseStatus.collectAsState()
     val performHaptic = rememberHapticPerformer()
     val xrIpdMm by host.xrIpdMm.collectAsState()
     LaunchedEffect(renderer, xrIpdMm, stereoEnabled) {
@@ -347,6 +351,8 @@ fun WorldScreen(
     }
 
     val isSeated by host.session.isSeated.collectAsState()
+    val isFlying by host.session.isFlying.collectAsState()
+    val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -618,7 +624,7 @@ fun WorldScreen(
                 renderer.start()
             } else {
                 host.worldInput.clearHeld()
-                host.session.setMovement(0, 0)
+                host.session.haltMovement()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
                 if (shouldWarmInBackground) {
@@ -640,7 +646,7 @@ fun WorldScreen(
             owner.lifecycle.removeObserver(obs)
             host.worldInput.worldActive = false
             host.worldInput.clearHeld()
-            host.session.setMovement(0, 0)
+            host.session.haltMovement()
             renderer.stop()
         }
     }
@@ -652,7 +658,7 @@ fun WorldScreen(
             host.worldInput.overlayOpen = false
             host.worldInput.viewportFocused = true
             host.worldInput.clearHeld()
-            host.session.setMovement(0, 0)
+            host.session.haltMovement()
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
@@ -660,7 +666,6 @@ fun WorldScreen(
         }
     }
 
-    var fly by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf(renderer.stats) }
     var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
     var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
@@ -702,6 +707,12 @@ fun WorldScreen(
     var strafeStepJob by remember { mutableStateOf<Job?>(null) }
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(isFlying) {
+        if (!isFlying) {
+            upStepJob?.cancel()
+            stepUp = 0
+        }
+    }
 
     fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
         fwdStepJob?.cancel()
@@ -732,7 +743,7 @@ fun WorldScreen(
                     strafe = 0,
                     up = 0,
                     yaw = nextYaw,
-                    fly = fly,
+                    fly = host.session.isFlying.value,
                     fast = host.session.alwaysRun.value,
                     turn = dir,
                     mouselook = false,
@@ -780,8 +791,9 @@ fun WorldScreen(
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
-                    fly = !fly
-                    if (!fly) {
+                    val nextFly = !host.session.isFlying.value
+                    host.session.setFlying(nextFly)
+                    if (!nextFly) {
                         upStepJob?.cancel()
                         stepUp = 0
                     }
@@ -847,7 +859,7 @@ fun WorldScreen(
             stepTurn = 0
             stepUp = 0
             host.worldInput.clearHeld()
-            host.session.setMovement(0, 0)
+            host.session.haltMovement()
             return@LaunchedEffect
         }
         var statsAccumMs = 0L
@@ -856,7 +868,7 @@ fun WorldScreen(
         var lastStrafe = 0
         var lastUp = 0
         var lastTurn = 0
-        var lastFly = fly
+        var lastFly = host.session.isFlying.value
         var lastFast = false
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
         var lastAvatarYaw = host.session.bodyYawRadians
@@ -924,16 +936,17 @@ fun WorldScreen(
                 uiTurn != 0 -> uiTurn
                 else -> stepTurn
             }
+            val currentFly = host.session.isFlying.value
             val touchUp = when {
-                fly && upPressed && !downPressed -> 1
-                fly && downPressed && !upPressed -> -1
+                currentFly && upPressed && !downPressed -> 1
+                currentFly && downPressed && !upPressed -> -1
                 else -> stepUp
             }
 
-            val hwFwd = if (curAxes.moveForward > 0.2f) 1 else if (curAxes.moveForward < -0.2f) -1 else 0
-            val hwStrafe = if (curAxes.moveStrafe > 0.2f) 1 else if (curAxes.moveStrafe < -0.2f) -1 else 0
-            val hwUp = if (curAxes.moveUp > 0.2f) 1 else if (curAxes.moveUp < -0.2f) -1 else 0
-            val hwTurn = if (curAxes.turnYaw > 0.2f) 1 else if (curAxes.turnYaw < -0.2f) -1 else 0
+            val hwFwd = if (curAxes.moveForward > 0.01f) 1 else if (curAxes.moveForward < -0.01f) -1 else 0
+            val hwStrafe = if (curAxes.moveStrafe > 0.01f) 1 else if (curAxes.moveStrafe < -0.01f) -1 else 0
+            val hwUp = if (curAxes.moveUp > 0.01f) 1 else if (curAxes.moveUp < -0.01f) -1 else 0
+            val hwTurn = if (curAxes.turnYaw > 0.01f) 1 else if (curAxes.turnYaw < -0.01f) -1 else 0
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -947,7 +960,7 @@ fun WorldScreen(
                 strafe != lastStrafe ||
                 vertical != lastUp ||
                 explicitTurn != lastTurn ||
-                fly != lastFly ||
+                currentFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook
 
@@ -972,7 +985,7 @@ fun WorldScreen(
                 lastStrafe = strafe
                 lastUp = vertical
                 lastTurn = explicitTurn
-                lastFly = fly
+                lastFly = currentFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 lastAvatarYaw = step.avatarYaw
@@ -982,7 +995,7 @@ fun WorldScreen(
                     strafe = strafe,
                     up = vertical,
                     yaw = step.avatarYaw,
-                    fly = fly,
+                    fly = currentFly,
                     fast = fastMove,
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
@@ -1215,9 +1228,10 @@ fun WorldScreen(
                                 val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
                                 val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
                                 val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows on" else ""
+                                val particlesLabel = "${stats.particles} Particles"
+                                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
                                 Text(
-                                    "${stats.avatars} avatars$attachSuffix$gpuSuffix$jellySuffix · ${stats.particles} Particles$shadowSuffix",
+                                    stringResource(R.string.world_world_avatars_particles, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, particlesLabel, shadowSuffix),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 if (stats.meshesPending > 0 || stats.texturesPending > 0) {
@@ -1230,6 +1244,8 @@ fun WorldScreen(
                             }
                         }
                     }
+
+                    LovenseConsentBanner(host = host)
 
                     // Automatic Filament -> OpenGL ES fallback notice banner (dismissible)
                     AnimatedVisibility(
@@ -1335,8 +1351,9 @@ fun WorldScreen(
                         ActiveWorldTool.AREA_SEARCH,
                         ActiveWorldTool.GESTURES,
                         ActiveWorldTool.RLVA_AUDIT,
+                        ActiveWorldTool.LOVENSE_CONTROL,
                         ActiveWorldTool.DIAGNOSTICS,
-                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
+                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput || renderFilterState.hasActiveOverrides
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2141,7 +2158,7 @@ fun WorldScreen(
                         }
                     }
 
-                    if (fly) {
+                    if (isFlying) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -2191,12 +2208,12 @@ fun WorldScreen(
                                 .testTag("world_cam_controls_toggle"),
                         )
                         FilterChip(
-                            selected = fly,
+                            selected = isFlying,
                             onClick = {
-                                val nextFly = !fly
+                                val nextFly = !host.session.isFlying.value
                                 LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                fly = nextFly
-                                if (!fly) {
+                                host.session.setFlying(nextFly)
+                                if (!nextFly) {
                                     upStepJob?.cancel()
                                     stepUp = 0
                                 }
@@ -2205,6 +2222,13 @@ fun WorldScreen(
                             label = { Text(stringResource(R.string.world_world_fly)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    contentDescription = if (!parcelAllowsFly) {
+                                        "Fly (parcel restricts flying)"
+                                    } else {
+                                        "Fly"
+                                    }
+                                }
                                 .testTag("world_fly_chip"),
                         )
                         if (wornHuds.isNotEmpty()) {
@@ -2355,14 +2379,6 @@ fun WorldScreen(
                     ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(
                         host = host,
                         cameraRig = renderer.cameraRig,
-                        isFlying = fly,
-                        onToggleFly = { nextFly ->
-                            fly = nextFly
-                            if (!fly) {
-                                upStepJob?.cancel()
-                                stepUp = 0
-                            }
-                        },
                         onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
@@ -2451,6 +2467,15 @@ fun WorldScreen(
                             .fillMaxWidth(),
                     )
                     ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
+                    ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
@@ -2696,6 +2721,31 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_rlva_badge"),
+                                )
+                            }
+                            if (lovenseConfig.enabled) {
+                                ThemedHudChip(
+                                    label = if (lovenseStatus.panicStopped) "Lovense · Paused" else "Lovense",
+                                    icon = Icons.Filled.Vibration,
+                                    active = lovenseStatus.isActiveOutput,
+                                    accent = cs.tertiary,
+                                    onClick = {
+                                        selectedPick = null
+                                        activeTool = ActiveWorldTool.LOVENSE_CONTROL
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_lovense_badge"),
+                                )
+                                ThemedHudChip(
+                                    label = "Panic Stop",
+                                    icon = Icons.Filled.Stop,
+                                    active = lovenseStatus.isActiveOutput,
+                                    accent = cs.error,
+                                    onClick = { host.panicStopLovense() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_lovense_panic_stop_chip"),
                                 )
                             }
                             if (developerMode && !diagnosticPickMode) {

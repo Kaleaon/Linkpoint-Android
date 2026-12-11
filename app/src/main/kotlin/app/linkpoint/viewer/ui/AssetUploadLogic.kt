@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.audio.OggInfo
+import app.linkpoint.core.audio.TranscodedAudioResult
+import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
+import app.linkpoint.core.image.J2kEncodeOptions
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.scene.BvhEncodeOptions
+import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.core.scene.ColladaConversionResult
 import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.ColladaToGltfOptions
@@ -12,6 +19,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshUploadEncoder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import kotlin.math.abs
 
 /** Categories supported by the Local Asset Upload Studio. */
@@ -20,43 +28,38 @@ enum class UploadAssetKind(
     val title: String,
     val extensionsLabel: String,
     val hint: String,
-    val expectedUploadCostLinden: Int,
     val defaultFolderType: Int,
     val defaultFolderLabel: String,
 ) {
     MESH(
         shortLabel = "3D Mesh",
-        title = "3D Mesh (.dae → glTF 2.0 / .glb)",
+        title = "3D Mesh (.dae → glTF 2.0 / LLMesh)",
         extensionsLabel = ".dae, .glb, .gltf",
-        hint = "Collada (.dae) models are automatically converted to spec-compliant glTF 2.0 (.glb) and validated before uploading to the grid.",
-        expectedUploadCostLinden = 10,
+        hint = "Collada (.dae) models are converted to glTF 2.0 (.glb) and packaged with High/Medium/Low/Lowest LODs and a convex physics hull before requesting a server fee quote.",
         defaultFolderType = 6,
         defaultFolderLabel = "Objects",
     ),
     IMAGE(
         shortLabel = "Image",
-        title = "Texture / Image",
-        extensionsLabel = ".png, .jpg, .webp, .tga, .j2k",
-        hint = "Select via zero-permission Android Photo Picker or Document Picker. Power-of-two dimensions (e.g. 512×512, 1024×1024) work best in-world.",
-        expectedUploadCostLinden = 10,
+        title = "Texture / Image (.j2c)",
+        extensionsLabel = ".png, .jpg, .webp, .j2c, .j2k",
+        hint = "Select via zero-permission Android Photo Picker or Document Picker. Images are resized to power-of-two dimensions (≤ 1024 px) and encoded to JPEG2000 (.j2c) with lossless alpha.",
         defaultFolderType = 0,
         defaultFolderLabel = "Textures",
     ),
     ANIMATION(
         shortLabel = "Animation",
-        title = "Avatar Animation",
+        title = "Avatar Animation (.anim / .bvh)",
         extensionsLabel = ".anim, .bvh",
-        hint = "Second Life binary .anim or Biovision Hierarchy (.bvh) motion capture files for avatar playback.",
-        expectedUploadCostLinden = 10,
+        hint = "Biovision Hierarchy (.bvh) clips are serialized on-device to Second Life binary .anim v1.0 with configurable priority and looping (60s max).",
         defaultFolderType = 20,
         defaultFolderLabel = "Animations",
     ),
     SOUND(
         shortLabel = "Sound",
-        title = "Audio Clip",
-        extensionsLabel = ".ogg",
-        hint = "Validated Ogg Vorbis (.ogg) audio clips (44.1 kHz, up to 30 seconds). Unencoded .wav files must be converted to .ogg before upload.",
-        expectedUploadCostLinden = 10,
+        title = "Audio Clip (.wav → Vorbis)",
+        extensionsLabel = ".wav, .ogg",
+        hint = "PCM .wav clips are normalized to 44.1 kHz mono and transcoded to Ogg Vorbis on-device (30s max on Second Life / OpenSim).",
         defaultFolderType = 1,
         defaultFolderLabel = "Sounds",
     ),
@@ -65,7 +68,6 @@ enum class UploadAssetKind(
         title = "PBR Material (glTF)",
         extensionsLabel = ".gltf, .json",
         hint = "glTF 2.0 PBR Metallic-Roughness material JSON asset (AT_MATERIAL = 57) for prims and meshes.",
-        expectedUploadCostLinden = 0,
         defaultFolderType = 57,
         defaultFolderLabel = "Materials",
     ),
@@ -74,13 +76,12 @@ enum class UploadAssetKind(
         title = "Notecard or LSL Script",
         extensionsLabel = ".txt, .lsl",
         hint = "Plain UTF-8 text uploaded as a Notecard (.txt) or Linden Scripting Language source (.lsl).",
-        expectedUploadCostLinden = 0,
         defaultFolderType = 7,
         defaultFolderLabel = "Notecards / Scripts",
     ),
 }
 
-/** Explicit stages of the Collada (.dae) -> glTF 2.0 -> Grid Upload pipeline. */
+/** Explicit stages of the Collada (.dae) -> glTF 2.0 -> Multi-LOD LLMesh pipeline. */
 enum class MeshConversionStage {
     NO_FILE,
     COLLADA_LOADED_PENDING_CONVERSION,
@@ -90,7 +91,15 @@ enum class MeshConversionStage {
     CONVERSION_FAILED,
 }
 
-/** Format-specific pre-flight inspection metadata displayed before triggering the grid upload. */
+/** State of the server-side `NewFileAgentInventory` fee quote step. */
+sealed class UploadQuoteState {
+    data object Idle : UploadQuoteState()
+    data object Quoting : UploadQuoteState()
+    data class Quoted(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Failed(val message: String) : UploadQuoteState()
+}
+
+/** Format-specific pre-flight inspection metadata displayed before requesting a quote and confirming upload. */
 sealed class AssetInspection {
     data class Mesh(
         val isColladaSource: Boolean,
@@ -98,6 +107,7 @@ sealed class AssetInspection {
         val parsedModel: MeshUploadEncoder.ParsedModel,
         val glbBytes: ByteArray?,
         val llMeshBytes: ByteArray,
+        val lodPackage: MeshUploadEncoder.EncodedMeshPackage,
         val diagnostics: MeshAssetDiagnosticReport,
     ) : AssetInspection()
 
@@ -107,6 +117,11 @@ sealed class AssetInspection {
         val heightPx: Int,
         val byteSize: Int,
         val isPowerOfTwo: Boolean,
+        val encodedJ2cBytes: ByteArray? = null,
+        val encodedWidthPx: Int = widthPx,
+        val encodedHeightPx: Int = heightPx,
+        val hasAlpha: Boolean = false,
+        val wasResizedForPot: Boolean = false,
     ) : AssetInspection()
 
     data class Animation(
@@ -117,6 +132,9 @@ sealed class AssetInspection {
         val priority: Int?,
         val warning: String?,
         val byteSize: Int,
+        val isBvhSource: Boolean = false,
+        val loop: Boolean = false,
+        val encodedAnimBytes: ByteArray? = null,
     ) : AssetInspection()
 
     data class Sound(
@@ -127,7 +145,9 @@ sealed class AssetInspection {
         val durationSec: Float?,
         val warning: String?,
         val byteSize: Int,
-        val isGridUploadable: Boolean = false,
+        val encodedVorbisBytes: ByteArray? = null,
+        val wasTranscoded: Boolean = false,
+        val isGridUploadable: Boolean = encodedVorbisBytes?.isNotEmpty() == true && warning == null,
     ) : AssetInspection()
 
     data class Material(
@@ -145,8 +165,9 @@ sealed class AssetInspection {
 }
 
 /**
- * Pure, JVM-testable rules for local asset type detection, Collada -> glTF 2.0 preparation,
- * pre-flight header inspection, SL permission bitmasks, and upload readiness gating.
+ * Pure, JVM-testable rules for local asset type detection, on-device asset encoding
+ * (multi-LOD `LLMesh`, `.j2c`, BVH -> `.anim`, WAV -> Vorbis), SL permission bitmasks,
+ * server fee quote gating, and balance formatting.
  */
 object AssetUploadLogic {
 
@@ -154,6 +175,26 @@ object AssetUploadLogic {
     const val PERM_MODIFY = 0x00004000
     const val PERM_COPY = 0x00008000
     const val PERM_MOVE = 0x00080000
+
+    const val UNKNOWN_PLACEHOLDER = "—"
+
+    /** Format a Linden Dollar amount, rendering unknown/unquoted amounts as `—` (never synthetic L$10). */
+    fun formatLindenOrPlaceholder(amount: Int?): String {
+        if (amount == null) return UNKNOWN_PLACEHOLDER
+        return String.format(Locale.US, "L$ %,d", amount)
+    }
+
+    /** Compute remaining L$ balance after a quoted upload, or null when either value is unknown. */
+    fun remainingBalance(balanceLinden: Int?, quote: AssetUploadQuote?): Int? {
+        if (balanceLinden == null || quote == null) return null
+        return balanceLinden - quote.uploadPrice
+    }
+
+    /** Compute L$ shortfall when the quoted fee exceeds the live balance, or 0 otherwise. */
+    fun balanceShortfall(balanceLinden: Int?, quote: AssetUploadQuote?): Int {
+        if (balanceLinden == null || quote == null) return 0
+        return (quote.uploadPrice - balanceLinden).coerceAtLeast(0)
+    }
 
     /** Compute standard Second Life `next_owner_mask` from Modify / Copy / Transfer toggles. */
     fun nextOwnerPermissionsMask(
@@ -173,7 +214,7 @@ object AssetUploadLogic {
 
     /** True when the file is a Collada `.dae` source (by extension or XML `<COLLADA` tag). */
     fun isColladaSource(fileName: String, bytes: ByteArray): Boolean {
-        val lower = fileName.lowercase()
+        val lower = fileName.lowercase(Locale.US)
         if (lower.endsWith(".dae")) return true
         if (bytes.size < 16) return false
         val head = bytes.copyOfRange(0, minOf(bytes.size, 512)).toString(Charsets.UTF_8)
@@ -182,7 +223,7 @@ object AssetUploadLogic {
 
     /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes. */
     fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind {
-        val lower = fileName.lowercase()
+        val lower = fileName.lowercase(Locale.US)
         if (isColladaSource(fileName, bytes)) return UploadAssetKind.MESH
         if (lower.endsWith(".glb")) return UploadAssetKind.MESH
         if (bytes.size >= 4 &&
@@ -203,7 +244,7 @@ object AssetUploadLogic {
         }
         if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
             lower.endsWith(".webp") || lower.endsWith(".tga") || lower.endsWith(".j2k") ||
-            lower.endsWith(".jp2") || lower.endsWith(".bmp")
+            lower.endsWith(".j2c") || lower.endsWith(".jp2") || lower.endsWith(".bmp")
         ) {
             return UploadAssetKind.IMAGE
         }
@@ -213,15 +254,15 @@ object AssetUploadLogic {
 
         // Magic-byte fallback
         if (bytes.size >= 4) {
-            // PNG
             if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) {
                 return UploadAssetKind.IMAGE
             }
-            // JPEG
             if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) {
                 return UploadAssetKind.IMAGE
             }
-            // RIFF WAVE or OggS
+            if (bytes[0] == 0xFF.toByte() && bytes[1] == 0x4F.toByte()) {
+                return UploadAssetKind.IMAGE
+            }
             val fourCc = String(bytes, 0, 4, Charsets.US_ASCII)
             if (fourCc == "RIFF" || fourCc == "OggS") return UploadAssetKind.SOUND
         }
@@ -233,9 +274,8 @@ object AssetUploadLogic {
     }
 
     /**
-     * Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> `LLMesh` preparation pipeline.
-     * Round-trips the generated `.glb` through [MeshUploadEncoder.parseGlb] before encoding `LLMesh`
-     * so we guarantee the converted glTF 2.0 payload is structurally valid prior to grid upload.
+     * Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> multi-LOD `LLMesh` preparation pipeline.
+     * Generates `high_lod`, `medium_lod`, `low_lod`, `lowest_lod`, `physics_convex`, and `asset_resources`.
      */
     fun convertColladaToGltfAndPrepareMesh(
         daeBytes: ByteArray,
@@ -257,26 +297,26 @@ object AssetUploadLogic {
         } else {
             converted.glbBytes
         }
-        // Verify the generated .glb round-trips cleanly through the glTF parser.
         val verifiedModel = MeshUploadEncoder.parseGlb(glbBytes, "${converted.modelName}.glb")
-        val llMesh = MeshUploadEncoder.encodeToLlMesh(verifiedModel)
+        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(verifiedModel)
         return AssetInspection.Mesh(
             isColladaSource = true,
             conversionResult = converted,
             parsedModel = verifiedModel,
             glbBytes = glbBytes,
-            llMeshBytes = llMesh,
+            llMeshBytes = lodPackage.llMeshBytes,
+            lodPackage = lodPackage,
             diagnostics = converted.diagnostics,
         )
     }
 
-    /** Prepare a direct `.glb` or embedded `.gltf` 3D mesh for grid upload + diagnostics. */
+    /** Prepare a direct `.glb` or embedded `.gltf` 3D mesh with multi-LOD + convex physics packaging. */
     fun prepareDirectGltfMesh(
         bytes: ByteArray,
         fileName: String,
     ): AssetInspection.Mesh {
         val parsed = MeshUploadEncoder.parseModel(bytes, fileName)
-        val llMesh = MeshUploadEncoder.encodeToLlMesh(parsed)
+        val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(parsed)
         val diagFaces = parsed.submeshes.mapIndexed { idx, sm ->
             MeshFace(
                 faceIndex = idx,
@@ -301,42 +341,86 @@ object AssetUploadLogic {
             conversionResult = null,
             parsedModel = parsed,
             glbBytes = if (isGlb) bytes else null,
-            llMeshBytes = llMesh,
+            llMeshBytes = lodPackage.llMeshBytes,
+            lodPackage = lodPackage,
             diagnostics = diagnostics,
         )
     }
 
-    /** Inspect image format and dimensions. */
+    /** Inspect image format and dimensions, optionally attaching an already-encoded `.j2c` payload. */
     fun inspectImage(
         bytes: ByteArray,
         fileName: String,
         widthPx: Int,
         heightPx: Int,
+        encodedJ2cBytes: ByteArray? = null,
+        encodedWidthPx: Int = widthPx,
+        encodedHeightPx: Int = heightPx,
+        hasAlpha: Boolean = false,
+        wasResizedForPot: Boolean = false,
     ): AssetInspection.Image {
+        val lower = fileName.lowercase(Locale.US)
+        val isRawJ2c = bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0x4F.toByte()
         val format = when {
             bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() -> "PNG"
             bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "JPEG"
             bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
                 String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "WebP"
-            bytes.size >= 4 && bytes[0] == 0xFF.toByte() && bytes[1] == 0x4F.toByte() -> "JPEG 2000"
-            fileName.lowercase().endsWith(".tga") -> "TGA"
-            fileName.lowercase().endsWith(".j2k") || fileName.lowercase().endsWith(".jp2") -> "JPEG 2000"
-            else -> fileName.substringAfterLast('.', "IMAGE").uppercase()
+            isRawJ2c -> "JPEG 2000 (.j2c)"
+            lower.endsWith(".tga") -> "TGA"
+            lower.endsWith(".j2k") || lower.endsWith(".j2c") || lower.endsWith(".jp2") -> "JPEG 2000"
+            else -> fileName.substringAfterLast('.', "IMAGE").uppercase(Locale.US)
         }
         val isPot = widthPx > 0 && heightPx > 0 && isPowerOfTwo(widthPx) && isPowerOfTwo(heightPx)
+        val finalJ2c = encodedJ2cBytes ?: if (isRawJ2c) bytes else null
         return AssetInspection.Image(
             formatLabel = format,
             widthPx = widthPx,
             heightPx = heightPx,
             byteSize = bytes.size,
             isPowerOfTwo = isPot,
+            encodedJ2cBytes = finalJ2c,
+            encodedWidthPx = encodedWidthPx,
+            encodedHeightPx = encodedHeightPx,
+            hasAlpha = hasAlpha,
+            wasResizedForPot = wasResizedForPot,
         )
     }
 
-    /** Inspect `.ogg` Vorbis (validated via [OggInfo.parse]) or `.wav` PCM audio headers. */
-    fun inspectSound(bytes: ByteArray, fileName: String): AssetInspection.Sound {
-        val isOggMagic = bytes.size >= 4 && String(bytes, 0, 4, Charsets.US_ASCII) == "OggS"
-        if (isOggMagic || fileName.lowercase().endsWith(".ogg")) {
+    /**
+     * Encode decoded interleaved RGB (3-channel) or RGBA (4-channel) pixels into a Second Life
+     * JPEG2000 `.j2c` codestream (power-of-two `<= 1024 px`, lossless alpha).
+     */
+    fun encodeImagePixelsToJ2c(
+        sourceBytes: ByteArray,
+        fileName: String,
+        widthPx: Int,
+        heightPx: Int,
+        components: Int,
+        pixels: ByteArray,
+        options: J2kEncodeOptions = J2kEncodeOptions(),
+    ): AssetInspection.Image {
+        val encoded = J2kEncoder.encode(widthPx, heightPx, components, pixels, options)
+        return inspectImage(
+            bytes = sourceBytes,
+            fileName = fileName,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            encodedJ2cBytes = encoded.bytes,
+            encodedWidthPx = encoded.width,
+            encodedHeightPx = encoded.height,
+            hasAlpha = encoded.hasAlpha,
+            wasResizedForPot = encoded.resized,
+        )
+    }
+
+    /** Inspect `.wav` PCM or `.ogg` audio headers, optionally attaching a transcoded Ogg Vorbis payload. */
+    fun inspectSound(
+        bytes: ByteArray,
+        fileName: String,
+        transcoded: TranscodedAudioResult? = null,
+    ): AssetInspection.Sound {
+        if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.US).endsWith(".ogg")) {
             return try {
                 val info = OggInfo.parse(bytes)
                 val warning = when {
@@ -345,7 +429,7 @@ object AssetUploadLogic {
                     info.totalSamples <= 0L ->
                         "Ogg Vorbis clip has zero duration."
                     info.durationSeconds > 30.05f ->
-                        "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(info.durationSeconds)
+                        String.format(Locale.US, "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds)
                     else -> null
                 }
                 AssetInspection.Sound(
@@ -356,17 +440,21 @@ object AssetUploadLogic {
                     durationSec = info.durationSeconds,
                     warning = warning,
                     byteSize = bytes.size,
+                    encodedVorbisBytes = if (warning == null) transcoded?.oggVorbisBytes ?: bytes else null,
+                    wasTranscoded = false,
                     isGridUploadable = warning == null,
                 )
             } catch (e: IllegalArgumentException) {
                 AssetInspection.Sound(
                     formatLabel = "Ogg Vorbis (.ogg)",
-                    channels = null,
-                    sampleRateHz = null,
+                    channels = transcoded?.channels,
+                    sampleRateHz = transcoded?.sampleRateHz,
                     bitsPerSample = null,
-                    durationSec = null,
+                    durationSec = transcoded?.durationSec?.takeIf { it > 0f },
                     warning = "Invalid Ogg Vorbis file: ${e.message ?: "malformed header"}.",
                     byteSize = bytes.size,
+                    encodedVorbisBytes = null,
+                    wasTranscoded = false,
                     isGridUploadable = false,
                 )
             }
@@ -400,61 +488,87 @@ object AssetUploadLogic {
                 pos = dataStart + chunkSize + (chunkSize and 1)
             }
             val duration = if (byteRate > 0 && dataBytes > 0) dataBytes.toFloat() / byteRate.toFloat() else null
-            val detail = when {
-                audioFormat != -1 && audioFormat != 1 -> "WAV audio format $audioFormat is not uncompressed PCM. "
-                duration != null && duration > 30.05f -> "Clip is %.1fs (max 30s). ".format(duration)
-                sampleRate != null && sampleRate != 44_100 -> "Sample rate is ${sampleRate} Hz (44,100 Hz required). "
-                else -> ""
+            val warning = when {
+                audioFormat != -1 && audioFormat != 1 -> "WAV audio format $audioFormat is not uncompressed PCM (format 1)."
+                duration != null && duration > 30.05f ->
+                    String.format(Locale.US, "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", duration)
+                else -> null
             }
             return AssetInspection.Sound(
-                formatLabel = "RIFF WAVE (.wav)",
+                formatLabel = if (transcoded != null) "RIFF WAVE → Ogg Vorbis" else "RIFF WAVE (.wav)",
                 channels = channels,
                 sampleRateHz = sampleRate,
                 bitsPerSample = bitsPerSample,
                 durationSec = duration,
-                warning = "${detail}Unencoded .wav files cannot be uploaded directly; convert to 44.1 kHz Ogg Vorbis (.ogg, max 30 seconds) before uploading.",
+                warning = warning,
                 byteSize = bytes.size,
-                isGridUploadable = false,
+                encodedVorbisBytes = transcoded?.oggVorbisBytes,
+                wasTranscoded = transcoded != null && !transcoded.wasAlreadyOgg,
+                isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warning == null,
             )
         }
         return AssetInspection.Sound(
-            formatLabel = fileName.substringAfterLast('.', "AUDIO").uppercase(),
+            formatLabel = fileName.substringAfterLast('.', "AUDIO").uppercase(Locale.US),
             channels = null,
             sampleRateHz = null,
             bitsPerSample = null,
             durationSec = null,
             warning = "Unrecognized audio header; Second Life requires validated 44.1 kHz Ogg Vorbis (.ogg) audio.",
             byteSize = bytes.size,
+            encodedVorbisBytes = null,
+            wasTranscoded = false,
             isGridUploadable = false,
         )
     }
 
-    /** Inspect Second Life `.anim` binary or `.bvh` text animation headers. */
-    fun inspectAnimation(bytes: ByteArray, fileName: String): AssetInspection.Animation {
-        val lower = fileName.lowercase()
+    /**
+     * Inspect Second Life `.anim` binary or `.bvh` text animation headers.
+     * When the input is `.bvh`, automatically encodes it to `.anim` v1.0 using [bvhOptions].
+     */
+    fun inspectAnimation(
+        bytes: ByteArray,
+        fileName: String,
+        bvhOptions: BvhEncodeOptions = BvhEncodeOptions(),
+    ): AssetInspection.Animation {
+        val lower = fileName.lowercase(Locale.US)
         val headText = bytes.copyOfRange(0, minOf(bytes.size, 4096)).toString(Charsets.UTF_8)
         val isBvh = lower.endsWith(".bvh") || headText.trimStart().startsWith("HIERARCHY")
         if (isBvh) {
-            val fullText = if (bytes.size <= 512_000) bytes.toString(Charsets.UTF_8) else headText
+            val fullText = bytes.toString(Charsets.UTF_8)
+            val encoded = runCatching { BvhToAnimEncoder.encodeBvh(bytes, bvhOptions) }
+            if (encoded.isSuccess) {
+                val anim = encoded.getOrThrow()
+                return AssetInspection.Animation(
+                    formatLabel = "BVH → SL Binary (.anim v1.0)",
+                    jointCount = anim.jointCount,
+                    frameCount = anim.frameCount,
+                    durationSec = anim.durationSec,
+                    priority = bvhOptions.priority,
+                    warning = null,
+                    byteSize = bytes.size,
+                    isBvhSource = true,
+                    loop = bvhOptions.loop,
+                    encodedAnimBytes = anim.animBytes,
+                )
+            }
+            val errMsg = encoded.exceptionOrNull()?.message ?: "Failed to encode BVH to .anim v1.0."
             val joints = Regex("\\b(ROOT|JOINT)\\b").findAll(fullText).count()
             val frames = Regex("Frames:\\s*(\\d+)", RegexOption.IGNORE_CASE)
                 .find(fullText)?.groupValues?.getOrNull(1)?.toIntOrNull()
             val frameTime = Regex("Frame Time:\\s*([0-9.eE+-]+)", RegexOption.IGNORE_CASE)
                 .find(fullText)?.groupValues?.getOrNull(1)?.toFloatOrNull()
             val duration = if (frames != null && frameTime != null && frameTime > 0f) frames * frameTime else null
-            val warning = when {
-                joints == 0 -> "No ROOT/JOINT hierarchy found in BVH file."
-                duration != null && duration > 60.5f -> "Duration is %.1fs; Second Life limits animations to 60 seconds.".format(duration)
-                else -> null
-            }
             return AssetInspection.Animation(
                 formatLabel = "Biovision Hierarchy (.bvh)",
                 jointCount = joints.takeIf { it > 0 },
                 frameCount = frames,
                 durationSec = duration,
-                priority = null,
-                warning = warning,
+                priority = bvhOptions.priority,
+                warning = errMsg,
                 byteSize = bytes.size,
+                isBvhSource = true,
+                loop = bvhOptions.loop,
+                encodedAnimBytes = null,
             )
         }
 
@@ -474,6 +588,9 @@ object AssetUploadLogic {
                 priority = priority.takeIf { plausible },
                 warning = if (!plausible) "Binary header does not match standard SL .anim v1.0 format." else null,
                 byteSize = bytes.size,
+                isBvhSource = false,
+                loop = false,
+                encodedAnimBytes = if (plausible) bytes else null,
             )
         }
         return AssetInspection.Animation(
@@ -484,6 +601,9 @@ object AssetUploadLogic {
             priority = null,
             warning = "Animation file is too small to inspect.",
             byteSize = bytes.size,
+            isBvhSource = false,
+            loop = false,
+            encodedAnimBytes = null,
         )
     }
 
@@ -499,7 +619,7 @@ object AssetUploadLogic {
     fun inspectText(bytes: ByteArray, fileName: String): AssetInspection.Text {
         val text = bytes.toString(Charsets.UTF_8)
         val lines = text.lines()
-        val isLsl = fileName.lowercase().endsWith(".lsl") || text.contains("default") && text.contains("state_entry")
+        val isLsl = fileName.lowercase(Locale.US).endsWith(".lsl") || text.contains("default") && text.contains("state_entry")
         return AssetInspection.Text(
             isLslScript = isLsl,
             lineCount = lines.size,
@@ -510,13 +630,11 @@ object AssetUploadLogic {
     }
 
     /**
-     * Gate grid upload trigger:
-     * - For 3D Meshes sourced from Collada (`.dae`), conversion to glTF 2.0 MUST have succeeded
-     *   (`MeshConversionStage.GLTF_READY` with non-null `glbBytes` and `llMeshBytes`).
-     * - For direct `.glb`/`.gltf` meshes, `DIRECT_GLTF_READY` with non-null `llMeshBytes`.
-     * - For all other asset types, non-empty raw bytes and no blocking parse error.
+     * Gate Step 1 (requesting a server fee quote):
+     * All on-device transcoding (Collada -> glTF -> multi-LOD LLMesh, image -> `.j2c`,
+     * BVH -> `.anim`, WAV -> Ogg Vorbis) MUST have completed cleanly with a non-empty encoded payload.
      */
-    fun isReadyForGridUpload(
+    fun isPayloadReadyForQuote(
         kind: UploadAssetKind,
         meshStage: MeshConversionStage,
         inspection: AssetInspection?,
@@ -534,26 +652,56 @@ object AssetUploadLogic {
                 }
                 stageOk && mesh.llMeshBytes.isNotEmpty()
             }
-            UploadAssetKind.MATERIAL -> inspection is AssetInspection.Material && rawBytes?.isNotEmpty() == true
-            UploadAssetKind.SOUND -> {
-                val sound = inspection as? AssetInspection.Sound ?: return false
-                sound.isGridUploadable && rawBytes?.isNotEmpty() == true
+            UploadAssetKind.IMAGE -> {
+                val img = inspection as? AssetInspection.Image ?: return false
+                img.encodedJ2cBytes?.isNotEmpty() == true
             }
-            UploadAssetKind.IMAGE, UploadAssetKind.ANIMATION, UploadAssetKind.TEXT ->
-                rawBytes?.isNotEmpty() == true
+            UploadAssetKind.ANIMATION -> {
+                val anim = inspection as? AssetInspection.Animation ?: return false
+                anim.encodedAnimBytes?.isNotEmpty() == true
+            }
+            UploadAssetKind.SOUND -> {
+                val snd = inspection as? AssetInspection.Sound ?: return false
+                snd.encodedVorbisBytes?.isNotEmpty() == true && snd.warning == null
+            }
+            UploadAssetKind.MATERIAL -> inspection is AssetInspection.Material && rawBytes?.isNotEmpty() == true
+            UploadAssetKind.TEXT -> inspection is AssetInspection.Text && rawBytes?.isNotEmpty() == true
         }
+    }
+
+    /**
+     * Gate Step 2 (confirming payment and uploading the binary payload):
+     * Requires BOTH completed on-device transcoding ([isPayloadReadyForQuote]) AND an active
+     * server [UploadQuoteState.Quoted] with sufficient L$ balance when `uploadPrice > 0`.
+     */
+    fun isReadyForGridUpload(
+        kind: UploadAssetKind,
+        meshStage: MeshConversionStage,
+        inspection: AssetInspection?,
+        rawBytes: ByteArray?,
+        parseError: String?,
+        quoteState: UploadQuoteState = UploadQuoteState.Idle,
+        balanceLinden: Int? = null,
+    ): Boolean {
+        if (!isPayloadReadyForQuote(kind, meshStage, inspection, rawBytes, parseError)) return false
+        val quote = (quoteState as? UploadQuoteState.Quoted)?.quote ?: return false
+        if (quote.uploaderUrl.isBlank()) return false
+        if (quote.uploadPrice > 0) {
+            if (balanceLinden == null || balanceLinden < quote.uploadPrice) return false
+        }
+        return true
     }
 
     fun formatByteSize(bytes: Int): String = when {
         bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024f)
-        else -> "%.2f MB".format(bytes / (1024f * 1024f))
+        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024f)
+        else -> String.format(Locale.US, "%.2f MB", bytes / (1024f * 1024f))
     }
 
     private fun isPowerOfTwo(v: Int): Boolean = v > 0 && (v and (v - 1)) == 0
 
     fun formatDuration(sec: Float?): String {
-        if (sec == null || !sec.isFinite() || abs(sec) > 86400f) return "—"
-        return "%.2fs".format(sec)
+        if (sec == null || !sec.isFinite() || abs(sec) > 86400f) return UNKNOWN_PLACEHOLDER
+        return String.format(Locale.US, "%.2fs", sec)
     }
 }
