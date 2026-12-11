@@ -598,7 +598,7 @@ fun AssetUploadScreen(
                         text = if (hasUploadCap) {
                             stringResource(R.string.upload_grid_ready, targetFolderName)
                         } else if (connState == ConnectionState.CONNECTED) {
-                            stringResource(R.string.upload_grid_no_cap)
+                            "Grid asset upload unavailable in this region"
                         } else {
                             stringResource(R.string.upload_grid_offline)
                         },
