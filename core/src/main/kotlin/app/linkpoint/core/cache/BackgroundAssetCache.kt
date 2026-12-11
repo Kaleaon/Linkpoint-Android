@@ -80,9 +80,10 @@ class BackgroundAssetCacheEngine(
     private val writePurgeThresholdBytes: Long = DEFAULT_WRITE_PURGE_THRESHOLD_BYTES,
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
 ) {
-    private data class PendingKey(val bucket: CacheBucket, val key: String)
+    private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
 
     private data class WriteRequest(
+        val generation: Long,
         val bucket: CacheBucket,
         val cache: DiskByteCache,
         val key: String,
@@ -90,6 +91,7 @@ class BackgroundAssetCacheEngine(
         val timestampMs: Long,
     )
 
+    private val cacheGeneration = AtomicLong(0L)
     private val pendingWrites = ConcurrentHashMap<PendingKey, ByteArray>()
     private val pendingWriteBytes = AtomicLong(0L)
     private val writeQueue = Channel<WriteRequest>(
@@ -123,8 +125,10 @@ class BackgroundAssetCacheEngine(
 
         writerJob = scope.launch(ioDispatcher) {
             for (req in writeQueue) {
-                val pk = PendingKey(req.bucket, req.key)
+                val pk = PendingKey(req.generation, req.bucket, req.key)
                 try {
+                    // Drop stale writes queued before a grid switch or full cache clear so they never land in the new grid.
+                    if (req.generation != cacheGeneration.get()) continue
                     req.cache.putImmediate(req.key, req.data, req.timestampMs)
                     completedWrites.incrementAndGet()
                     bytesWrittenTotal.addAndGet(req.data.size.toLong())
@@ -341,12 +345,25 @@ class BackgroundAssetCacheEngine(
         }
     }
 
+    /**
+     * Invalidate and discard any queued background writes before switching grid cache directories
+     * or clearing caches, ensuring writes from the previous grid can never flush into the new grid
+     * or be returned by [DiskByteCache.pendingReader].
+     */
+    fun resetPendingWrites() {
+        cacheGeneration.incrementAndGet()
+        pendingWrites.clear()
+        pendingWriteBytes.set(0L)
+        publishTelemetry()
+    }
+
     /** Detach hooks and cancel background coroutines cleanly. */
     fun stop() {
         detachCacheHooks()
         prefetchJob?.cancel(); prefetchJob = null
         monitorJob?.cancel(); monitorJob = null
         writerJob?.cancel(); writerJob = null
+        cacheGeneration.incrementAndGet()
         pendingWrites.clear()
         pendingWriteBytes.set(0L)
         _telemetry.update { it.copy(running = false, pendingWrites = 0) }
@@ -354,7 +371,7 @@ class BackgroundAssetCacheEngine(
 
     private fun attachCacheHooks() {
         for ((bucket, cache) in cacheManager.allDiskCaches()) {
-            cache.pendingReader = { key -> pendingWrites[PendingKey(bucket, key)] }
+            cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, key)] }
             cache.backgroundWriter = { key, data, ts -> enqueueWrite(bucket, cache, key, data, ts) }
         }
     }
@@ -379,11 +396,12 @@ class BackgroundAssetCacheEngine(
         if (limit <= 0L || payloadSize > limit) return false
         if (pendingWriteBytes.get() + payloadSize > MAX_PENDING_WRITE_BYTES) return false
         val copy = data.copyOf()
-        val pk = PendingKey(bucket, key)
+        val generation = cacheGeneration.get()
+        val pk = PendingKey(generation, bucket, key)
         val previous = pendingWrites.put(pk, copy)
         if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
         pendingWriteBytes.addAndGet(payloadSize)
-        val sent = writeQueue.trySend(WriteRequest(bucket, cache, key, copy, timestampMs))
+        val sent = writeQueue.trySend(WriteRequest(generation, bucket, cache, key, copy, timestampMs))
         if (sent.isSuccess) {
             publishTelemetry()
             return true
