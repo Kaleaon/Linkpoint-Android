@@ -90,8 +90,6 @@ internal class StreamPlayer(
                 .setUserAgent(USER_AGENT)
                 .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
 
-    val positionMs: Int get() = player?.currentPosition?.toInt()?.coerceAtLeast(0) ?: 0
-
     fun update(url: String?, play: Boolean, loop: Boolean, volume: Float) {
         val cleanUrl = url?.trim()?.takeIf { it.isNotEmpty() }
         wantPlaying = play

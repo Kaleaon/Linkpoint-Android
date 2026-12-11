@@ -2250,7 +2250,7 @@ class GlesWorldRenderer(
                 val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
                 val name = o.fullId?.let { session.knownName(it) }
                 if (name != null && name.startsWith("#")) return@mapNotNull null
-                HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
+                HudOption(o.localId, name ?: "HUD · ${point.name}")
             }
         wornHuds = list
         val ids = list.map { it.localId }.toSet()

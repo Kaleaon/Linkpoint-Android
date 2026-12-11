@@ -472,12 +472,7 @@ data class InputAxesState(
     val lookPitch: Float = 0f,
     val zoomDelta: Float = 0f,
     val hardwareActive: Boolean = false,
-) {
-    val hasMotion: Boolean
-        get() = abs(moveForward) > 0.01f || abs(moveStrafe) > 0.01f ||
-            abs(moveUp) > 0.01f || abs(turnYaw) > 0.01f ||
-            abs(lookYaw) > 0.01f || abs(lookPitch) > 0.01f || abs(zoomDelta) > 0.01f
-}
+)
 
 /** Captured input event used when the user is rebinding a control in Settings. */
 sealed class CapturedInput {

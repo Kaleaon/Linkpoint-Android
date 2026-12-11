@@ -65,7 +65,6 @@ internal class AvatarRenderer(
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? =
         coordinator.stateFor(avatarLocalId)
 
-    fun poseFor(avatarLocalId: Long): AvatarPose? = coordinator.poseFor(avatarLocalId)
     fun animeshPoseRevision(objectLocalId: Long): Long = coordinator.animeshPoseRevision(objectLocalId)
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
