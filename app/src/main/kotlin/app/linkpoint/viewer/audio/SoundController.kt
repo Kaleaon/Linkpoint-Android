@@ -12,6 +12,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +33,13 @@ class SoundController(
     sounds: SoundFetcher,
     scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
+    soundStageDir: File? = null,
 ) {
-    private val backend = AndroidSoundBackend(context, sounds)
+    private val backend = AndroidSoundBackend(
+        context = context,
+        sounds = sounds,
+        cacheDir = soundStageDir ?: File(context.cacheDir, "sounds"),
+    )
     private val scene = SoundScene(
         backend = backend,
         assets = sounds,
@@ -138,6 +144,22 @@ class SoundController(
         } else {
             Listener.atYaw(avatarPos, session.bodyYawRadians)
         }
+    }
+
+    /** Switch staged sound directory and flush in-memory SoundPool samples when changing grids. */
+    fun switchCacheDirectory(newDir: File) {
+        scene.stopAll()
+        _playing.value = 0
+        _activeSources.value = emptyList()
+        backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
+    }
+
+    /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */
+    fun clearStagedSounds() {
+        scene.stopAll()
+        _playing.value = 0
+        _activeSources.value = emptyList()
+        backend.clearStagedSounds()
     }
 
     fun release() {
