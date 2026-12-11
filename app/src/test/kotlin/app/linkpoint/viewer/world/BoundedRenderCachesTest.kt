@@ -81,6 +81,7 @@ class BoundedRenderCachesTest {
         override var glowOn: Boolean = true
         override var gpuSkinningEnabled: Boolean = true
         override var stereoPreviewEnabled: Boolean = false
+        override var stereoHeadTrackingPaused: Boolean = false
         override var drawDistanceMeters: Float = 128f
         override var maxDrawnObjects: Int = 500
         override var lodFactor: Float = 1f
@@ -119,10 +120,13 @@ class BoundedRenderCachesTest {
         override fun selectHud(id: Long?) = Unit
         override fun adjustHudScale(delta: Float) = Unit
         override fun nudgeHudOffset(deltaX: Float, deltaY: Float) = Unit
+        override fun nudgeCameraPitch(deltaRadians: Float) = Unit
+        override fun activateFocusedHudPrim(): Boolean = false
         override fun resetHudLayout() = Unit
         override fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float) = Unit
         override fun currentEyePosition(): Vec3 = Vec3.ZERO
         override fun pickCenter(): PickHit? = null
+        override fun pickDiagnosticCenter(): Boolean = false
         override fun captureSceneDiagnostics(
             includeMeshIntegrityCheck: Boolean,
             includeAllRegionObjects: Boolean,
