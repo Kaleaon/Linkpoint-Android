@@ -1821,7 +1821,25 @@ class ViewerSession(
                     val m = g.asLlsdMap() ?: return@mapNotNull null
                     val gid = m["GroupID"] as? UUID ?: return@mapNotNull null
                     if (gid == UUID(0, 0)) return@mapNotNull null
-                    GroupInfo(gid, m["GroupName"]?.toString() ?: "", m["AcceptNotices"] == true)
+                    val powers = when (val raw = m["GroupPowers"]) {
+                        is Number -> raw.toLong()
+                        is ByteArray -> if (raw.size >= 8) {
+                            var acc = 0L
+                            for (i in 0 until 8) {
+                                acc = (acc shl 8) or (raw[i].toLong() and 0xFFL)
+                            }
+                            acc
+                        } else 0L
+                        else -> 0L
+                    }
+                    val contribution = (m["Contribution"] as? Number)?.toInt() ?: 0
+                    GroupInfo(
+                        id = gid,
+                        name = m["GroupName"]?.toString() ?: "",
+                        acceptNotices = m["AcceptNotices"] == true,
+                        powers = powers,
+                        contribution = contribution,
+                    )
                 }
                 if (list.isNotEmpty()) applyAgentGroupList(list)
             }
@@ -1858,6 +1876,13 @@ class ViewerSession(
                 fun int(k: String) = (d[k] as? Number)?.toInt()
                 fun longVal(k: String) = (d[k] as? Number)?.toLong() ?: 0L
                 fun floatVal(k: String) = (d[k] as? Number)?.toFloat() ?: 0f
+                val ownerIsGroup = when (val raw = d["OwnerIsGroup"]) {
+                    is Boolean -> raw
+                    is Number -> raw.toInt() != 0
+                    else -> false
+                }
+                val authBuyerId = (d["AuthBuyerID"] as? UUID)
+                    ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                 _parcel.value = ParcelInfo(
                     localId = int("LocalID") ?: -1,
                     name = d["Name"]?.toString() ?: "",
@@ -1875,6 +1900,8 @@ class ViewerSession(
                     passPrice = int("PassPrice") ?: 0,
                     passHours = floatVal("PassHours"),
                     landingType = int("LandingType") ?: 0,
+                    authBuyerId = authBuyerId,
+                    ownerIsGroup = ownerIsGroup,
                 ).also { info ->
                     _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
                     val old = _parcelMedia.value
@@ -3903,13 +3930,16 @@ class ViewerSession(
     }
 
     /**
-     * Fetches a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset` capability
-     * (`?notecard_id=<assetId>`) and extracts its UTF-8 body text via [NotecardParser].
+     * Fetches a notecard asset (`AT_NOTECARD = 7`) by raw [assetId] through the region's
+     * `ViewerAsset` capability (`?notecard_id=<assetId>`), caching the raw asset bytes in
+     * [assetDiskCache] and extracting UTF-8 body text via [NotecardParser]. Used for both
+     * inventory notecards and estate covenants.
      */
-    suspend fun fetchNotecardText(item: InventoryItem): String {
+    suspend fun fetchNotecardTextByAssetId(assetId: UUID): String {
         requireConnected()
-        val assetId = item.assetId
-            ?: throw java.io.IOException("This notecard has no readable asset ID.")
+        if (assetId == Messages.NULL_UUID) {
+            throw java.io.IOException("This notecard has no readable asset ID.")
+        }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
         val bytes = if (cached != null) {
@@ -3927,6 +3957,17 @@ class ViewerSession(
             r.body
         }
         return NotecardParser.extractBodyText(bytes)
+    }
+
+    /**
+     * Fetches a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset` capability
+     * (`?notecard_id=<assetId>`) and extracts its UTF-8 body text via [NotecardParser].
+     */
+    suspend fun fetchNotecardText(item: InventoryItem): String {
+        requireConnected()
+        val assetId = item.assetId
+            ?: throw java.io.IOException("This notecard has no readable asset ID.")
+        return fetchNotecardTextByAssetId(assetId)
     }
 
     /**
@@ -7404,21 +7445,119 @@ class ViewerSession(
         system("Sent estate command: $method")
     }
 
-    fun buyCurrentParcel() {
-        requireConnected()
-        val cur = _parcel.value ?: return
-        if (cur.localId < 0) return
+    /**
+     * Validate and transmit a confirmed land purchase (`ParcelBuy`, Low 213) for personal or group
+     * ownership, immediately log a [PaymentNotice], and request a live balance refresh. Rejects
+     * invalid, unauthorized, over-balance, or unaccepted-covenant purchases locally without
+     * transmitting any packet.
+     */
+    fun buyCurrentParcel(
+        buyForGroup: Boolean = false,
+        groupId: UUID? = null,
+        covenantLoaded: Boolean = false,
+        covenantAccepted: Boolean = false,
+    ): ParcelPurchaseSubmissionResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return ParcelPurchaseSubmissionResult.Disconnected
+        }
+        val cur = _parcel.value
+        val selectedGroup = if (buyForGroup) {
+            val targetGid = groupId ?: _activeGroupId.value
+            targetGid?.let { gid -> _groups.value.firstOrNull { it.id == gid } }
+        } else null
+        val validation = ParcelPurchaseValidator.validatePurchase(
+            parcel = cur,
+            selfId = selfId,
+            currentBalance = _balance.value,
+            buyForGroup = buyForGroup,
+            selectedGroup = selectedGroup,
+            covenantId = _estateCovenant.value?.covenantId,
+            covenantLoaded = covenantLoaded,
+            covenantAccepted = covenantAccepted,
+        )
+        if (validation !is ParcelPurchaseValidationResult.Valid) {
+            return ParcelPurchaseSubmissionResult.Rejected(validation)
+        }
+        val parcel = cur!!
+        val effectiveGroupId = if (buyForGroup) selectedGroup!!.id else Messages.NULL_UUID
+        val parcelLabel = parcel.name.ifBlank { "Parcel" }
+        val desc = if (buyForGroup) {
+            "Land purchase for group ${selectedGroup!!.name} (${parcel.areaSqm} m²)"
+        } else {
+            "Land purchase (${parcel.areaSqm} m²)"
+        }
+        val notice = PaymentNotice(
+            id = nextId(),
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.SENT,
+            targetId = parcel.ownerId,
+            targetName = parcelLabel,
+            isResident = false,
+            ownerName = parcel.ownerId?.let { if (parcel.ownerIsGroup) resolveGroupNameOrNull(it) else names[it] },
+            amount = validation.price,
+            description = desc,
+            timestampMs = clock(),
+        )
+        _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
         circuit!!.send(
             Messages.parcelBuy(
                 agentId = agentId,
                 sessionId = sessionId,
-                localId = cur.localId,
-                price = cur.salePrice.coerceAtLeast(0),
-                area = cur.areaSqm.coerceAtLeast(0),
-                groupId = _activeGroupId.value ?: UUID(0, 0),
+                localId = parcel.localId,
+                price = validation.price,
+                area = parcel.areaSqm.coerceAtLeast(0),
+                groupId = effectiveGroupId,
+                finalBuy = true,
+                isGroupOwned = buyForGroup,
+                removeContribution = false,
             ),
         )
-        system("Sent parcel purchase request (L$${cur.salePrice})")
+        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        system("Sent parcel purchase request for \"$parcelLabel\" (L$ ${validation.price})")
+        return ParcelPurchaseSubmissionResult.Sent(notice)
+    }
+
+    /**
+     * Validate and transmit a confirmed parcel access pass purchase (`ParcelBuyPass`, Low 206),
+     * log a [PaymentNotice], and request a live balance refresh.
+     */
+    fun buyParcelPass(): ParcelPurchaseSubmissionResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return ParcelPurchaseSubmissionResult.Disconnected
+        }
+        val cur = _parcel.value
+        val validation = ParcelPurchaseValidator.validatePassPurchase(
+            parcel = cur,
+            currentBalance = _balance.value,
+        )
+        if (validation !is ParcelPurchaseValidationResult.Valid) {
+            return ParcelPurchaseSubmissionResult.Rejected(validation)
+        }
+        val parcel = cur!!
+        val parcelLabel = parcel.name.ifBlank { "Parcel" }
+        val durationLabel = if (parcel.passHours > 0f) {
+            val formatted = if (parcel.passHours % 1f == 0f) "${parcel.passHours.toInt()}h" else "${parcel.passHours}h"
+            "Parcel access pass ($formatted)"
+        } else {
+            "Parcel access pass"
+        }
+        val notice = PaymentNotice(
+            id = nextId(),
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.SENT,
+            targetId = parcel.ownerId,
+            targetName = parcelLabel,
+            isResident = false,
+            ownerName = parcel.ownerId?.let { if (parcel.ownerIsGroup) resolveGroupNameOrNull(it) else names[it] },
+            amount = validation.price,
+            description = durationLabel,
+            timestampMs = clock(),
+        )
+        _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
+        circuit!!.send(Messages.parcelBuyPass(agentId, sessionId, parcel.localId))
+        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        system("Bought parcel access pass for \"$parcelLabel\" (L$ ${validation.price})")
+        return ParcelPurchaseSubmissionResult.Sent(notice)
     }
 
     fun reclaimCurrentParcel() {
