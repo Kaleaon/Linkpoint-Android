@@ -559,6 +559,22 @@ fun GridSearchScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
+                    if (profile.founderId != Messages.NULL_UUID) {
+                        OutlinedButton(
+                            onClick = {
+                                val founderId = profile.founderId
+                                val founderName = host.session.knownName(founderId) ?: "Founder"
+                                selectedGroup = null
+                                confirmJoinFeeGroupId = null
+                                profileTarget = founderId to founderName
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_group_founder_profile"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
+                        }
+                    }
                     if (isMember) {
                         OutlinedButton(
                             onClick = {
