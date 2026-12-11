@@ -506,7 +506,7 @@ fun BuildStudioSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("contents_copy_to_inventory"),
                             ) {
-                                Text("Copy to Inventory")
+                                Text(stringResource(R.string.world_build_studio_copy_to_inventory))
                             }
                             Button(
                                 enabled = !copyingContents,
@@ -540,7 +540,7 @@ fun BuildStudioSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("contents_copy_and_wear"),
                             ) {
-                                Text("Copy & Wear")
+                                Text(stringResource(R.string.world_build_studio_copy_and_wear))
                             }
                         }
                     }
