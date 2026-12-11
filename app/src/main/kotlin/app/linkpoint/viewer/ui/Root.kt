@@ -930,10 +930,7 @@ internal fun HeaderActionIcons(
     }
 
     if (showAccountHub) {
-        val sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val layout = LocalLinkpointLayout.current
         ModalBottomSheet(
             onDismissRequest = { showAccountHub = false },

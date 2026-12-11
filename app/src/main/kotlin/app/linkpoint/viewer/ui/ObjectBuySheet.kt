@@ -36,8 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -150,10 +149,7 @@ fun ObjectBuySheet(
         if (it < 0) "-L$${ObjectBuySheetLogic.formatLinden(-it)}" else "L$${ObjectBuySheetLogic.formatLinden(it)}"
     } ?: "—"
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -189,7 +185,7 @@ fun ObjectBuySheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Sale type: ${props.saleTypeLabel} · ",
+                            text = stringResource(R.string.commerce_object_buy_sale_type, props.saleTypeLabel),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                         )
@@ -229,7 +225,7 @@ fun ObjectBuySheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Your balance: ",
+                        text = stringResource(R.string.commerce_object_buy_your_balance_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -242,7 +238,7 @@ fun ObjectBuySheet(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Remaining: ",
+                        text = stringResource(R.string.commerce_object_buy_remaining_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -390,7 +386,7 @@ fun ObjectBuySheet(
                             .testTag("object_buy_insufficient_balance"),
                     ) {
                         Text(
-                            text = "Insufficient balance: you need $priceFormatted but have $balanceFormatted.",
+                            text = stringResource(R.string.commerce_object_buy_insufficient_balance, priceFormatted, balanceFormatted),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onErrorContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

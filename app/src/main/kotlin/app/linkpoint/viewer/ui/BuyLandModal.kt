@@ -23,9 +23,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -155,7 +154,6 @@ fun BuyLandModal(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val resources = LocalResources.current
 
     val balance by session.balance.collectAsState()
     val covenant by session.estateCovenant.collectAsState()
@@ -643,7 +641,7 @@ fun BuyLandModal(
                             when (result) {
                                 is ParcelPurchaseSubmissionResult.Sent -> {
                                     onStatus(
-                                        resources.getString(
+                                        context.getString(
                                             R.string.commerce_buy_land_sent,
                                             BuyLandModalDefaults.formatWholeNumber(result.notice.amount),
                                         ),
@@ -652,7 +650,7 @@ fun BuyLandModal(
                                 }
                                 is ParcelPurchaseSubmissionResult.Rejected -> {
                                     onStatus(
-                                        resources.getString(
+                                        context.getString(
                                             R.string.commerce_buy_land_rejected,
                                             BuyLandModalDefaults.validationSummary(result.reason),
                                         ),
@@ -660,7 +658,7 @@ fun BuyLandModal(
                                 }
                                 ParcelPurchaseSubmissionResult.Disconnected -> {
                                     onStatus(
-                                        resources.getString(
+                                        context.getString(
                                             R.string.commerce_buy_land_rejected,
                                             "Not connected to a simulator.",
                                         ),

@@ -43,6 +43,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
@@ -82,7 +84,6 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedSecureTextField
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class StartupOverlay { NONE, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
@@ -779,7 +780,7 @@ fun LoginScreen(host: ViewerHost) {
                     label = { Text(stringResource(R.string.shell_login_grid)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(menu) },
                     modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth()
                         .testTag("login_grid_selector"),
                 )
@@ -859,15 +860,16 @@ fun LoginScreen(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth().testTag("login_name_input"),
                 enabled = !working,
             )
-            ThemedSecureTextField(
+            ThemedTextField(
                 value = password,
                 onValueChange = {
                     password = it
                     passwordEditedManually = true
                 },
                 label = { Text(stringResource(R.string.shell_login_password)) },
+                singleLine = true,
                 enabled = !working,
-                passwordVisible = passwordVisible,
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
                     IconButton(
@@ -964,7 +966,7 @@ fun LoginScreen(host: ViewerHost) {
                     label = { Text(stringResource(R.string.shell_login_start_at)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
                     modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth()
                         .testTag("login_start_selector"),
                 )
