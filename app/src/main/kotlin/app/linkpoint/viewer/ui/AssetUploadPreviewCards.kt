@@ -34,16 +34,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /** Record of a completed upload in the current studio session. */
 internal data class UploadedAssetReceipt(
@@ -229,7 +228,7 @@ internal fun ColladaToGltfPipelineCard(
                     val needsConvert = stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION ||
                         stage == MeshConversionStage.CONVERSION_FAILED
                     if (needsConvert) {
-                        Button(
+                        ThemedButton(
                             onClick = onRunConversion,
                             enabled = stage != MeshConversionStage.CONVERTING_COLLADA_TO_GLTF,
                             modifier = Modifier
@@ -242,13 +241,14 @@ internal fun ColladaToGltfPipelineCard(
                             Text(stringResource(R.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
                         }
                     } else {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = onRunConversion,
                             enabled = stage != MeshConversionStage.CONVERTING_COLLADA_TO_GLTF,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("collada_reconvert_btn"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -256,11 +256,12 @@ internal fun ColladaToGltfPipelineCard(
                         }
                     }
                     if (meshInspection?.glbBytes != null) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = onExportGlb,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("collada_save_glb_btn"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -359,11 +360,12 @@ internal fun ColladaToGltfPipelineCard(
                 }
 
                 if (conv != null) {
-                    TextButton(
+                    ThemedButton(
                         onClick = { showGltfJson = !showGltfJson },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("collada_toggle_gltf_json_btn"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -979,8 +981,9 @@ internal fun ServerFeeQuoteTray(
                             color = cs.onErrorContainer,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(
+                        ThemedButton(
                             onClick = onRefreshBalance,
+                            variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("quote_refresh_balance_btn"),
@@ -997,9 +1000,10 @@ internal fun ServerFeeQuoteTray(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = onRequestQuote,
                     enabled = payloadReadyForQuote && hasUploadCap && !quoting && !uploading,
+                    variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_request_quote_btn"),
@@ -1015,7 +1019,7 @@ internal fun ServerFeeQuoteTray(
                     quote.uploadPrice == 0 -> "Confirm Free Upload"
                     else -> "Confirm & Pay ${AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice)}"
                 }
-                Button(
+                ThemedButton(
                     onClick = onConfirmUpload,
                     enabled = canConfirmUpload && hasUploadCap && !quoting && !uploading,
                     modifier = Modifier
