@@ -1,5 +1,11 @@
 package app.linkpoint.core.inventory
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource
@@ -64,6 +70,26 @@ class InventoryRepository(
             udpCall = { udpDataSource.deleteItem(itemId) },
         )
 
+    suspend fun deleteItems(itemIds: List<String>, maxConcurrency: Int = 6): List<Boolean> {
+        if (itemIds.isEmpty()) return emptyList()
+        val concurrency = maxConcurrency.coerceAtLeast(1)
+        return withFallback(
+            aisCall = { ais ->
+                coroutineScope {
+                    val semaphore = Semaphore(concurrency)
+                    itemIds.map { itemId ->
+                        async {
+                            semaphore.withPermit {
+                                ais.deleteItem(itemId)
+                            }
+                        }
+                    }.awaitAll()
+                }
+            },
+            udpCall = { itemIds.map { itemId -> udpDataSource.deleteItem(itemId) } },
+        )
+    }
+
     suspend fun createLink(
         folderId: String,
         targetId: String,
@@ -76,6 +102,25 @@ class InventoryRepository(
             aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
             udpCall = { udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description) },
         )
+
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> {
+        if (links.isEmpty()) return emptyList()
+        return withFallback(
+            aisCall = { it.createLinks(folderId, links) },
+            udpCall = {
+                links.map { req ->
+                    udpDataSource.linkItem(
+                        folderId = folderId,
+                        targetId = req.targetId,
+                        assetType = req.assetType,
+                        invType = req.invType,
+                        name = req.name,
+                        description = req.description,
+                    )
+                }
+            },
+        )
+    }
 
     private suspend inline fun <T> withFallback(
         aisCall: (AisOperations) -> T,

@@ -11,6 +11,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
+import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryRepository
@@ -4629,26 +4630,25 @@ class ViewerSession(
         c.send(Messages.agentIsNowWearing(agentId, sessionId, list.map { it.itemId to it.wearableType.code }))
     }
 
-    private suspend fun createInventoryLink(
+    private data class PendingCofLink(
+        val request: AisLinkRequest,
+        val targetId: UUID,
+        val flags: Int,
+    )
+
+    private suspend fun createInventoryLinks(
         folderId: UUID,
-        targetId: UUID,
-        assetType: Int,
-        invType: Int,
-        name: String,
-        description: String = "",
-    ): UUID {
+        links: List<AisLinkRequest>,
+    ): List<UUID> {
+        if (links.isEmpty()) return emptyList()
         val repo = buildInventoryRepository()
         val returned = runCatching {
-            repo.createLink(
-                folderId = folderId.toString(),
-                targetId = targetId.toString(),
-                assetType = assetType,
-                invType = invType,
-                name = name,
-                description = description,
-            )
+            repo.createLinks(folderId.toString(), links)
         }.getOrNull()
-        return returned?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
+        return List(links.size) { index ->
+            returned?.getOrNull(index)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: UUID.randomUUID()
+        }
     }
 
     private suspend fun removeCofLinkItems(cofId: UUID, linkItemIds: List<UUID>) {
@@ -4661,9 +4661,7 @@ class ViewerSession(
     private suspend fun removeCofLinkItemsLocked(cofId: UUID, linkItemIds: List<UUID>) {
         if (linkItemIds.isEmpty()) return
         val repo = buildInventoryRepository()
-        for (linkId in linkItemIds) {
-            runCatching { repo.deleteItem(linkId.toString()) }.getOrNull()
-        }
+        runCatching { repo.deleteItems(linkItemIds.map { it.toString() }) }.getOrNull()
         val removeSet = linkItemIds.toSet()
         _inventory.update { st ->
             val current = st.items[cofId].orEmpty()
@@ -4679,62 +4677,79 @@ class ViewerSession(
         val cofId = currentOutfitFolderId() ?: return@withLock
         val inv = _inventory.value
         val existingCof = inv.items[cofId].orEmpty()
-        if (replacedItemIds.isNotEmpty()) {
-            val staleLinks = existingCof.filter { cofEntry ->
-                cofEntry.id in replacedItemIds || (cofEntry.assetType == AT_LINK && cofEntry.assetId in replacedItemIds)
-            }.map { it.id }
+        val staleLinks = buildList {
+            if (replacedItemIds.isNotEmpty()) {
+                for (cofEntry in existingCof) {
+                    if (cofEntry.id in replacedItemIds || (cofEntry.assetType == AT_LINK && cofEntry.assetId in replacedItemIds)) {
+                        add(cofEntry.id)
+                    }
+                }
+            }
+            if (baseOutfitFolder != null) {
+                for (cofEntry in existingCof) {
+                    if (cofEntry.assetType == AT_LINK_FOLDER) {
+                        add(cofEntry.id)
+                    }
+                }
+            }
+        }.distinct()
+        if (staleLinks.isNotEmpty()) {
             removeCofLinkItemsLocked(cofId, staleLinks)
         }
         val currentCof = _inventory.value.items[cofId].orEmpty()
-        val addedEntries = mutableListOf<InventoryItem>()
+        val existingTargetIds = HashSet<UUID>()
+        for (entry in currentCof) {
+            existingTargetIds += entry.id
+            if (entry.assetType == AT_LINK && entry.assetId != null) {
+                existingTargetIds += entry.assetId
+            }
+        }
+        val pendingLinks = mutableListOf<PendingCofLink>()
         for (rawItem in itemsToLink) {
             val resolved = inv.resolveItem(rawItem)
             val targetId = inv.linkTargetId(rawItem)
-            val alreadyLinked = currentCof.any { it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
-            if (alreadyLinked) continue
+            if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            val linkId = createInventoryLink(
-                folderId = cofId,
+            pendingLinks += PendingCofLink(
+                request = AisLinkRequest(
+                    targetId = targetId.toString(),
+                    assetType = AT_LINK,
+                    invType = linkInvType,
+                    name = resolved.name,
+                    description = resolved.description,
+                ),
                 targetId = targetId,
-                assetType = AT_LINK,
-                invType = linkInvType,
-                name = resolved.name,
-                description = resolved.description,
-            )
-            addedEntries += InventoryItem(
-                id = linkId,
-                parentId = cofId,
-                name = resolved.name,
-                assetType = AT_LINK,
-                invType = linkInvType,
-                description = resolved.description,
-                assetId = targetId,
                 flags = resolved.flags,
             )
         }
         if (baseOutfitFolder != null) {
-            val oldFolderLinks = currentCof.filter { it.assetType == AT_LINK_FOLDER }.map { it.id }
-            removeCofLinkItemsLocked(cofId, oldFolderLinks)
-            val linkId = createInventoryLink(
-                folderId = cofId,
+            pendingLinks += PendingCofLink(
+                request = AisLinkRequest(
+                    targetId = baseOutfitFolder.id.toString(),
+                    assetType = AT_LINK_FOLDER,
+                    invType = 8,
+                    name = baseOutfitFolder.name,
+                    description = "",
+                ),
                 targetId = baseOutfitFolder.id,
-                assetType = AT_LINK_FOLDER,
-                invType = 8,
-                name = baseOutfitFolder.name,
-            )
-            addedEntries += InventoryItem(
-                id = linkId,
-                parentId = cofId,
-                name = baseOutfitFolder.name,
-                assetType = AT_LINK_FOLDER,
-                invType = 8,
-                description = "",
-                assetId = baseOutfitFolder.id,
                 flags = 0,
             )
         }
-        if (addedEntries.isNotEmpty()) {
+        if (pendingLinks.isNotEmpty()) {
+            val createdIds = createInventoryLinks(cofId, pendingLinks.map { it.request })
+            val addedEntries = pendingLinks.mapIndexed { index, pending ->
+                InventoryItem(
+                    id = createdIds[index],
+                    parentId = cofId,
+                    name = pending.request.name,
+                    assetType = pending.request.assetType,
+                    invType = pending.request.invType,
+                    description = pending.request.description,
+                    assetId = pending.targetId,
+                    flags = pending.flags,
+                )
+            }
             _inventory.update { st ->
                 val cur = st.items[cofId].orEmpty()
                 st.copy(items = st.items + (cofId to (cur + addedEntries)))
@@ -4895,12 +4910,19 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
         }
-        if (folderId !in _inventory.value.loaded) {
-            fetchInventoryFolder(folderId)
-        }
         val cofId = currentOutfitFolderId()
-        if (cofId != null && cofId !in _inventory.value.loaded) {
-            runCatching { fetchInventoryFolder(cofId) }.getOrNull()
+        val loaded = _inventory.value.loaded
+        val needOutfit = folderId !in loaded
+        val needCof = cofId != null && cofId != folderId && cofId !in loaded
+        when {
+            needOutfit && needCof -> coroutineScope {
+                val outfitDeferred = async { fetchInventoryFolder(folderId) }
+                val cofDeferred = async { runCatching { fetchInventoryFolder(cofId) }.getOrNull() }
+                outfitDeferred.await()
+                cofDeferred.await()
+            }
+            needOutfit -> fetchInventoryFolder(folderId)
+            needCof -> runCatching { fetchInventoryFolder(cofId) }.getOrNull()
         }
 
         val inv = _inventory.value
@@ -4942,7 +4964,7 @@ class ViewerSession(
                         cofTargetId in incomingTargetIds -> Unit // Keep active link IDs intact when carried over.
                         cofSlot != null || cofEffType == 5 -> staleLinkIds += cofEntry.id
                         cofEffType == 6 || cofEffType == 49 -> {
-                            detachInventoryItem(cofTargetId)
+                            detachInventoryItem(cofTargetId, syncCof = false)
                             staleLinkIds += cofEntry.id
                         }
                     }
@@ -5161,7 +5183,7 @@ class ViewerSession(
     }
 
     /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
-    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean {
+    fun detachInventoryItem(itemId: UUID, attachmentPointName: String = "", syncCof: Boolean = true): Boolean {
         requireConnected()
         val wornMatch = _wornWearables.value.values.firstOrNull { it.itemId == itemId }
             ?: run {
@@ -5185,7 +5207,7 @@ class ViewerSession(
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         attachedItemIds.remove(targetId)
         attachedItemIds.remove(itemId)
-        if (cofId != null) {
+        if (syncCof && cofId != null) {
             val staleLinks = _inventory.value.items[cofId].orEmpty()
                 .filter { it.id == itemId || it.id == targetId || (it.assetType == AT_LINK && it.assetId == targetId) }
                 .map { it.id }

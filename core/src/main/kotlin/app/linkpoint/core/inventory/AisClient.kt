@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -38,7 +39,16 @@ data class AisEmbeddedItem(
 data class AisEmbeddedLink(
     val item_id: String? = null,
     val id: String? = null,
-    val target_id: String? = null
+    val target_id: String? = null,
+    val linked_id: String? = null,
+)
+
+data class AisLinkRequest(
+    val targetId: String,
+    val assetType: Int = 24,
+    val invType: Int = 18,
+    val name: String,
+    val description: String = "",
 )
 
 @Serializable
@@ -98,6 +108,10 @@ interface AisOperations {
         description: String = "",
     ): String {
         throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
+    }
+
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> {
+        throw AisCapabilityUnavailableException(501, "createLinks not implemented by ${this::class.simpleName}")
     }
 }
 
@@ -180,8 +194,17 @@ class HttpAisTransport(
 
 class AisClient(
     private val transport: AisTransport,
-    capabilityUrl: String
+    capabilityUrl: String,
+    private val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
 ) : AisOperations {
+
+    companion object {
+        const val MAX_LINKS_PER_BATCH = 50
+    }
+
+    init {
+        require(maxLinksPerBatch > 0) { "maxLinksPerBatch must be positive, got $maxLinksPerBatch" }
+    }
 
     private val baseUrl: String = capabilityUrl.trimEnd('/')
 
@@ -322,24 +345,44 @@ class AisClient(
         invType: Int,
         name: String,
         description: String,
-    ): String {
-        val linkEntry = buildJsonObject {
-            put("linked_id", targetId)
-            put("type", assetType)
-            put("inv_type", invType)
-            put("name", name)
-            put("desc", description)
+    ): String = createLinks(
+        folderId = folderId,
+        links = listOf(
+            AisLinkRequest(
+                targetId = targetId,
+                assetType = assetType,
+                invType = invType,
+                name = name,
+                description = description,
+            ),
+        ),
+    ).first()
+
+    override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String> {
+        if (links.isEmpty()) return emptyList()
+        val createdIds = ArrayList<String>(links.size)
+        for (chunk in links.chunked(maxLinksPerBatch)) {
+            val linkEntries = chunk.map { req ->
+                buildJsonObject {
+                    put("linked_id", req.targetId)
+                    put("type", req.assetType)
+                    put("inv_type", req.invType)
+                    put("name", req.name)
+                    put("desc", req.description)
+                }
+            }
+            val bodyPayload = buildJsonObject {
+                put("links", JsonArray(linkEntries))
+            }.toString()
+            val response = transport.execute(
+                method = "POST",
+                url = "$baseUrl/category/$folderId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
+            createdIds.addAll(extractLinkIdsFromResponse(response.body, chunk))
         }
-        val bodyPayload = buildJsonObject {
-            put("links", JsonArray(listOf(linkEntry)))
-        }.toString()
-        val response = transport.execute(
-            method = "POST",
-            url = "$baseUrl/category/$folderId",
-            body = bodyPayload,
-            headers = mapOf("Content-Type" to "application/json")
-        )
-        return extractIdFromResponse(response.body, targetId)
+        return createdIds
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {
@@ -439,4 +482,141 @@ class AisClient(
         }
         null
     }.getOrNull()
+
+    private data class ParsedLinkEntry(
+        val linkId: String,
+        val targetId: String?,
+    )
+
+    private fun extractLinkIdsFromResponse(responseBody: String, requests: List<AisLinkRequest>): List<String> {
+        if (requests.isEmpty()) return emptyList()
+        if (responseBody.isBlank()) return requests.map { it.targetId }
+
+        val trimmed = responseBody.trimStart()
+        val parsed = if (trimmed.startsWith("<")) {
+            extractLinksFromLlsdXml(trimmed)
+        } else {
+            extractLinksFromJson(responseBody)
+        }
+
+        if (parsed.isEmpty()) {
+            return if (requests.size == 1) {
+                listOf(extractIdFromResponse(responseBody, requests[0].targetId))
+            } else {
+                requests.map { it.targetId }
+            }
+        }
+
+        val used = BooleanArray(parsed.size)
+        val matched = arrayOfNulls<String>(requests.size)
+
+        // Pass 1: match by target_id / linked_id (case-insensitive)
+        for (i in requests.indices) {
+            val wantedTarget = requests[i].targetId
+            val matchIdx = parsed.indices.firstOrNull { idx ->
+                !used[idx] && parsed[idx].targetId?.equals(wantedTarget, ignoreCase = true) == true
+            }
+            if (matchIdx != null) {
+                used[matchIdx] = true
+                matched[i] = parsed[matchIdx].linkId
+            }
+        }
+
+        // Pass 2: positional fallback, then next unused entry, then request.targetId
+        for (i in requests.indices) {
+            if (matched[i] != null) continue
+            val fallbackIdx = when {
+                i < parsed.size && !used[i] -> i
+                else -> parsed.indices.firstOrNull { !used[it] }
+            }
+            if (fallbackIdx != null) {
+                used[fallbackIdx] = true
+                matched[i] = parsed[fallbackIdx].linkId
+            } else {
+                matched[i] = requests[i].targetId
+            }
+        }
+
+        return List(requests.size) { matched[it] ?: requests[it].targetId }
+    }
+
+    private fun extractLinksFromJson(responseBody: String): List<ParsedLinkEntry> {
+        val entries = mutableListOf<ParsedLinkEntry>()
+        val decoded = parseEmbeddedPayload(responseBody)
+        decoded._embedded?.links?.forEach { link ->
+            val linkId = link.item_id?.takeIf { it.isNotEmpty() }
+                ?: link.id?.takeIf { it.isNotEmpty() }
+                ?: return@forEach
+            val targetId = link.target_id?.takeIf { it.isNotEmpty() }
+                ?: link.linked_id?.takeIf { it.isNotEmpty() }
+            entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+        }
+        if (entries.isNotEmpty()) return entries
+
+        // Handle _embedded.links represented as a UUID-keyed JSON object map (HAL/AISv3 format)
+        runCatching {
+            val mapResponse = json.decodeFromString<AisItemEmbeddedMap>(responseBody)
+            val linksElem = mapResponse._embedded?.get("links") ?: return@runCatching
+            when (linksElem) {
+                is JsonArray -> {
+                    for (item in linksElem) {
+                        val obj = item as? JsonObject ?: continue
+                        val linkId = obj["item_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: continue
+                        val targetId = obj["target_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["linked_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                        entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                    }
+                }
+                is JsonObject -> {
+                    for ((key, child) in linksElem) {
+                        val obj = child as? JsonObject ?: continue
+                        val linkId = obj["item_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: key.takeIf { it.isNotEmpty() }
+                            ?: continue
+                        val targetId = obj["target_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["linked_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                        entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        return entries
+    }
+
+    private fun extractLinksFromLlsdXml(xml: String): List<ParsedLinkEntry> = runCatching {
+        val root = Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)).asLlsdMap() ?: return emptyList()
+        val embedded = root["_embedded"].asLlsdMap() ?: return emptyList()
+        val linksGroup = embedded["links"] ?: return emptyList()
+        val entries = mutableListOf<ParsedLinkEntry>()
+        when (linksGroup) {
+            is List<*> -> {
+                for (elem in linksGroup) {
+                    val map = elem.asLlsdMap() ?: continue
+                    val linkId = map["item_id"]?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map["id"]?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: continue
+                    val targetId = map["target_id"]?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map["linked_id"]?.toString()?.takeIf { it.isNotEmpty() }
+                    entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                }
+            }
+            is Map<*, *> -> {
+                for ((mapKey, entryVal) in linksGroup) {
+                    val map = entryVal.asLlsdMap()
+                    val linkId = map?.get("item_id")?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map?.get("id")?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: mapKey?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: continue
+                    val targetId = map?.get("target_id")?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map?.get("linked_id")?.toString()?.takeIf { it.isNotEmpty() }
+                    entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                }
+            }
+        }
+        entries
+    }.getOrDefault(emptyList())
 }

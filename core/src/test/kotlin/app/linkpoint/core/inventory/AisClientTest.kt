@@ -305,4 +305,130 @@ class AisClientTest {
             assertEquals(405, e.statusCode)
         }
     }
+
+    @Test
+    fun testCreateLinksBatchesIntoSinglePostAndMatchesOutOfOrderJsonLinks() = runBlocking {
+        val calls = mutableListOf<Triple<String, String, String?>>()
+        val transport = OkHttpAisTransport { method, url, body, _ ->
+            calls += Triple(method, url, body)
+            // Return links out of order, mixing target_id and linked_id
+            AisHttpResponse(
+                201,
+                """
+                {
+                  "_embedded": {
+                    "links": [
+                      {"item_id": "link-3", "linked_id": "target-3"},
+                      {"item_id": "link-1", "target_id": "target-1"},
+                      {"id": "link-2", "linked_id": "target-2"}
+                    ]
+                  }
+                }
+                """.trimIndent(),
+            )
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val requests = listOf(
+            AisLinkRequest(targetId = "target-1", assetType = 24, invType = 18, name = "Shirt", description = "Blue"),
+            AisLinkRequest(targetId = "target-2", assetType = 24, invType = 6, name = "Ring"),
+            AisLinkRequest(targetId = "target-3", assetType = 25, invType = 8, name = "Base Outfit"),
+        )
+
+        val ids = aisClient.createLinks("cof-1", requests)
+        assertEquals(listOf("link-1", "link-2", "link-3"), ids)
+        assertEquals(1, calls.size)
+        assertEquals("POST", calls[0].first)
+        assertEquals("http://grid.example/ais/category/cof-1", calls[0].second)
+        val payload = calls[0].third!!
+        assertTrue(payload.contains("\"linked_id\":\"target-1\""))
+        assertTrue(payload.contains("\"linked_id\":\"target-2\""))
+        assertTrue(payload.contains("\"linked_id\":\"target-3\""))
+        assertTrue(payload.contains("\"type\":25"))
+    }
+
+    @Test
+    fun testCreateLinksMatchesLlsdXmlAndFallsBackPositionallyOrToTargetId() = runBlocking {
+        val llsdXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd>
+              <map>
+                <key>_embedded</key>
+                <map>
+                  <key>links</key>
+                  <map>
+                    <key>aaaa0000-0000-4000-8000-000000000002</key>
+                    <map>
+                      <key>item_id</key>
+                      <uuid>aaaa0000-0000-4000-8000-000000000002</uuid>
+                      <key>linked_id</key>
+                      <uuid>11110000-0000-4000-8000-000000000002</uuid>
+                    </map>
+                    <key>aaaa0000-0000-4000-8000-000000000001</key>
+                    <map>
+                      <key>item_id</key>
+                      <uuid>aaaa0000-0000-4000-8000-000000000001</uuid>
+                      <key>target_id</key>
+                      <uuid>11110000-0000-4000-8000-000000000001</uuid>
+                    </map>
+                  </map>
+                </map>
+              </map>
+            </llsd>
+        """.trimIndent()
+        val transport = OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(201, llsdXml) }
+        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val ids = aisClient.createLinks(
+            "cof-1",
+            listOf(
+                AisLinkRequest("11110000-0000-4000-8000-000000000001", name = "Item 1"),
+                AisLinkRequest("11110000-0000-4000-8000-000000000002", name = "Item 2"),
+                AisLinkRequest("11110000-0000-4000-8000-000000000003", name = "Item 3"),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "aaaa0000-0000-4000-8000-000000000001",
+                "aaaa0000-0000-4000-8000-000000000002",
+                "11110000-0000-4000-8000-000000000003", // fallback to targetId when omitted
+            ),
+            ids,
+        )
+
+        // Positional fallback when server omits target_id / linked_id
+        val posTransport = OkHttpAisTransport { _, _, _, _ ->
+            AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"pos-1"},{"item_id":"pos-2"}]}}""")
+        }
+        val posClient = AisClient(posTransport, "http://grid.example/ais")
+        assertEquals(
+            listOf("pos-1", "pos-2"),
+            posClient.createLinks(
+                "cof-1",
+                listOf(
+                    AisLinkRequest("t-1", name = "A"),
+                    AisLinkRequest("t-2", name = "B"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun testCreateLinksChunksOversizedBatchesAndSkipsEmptyList() = runBlocking {
+        var postCount = 0
+        val transport = OkHttpAisTransport { method, _, _, _ ->
+            assertEquals("POST", method)
+            postCount++
+            AisHttpResponse(201, "")
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais", maxLinksPerBatch = 50)
+
+        assertTrue(aisClient.createLinks("cof-1", emptyList()).isEmpty())
+        assertEquals(0, postCount)
+
+        val requests = (1..120).map { i -> AisLinkRequest(targetId = "target-$i", name = "Item $i") }
+        val ids = aisClient.createLinks("cof-1", requests)
+        assertEquals(120, ids.size)
+        assertEquals(3, postCount) // ceil(120 / 50) = 3
+        assertEquals("target-1", ids.first())
+        assertEquals("target-120", ids.last())
+    }
 }
