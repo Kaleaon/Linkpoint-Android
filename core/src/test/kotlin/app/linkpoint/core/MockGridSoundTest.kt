@@ -64,8 +64,8 @@ class MockGridSoundTest {
             val backend = Recorder()
             val scene = SoundScene(backend, fetcher)
             events.forEach(scene::onEvent)
-            val me = s.region.value!!.position!!
-            val listener = Listener.atYaw(Vec3(me[0], me[1], me[2]), 0f)
+            val me = s.agentPosition.value!!
+            val listener = Listener.atYaw(me, 0f)
             scene.tick(listener, s.scene)
             val loop = backend.plays.single { it.loop }
             assertEquals(MockGrid.SOUND_TONE, loop.soundId)

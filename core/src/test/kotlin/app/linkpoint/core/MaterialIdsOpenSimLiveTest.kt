@@ -72,15 +72,15 @@ class MaterialIdsOpenSimLiveTest {
         var createdLocalId: Long? = null
         try {
             s.connect(result)
-            val pos = eventually(what = "region handshake + avatar position") { s.region.value?.position }
-            println("LIVE 0x80 probe: connected to '${s.region.value?.name}' at ${pos.toList()}")
+            val pos = eventually(what = "region handshake + avatar position") { s.agentPosition.value }
+            println("LIVE 0x80 probe: connected to '${s.region.value?.name}' at $pos")
             val baseline = s.scene.snapshot().map { it.localId }.toSet()
             println("LIVE 0x80 probe: baseline scene has ${baseline.size} objects")
 
             // Create a box 2 m in front of the avatar, 1 m up (bypass raycast: RayEnd is the spot).
-            val tx = pos[0] + 2f; val ty = pos[1]; val tz = pos[2] + 1f
+            val tx = pos.x + 2f; val ty = pos.y; val tz = pos.z + 1f
             val circuit = s.currentCircuit ?: error("no circuit after connect")
-            circuit.send(Messages.objectAdd(agentId, sessionId, rayStartX = pos[0], rayStartY = pos[1], rayStartZ = pos[2] + 5f, rayEndX = tx, rayEndY = ty, rayEndZ = tz))
+            circuit.send(Messages.objectAdd(agentId, sessionId, rayStartX = pos.x, rayStartY = pos.y, rayStartZ = pos.z + 5f, rayEndX = tx, rayEndY = ty, rayEndZ = tz))
             val prim = eventually(30_000, "the created prim in the scene") {
                 s.scene.snapshot().firstOrNull { !it.isAvatar && it.localId !in baseline }
             }

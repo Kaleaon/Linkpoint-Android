@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -136,9 +137,11 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.McpRuntimeStatus
@@ -249,7 +252,6 @@ fun WorldScreen(
     val miniMapState by host.miniMapState.collectAsState()
     val nearbyAvatars by host.session.nearby.collectAsState()
     val autoPilotState by host.session.autoPilot.collectAsState()
-    val currentRegion by host.session.region.collectAsState()
     val mcpStatus by host.mcpStatus.collectAsState()
     val mcpPendingApprovals by host.mcpPendingApprovals.collectAsState()
     val mcpKillSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
@@ -2725,44 +2727,16 @@ fun WorldScreen(
                 }
             }
 
-            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip
-            val selfPosVec = remember(currentRegion?.position) {
-                val p = currentRegion?.position
-                if (p != null && p.size >= 3) Vec3(p[0], p[1], p[2]) else Vec3(128f, 128f, 25f)
-            }
-            if (!zenMode && activeTool == ActiveWorldTool.NONE && pick == null) {
-                WorldMinimapOverlay(
-                    state = miniMapState,
-                    selfPos = selfPosVec,
-                    selfId = host.session.selfId,
-                    cameraYawRad = renderer.cameraRig.yaw,
-                    nearbyAvatars = nearbyAvatars,
-                    rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
-                    rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
-                    onTapWalk = { x, y ->
-                        host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
-                    },
-                    onLongPressTeleport = { x, y ->
-                        host.session.teleportLocal(x, y, selfPosVec.z)
-                    },
-                    onCycleZoom = host::cycleMiniMapZoom,
-                    onToggleRotate = host::toggleMiniMapRotation,
-                    onClose = { host.setMiniMapVisible(false) },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 64.dp, end = 10.dp),
-                )
-            }
-
+            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip (scoped so WorldScreen skips 10 Hz position recompositions)
             if (!zenMode) {
-                WaypointAutopilotStrip(
-                    selfPos = selfPosVec,
-                    waypoint = miniMapState.activeWaypoint,
+                WorldMinimapAndAutopilotHud(
+                    host = host,
+                    miniMapState = miniMapState,
+                    nearbyAvatars = nearbyAvatars,
                     autoPilotState = autoPilotState,
-                    onStop = { host.stopWalkToWaypoint("Cancelled by user") },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 60.dp, start = 10.dp, end = 10.dp),
+                    cameraYawRad = renderer.cameraRig.yaw,
+                    rlvaEnabled = rlvaEnabled,
+                    showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                 )
 
                 // Always-reachable Local MCP Server Kill Switch chip & live Agent Action Approval Card
@@ -2889,6 +2863,55 @@ private fun DirectionalPadButton(
     ) {
         Icon(imageVector = icon, contentDescription = label)
     }
+}
+
+@Composable
+private fun BoxScope.WorldMinimapAndAutopilotHud(
+    host: ViewerHost,
+    miniMapState: MiniMapState,
+    nearbyAvatars: List<NearbyAvatar>,
+    autoPilotState: AutoPilotState,
+    cameraYawRad: Float,
+    rlvaEnabled: Boolean,
+    showMinimap: Boolean,
+) {
+    val needsMinimap = showMinimap && miniMapState.visible
+    val needsAutopilot = miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle
+    if (!needsMinimap && !needsAutopilot) return
+    val agentPos by host.session.agentPosition.collectAsState()
+    val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
+    if (showMinimap) {
+        WorldMinimapOverlay(
+            state = miniMapState,
+            selfPos = selfPosVec,
+            selfId = host.session.selfId,
+            cameraYawRad = cameraYawRad,
+            nearbyAvatars = nearbyAvatars,
+            rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
+            rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
+            onTapWalk = { x, y ->
+                host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
+            },
+            onLongPressTeleport = { x, y ->
+                host.session.teleportLocal(x, y, selfPosVec.z)
+            },
+            onCycleZoom = host::cycleMiniMapZoom,
+            onToggleRotate = host::toggleMiniMapRotation,
+            onClose = { host.setMiniMapVisible(false) },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 64.dp, end = 10.dp),
+        )
+    }
+    WaypointAutopilotStrip(
+        selfPos = selfPosVec,
+        waypoint = miniMapState.activeWaypoint,
+        autoPilotState = autoPilotState,
+        onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 60.dp, start = 10.dp, end = 10.dp),
+    )
 }
 
 private const val STEP_NUDGE_MS = 350L

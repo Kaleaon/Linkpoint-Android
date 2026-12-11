@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.StatFs
+import androidx.compose.runtime.Stable
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -174,6 +175,7 @@ sealed class UnpackProgressState {
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
  */
+@Stable
 class ViewerHost(
     private val app: Application,
     val prefs: Prefs = Prefs(app),
@@ -737,14 +739,13 @@ class ViewerHost(
             }
         }
         scope.launch {
-            // RegionInfo.position is a FloatArray (reference equality), so every
-            // ~1 s position sync re-emits an "unequal" region. Breadcrumb only
-            // actual region changes, not position updates (issue #50).
+            // Breadcrumb only distinct non-blank (handle, name) region entries.
             session.region
-                .map { r -> r?.let { it.handle to it.name } }
+                .map { r -> r?.takeIf { !it.name.isNullOrBlank() }?.let { it.handle to it.name!! } }
                 .distinctUntilChanged()
-                .collect { r ->
-                    r?.second?.takeIf { it.isNotBlank() }?.let { name ->
+                .collect { entry ->
+                    if (entry != null) {
+                        val name = entry.second
                         lastKnownRegionName = name
                         bugReporter.recordBreadcrumb("region", "Entered region $name")
                     }
@@ -1766,7 +1767,7 @@ class ViewerHost(
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
-        val targetZ = z ?: session.region.value?.position?.getOrNull(2) ?: 25f
+        val targetZ = z ?: session.agentPosition.value?.z ?: 25f
         val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
         if (ok) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }

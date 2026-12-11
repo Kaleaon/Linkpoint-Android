@@ -362,7 +362,7 @@ internal fun dispatchChatOrSlashCommand(
                 )
             }
             is SlashCommandAction.TeleportLocalCoords -> {
-                val targetZ = action.z ?: session.region.value?.position?.getOrNull(2) ?: 30f
+                val targetZ = action.z ?: session.agentPosition.value?.z ?: 30f
                 session.teleportLocal(action.x, action.y, targetZ)
             }
             is SlashCommandAction.TeleportDestination -> {

@@ -508,7 +508,6 @@ fun RadarScreen(host: ViewerHost) {
     val okColor = LocalLinkpoint.current.ok
     val selfFill = cs.onBackground
     val selfHalo = cs.background
-    val me = region?.position
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val terrainVersion by host.session.terrainVersion.collectAsState()
 
@@ -546,9 +545,17 @@ fun RadarScreen(host: ViewerHost) {
     val selectedAvatar = remember(nearby, selectedAvatarId) {
         nearby.firstOrNull { it.id == selectedAvatarId } ?: nearby.firstOrNull()
     }
-    val radarSummary = RadarAccessibility.summarizeRadar(nearby, me)
 
     val radarPlot: @Composable (Modifier) -> Unit = { mod ->
+        val agentPosState = host.session.agentPosition.collectAsState()
+        val radarSummary by remember(nearby) {
+            derivedStateOf {
+                RadarAccessibility.summarizeRadar(
+                    nearby,
+                    agentPosState.value?.let { floatArrayOf(it.x, it.y, it.z) },
+                )
+            }
+        }
         Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -644,7 +651,7 @@ fun RadarScreen(host: ViewerHost) {
                         Modifier
                             .fillMaxSize()
                             .testTag("radar_canvas")
-                            .pointerInput(nearby, tapToTeleportMode, me) {
+                            .pointerInput(nearby, tapToTeleportMode) {
                                 detectTapGestures { offset ->
                                     val w = size.width.toFloat()
                                     val h = size.height.toFloat()
@@ -665,7 +672,7 @@ fun RadarScreen(host: ViewerHost) {
                                             canvasWidth = w,
                                             canvasHeight = h,
                                         )
-                                        val safeZ = me?.getOrNull(2) ?: 30f
+                                        val safeZ = host.session.agentPosition.value?.z ?: 30f
                                         if (tapToTeleportMode) {
                                             host.session.teleportLocal(rx, ry, safeZ)
                                         } else {
@@ -834,10 +841,11 @@ fun RadarScreen(host: ViewerHost) {
                             else -> Unit
                         }
 
+                        val me = agentPosState.value
                         me?.let { selfPos ->
                             val center = RadarAccessibility.regionCoordsToCanvasOffset(
-                                selfPos[0],
-                                selfPos[1],
+                                selfPos.x,
+                                selfPos.y,
                                 size.width,
                                 size.height,
                             )
@@ -945,8 +953,8 @@ fun RadarScreen(host: ViewerHost) {
 
                         me?.let { selfPos ->
                             val center = RadarAccessibility.regionCoordsToCanvasOffset(
-                                selfPos[0],
-                                selfPos[1],
+                                selfPos.x,
+                                selfPos.y,
                                 size.width,
                                 size.height,
                             )

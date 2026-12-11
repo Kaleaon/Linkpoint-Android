@@ -1392,9 +1392,9 @@ class WorldRenderer(
         elapsedSeconds += dt
         val own = ownLocalId?.let { session.scene.get(it) }
         val ownPos = own?.let { session.scene.worldTransform(it)?.first }
-        val rp = session.region.value?.position
+        val rp = session.agentPosition.value
         if (ownPos != null) { targetX = ownPos.x; targetY = ownPos.y; targetZ = ownPos.z }
-        else if (rp != null) { targetX = rp[0]; targetY = rp[1]; targetZ = rp[2] }
+        else if (rp != null) { targetX = rp.x; targetY = rp.y; targetZ = rp.z }
 
         cameraRig.applyDistanceLimits(
             minMeters = session.rlva.minCameraDistanceMeters(),
