@@ -347,9 +347,12 @@ object SharedSceneDiagnostics {
         width: Int,
         height: Int,
         maxNodes: Int = 24,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
     ): List<VirtualWorldNode> {
-        if (width <= 0 || height <= 0) return emptyList()
-        val aspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
+        val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
+        if (width <= 0 || height <= 0 || vpWidth <= 0) return emptyList()
+        val aspect = vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()
         val viewM = FloatArray(16)
         val projM = FloatArray(16)
         val vpM = FloatArray(16)
@@ -365,6 +368,8 @@ object SharedSceneDiagnostics {
         val nodes = ArrayList<Pair<Float, VirtualWorldNode>>()
         val pt = FloatArray(4)
         val out = FloatArray(4)
+        val minBoundX = viewportOffsetX.coerceIn(0, width - 1)
+        val maxBoundX = (viewportOffsetX + vpWidth).coerceIn(minBoundX + 1, width)
         for (o in session.scene.snapshot()) {
             if (o.localId == selfLocalId) continue
             val attachRoot = if (o.isAvatar) null else session.scene.attachmentRoot(o)
@@ -396,13 +401,13 @@ object SharedSceneDiagnostics {
             val ndcY = out[1] / out[3]
             if (ndcX < -1.05f || ndcX > 1.05f || ndcY < -1.05f || ndcY > 1.05f) continue
 
-            val sx = (ndcX + 1f) * 0.5f * width
+            val sx = viewportOffsetX + (ndcX + 1f) * 0.5f * vpWidth
             val sy = (1f - ndcY) * 0.5f * height
             val half = ((if (o.isAvatar) 44 else 36) / sqrt(distSq).coerceAtLeast(2f) * 3f).roundToInt().coerceIn(24, 72)
             val rect = Rect(
-                (sx.roundToInt() - half).coerceIn(0, width - 1),
+                (sx.roundToInt() - half).coerceIn(minBoundX, maxBoundX - 1),
                 (sy.roundToInt() - half).coerceIn(0, height - 1),
-                (sx.roundToInt() + half).coerceIn(1, width),
+                (sx.roundToInt() + half).coerceIn(minBoundX + 1, maxBoundX),
                 (sy.roundToInt() + half).coerceIn(1, height),
             )
             if (rect.width() < 8 || rect.height() < 8) continue
