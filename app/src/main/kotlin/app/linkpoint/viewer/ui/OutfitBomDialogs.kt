@@ -146,7 +146,7 @@ fun AttachmentPointPickerDialog(
     var addMode by remember { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Attach $itemName") },
+        title = { Text(stringResource(R.string.social_outfit_attach_item_title, itemName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TravelExplore
@@ -104,12 +105,15 @@ import kotlinx.coroutines.launch
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val uiScope = rememberCoroutineScope()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
+    var forceRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
@@ -140,6 +144,19 @@ fun InventoryScreen(host: ViewerHost) {
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
     BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
+    // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
+    val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
+    if (inventoryLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = stringResource(R.string.more_inventory_label),
+            message = "Inventory is locked by an active RLVa restriction (@showinv).",
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+        )
+        return
+    }
     if (root == null) { Empty("The grid sent no inventory."); return }
     if (showAssetUpload) {
         val currentFolderId = path.lastOrNull() ?: root
@@ -292,6 +309,32 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                 }
             }
+            IconButton(
+                onClick = {
+                    // Force refresh bypasses the already-loaded guard below.
+                    forceRefreshNonce++
+                    uiScope.launch {
+                        loading = true
+                        error = null
+                        canRetryInventoryLoad = false
+                        try {
+                            host.session.fetchInventoryFolder(current)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.message ?: defaultLoadError
+                            canRetryInventoryLoad = true
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_refresh"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+            }
             if (isTrash && !visible.isGlobalSearch) {
                 IconButton(
                     onClick = { confirmEmptyTrash = true },
@@ -426,7 +469,7 @@ fun InventoryScreen(host: ViewerHost) {
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f).linkpointPoliteStatus(),
                 )
-                TextButton(onClick = { outfitNotice = null }) { Text("Dismiss") }
+                TextButton(onClick = { outfitNotice = null }) { Text(stringResource(R.string.social_info_dismiss)) }
             }
         }
         error?.let { errText ->
@@ -441,7 +484,7 @@ fun InventoryScreen(host: ViewerHost) {
                     TextButton(
                         onClick = { inventoryLoadAttempt++ },
                         modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
-                    ) { Text("Retry") }
+                    ) { Text(stringResource(R.string.action_retry)) }
                 }
             }
         }
@@ -583,7 +626,7 @@ fun InventoryScreen(host: ViewerHost) {
         val parentName = inv.folders[parentId]?.name ?: "Inventory"
         AlertDialog(
             onDismissRequest = { createFolderParentId = null },
-            title = { Text("New Folder") },
+            title = { Text(stringResource(R.string.social_info_new_folder)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -594,7 +637,7 @@ fun InventoryScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = newFolderName,
                         onValueChange = { newFolderName = it },
-                        label = { Text("Folder name") },
+                        label = { Text(stringResource(R.string.social_info_folder_name)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -613,10 +656,10 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     enabled = newFolderName.isNotBlank(),
-                ) { Text("Create") }
+                ) { Text(stringResource(R.string.social_info_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { createFolderParentId = null }) { Text("Cancel") }
+                TextButton(onClick = { createFolderParentId = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -631,7 +674,7 @@ fun InventoryScreen(host: ViewerHost) {
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
-                    label = { Text("New name") },
+                    label = { Text(stringResource(R.string.social_info_new_name)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -652,10 +695,10 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     enabled = renameText.isNotBlank(),
-                ) { Text("Save") }
+                ) { Text(stringResource(R.string.social_info_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renamingTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { renamingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -686,8 +729,8 @@ fun InventoryScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = moveSearchQuery,
                         onValueChange = { moveSearchQuery = it },
-                        label = { Text("Filter destination folders") },
-                        placeholder = { Text("Filter destination folders…") },
+                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -745,7 +788,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { movingTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { movingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -771,8 +814,8 @@ fun InventoryScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = copySearchQuery,
                         onValueChange = { copySearchQuery = it },
-                        label = { Text("Filter destination folders") },
-                        placeholder = { Text("Filter destination folders…") },
+                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -826,7 +869,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { copyingTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { copyingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -835,7 +878,7 @@ fun InventoryScreen(host: ViewerHost) {
     confirmPermanentDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmPermanentDelete = null },
-            title = { Text("Delete Permanently?") },
+            title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
                 Text("Permanently delete \"${target.name}\"? This cannot be undone.")
             },
@@ -854,10 +897,10 @@ fun InventoryScreen(host: ViewerHost) {
                             }
                         }
                     },
-                ) { Text("Delete Permanently") }
+                ) { Text(stringResource(R.string.social_info_delete_permanently_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmPermanentDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { confirmPermanentDelete = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -866,8 +909,8 @@ fun InventoryScreen(host: ViewerHost) {
     if (confirmEmptyTrash && trashId != null) {
         AlertDialog(
             onDismissRequest = { confirmEmptyTrash = false },
-            title = { Text("Empty Trash?") },
-            text = { Text("Permanently delete all folders and items inside your Trash folder?") },
+            title = { Text(stringResource(R.string.social_info_empty_trash)) },
+            text = { Text(stringResource(R.string.social_info_permanently_delete_all_folders_and)) },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(
@@ -880,10 +923,10 @@ fun InventoryScreen(host: ViewerHost) {
                             host.session.purgeInventoryFolderAsync(trashId)
                         }
                     },
-                ) { Text("Empty Trash") }
+                ) { Text(stringResource(R.string.social_info_empty_trash_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmptyTrash = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmEmptyTrash = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -895,7 +938,7 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { confirmLandmarkTeleport = null },
             modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
             icon = { Icon(Icons.Filled.Place, contentDescription = null) },
-            title = { Text("Teleport to Landmark?") },
+            title = { Text(stringResource(R.string.social_info_teleport_to_landmark)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -932,10 +975,10 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     enabled = assetId != null,
-                ) { Text("Teleport") }
+                ) { Text(stringResource(R.string.commerce_grid_search_teleport)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLandmarkTeleport = null }) { Text("Cancel") }
+                TextButton(onClick = { confirmLandmarkTeleport = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -1037,12 +1080,12 @@ fun InventoryScreen(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Edit")
+                        Text(stringResource(R.string.social_info_edit))
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { readingNotecard = null }) { Text("Close") }
+                TextButton(onClick = { readingNotecard = null }) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
             },
         )
     }
@@ -1316,7 +1359,7 @@ private fun InventoryActionBottomSheet(
                                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                             )
                             Text(
-                                text = "Currently worn on ${wornHeaderEntry.wearableType.label} layer",
+                                text = stringResource(R.string.social_info_currently_worn_layer, wornHeaderEntry.wearableType.label),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -1330,8 +1373,8 @@ private fun InventoryActionBottomSheet(
             // Folder shopping & authoring actions
             if (target is InventoryTarget.Folder && !caps.isTrashRootFolder) {
                 SafeListItem(
-                    headlineContent = { Text("Wear Outfit (Replace)") },
-                    supportingContent = { Text("Replaces current clothing & attachments with this folder") },
+                    headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+                    supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
                     leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1339,8 +1382,8 @@ private fun InventoryActionBottomSheet(
                         .testTag("inventory_sheet_wear_folder"),
                 )
                 SafeListItem(
-                    headlineContent = { Text("Add to Outfit") },
-                    supportingContent = { Text("Adds wearables and attachments without removing current outfit") },
+                    headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+                    supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
                     leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1348,7 +1391,7 @@ private fun InventoryActionBottomSheet(
                         .testTag("inventory_sheet_add_folder"),
                 )
                 SafeListItem(
-                    headlineContent = { Text("New Notecard Here") },
+                    headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1365,7 +1408,7 @@ private fun InventoryActionBottomSheet(
                 when (effectiveType) {
                     InventoryActionLogic.ASSET_TEXTURE -> {
                         SafeListItem(
-                            headlineContent = { Text("Preview Texture") },
+                            headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
                             leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1375,7 +1418,7 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_LANDMARK -> {
                         SafeListItem(
-                            headlineContent = { Text("Teleport to Landmark…") },
+                            headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
                             leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1384,14 +1427,14 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_NOTECARD -> {
                         SafeListItem(
-                            headlineContent = { Text("Read Notecard") },
+                            headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
                             leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) { onPrimaryReadNotecard(resolvedItem) },
                         )
                         SafeListItem(
-                            headlineContent = { Text("Edit Notecard") },
+                            headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                             leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1402,8 +1445,8 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_OBJECT,
                     InventoryActionLogic.ASSET_MESH -> {
                         SafeListItem(
-                            headlineContent = { Text("Attach to Point (Add / Replace)…") },
-                            supportingContent = { Text("Choose an attachment point and Add or Replace mode") },
+                            headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1411,8 +1454,8 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_attach_slot"),
                         )
                         SafeListItem(
-                            headlineContent = { Text("Add Attachment") },
-                            supportingContent = { Text("Adds to default point without replacing existing attachments") },
+                            headlineContent = { Text(stringResource(R.string.social_info_add_attachment)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_add_attachment_desc)) },
                             leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1429,8 +1472,8 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_add_attachment"),
                         )
                         SafeListItem(
-                            headlineContent = { Text("Wear (Replace Attachment)") },
-                            supportingContent = { Text("Replaces existing attachment on its default point") },
+                            headlineContent = { Text(stringResource(R.string.social_info_wear_replace_attachment)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_wear_replace_attachment_desc)) },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1447,8 +1490,8 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_replace_attachment"),
                         )
                         SafeListItem(
-                            headlineContent = { Text("Detach") },
-                            supportingContent = { Text("Detach from avatar back into inventory") },
+                            headlineContent = { Text(stringResource(R.string.social_info_detach)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1464,11 +1507,11 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = {
                                 Text(
-                                    "Rez in World",
+                                    stringResource(R.string.social_info_rez_in_world),
                                     modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                 )
                             },
-                            supportingContent = { Text("Rezzes 2 meters in front of your avatar") },
+                            supportingContent = { Text(stringResource(R.string.social_info_rez_in_world_desc)) },
                             leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1482,7 +1525,7 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_rez_item"),
                         )
                         Text(
-                            text = "Attach to slot",
+                            text = stringResource(R.string.social_info_attach_to_slot),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
@@ -1511,8 +1554,8 @@ private fun InventoryActionBottomSheet(
                             }
                         }
                         SafeListItem(
-                            headlineContent = { Text("Unpack Box (Rez & Copy Contents)") },
-                            supportingContent = { Text("Rezzes box, copies contents into a folder, then cleans up") },
+                            headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
                             leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1529,7 +1572,7 @@ private fun InventoryActionBottomSheet(
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
                             },
                             supportingContent = wt?.let { slot ->
-                                { Text("Updates ${slot.label} wearable layer & Current Outfit") }
+                                { Text(stringResource(R.string.social_info_updates_wearable_layer_desc, slot.label)) }
                             },
                             leadingContent = {
                                 Icon(
@@ -1551,8 +1594,8 @@ private fun InventoryActionBottomSheet(
                         )
                         if (wt != null && !wt.isBodyPart) {
                             SafeListItem(
-                                headlineContent = { Text("Add Layer") },
-                                supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
+                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_layer_desc, wt.label)) },
                                 leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -1569,11 +1612,11 @@ private fun InventoryActionBottomSheet(
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
-                                headlineContent = { Text("Take Off") },
+                                headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
                                 supportingContent = if (isMandatory) {
-                                    { Text("Required body part cannot be removed without a replacement") }
+                                    { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
                                 } else {
-                                    { Text("Remove from ${wornEntry.wearableType.label}") }
+                                    { Text(stringResource(R.string.social_info_remove_from_layer_desc, wornEntry.wearableType.label)) }
                                 },
                                 leadingContent = {
                                     Icon(
@@ -1601,8 +1644,8 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_ANIMATION -> {
                         SafeListItem(
-                            headlineContent = { Text("Add to Client-Side AO…") },
-                            supportingContent = { Text("Assign to Stand, Walk, Run, Fly, Sit, or other AO slot") },
+                            headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
                             leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1612,7 +1655,7 @@ private fun InventoryActionBottomSheet(
                     }
                     InventoryActionLogic.ASSET_GESTURE -> {
                         SafeListItem(
-                            headlineContent = { Text("Play Gesture") },
+                            headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) {
@@ -1622,7 +1665,7 @@ private fun InventoryActionBottomSheet(
                                 },
                         )
                         SafeListItem(
-                            headlineContent = { Text("Activate Gesture") },
+                            headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) {
@@ -1637,7 +1680,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canCopy && target is InventoryTarget.Item) {
                 SafeListItem(
-                    headlineContent = { Text("Copy to Folder…") },
+                    headlineContent = { Text(stringResource(R.string.social_info_copy_to_folder)) },
                     leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                     modifier = Modifier
                         .clickable(role = Role.Button) { onCopy(target.item) }
@@ -1651,7 +1694,7 @@ private fun InventoryActionBottomSheet(
                     is InventoryTarget.Item -> target.item.parentId
                 }
                 SafeListItem(
-                    headlineContent = { Text("New Folder") },
+                    headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
                     leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onCreateSubfolder(parentForNew) },
                 )
@@ -1659,7 +1702,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canRename) {
                 SafeListItem(
-                    headlineContent = { Text("Rename") },
+                    headlineContent = { Text(stringResource(R.string.social_info_rename)) },
                     leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onRename(target) },
                 )
@@ -1667,7 +1710,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canMove) {
                 SafeListItem(
-                    headlineContent = { Text("Move to Folder…") },
+                    headlineContent = { Text(stringResource(R.string.social_info_move_to_folder)) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
                     modifier = Modifier.clickable(role = Role.Button) { onMove(target) },
                 )
@@ -1675,7 +1718,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.canMoveToTrash) {
                 SafeListItem(
-                    headlineContent = { Text("Move to Trash", color = MaterialTheme.colorScheme.error) },
+                    headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
                     leadingContent = {
                         Icon(
                             Icons.Filled.DeleteOutline,
@@ -1690,7 +1733,7 @@ private fun InventoryActionBottomSheet(
             if (caps.canDeletePermanentlyWithConfirm) {
                 SafeListItem(
                     headlineContent = {
-                        Text("Delete Permanently…", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
                     },
                     leadingContent = {
                         Icon(
@@ -1706,7 +1749,7 @@ private fun InventoryActionBottomSheet(
             if (caps.canEmptyTrashWithConfirm) {
                 SafeListItem(
                     headlineContent = {
-                        Text("Empty Trash…", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
                     },
                     leadingContent = {
                         Icon(
@@ -1879,7 +1922,7 @@ fun GroupsScreen(host: ViewerHost) {
                 if (archivedNotices.isEmpty()) {
                     item(key = "grp_no_notices") {
                         Text(
-                            "No archived notices returned by simulator.",
+                            stringResource(R.string.social_info_no_archived_notices_returned_by),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -1908,7 +1951,7 @@ fun GroupsScreen(host: ViewerHost) {
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
-                                Text("Read", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                                Text(stringResource(R.string.social_info_read), style = MaterialTheme.typography.labelMedium, color = cs.primary)
                             }
                         }
                     }
@@ -1984,7 +2027,7 @@ fun GroupsScreen(host: ViewerHost) {
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Chat")
+                                Text(stringResource(R.string.social_info_chat))
                             }
                         }
                     }
@@ -2011,7 +2054,7 @@ fun GroupsScreen(host: ViewerHost) {
                             FilterChip(
                                 selected = selectedGroupFilter == null,
                                 onClick = { selectedGroupFilter = null },
-                                label = { Text("All") },
+                                label = { Text(stringResource(R.string.social_info_all)) },
                             )
                             groups.forEach { g ->
                                 val count = liveNotices.count { it.groupId == g.id }
@@ -2031,7 +2074,7 @@ fun GroupsScreen(host: ViewerHost) {
             if (filteredLiveNotices.isEmpty()) {
                 item(key = "notices_empty") {
                     Text(
-                        "No group notices received during this session.",
+                        stringResource(R.string.social_info_no_group_notices_received_during),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -2049,7 +2092,7 @@ fun GroupsScreen(host: ViewerHost) {
         AlertDialog(
             onDismissRequest = { confirmLeave = null },
             title = { Text("Leave ${grp.name}?") },
-            text = { Text("You will forfeit your group role and title unless re-invited.") },
+            text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -2057,10 +2100,10 @@ fun GroupsScreen(host: ViewerHost) {
                         confirmLeave = null
                         selectedGroup = null
                     },
-                ) { Text("Leave") }
+                ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = null }) { Text("Cancel") }
+                TextButton(onClick = { confirmLeave = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -2159,13 +2202,13 @@ internal fun GroupNoticeCard(
                             )
                             when (notice.attachmentState) {
                                 NoticeAttachmentState.ACCEPTED -> Text(
-                                    "Saved to Inventory",
+                                    stringResource(R.string.social_info_saved_to_inventory),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 NoticeAttachmentState.DECLINED -> Text(
-                                    "Declined",
+                                    stringResource(R.string.social_info_declined),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -2180,7 +2223,7 @@ internal fun GroupNoticeCard(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_accept_attachment_${notice.id}"),
                                 ) {
-                                    Text("Save Attachment")
+                                    Text(stringResource(R.string.social_info_save_attachment))
                                 }
                                 OutlinedButton(
                                     onClick = { host.session.declineGroupNoticeAttachment(notice) },
@@ -2188,7 +2231,7 @@ internal fun GroupNoticeCard(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("notice_decline_attachment_${notice.id}"),
                                 ) {
-                                    Text("Decline")
+                                    Text(stringResource(R.string.social_info_decline))
                                 }
                             }
                         }
@@ -2214,7 +2257,7 @@ internal fun GroupNoticeCard(
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add Event (.ics)")
+                        Text(stringResource(R.string.social_info_add_event_ics))
                     }
                 } else {
                     TextButton(
@@ -2225,7 +2268,7 @@ internal fun GroupNoticeCard(
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Export .ics")
+                        Text(stringResource(R.string.social_info_export_ics))
                     }
                 }
             }
@@ -2265,7 +2308,19 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
 @Composable
 fun OffersBanner(host: ViewerHost) {
     val offers by host.session.offers.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val first = offers.firstOrNull() ?: return
+    // RLVa @shownames=n masks sender names; @tplure=n blocks accepting teleport lures.
+    val showNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowNames()
+    }
+    val lureBlocked = remember(rlvaEnabled, rlvaRestrictions, first) {
+        rlvaEnabled && first is PendingOffer.Lure &&
+            !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
+    }
+    fun senderDisplayName(name: String): String =
+        if (showNames) name.ifBlank { "—" } else "—"
     val blockableSenderId = if (first is PendingOffer.GroupInvitation) {
         null
     } else {
@@ -2335,7 +2390,7 @@ fun OffersBanner(host: ViewerHost) {
 
             when (first) {
                 is PendingOffer.InventoryOffer -> {
-                    val senderLabel = first.fromName.ifBlank { "—" } + if (first.isTaskOffer) " (scripted object)" else ""
+                    val senderLabel = senderDisplayName(first.fromName) + if (first.isTaskOffer) " (scripted object)" else ""
                     Text(
                         text = "From: $senderLabel",
                         style = MaterialTheme.typography.bodySmall,
@@ -2362,7 +2417,7 @@ fun OffersBanner(host: ViewerHost) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Invited by ${first.fromName.ifBlank { "—" }}",
+                        text = "Invited by ${senderDisplayName(first.fromName)}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val paid = first.membershipFee > 0
@@ -2400,7 +2455,7 @@ fun OffersBanner(host: ViewerHost) {
                         else -> "friend request"
                     }
                     Text(
-                        text = "${first.fromName.ifBlank { "—" }}: $what" +
+                        text = "${senderDisplayName(first.fromName)}: $what" +
                             if (first.text.isNotBlank()) " — ${first.text}" else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -2414,12 +2469,25 @@ fun OffersBanner(host: ViewerHost) {
                 else -> "Accept"
             }
 
+            if (lureBlocked) {
+                val lureBlockedNote = "Teleport lures are blocked by an active RLVa restriction (@tplure)."
+                Text(
+                    text = lureBlockedNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("offer_lure_rlva_blocked").linkpointPoliteStatus(),
+                )
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
-                    onClick = { host.session.acceptOffer(first) },
+                    onClick = {
+                        if (lureBlocked) return@Button
+                        host.session.acceptOffer(first)
+                    },
+                    enabled = !lureBlocked,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_accept_button"),
@@ -2432,7 +2500,7 @@ fun OffersBanner(host: ViewerHost) {
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_decline_button"),
                 ) {
-                    Text("Decline")
+                    Text(stringResource(R.string.social_info_decline))
                 }
                 if (blockableSenderId != null) {
                     TextButton(
@@ -2440,7 +2508,7 @@ fun OffersBanner(host: ViewerHost) {
                             host.session.declineOffer(first)
                             host.session.muteEntity(
                                 blockableSenderId,
-                                first.fromName,
+                                if (showNames) first.fromName else "",
                                 isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
                             )
                         },
@@ -2448,7 +2516,7 @@ fun OffersBanner(host: ViewerHost) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offer_block_button"),
                     ) {
-                        Text("Block", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.chat_action_block), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
