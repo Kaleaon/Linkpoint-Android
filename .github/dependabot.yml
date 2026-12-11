@@ -9,22 +9,61 @@ updates:
       github-actions:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
     groups:
-      gradle-dependencies:
+      # Keep all Kotlin compiler/Gradle plugins aligned in a single dedicated PR,
+      # isolated from AGP, Gradle wrapper, and application libraries.
+      kotlin-plugins:
+        patterns:
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlin:*"
+
+      # Isolate Filament AAR updates so maintainers can review them alongside
+      # the pinned matc binary in .github/workflows/ci.yml and publish.yml.
+      filament-runtime:
+        patterns:
+          - "com.google.android.filament:*"
+
+      # Separate Android SDK-bound UI libraries (Compose, Activity, Lifecycle, Coil)
+      # for minor/patch updates; major upgrades (e.g. Compose BOM year jumps) open
+      # individually so SDK compatibility regressions stay contained.
+      android-ui-minor-patch:
+        patterns:
+          - "androidx.compose*"
+          - "androidx.activity*"
+          - "androidx.lifecycle*"
+          - "io.coil-kt.coil3*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Routine minor/patch updates for general libraries only.
+      # Core build toolchain packages (gradle-wrapper, AGP, Kotlin, Spotless, KSP),
+      # Filament runtime, Android UI packages, and all major library upgrades
+      # open in separate pull requests.
+      gradle-libraries-minor-patch:
         patterns:
           - "*"
-        # Toolchain bumps get their own PRs, never buried in the group:
-        # the grouped Kotlin 2.5 bump (e74c09cb) turned on the
-        # unused-return-value checker by default and, combined with
-        # allWarningsAsErrors, reded CI/Publish/OpenSim on main and
-        # every PR branch before anyone saw which dep did it.
         exclude-patterns:
-          - "org.jetbrains.kotlin*"
-          - "com.android.tools.build*"
+          - "gradle-wrapper"
+          - "com.android.*"
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlin:*"
+          - "com.diffplug.spotless*"
           - "com.google.devtools.ksp*"
+          - "com.google.android.filament:*"
+          - "androidx.compose*"
+          - "androidx.activity*"
+          - "androidx.lifecycle*"
+          - "io.coil-kt.coil3*"
+        update-types:
+          - "minor"
+          - "patch"
