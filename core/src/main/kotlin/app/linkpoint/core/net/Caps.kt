@@ -48,6 +48,7 @@ object Caps {
         "ObjectMediaNavigate",
         "NewFileAgentInventory",
         "UpdateScriptTask",
+        "UpdateScriptAgent",
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
         "ChatSessionRequest",

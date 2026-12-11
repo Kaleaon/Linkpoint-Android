@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -5361,11 +5362,18 @@ class ViewerSession(
         circuit!!.send(Messages.deRezObject(agentId, sessionId, listOf(localId), destination = 4, destFolderId = objFolder))
     }
 
-    /** Edit an object's world position and/or scale (MultipleObjectUpdate Medium 2). */
+    /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) {
         requireConnected()
         if (position == null && rotationXyz == null && scale == null) return
         circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
+        scene.updateObjectLocal(localId) { obj ->
+            obj.copy(
+                position = position ?: obj.position,
+                rotation = rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                scale = scale ?: obj.scale,
+            )
+        }
     }
 
     /** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
@@ -7922,11 +7930,75 @@ class ViewerSession(
         system("Duplicated object #$localId")
     }
 
+    /** Link two or more prims into a single linkset (`ObjectLink`, Low 115). The first ID becomes the root prim. */
+    fun linkObjects(localIds: List<Long>) {
+        requireConnected()
+        if (localIds.size < 2) return
+        circuit!!.send(Messages.objectLink(agentId, sessionId, localIds))
+        system("Linked ${localIds.size} object(s) (root #${localIds.first()})")
+    }
+
     fun delinkObjects(localIds: List<Long>) {
         requireConnected()
         if (localIds.isEmpty()) return
         circuit!!.send(Messages.objectDelink(agentId, sessionId, localIds))
         system("Delinked ${localIds.size} object(s)")
+    }
+
+    /** Update a permission field on an in-world object (`ObjectPermissions`, Low 105). */
+    fun updateObjectPermissions(
+        localId: Long,
+        field: Int,
+        set: Boolean,
+        mask: Long,
+        override: Boolean = false,
+    ) {
+        requireConnected()
+        if (mask == 0L) return
+        circuit!!.send(Messages.objectPermissions(agentId, sessionId, listOf(localId), field, set, mask, override))
+        scene.get(localId)?.fullId?.let { oid ->
+            _objectProperties.update { map ->
+                val cur = map[oid] ?: return@update map
+                val updated = when (field) {
+                    ObjectPermissionsLogic.FIELD_GROUP -> cur.copy(
+                        groupMask = if (set) (cur.groupMask or mask) else (cur.groupMask and mask.inv()),
+                    )
+                    ObjectPermissionsLogic.FIELD_EVERYONE -> cur.copy(
+                        everyoneMask = if (set) (cur.everyoneMask or mask) else (cur.everyoneMask and mask.inv()),
+                    )
+                    ObjectPermissionsLogic.FIELD_NEXT_OWNER -> cur.copy(
+                        nextOwnerMask = if (set) (cur.nextOwnerMask or mask) else (cur.nextOwnerMask and mask.inv()),
+                    )
+                    else -> cur
+                }
+                map + (oid to updated)
+            }
+        }
+    }
+
+    /**
+     * Atomically apply a target permission mask for [field] by sending `set = true` for newly
+     * enabled bits and `set = false` for newly cleared bits, then refreshing object properties.
+     */
+    fun setObjectPermissionMask(
+        localId: Long,
+        field: Int,
+        newMask: Long,
+        previousMask: Long,
+    ) {
+        requireConnected()
+        val toSet = newMask and previousMask.inv()
+        val toClear = previousMask and newMask.inv()
+        if (toSet != 0L) {
+            updateObjectPermissions(localId, field, set = true, mask = toSet)
+        }
+        if (toClear != 0L) {
+            updateObjectPermissions(localId, field, set = false, mask = toClear)
+        }
+        val fullId = scene.get(localId)?.fullId
+        if (toSet != 0L || toClear != 0L) {
+            requestObjectProperties(localId, fullId)
+        }
     }
 
     fun updateObjectFlags(
@@ -7976,6 +8048,36 @@ class ViewerSession(
     fun requestTaskInventory(localId: Long) {
         requireConnected()
         circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+    }
+
+    /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */
+    fun createTaskScript(
+        localId: Long,
+        name: String = "New Script",
+        enabled: Boolean = true,
+    ) {
+        requireConnected()
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.rezScript(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                groupId = activeGroup,
+                enabled = enabled,
+                name = name,
+            ),
+        )
+        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+        system("Created script \"$name\" in object #$localId")
+    }
+
+    /** Copy an inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286) and refresh its contents. */
+    fun copyInventoryToTask(localId: Long, item: InventoryItem) {
+        requireConnected()
+        circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
+        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+        system("Added \"${item.name}\" to object #$localId")
     }
 
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
@@ -8099,6 +8201,69 @@ class ViewerSession(
             success = m2["state"]?.toString() == "complete" || compiled,
             compiled = compiled && errors.isEmpty(),
             running = finalControlledRunning,
+            errors = errors,
+            newAssetId = newAssetId,
+        )
+    }
+
+    /**
+     * Save and compile an LSL script stored in the resident's Inventory via the two-step
+     * `UpdateScriptAgent` capability.
+     */
+    suspend fun saveAgentScript(
+        itemId: UUID,
+        source: String,
+        isMono: Boolean = true,
+    ): ScriptCompileResult {
+        requireConnected()
+        val cap = _capabilities.value["UpdateScriptAgent"]
+            ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
+        val reqBody = Llsd.toXml(
+            mapOf(
+                "item_id" to itemId,
+                "target" to if (isMono) "mono" else "lsl2",
+            ),
+        )
+        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!step1.ok) throw java.io.IOException("UpdateScriptAgent request failed (HTTP ${step1.status})")
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed UpdateScriptAgent response")
+        val uploader = m1["uploader"]?.toString()
+        if (uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString() ?: m1["state"]?.toString() ?: "Script upload denied"
+            throw java.io.IOException(err)
+        }
+        val step2 = http.post(
+            uploader,
+            source.toByteArray(Charsets.UTF_8),
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            60_000,
+        )
+        if (!step2.ok) throw java.io.IOException("Script upload failed (HTTP ${step2.status})")
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
+        val compiled = when (val c = m2["compiled"]) {
+            is Boolean -> c
+            is Number -> c.toInt() != 0
+            else -> m2["state"]?.toString() == "complete"
+        }
+        val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
+        val newAssetId = m2["new_asset"] as? UUID
+        if (newAssetId != null) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put("lsltext_$newAssetId", source.toByteArray(Charsets.UTF_8))
+            }
+            _inventory.update { state ->
+                val updatedItems = state.items.mapValues { (_, list) ->
+                    list.map { item -> if (item.id == itemId) item.copy(assetId = newAssetId) else item }
+                }
+                state.copy(items = updatedItems)
+            }
+        }
+        return ScriptCompileResult(
+            success = m2["state"]?.toString() == "complete" || compiled,
+            compiled = compiled && errors.isEmpty(),
+            running = false,
             errors = errors,
             newAssetId = newAssetId,
         )

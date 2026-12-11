@@ -399,6 +399,8 @@ fun WorldScreen(
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
+    var buildMultiSelectMode by remember { mutableStateOf(false) }
+    var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     LaunchedEffect(activeTool) {
@@ -593,6 +595,21 @@ fun WorldScreen(
                         "Touch blocked by RLVa"
                     }
                 }
+            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildMultiSelectMode && !hit.isAvatar) {
+                LinkpointHaptics.perform(
+                    view = surfaceViewRef ?: hostWindowView,
+                    effect = HapticEffect.VIEWPORT_PICK,
+                    enabled = host.hapticFeedbackEnabled.value,
+                )
+                val tappedId = hit.obj.localId
+                buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
+                    val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
+                    if (remaining.isEmpty()) listOf(tappedId) else remaining
+                } else {
+                    buildMultiSelectedIds + tappedId
+                }
+                buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
+                quickTouchBanner = null
             } else {
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
@@ -2734,6 +2751,7 @@ fun WorldScreen(
                             onOpenBuildStudio = { targetHit, tab ->
                                 selectedPick = null
                                 buildStudioTarget = targetHit to tab
+                                buildMultiSelectedIds = listOf(targetHit.obj.localId)
                                 activeTool = ActiveWorldTool.BUILD_STUDIO
                             },
                             onDismiss = { selectedPick = null },
@@ -2880,9 +2898,31 @@ fun WorldScreen(
                             selectedObject = targetHit?.obj,
                             initialFaceIndex = targetHit?.faceIndex ?: -1,
                             initialTab = initialTab,
+                            multiSelectEnabled = buildMultiSelectMode,
+                            selectedLocalIds = buildMultiSelectedIds,
+                            onToggleMultiSelect = { enabled ->
+                                buildMultiSelectMode = enabled
+                                if (enabled && buildMultiSelectedIds.isEmpty()) {
+                                    targetHit?.obj?.localId?.let { buildMultiSelectedIds = listOf(it) }
+                                }
+                            },
+                            onLinkSelected = {
+                                if (buildMultiSelectedIds.size >= 2) {
+                                    // Last selected prim is root; ObjectLink expects root prim first.
+                                    val rootId = buildMultiSelectedIds.last()
+                                    val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
+                                    host.session.linkObjects(ordered)
+                                    buildMultiSelectedIds = listOf(rootId)
+                                }
+                            },
+                            onClearMultiSelect = {
+                                buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
+                            },
                             onClose = {
                                 activeTool = ActiveWorldTool.NONE
                                 buildStudioTarget = null
+                                buildMultiSelectMode = false
+                                buildMultiSelectedIds = emptyList()
                             },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
