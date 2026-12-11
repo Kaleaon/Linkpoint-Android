@@ -66,20 +66,20 @@ class ForegroundLifecycleWiringTest {
         val viewerHostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
 
         assertTrue(
-            "MainActivity.onStart must propagate foreground=true through ViewerHost",
-            mainActivitySrc.contains("host.setAppInForeground(true)"),
+            "MainActivity.onStart must propagate foreground start through ViewerHost",
+            mainActivitySrc.contains("host.onActivityStarted()"),
         )
         assertTrue(
-            "MainActivity.onStop must propagate foreground=false through ViewerHost",
-            mainActivitySrc.contains("host.setAppInForeground(false)"),
+            "MainActivity.onStop must propagate foreground stop through ViewerHost",
+            mainActivitySrc.contains("host.onActivityStopped()"),
         )
         assertTrue(
             "ViewerHost must inject SystemClock::elapsedRealtime into ViewerSession",
             viewerHostSrc.contains("monotonicClock = SystemClock::elapsedRealtime"),
         )
         assertTrue(
-            "ViewerHost.setAppInForeground must forward to session.setForeground",
-            viewerHostSrc.contains("fun setAppInForeground(inForeground: Boolean)") &&
+            "ViewerHost.onAppForegroundChanged must forward to session.setForeground",
+            viewerHostSrc.contains("private fun onAppForegroundChanged(inForeground: Boolean)") &&
                 viewerHostSrc.contains("session.setForeground(inForeground)"),
         )
         assertTrue(

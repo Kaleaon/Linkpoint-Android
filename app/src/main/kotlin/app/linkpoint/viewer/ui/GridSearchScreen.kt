@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -106,7 +107,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     onValueChange = { query = it; statusMessage = null },
                     label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("grid_search_input"),
+                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
                 )
                 Button(
                     onClick = {
@@ -557,6 +558,22 @@ fun GridSearchScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
+                    if (profile.founderId != Messages.NULL_UUID) {
+                        OutlinedButton(
+                            onClick = {
+                                val founderId = profile.founderId
+                                val founderName = host.session.knownName(founderId) ?: "Founder"
+                                selectedGroup = null
+                                confirmJoinFeeGroupId = null
+                                profileTarget = founderId to founderName
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_group_founder_profile"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
+                        }
+                    }
                     if (isMember) {
                         OutlinedButton(
                             onClick = {
@@ -573,6 +590,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         Button(
                             onClick = {
                                 host.session.startGroupSession(profile.groupId)
+                                host.groupTarget.value = profile.groupId to profile.name
                                 statusIsError = false
                                 statusMessage = "Group chat started for ${profile.name}"
                                 selectedGroup = null
@@ -758,7 +776,7 @@ private fun SearchResultCard(
                 )
             }
             if (actionLabel != null) {
-                OutlinedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
+                OutlinedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                     Text(actionLabel)
                 }
             }
