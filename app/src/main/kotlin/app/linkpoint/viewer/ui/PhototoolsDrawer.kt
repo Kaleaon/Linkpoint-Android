@@ -299,7 +299,7 @@ fun PhototoolsDrawer(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ThemedLabeledSlider(
-                    label = "Sun Azimuth",
+                    label = stringResource(R.string.world_phototools_sun_azimuth),
                     value = skyState.sunAzimuthDeg,
                     enabled = !envLockedByRlva,
                     onValueChange = {
@@ -312,7 +312,7 @@ fun PhototoolsDrawer(
                     sliderModifier = Modifier.testTag("phototools_sun_azimuth"),
                 )
                 ThemedLabeledSlider(
-                    label = "Sun Elevation",
+                    label = stringResource(R.string.world_phototools_sun_elevation),
                     value = skyState.sunElevationDeg,
                     enabled = !envLockedByRlva,
                     onValueChange = {
@@ -327,7 +327,7 @@ fun PhototoolsDrawer(
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Atmosphere & Aurora")
+            ThemedSectionTitle(stringResource(R.string.world_phototools_atmosphere_aurora))
             FilterChip(
                 selected = auroraSettings.skyAuroraForcePreview,
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
@@ -337,7 +337,7 @@ fun PhototoolsDrawer(
                     .testTag("phototools_aurora_preview"),
             )
             ThemedLabeledSlider(
-                label = "God Rays",
+                label = stringResource(R.string.world_phototools_god_rays),
                 value = auroraSettings.godRaysIntensity,
                 onValueChange = {
                     if (!auroraSettings.godRaysEnabled && it > 0.01f) {
@@ -350,7 +350,7 @@ fun PhototoolsDrawer(
                 sliderModifier = Modifier.testTag("phototools_god_rays_slider"),
             )
             ThemedLabeledSlider(
-                label = "Sky Aurora",
+                label = stringResource(R.string.world_phototools_sky_aurora),
                 value = auroraSettings.skyAuroraIntensity,
                 onValueChange = {
                     if (!auroraSettings.skyAuroraEnabled && it > 0.01f) {
@@ -363,7 +363,7 @@ fun PhototoolsDrawer(
                 sliderModifier = Modifier.testTag("phototools_aurora_intensity"),
             )
             ThemedLabeledSlider(
-                label = "Fog Density",
+                label = stringResource(R.string.world_phototools_fog_density),
                 value = auroraSettings.fogDensityMultiplier,
                 onValueChange = host::setAuroraFogDensityMultiplier,
                 valueRange = 0f..2f,
@@ -371,7 +371,7 @@ fun PhototoolsDrawer(
                 sliderModifier = Modifier.testTag("phototools_fog_density"),
             )
             ThemedLabeledSlider(
-                label = "Bloom Strength",
+                label = stringResource(R.string.world_phototools_bloom_strength),
                 value = auroraSettings.bloomStrength,
                 onValueChange = host::setAuroraBloomStrength,
                 valueRange = 0f..1.5f,
@@ -423,7 +423,7 @@ fun PhototoolsDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ThemedSectionTitle("Aurora Dynamic Weather")
+                    ThemedSectionTitle(stringResource(R.string.world_phototools_aurora_dynamic_weather))
                     backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
                 }
                 Row(
@@ -445,7 +445,7 @@ fun PhototoolsDrawer(
                 }
                 if (weatherSettings.preset != WeatherPreset.CLEAR) {
                     ThemedLabeledSlider(
-                        label = "Precipitation Intensity",
+                        label = stringResource(R.string.world_phototools_precipitation_intensity),
                         value = weatherSettings.intensity,
                         enabled = weatherEnabled,
                         onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
@@ -454,7 +454,7 @@ fun PhototoolsDrawer(
                         sliderModifier = Modifier.testTag("phototools_weather_intensity"),
                     )
                     ThemedLabeledSlider(
-                        label = "Wind Strength",
+                        label = stringResource(R.string.world_phototools_wind_strength),
                         value = weatherSettings.windSpeed,
                         enabled = weatherEnabled,
                         onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
@@ -463,7 +463,7 @@ fun PhototoolsDrawer(
                         sliderModifier = Modifier.testTag("phototools_weather_wind"),
                     )
                     ThemedLabeledSlider(
-                        label = "Lightning Activity",
+                        label = stringResource(R.string.world_phototools_lightning_activity),
                         value = weatherSettings.lightningFrequency,
                         enabled = weatherEnabled,
                         onValueChange = { if (weatherEnabled) host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
@@ -504,11 +504,11 @@ fun PhototoolsDrawer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ThemedSectionTitle("Cinematic Look & Studio")
+                        ThemedSectionTitle(stringResource(R.string.world_phototools_cinematic_look_studio))
                         backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
                     }
                     ThemedHudChip(
-                        label = "Reset Look",
+                        label = stringResource(R.string.world_phototools_reset_look),
                         icon = Icons.Filled.RestartAlt,
                         enabled = cinematicEnabled,
                         onClick = { if (cinematicEnabled) host.resetCinematicLook() },
@@ -657,7 +657,7 @@ fun PhototoolsDrawer(
                 }
 
                 ThemedLabeledSlider(
-                    label = "Field of View (FOV)",
+                    label = stringResource(R.string.world_phototools_fov),
                     value = fovDeg,
                     onValueChange = {
                         fovDeg = it
@@ -670,7 +670,7 @@ fun PhototoolsDrawer(
                 )
 
                 ThemedLabeledSlider(
-                    label = "Camera Roll",
+                    label = stringResource(R.string.world_phototools_camera_roll),
                     value = rollDeg,
                     onValueChange = {
                         val clamped = it.coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES)
@@ -686,7 +686,7 @@ fun PhototoolsDrawer(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ThemedHudChip(
-                        label = "Save Preset",
+                        label = stringResource(R.string.world_phototools_save_preset),
                         icon = Icons.Filled.BookmarkAdd,
                         onClick = {
                             val idx = bookmarks.size + 1
@@ -708,7 +708,7 @@ fun PhototoolsDrawer(
                         modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
                     )
                     ThemedHudChip(
-                        label = "Reset Cam",
+                        label = stringResource(R.string.world_phototools_reset_cam),
                         icon = Icons.Filled.RestartAlt,
                         onClick = {
                             cameraRig.resetToDefault(host.session.bodyYawRadians)
@@ -724,7 +724,7 @@ fun PhototoolsDrawer(
                 }
 
                 if (bookmarks.isNotEmpty()) {
-                    ThemedSectionTitle("Saved Camera Presets")
+                    ThemedSectionTitle(stringResource(R.string.world_phototools_saved_camera_presets))
                     for (b in bookmarks) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
