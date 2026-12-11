@@ -346,6 +346,8 @@ class ViewerSession(
     @Volatile private var muteListSyncedFromServer = false
     private val _alwaysRun = MutableStateFlow(false)
     val alwaysRun: StateFlow<Boolean> = _alwaysRun
+    @Volatile private var transientRunActive = false
+    @Volatile private var lastSentAlwaysRun = false
     private val _isSeated = MutableStateFlow(false)
     val isSeated: StateFlow<Boolean> = _isSeated
     private val _sitCamera = MutableStateFlow<SitCameraConfig?>(null)
@@ -6994,12 +6996,22 @@ class ViewerSession(
     /** Unblock a [MuteEntry] directly from the Blocked list manager. */
     fun unmuteEntry(entry: MuteEntry) = unmuteEntity(entry.id, entry.name)
 
-    /** Toggle Always Run on the simulator (SetAlwaysRun Low 88). */
+    /** Toggle persistent Always Run preference on the simulator (SetAlwaysRun Low 88). */
     fun setAlwaysRun(enabled: Boolean) {
         _alwaysRun.value = enabled
-        if (_state.value == ConnectionState.CONNECTED) {
-            circuit?.send(Messages.setAlwaysRun(agentId, sessionId, enabled))
-        }
+        syncSimulatorAlwaysRun()
+    }
+
+    /**
+     * Emit `SetAlwaysRun` only when the effective run flag (`userAlwaysRun || transientRunActive`)
+     * transitions while connected, preventing packet spam on 96 ms movement refresh ticks.
+     */
+    private fun syncSimulatorAlwaysRun() {
+        val effectiveRun = _alwaysRun.value || transientRunActive
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (lastSentAlwaysRun == effectiveRun) return
+        lastSentAlwaysRun = effectiveRun
+        circuit?.send(Messages.setAlwaysRun(agentId, sessionId, effectiveRun))
     }
 
     /** True when the current region advertises the `NewFileAgentInventory` asset upload capability. */
@@ -9585,6 +9597,7 @@ class ViewerSession(
             setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
         } else {
             controlFlags = 0L
+            transientRunActive = false
         }
         if (!reason.isNullOrBlank()) {
             system(reason)
@@ -9853,6 +9866,8 @@ class ViewerSession(
         _teleportHistory.value = TeleportHistoryState()
         _autoPilot.value = AutoPilotState.Idle
         controlFlags = 0L
+        transientRunActive = false
+        lastSentAlwaysRun = false
         lastTeleportRequest = null
         _state.value = ConnectionState.DISCONNECTED
     }
@@ -9997,8 +10012,10 @@ class ViewerSession(
         else if (turn < 0) f = f or AgentControl.TURN_RIGHT or AgentControl.YAW_NEG
         if (fly) f = f or AgentControl.FLY
         if (mouselook) f = f or AgentControl.MOUSELOOK
+        val movingHorizontally = forward != 0 || strafe != 0
+        transientRunActive = fast && movingHorizontally
         val fastRequested = fast || _alwaysRun.value
-        val runActive = fastRequested && (forward != 0 || strafe != 0)
+        val runActive = fastRequested && movingHorizontally
         if (fastRequested) {
             if (forward != 0) f = f or AgentControl.FAST_AT
             if (strafe != 0) f = f or AgentControl.FAST_LEFT
@@ -10016,7 +10033,10 @@ class ViewerSession(
             isSeated = _isSeated.value,
             isGroundSitting = (f and AgentControl.SIT_ON_GROUND) != 0L,
         )
-        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+        if (_state.value == ConnectionState.CONNECTED) {
+            syncSimulatorAlwaysRun()
+            sendAgentUpdate()
+        }
     }
 
     /** Keep the camera at our avatar so the simulator streams the objects around us. */
