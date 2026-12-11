@@ -115,7 +115,8 @@ class AgentWearablesAndCofTest {
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
-                        removedItems += r.uuid()
+                        val count = r.u8()
+                        repeat(count) { removedItems += r.uuid() }
                     }
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
@@ -395,13 +396,34 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentWearablesUpdate & removing COF link.
+                // Seed the server-assigned COF link entry for shirt (UDP LinkInventoryItem does not synchronously return a link ID).
+                val shirtLinkId = UUID.randomUUID()
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        cofId to listOf(
+                            InventoryItem(
+                                id = shirtLinkId,
+                                parentId = cofId,
+                                name = shirt.name,
+                                assetType = ViewerSession.AT_LINK,
+                                invType = shirt.invType,
+                                description = "",
+                                assetId = shirt.id,
+                                flags = shirt.flags,
+                            ),
+                        ),
+                    ),
+                )
+
+                // Clothing can be removed, sending updated AgentWearablesUpdate & removing the server COF link (never the original item).
                 val prevUpdates = sim.wearablesUpdates.size
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
                 waitUntil { sim.wearablesUpdates.size > prevUpdates && sim.removedItems.isNotEmpty() }
                 assertTrue(sim.wearablesUpdates.last().wearables.none { it.wearableType == WearableType.SHIRT })
-                assertTrue(sim.removedItems.isNotEmpty())
+                assertTrue(shirtLinkId in sim.removedItems)
+                assertFalse(shirt.id in sim.removedItems)
             } finally {
                 session.logout()
                 scope.cancel()
