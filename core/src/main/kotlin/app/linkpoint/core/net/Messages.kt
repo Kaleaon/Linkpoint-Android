@@ -16,6 +16,8 @@ import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.MeanCollisionEntry
+import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
@@ -23,6 +25,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
@@ -112,6 +115,16 @@ sealed class Incoming {
         val avatarId: UUID,
         val animations: List<UUID>,
     ) : Incoming()
+    /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
+    data class AvatarSitResponse(
+        val targetId: UUID,
+        val autoPilot: Boolean,
+        val sitPosition: Vec3,
+        val sitRotation: Quat,
+        val cameraEyeOffset: Vec3,
+        val cameraAtOffset: Vec3,
+        val forceMouselook: Boolean,
+    ) : Incoming()
     /** AgentWearablesUpdate (Low 382): active wearable slots (body parts & clothing) reported by the simulator. */
     data class AgentWearablesUpdate(
         val agentId: UUID,
@@ -161,6 +174,14 @@ sealed class Incoming {
     ) : Incoming()
     data class TeleportStart(val flags: Long) : Incoming()
     data class TeleportProgress(val flags: Long, val message: String) : Incoming()
+    data class TeleportFinish(
+        val ip: String,
+        val port: Int,
+        val regionHandle: Long,
+        val seedCap: String,
+        val simAccess: Int,
+        val flags: Long,
+    ) : Incoming()
     data class TeleportFailed(val reason: String) : Incoming()
     data class TeleportLocal(val position: FloatArray, val lookAt: FloatArray, val flags: Long) : Incoming()
     data class CrossedRegion(val ip: String, val port: Int, val regionHandle: Long, val seedCap: String, val position: FloatArray, val lookAt: FloatArray) : Incoming()
@@ -205,6 +226,10 @@ sealed class Incoming {
         val agentId: UUID,
         val modal: Boolean,
         val message: String,
+    ) : Incoming()
+    /** MeanCollisionAlert (Low 136): bump, llPushObject, or object collision reports from the simulator. */
+    data class MeanCollisionAlert(
+        val collisions: List<MeanCollisionEntry>,
     ) : Incoming()
     /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */
     data class LoadURL(
@@ -283,6 +308,7 @@ sealed class Incoming {
         val simApproved: Boolean,
         val transactionId: UUID,
         val items: List<InventoryItem>,
+        val callbackIds: List<Long> = emptyList(),
     ) : Incoming()
     /** BulkUpdateInventory (Low 281): live simulator bulk delivery of folders and/or items. */
     data class BulkUpdateInventory(
@@ -1813,8 +1839,23 @@ object Messages {
         agentId: UUID,
         sessionId: UUID,
         wearables: List<Pair<UUID, Int>>,
+        includeAllSlots: Boolean = false,
     ): Outgoing {
-        val list = wearables.take(255)
+        val list = if (includeAllSlots) {
+            val byType = LinkedHashMap<Int, UUID>()
+            for ((itemId, wearableType) in wearables) {
+                byType[wearableType] = itemId
+            }
+            val standardSlots = WearableType.entries.sortedBy { it.code }.map { type ->
+                (byType[type.code] ?: NULL_UUID) to type.code
+            }
+            val extraSlots = byType.entries
+                .filter { (code, _) -> WearableType.fromCode(code) == null }
+                .map { (code, itemId) -> itemId to code }
+            (standardSlots + extraSlots).take(255)
+        } else {
+            wearables.take(255)
+        }
         val w = agentData(agentId, sessionId).u8(list.size)
         for ((itemId, wearableType) in list) {
             w.uuid(itemId).u8(wearableType and 0xFF)
@@ -2058,6 +2099,12 @@ object Messages {
         true,
     )
 
+    fun parcelBuyPass(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelBuyPass,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        true,
+    )
+
     fun parcelReclaim(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
         Msg.ParcelReclaim,
         agentData(agentId, sessionId).s32(localId).toByteArray(),
@@ -2202,12 +2249,20 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    r.u64() // GroupPowers
+                    val powers = r.u64()
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
-                    r.s32() // Contribution
+                    val contribution = r.s32()
                     val name = r.str1()
-                    if (gid != NULL_UUID) groups += GroupInfo(gid, name, acceptNotices)
+                    if (gid != NULL_UUID) {
+                        groups += GroupInfo(
+                            id = gid,
+                            name = name,
+                            acceptNotices = acceptNotices,
+                            powers = powers,
+                            contribution = contribution,
+                        )
+                    }
                 }
                 Incoming.AgentGroupData(agent, groups)
             }
@@ -2282,6 +2337,17 @@ object Messages {
             }
             Msg.TeleportStart -> Incoming.TeleportStart(r.u32())
             Msg.TeleportProgress -> { r.uuid(); Incoming.TeleportProgress(r.u32(), r.str1()) }
+            Msg.TeleportFinish -> {
+                r.uuid() // AgentID
+                r.u32()  // LocationID
+                val ip = r.ipv4()
+                val port = r.port()
+                val handle = r.u64()
+                val seed = r.str2()
+                val simAccess = r.u8()
+                val flags = r.u32()
+                Incoming.TeleportFinish(ip, port, handle, seed, simAccess, flags)
+            }
             Msg.TeleportFailed -> { r.uuid(); Incoming.TeleportFailed(r.str1()) }
             Msg.TeleportLocal -> { r.uuid(); r.u32(); Incoming.TeleportLocal(r.vec3(), r.vec3(), r.u32()) }
             Msg.CrossedRegion -> {
@@ -2289,6 +2355,24 @@ object Messages {
                 val ip = r.ipv4(); val port = r.port(); val handle = r.u64(); val seed = r.str2()
                 val pos = r.vec3(); val lookAt = r.vec3()
                 Incoming.CrossedRegion(ip, port, handle, seed, pos, lookAt)
+            }
+            Msg.AvatarSitResponse -> {
+                val targetId = r.uuid()
+                val autoPilot = r.bool()
+                val sp = r.vec3()
+                val sr = r.vec3()
+                val eye = r.vec3()
+                val at = r.vec3()
+                val forceMouselook = r.bool()
+                Incoming.AvatarSitResponse(
+                    targetId = targetId,
+                    autoPilot = autoPilot,
+                    sitPosition = Vec3(sp[0], sp[1], sp[2]),
+                    sitRotation = Quat.fromPacked(sr[0], sr[1], sr[2]),
+                    cameraEyeOffset = Vec3(eye[0], eye[1], eye[2]),
+                    cameraAtOffset = Vec3(at[0], at[1], at[2]),
+                    forceMouselook = forceMouselook,
+                )
             }
             Msg.SoundTrigger -> Incoming.SoundTrigger(r.uuid(), r.uuid(), r.uuid(), r.uuid(), r.u64(), r.vec3(), r.f32())
             Msg.AttachedSound -> Incoming.AttachedSound(r.uuid(), r.uuid(), r.uuid(), r.f32(), r.u8())
@@ -2672,10 +2756,11 @@ object Messages {
                 val simApproved = r.bool()
                 val transactionId = r.uuid()
                 val count = r.u8()
+                val callbackIds = ArrayList<Long>(count)
                 val items = List(count) {
                     val itemId = r.uuid()
                     val folderId = r.uuid()
-                    r.u32() // CallbackID
+                    callbackIds += r.u32() // CallbackID
                     val creatorId = r.uuid()
                     val ownerId = r.uuid()
                     val groupId = r.uuid()
@@ -2724,6 +2809,7 @@ object Messages {
                     simApproved = simApproved,
                     transactionId = transactionId,
                     items = items,
+                    callbackIds = callbackIds,
                 )
             }
             Msg.BulkUpdateInventory -> {
@@ -2958,6 +3044,30 @@ object Messages {
                 modal = r.bool(),
                 message = r.str1(),
             )
+            Msg.MeanCollisionAlert -> {
+                if (r.remaining < 1) {
+                    Incoming.MeanCollisionAlert(emptyList())
+                } else {
+                    val count = r.u8()
+                    val entries = ArrayList<MeanCollisionEntry>(minOf(count, r.remaining / 25))
+                    for (i in 0 until count) {
+                        if (r.remaining < 25) break
+                        val perpetratorId = r.uuid()
+                        val timeSeconds = r.u32()
+                        val rawMag = r.f32()
+                        val magnitude = if (rawMag.isFinite()) rawMag else 0f
+                        val rawType = r.u8()
+                        entries += MeanCollisionEntry(
+                            perpetratorId = perpetratorId,
+                            timeSeconds = timeSeconds,
+                            magnitude = magnitude,
+                            type = MeanCollisionType.fromCode(rawType),
+                            rawType = rawType,
+                        )
+                    }
+                    Incoming.MeanCollisionAlert(entries)
+                }
+            }
             Msg.LoadURL -> Incoming.LoadURL(
                 objectName = r.str1(),
                 objectId = r.uuid(),

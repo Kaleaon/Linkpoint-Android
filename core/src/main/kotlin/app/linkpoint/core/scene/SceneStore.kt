@@ -324,6 +324,7 @@ class SceneStore {
             )
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
+                textureEntryBytes = if (textureEntryBytes.isNotEmpty()) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
                 appearanceVersion = appearanceVersion,
                 cofVersion = cofVersion,
