@@ -20,7 +20,9 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,7 +38,9 @@ import org.junit.Test
 
 class AgentWearablesAndCofTest {
 
-    private class WearableFakeSim : AutoCloseable {
+    private class WearableFakeSim(
+        private val replyToLinkInventoryItem: Boolean = true,
+    ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
         val receivedIds = CopyOnWriteArrayList<Int>()
@@ -45,6 +49,7 @@ class AgentWearablesAndCofTest {
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>() // folderId, targetId, assetType
+        val createdLinkIds = ConcurrentHashMap<UUID, UUID>() // targetId -> server-assigned linkId
         val removedItems = CopyOnWriteArrayList<UUID>()
         val appearanceUpdates = CopyOnWriteArrayList<Long>()
         @Volatile var running = true
@@ -105,17 +110,59 @@ class AgentWearablesAndCofTest {
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
-                        r.u32() // CallbackID
+                        val callbackId = r.u32()
                         val folderId = r.uuid()
-                        r.uuid() // TransactionID
+                        val transactionId = r.uuid()
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
                         linkedItems += Triple(folderId, oldItemId, assetType)
+                        if (replyToLinkInventoryItem) {
+                            val linkId = UUID.randomUUID()
+                            createdLinkIds[oldItemId] = linkId
+                            send(
+                                Outgoing(
+                                    Msg.UpdateCreateInventoryItem,
+                                    WireWriter()
+                                        .uuid(agent)
+                                        .bool(true)
+                                        .uuid(transactionId)
+                                        .u8(1)
+                                        .uuid(linkId)
+                                        .uuid(folderId)
+                                        .u32(callbackId)
+                                        .uuid(agent)
+                                        .uuid(agent)
+                                        .uuid(Messages.NULL_UUID)
+                                        .u32(0x7FFFFFFFL)
+                                        .u32(0x7FFFFFFFL)
+                                        .u32(0L)
+                                        .u32(0L)
+                                        .u32(0x7FFFFFFFL)
+                                        .bool(false)
+                                        .uuid(oldItemId)
+                                        .u8(assetType and 0xFF)
+                                        .u8(invType and 0xFF)
+                                        .u32(0L)
+                                        .u8(0)
+                                        .s32(0)
+                                        .str1(name)
+                                        .str1(description)
+                                        .s32(0)
+                                        .u32(0L)
+                                        .toByteArray(),
+                                    true,
+                                ),
+                            )
+                        }
                     }
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
                         r.uuid(); r.uuid()
-                        removedItems += r.uuid()
+                        val count = r.u8()
+                        repeat(count) { removedItems += r.uuid() }
                     }
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
@@ -330,19 +377,22 @@ class AgentWearablesAndCofTest {
                     flags = 0,
                 )
 
-                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentWearablesUpdate).
+                // Even if called via attachInventoryItem, clothing must route to wearItem (AgentIsNowWearing, never outbound AgentWearablesUpdate).
                 assertTrue(session.attachInventoryItem(jacket, 0))
                 waitUntil {
-                    sim.wearablesUpdates.isNotEmpty() &&
+                    sim.nowWearing.isNotEmpty() &&
                         sim.linkedItems.any { it.first == cofId && it.second == jacket.id } &&
                         sim.appearanceUpdates.isNotEmpty()
                 }
 
                 assertEquals(jacket.id, session.wornWearables.value[WearableType.JACKET]?.itemId)
                 assertTrue("Clothing must NOT send RezSingleAttachmentFromInv", sim.rezzedAttachments.isEmpty())
-                assertTrue("Clothing must send AgentWearablesUpdate", sim.wearablesUpdates.isNotEmpty())
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertTrue("Clothing must send AgentIsNowWearing", sim.nowWearing.isNotEmpty())
-                assertEquals(WearableType.JACKET.code, sim.nowWearing.last().single().second)
+                val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
+                assertEquals(WearableType.entries.size, lastWearing.size)
+                assertEquals(jacket.id, lastWearing[WearableType.JACKET.code])
+                assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
                 assertTrue(
                     "Clothing must link into COF with AT_LINK (24)",
                     sim.linkedItems.any { it.first == cofId && it.second == jacket.id && it.third == ViewerSession.AT_LINK },
@@ -395,13 +445,18 @@ class AgentWearablesAndCofTest {
                 assertNotNull(session.wornWearables.value[WearableType.HAIR])
                 assertNotNull(session.wornWearables.value[WearableType.EYES])
 
-                // Clothing can be removed, sending updated AgentWearablesUpdate & removing COF link.
-                val prevUpdates = sim.wearablesUpdates.size
+                // Clothing can be removed, sending updated AgentIsNowWearing (with NULL_UUID for Shirt) & removing COF link.
+                val prevWearing = sim.nowWearing.size
+                val shirtLinkId = sim.createdLinkIds[shirt.id]
+                assertNotNull("Expected server-assigned link ID for shirt", shirtLinkId)
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
-                waitUntil { sim.wearablesUpdates.size > prevUpdates && sim.removedItems.isNotEmpty() }
-                assertTrue(sim.wearablesUpdates.last().wearables.none { it.wearableType == WearableType.SHIRT })
-                assertTrue(sim.removedItems.isNotEmpty())
+                waitUntil { sim.nowWearing.size > prevWearing && shirtLinkId in sim.removedItems }
+                assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
+                val lastWearing = sim.nowWearing.last().associate { (id, code) -> code to id }
+                assertEquals(Messages.NULL_UUID, lastWearing[WearableType.SHIRT.code])
+                assertTrue("Expected server-assigned COF link ID to be removed", shirtLinkId in sim.removedItems)
+                assertFalse("Original shirt item must NEVER be deleted during COF cleanup", shirt.id in sim.removedItems)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -427,7 +482,7 @@ class AgentWearablesAndCofTest {
                 val jacket = InventoryItem(UUID.randomUUID(), rootId, "Locked Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
 
                 assertTrue(session.wearItem(shirt))
-                waitUntil { sim.wearablesUpdates.size == 1 }
+                waitUntil { sim.nowWearing.size == 1 }
 
                 // Enable RLVa and lock @remoutfit:shirt=n and @addoutfit:jacket=n
                 session.setRlvaEnabled(true)
@@ -439,7 +494,7 @@ class AgentWearablesAndCofTest {
 
                 assertFalse("RLVa @addoutfit:jacket=n must block wearItem", session.wearItem(jacket))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
-                assertEquals("No extra AgentWearablesUpdate should be sent while RLVa-blocked", 1, sim.wearablesUpdates.size)
+                assertEquals("No extra AgentIsNowWearing should be sent while RLVa-blocked", 1, sim.nowWearing.size)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -478,7 +533,7 @@ class AgentWearablesAndCofTest {
 
                 assertTrue(session.wearItem(baseShape))
                 assertTrue(session.wearItem(oldShirt))
-                waitUntil { sim.wearablesUpdates.size >= 2 }
+                waitUntil { sim.nowWearing.size >= 2 }
 
                 sim.rezzedAttachments.clear()
                 sim.linkedItems.clear()
@@ -508,6 +563,8 @@ class AgentWearablesAndCofTest {
                 assertTrue(sim.linkedItems.any { it.first == cofId && it.second == newBowtie.id && it.third == ViewerSession.AT_LINK })
                 assertTrue(sim.linkedItems.any { it.first == cofId && it.second == outfitId && it.third == ViewerSession.AT_LINK_FOLDER })
                 assertTrue(sim.appearanceUpdates.isNotEmpty())
+                assertFalse("Pre-existing non-link oldShirt must not be deleted", oldShirt.id in sim.removedItems)
+                assertFalse("Pre-existing non-link oldHat must not be deleted", oldHat.id in sim.removedItems)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -533,7 +590,7 @@ class AgentWearablesAndCofTest {
 
                 val count = session.wearFolderOutfitItems(outfitId)
                 assertEquals(2, count)
-                waitUntil { sim.wearablesUpdates.isNotEmpty() && ring.id in sim.rezzedAttachments }
+                waitUntil { sim.nowWearing.isNotEmpty() && ring.id in sim.rezzedAttachments }
 
                 assertEquals(socks.id, session.wornWearables.value[WearableType.SOCKS]?.itemId)
                 assertEquals(listOf(ring.id), sim.rezzedAttachments.toList())
@@ -595,6 +652,227 @@ class AgentWearablesAndCofTest {
                 assertEquals("$fakeAisBase/category/$cofId", aisPosts[0].first)
                 assertTrue(aisPosts[0].second.contains(gloves.id.toString()))
                 assertTrue("UDP LinkInventoryItem should not be sent when AISv3 succeeded", sim.linkedItems.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun missingUdpUpdateCreateInventoryItemSkipsSyntheticCofEntryRefreshesCofAndProtectsOriginalItem() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val fetchCapUrl = "https://sim.example.test/cap/fetch-descendents"
+        val fetchCalls = AtomicInteger(0)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == fetchCapUrl) {
+                    fetchCalls.incrementAndGet()
+                    val emptyLlsd = """
+                        <llsd><map>
+                          <key>folders</key><array><map>
+                            <key>folder_id</key><uuid>$cofId</uuid>
+                            <key>version</key><integer>2</integer>
+                            <key>categories</key><array/>
+                            <key>items</key><array/>
+                          </map></array>
+                        </map></llsd>
+                    """.trimIndent()
+                    return HttpResponse(200, emptyLlsd.toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        WearableFakeSim(replyToLinkInventoryItem = false).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(fakeHttp, scope)
+            session.udpLinkReplyTimeoutMs = 150L
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
+                capsField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val capsFlow = capsField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>
+                capsFlow.value = mapOf("FetchInventoryDescendents2" to fetchCapUrl)
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "Dropped Reply Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirt))
+                waitUntil { sim.linkedItems.any { it.second == shirt.id } && fetchCalls.get() > 0 }
+
+                assertTrue("Expected FetchInventoryDescendents2 refresh when UDP reply timed out", fetchCalls.get() > 0)
+                val cofEntries = session.inventory.value.items[cofId].orEmpty()
+                assertTrue("No synthetic COF entry should be inserted when UDP reply is missing", cofEntries.isEmpty())
+
+                assertTrue(session.takeOffWearable(WearableType.SHIRT))
+                delay(150)
+                assertFalse("Original shirt item must never be deleted when UDP reply was missing", shirt.id in sim.removedItems)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aisV3OmittedOrTargetMatchingLinkIdSkipsSyntheticCofEntryAndRefreshesCof() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val fakeAisBase = "https://sim.example.test/ais"
+        val fetchCapUrl = "https://sim.example.test/cap/fetch-descendents"
+        val fetchCalls = AtomicInteger(0)
+        val aisCalls = AtomicInteger(0)
+
+        val shirt = InventoryItem(UUID.randomUUID(), rootId, "AIS Blank Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val pants = InventoryItem(UUID.randomUUID(), rootId, "AIS Echo Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url.startsWith(fakeAisBase)) {
+                    val callNum = aisCalls.incrementAndGet()
+                    val resp = if (callNum == 1) "{}" else """{"item_id":"${pants.id}"}"""
+                    return HttpResponse(200, resp.toByteArray())
+                }
+                if (url == fetchCapUrl) {
+                    fetchCalls.incrementAndGet()
+                    val emptyLlsd = """
+                        <llsd><map>
+                          <key>folders</key><array><map>
+                            <key>folder_id</key><uuid>$cofId</uuid>
+                            <key>version</key><integer>3</integer>
+                            <key>categories</key><array/>
+                            <key>items</key><array/>
+                          </map></array>
+                        </map></llsd>
+                    """.trimIndent()
+                    return HttpResponse(200, emptyLlsd.toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(fakeHttp, scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
+                capsField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val capsFlow = capsField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>
+                capsFlow.value = mapOf(
+                    "InventoryAPIv3" to fakeAisBase,
+                    "FetchInventoryDescendents2" to fetchCapUrl,
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                assertTrue(session.wearItem(shirt))
+                assertTrue(session.wearItem(pants))
+                waitUntil { aisCalls.get() >= 2 && fetchCalls.get() >= 2 }
+
+                assertEquals(2, aisCalls.get())
+                assertTrue("Expected COF refresh via FetchInventoryDescendents2", fetchCalls.get() >= 2)
+                assertTrue("No synthetic COF entry should be inserted on omitted/target-matching AIS IDs", session.inventory.value.items[cofId].orEmpty().isEmpty())
+                assertTrue("UDP LinkInventoryItem should not run on AIS 200 responses", sim.linkedItems.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun outfitReplacementAndDetachmentDeleteOnlyValidServerAssignedLinks() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+
+                val oldShirt = InventoryItem(UUID.randomUUID(), rootId, "Old Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+                val oldHat = InventoryItem(UUID.randomUUID(), rootId, "Old Hat", 6, 6, "", UUID.randomUUID())
+                val selfRefItem = InventoryItem(UUID.randomUUID(), rootId, "Corrupt Self-Link Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+                val nonLinkPants = InventoryItem(UUID.randomUUID(), rootId, "Non-Link Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+
+                val validShirtLinkId = UUID.randomUUID()
+                val validHatLinkId = UUID.randomUUID()
+                val oldFolderLinkId = UUID.randomUUID()
+                val oldFolderTargetId = UUID.randomUUID()
+
+                val newSocks = InventoryItem(UUID.randomUUID(), outfitId, "New Socks", 5, 18, "", UUID.randomUUID(), flags = WearableType.SOCKS.code)
+
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(oldShirt, oldHat, selfRefItem, nonLinkPants),
+                        cofId to listOf(
+                            InventoryItem(validShirtLinkId, cofId, oldShirt.name, ViewerSession.AT_LINK, 18, "", oldShirt.id, flags = oldShirt.flags),
+                            InventoryItem(validHatLinkId, cofId, oldHat.name, ViewerSession.AT_LINK, 6, "", oldHat.id, flags = 0),
+                            InventoryItem(selfRefItem.id, cofId, selfRefItem.name, ViewerSession.AT_LINK, 18, "", selfRefItem.id, flags = selfRefItem.flags),
+                            nonLinkPants.copy(parentId = cofId),
+                            InventoryItem(oldFolderLinkId, cofId, "Old Outfit", ViewerSession.AT_LINK_FOLDER, 8, "", oldFolderTargetId, flags = 0),
+                        ),
+                        outfitId to listOf(newSocks),
+                    ),
+                )
+
+                // Detaching oldHat removes its valid COF link UUID, never oldHat.id.
+                assertTrue(session.detachInventoryItem(oldHat.id))
+                waitUntil { validHatLinkId in sim.removedItems && oldHat.id in sim.detachedAttachments }
+                assertTrue(validHatLinkId in sim.removedItems)
+                assertFalse("Original attachment item must never be deleted on detach", oldHat.id in sim.removedItems)
+
+                // Replacing outfit deletes validShirtLinkId and oldFolderLinkId, but NEVER deletes
+                // oldShirt.id, selfRefItem.id (id == assetId), or nonLinkPants.id (non-link assetType).
+                assertTrue(session.wearOutfitFolder(outfitId, replace = true))
+                waitUntil {
+                    validShirtLinkId in sim.removedItems &&
+                        oldFolderLinkId in sim.removedItems &&
+                        sim.linkedItems.any { it.second == newSocks.id }
+                }
+
+                assertTrue(validShirtLinkId in sim.removedItems)
+                assertTrue(oldFolderLinkId in sim.removedItems)
+                assertFalse("Original shirt item must never be deleted", oldShirt.id in sim.removedItems)
+                assertFalse("Self-referencing COF link (id == assetId) must not be deleted on grid", selfRefItem.id in sim.removedItems)
+                assertFalse("Non-link COF entry must not be deleted on grid", nonLinkPants.id in sim.removedItems)
+
+                // Stale local references should still be cleared from local COF state.
+                val remainingCofIds = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
+                assertFalse(selfRefItem.id in remainingCofIds)
+                assertFalse(nonLinkPants.id in remainingCofIds)
             } finally {
                 session.logout()
                 scope.cancel()

@@ -143,8 +143,8 @@ internal fun PipBoyConsoleShell(
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(if (active) cs.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
                                 .border(
-                                    width = if (active) 1.5.dp else 0.75.dp,
-                                    color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                                    width = if (active) 1.5.dp else 1.dp,
+                                    color = if (active) cs.primary else cs.outlineVariant,
                                     shape = RoundedCornerShape(2.dp),
                                 )
                                 .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
@@ -155,7 +155,7 @@ internal fun PipBoyConsoleShell(
                         ) {
                             ShellBadgedTabIcon(
                                 tab = t,
-                                badgeCount = state.badgeCount(t),
+                                badgeCount = maxOf(state.badgeCount(t), LocalTabBadges.current[t] ?: 0),
                                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = 16.dp,
                                 active = active,
@@ -325,7 +325,7 @@ private fun PipBoyTelemetryCell(
     Row(
         modifier = modifier
             .background(cs.primaryContainer.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
-            .border(1.dp, cs.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(2.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -359,7 +359,7 @@ private fun PipBoyLinkGaugeCell(
     Column(
         modifier = modifier
             .background(cs.primaryContainer.copy(alpha = 0.28f), RoundedCornerShape(2.dp))
-            .border(1.dp, cs.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(2.dp))
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -676,6 +676,7 @@ internal fun LiquidGlassShell(
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
                         )
+                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(28.dp))
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     ScrollableShellRail(
@@ -699,7 +700,7 @@ internal fun LiquidGlassShell(
                                                 .background(cs.primaryContainer.copy(alpha = 0.85f))
                                                 .border(
                                                     1.dp,
-                                                    Color.White.copy(alpha = 0.34f),
+                                                    cs.outlineVariant,
                                                     pillShape,
                                                 )
                                         } else {
@@ -753,6 +754,7 @@ internal fun LiquidGlassShell(
                                     alpha = 0.80f,
                                     refractionStrength = 1.0f,
                                 )
+                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(24.dp))
                                 .testTag("shell_liquid_glass_topbar"),
                         ) {
                             ShellHeaderRow(
@@ -781,7 +783,8 @@ internal fun LiquidGlassShell(
                                 cornerRadius = 28.dp,
                                 alpha = 0.82f,
                                 refractionStrength = 1.1f,
-                            ),
+                            )
+                            .border(1.dp, cs.outlineVariant, RoundedCornerShape(28.dp)),
                     ) {
                         Row(
                             modifier = Modifier
@@ -804,7 +807,7 @@ internal fun LiquidGlassShell(
                                                     .background(cs.primaryContainer.copy(alpha = 0.85f))
                                                     .border(
                                                         1.dp,
-                                                        Color.White.copy(alpha = 0.34f),
+                                                        cs.outlineVariant,
                                                         pillShape,
                                                     )
                                             } else {

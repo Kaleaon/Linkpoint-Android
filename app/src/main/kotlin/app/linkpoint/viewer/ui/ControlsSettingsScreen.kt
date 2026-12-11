@@ -38,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,6 +72,7 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlin.math.roundToInt
@@ -329,16 +329,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
-                            Slider(
+                            ThemedLabeledSlider(
+                                label = "Stick Deadzone",
                                 value = config.stickDeadzone,
                                 onValueChange = { host.updateInputConfig(config.copy(stickDeadzone = it)) },
                                 valueRange = 0.04f..0.40f,
-                                modifier = Modifier
-                                    .semantics {
-                                        contentDescription = "Stick Deadzone"
-                                        stateDescription = "$deadzonePct%"
-                                    }
-                                    .testTag("controls_deadzone_slider"),
+                                valueFormatter = { "$deadzonePct%" },
+                                showHeader = false,
+                                sliderModifier = Modifier.testTag("controls_deadzone_slider"),
                             )
                         }
 
@@ -349,16 +347,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
-                            Slider(
+                            ThemedLabeledSlider(
+                                label = "Camera Look Sensitivity",
                                 value = config.lookSensitivity,
                                 onValueChange = { host.updateInputConfig(config.copy(lookSensitivity = it)) },
                                 valueRange = 0.25f..2.5f,
-                                modifier = Modifier
-                                    .semantics {
-                                        contentDescription = "Camera Look Sensitivity"
-                                        stateDescription = sensitivityFormatted
-                                    }
-                                    .testTag("controls_sensitivity_slider"),
+                                valueFormatter = { sensitivityFormatted },
+                                showHeader = false,
+                                sliderModifier = Modifier.testTag("controls_sensitivity_slider"),
                             )
                         }
 
@@ -369,16 +365,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
-                            Slider(
+                            ThemedLabeledSlider(
+                                label = "Keyboard Turn Speed",
                                 value = config.turnSpeedRadPerSec,
                                 onValueChange = { host.updateInputConfig(config.copy(turnSpeedRadPerSec = it)) },
                                 valueRange = 0.8f..4.0f,
-                                modifier = Modifier
-                                    .semantics {
-                                        contentDescription = "Keyboard Turn Speed"
-                                        stateDescription = turnSpeedFormatted
-                                    }
-                                    .testTag("controls_turn_speed_slider"),
+                                valueFormatter = { turnSpeedFormatted },
+                                showHeader = false,
+                                sliderModifier = Modifier.testTag("controls_turn_speed_slider"),
                             )
                         }
 

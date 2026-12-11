@@ -1,7 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tab_chat">Chat</string>
     <string name="tab_people">People</string>
-    <string name="tab_radar">Radar</string>
     <string name="tab_map">Map</string>
     <string name="tab_world">World</string>
     <string name="tab_more">More</string>
@@ -9,6 +8,26 @@
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
     </plurals>
+    <string name="shell_root_logging_out">Logging out…</string>
+    <string name="shell_root_connecting">Connecting…</string>
+    <string name="shell_root_reconnecting">Reconnecting…</string>
+    <string name="shell_root_location_hidden">Location Hidden</string>
+    <string name="shell_root_open_split_cockpit">Open split-screen cockpit</string>
+    <string name="shell_root_teleport_to_slurl">Teleport to SLurl?</string>
+    <string name="shell_root_external_link_host">External link · %1$s</string>
+    <string name="shell_root_external_link">External link</string>
+    <string name="shell_root_refresh_balance">Refresh L$ balance and view payments</string>
+    <string name="shell_root_theme_and_layout">Theme and layout</string>
+    <string name="shell_root_account_menu">Account menu (%1$s)</string>
+    <string name="shell_root_teleport_history">Teleport History</string>
+    <string name="shell_root_saved_accounts_ready">%1$d saved accounts ready</string>
+    <string name="shell_root_manage_saved_accounts">Manage saved accounts &amp; instant switching</string>
+    <string name="shell_root_unblock_object">Unblock object</string>
+    <string name="shell_root_block_object">Block object</string>
+    <string name="shell_root_unblock_owner">Unblock owner</string>
+    <string name="shell_root_block_owner">Block owner</string>
+    <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_start">Start</string>
     <string name="more_section_avatar_creation">Avatar &amp; Creation</string>
     <string name="more_section_world_social">World &amp; Social</string>
     <string name="more_section_viewer_system">Viewer &amp; System</string>
@@ -17,8 +36,6 @@
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
-    <string name="more_groups_label">Groups</string>
-    <string name="more_groups_subtitle">Notices, roles &amp; tags</string>
     <string name="more_grid_search_label">Grid search</string>
     <string name="more_grid_search_short">Grid Search</string>
     <string name="more_grid_search_subtitle">Places, people &amp; events</string>
@@ -34,8 +51,6 @@
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
     <string name="more_sound_subtitle">Audio mix, parcel stream &amp; WebRTC</string>
-    <string name="more_contacts_label">Contacts</string>
-    <string name="more_contacts_subtitle">Saved resident notes &amp; links</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>

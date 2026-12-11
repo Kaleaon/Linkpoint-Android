@@ -58,10 +58,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -78,11 +80,12 @@ enum class Tab(
 ) {
     CHAT("Chat", R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
     PEOPLE("People", R.string.tab_people, Icons.Filled.People),
-    RADAR("Radar", R.string.tab_radar, Icons.Filled.Radar),
     MAP("Map", R.string.tab_map, Icons.Filled.Map),
     WORLD("World", R.string.tab_world, Icons.Filled.ViewInAr),
     MORE("More", R.string.tab_more, Icons.Filled.MoreHoriz),
 }
+
+internal val LocalTabBadges = compositionLocalOf<Map<Tab, Int>> { emptyMap() }
 
 @Composable
 fun LinkpointApp(host: ViewerHost) {
@@ -157,7 +160,13 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
         LinkpointLogo(Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f), variant = LinkpointLogoVariant.Full)
         Spacer(Modifier.height(16.dp))
         Text(
-            if (state == ConnectionState.LOGGING_OUT) "Logging out…" else "Connecting…",
+            stringResource(
+                if (state == ConnectionState.LOGGING_OUT) {
+                    R.string.shell_root_logging_out
+                } else {
+                    R.string.shell_root_connecting
+                },
+            ),
             style = MaterialTheme.typography.titleMedium,
         )
         val detail = region?.name ?: host.session.selfName
@@ -210,18 +219,30 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     val debugTab by host.debugTab.collectAsState()
     LaunchedEffect(debugTab) {
         debugTab?.let { name ->
-            Tab.entries.firstOrNull { it.name == name }?.let {
-                tab = it
-                if (it != Tab.WORLD) zenMode = false
+            if (name.equals("RADAR", ignoreCase = true)) {
+                host.peopleHubTab.value = PeopleHubTab.NEARBY
+                tab = Tab.PEOPLE
+                zenMode = false
+            } else {
+                Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let {
+                    tab = it
+                    if (it != Tab.WORLD) zenMode = false
+                }
             }
         }
     }
     val mcpTabReq by host.pendingTabNavigation.collectAsState()
     LaunchedEffect(mcpTabReq) {
         val req = mcpTabReq ?: return@LaunchedEffect
-        Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-            tab = target
-            if (target != Tab.WORLD) zenMode = false
+        if (req.second.equals("RADAR", ignoreCase = true)) {
+            host.peopleHubTab.value = PeopleHubTab.NEARBY
+            tab = Tab.PEOPLE
+            zenMode = false
+        } else {
+            Tab.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+                tab = target
+                if (target != Tab.WORLD) zenMode = false
+            }
         }
         host.consumeTabNavigation(req.first)
     }
@@ -263,12 +284,12 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         rlvaEnabled && !session.rlva.canShowLocation()
     }
     val regionTitle = if (hideLocation) {
-        "Location Hidden"
+        stringResource(R.string.shell_root_location_hidden)
     } else {
         region?.name ?: when (state) {
             ConnectionState.CONNECTED -> "—"
-            ConnectionState.RECONNECTING -> "Reconnecting…"
-            else -> "Connecting…"
+            ConnectionState.RECONNECTING -> stringResource(R.string.shell_root_reconnecting)
+            else -> stringResource(R.string.shell_root_connecting)
         }
     }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
@@ -316,7 +337,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                         if (!doNotDisturb) {
                             OffersBanner(host)
                         }
-                        if (currentTab != Tab.RADAR) {
+                        if (currentTab != Tab.PEOPLE) {
                             AutoPilotStatusBanner(
                                 autoPilot = autoPilot,
                                 onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -352,8 +373,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                 }
                                 when (currentTab) {
                                     Tab.CHAT -> ChatScreen(host)
-                                    Tab.PEOPLE -> FriendsScreen(host)
-                                    Tab.RADAR -> RadarScreen(host)
+                                    Tab.PEOPLE -> PeopleHubScreen(host)
                                     Tab.MAP -> MapScreen(host)
                                     Tab.WORLD -> {
                                         worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
@@ -366,7 +386,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     .testTag("split_cockpit_expand"),
                                             ) {
-                                                Icon(Icons.AutoMirrored.Filled.ViewSidebar, contentDescription = "Open split-screen cockpit")
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.ViewSidebar,
+                                                    contentDescription = stringResource(R.string.shell_root_open_split_cockpit),
+                                                )
                                             }
                                         }
                                     }
@@ -414,8 +437,23 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
         }
     } else {
         val unreadChatCount = rememberChatUnreadCount(session = session, selectedTab = tab)
-        val tabBadges = remember(unreadChatCount) {
-            if (unreadChatCount > 0) mapOf(Tab.CHAT to unreadChatCount) else emptyMap()
+        val unreadLocal by session.unreadLocalChat.collectAsState()
+        val unreadIms by session.unreadImCounts.collectAsState()
+        val unreadGroups by session.unreadGroupCounts.collectAsState()
+        val unreadNotices by session.unreadNoticeCount.collectAsState()
+        val pendingOffers by session.offers.collectAsState()
+        val tabBadges = remember(
+            unreadLocal,
+            unreadIms,
+            unreadGroups,
+            unreadChatCount,
+            unreadNotices,
+            pendingOffers.size,
+        ) {
+            mapOf(
+                Tab.CHAT to maxOf(unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum(), unreadChatCount),
+                Tab.PEOPLE to (unreadNotices + pendingOffers.size),
+            )
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 680.dp
@@ -441,6 +479,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             val shellBody: @Composable () -> Unit = {
                 activeContent(tab, false) { zenMode = !zenMode }
             }
+            CompositionLocalProvider(LocalTabBadges provides tabBadges) {
             when (layout.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(state = chromeState, content = shellBody)
                 NavChrome.TOP_PIVOT -> MetroPivotShell(state = chromeState, content = shellBody)
@@ -459,6 +498,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = chromeState, content = shellBody)
                 NavChrome.PSP_XMB -> PspXmbShell(state = chromeState, content = shellBody)
                 NavChrome.MAC_AQUA -> MacAquaShell(state = chromeState, content = shellBody)
+            }
             }
         }
     }
@@ -503,8 +543,10 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
 
     Dialog(onDismissRequest = host::dismissPendingTeleport) {
         ThemedToolPanel(
-            title = "Teleport to SLurl?",
-            subtitle = dest.gridHost?.let { "External link · $it" } ?: "External link",
+            title = stringResource(R.string.shell_root_teleport_to_slurl),
+            subtitle = dest.gridHost?.let {
+                stringResource(R.string.shell_root_external_link_host, it)
+            } ?: stringResource(R.string.shell_root_external_link),
             accentColor = cs.primary,
             onClose = host::dismissPendingTeleport,
             modifier = Modifier
@@ -564,6 +606,7 @@ internal fun HeaderActionIcons(
     host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
@@ -571,15 +614,15 @@ internal fun HeaderActionIcons(
     // Anchor 1: Compact L$ Balance pill
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = cs.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+        color = lp.hudScrim,
+        border = BorderStroke(1.dp, cs.primary),
         modifier = Modifier
             .padding(end = 2.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
             .clickable(
                 role = Role.Button,
-                onClickLabel = "Refresh L$ balance and view payments",
+                onClickLabel = stringResource(R.string.shell_root_refresh_balance),
                 onClick = onOpenBalance,
             )
             .testTag("topbar_balance_pill"),
@@ -612,7 +655,7 @@ internal fun HeaderActionIcons(
         onClick = onOpenAppearance,
         modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
     ) {
-        Icon(Icons.Filled.Palette, contentDescription = "Theme and layout")
+        Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
     }
 
     // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
@@ -635,7 +678,7 @@ internal fun HeaderActionIcons(
         Box(contentAlignment = Alignment.BottomEnd) {
             Icon(
                 imageVector = Icons.Filled.AccountCircle,
-                contentDescription = "Account menu (${presenceStatus.label})",
+                contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatus.label),
             )
             Box(
                 modifier = Modifier
@@ -761,7 +804,7 @@ internal fun HeaderActionIcons(
                     // Teleport History (only shown when Back/Forward is available)
                     val teleportHistory by host.session.teleportHistory.collectAsState()
                     if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-                        ThemedSectionTitle("Teleport History")
+                        ThemedSectionTitle(stringResource(R.string.shell_root_teleport_history))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -816,9 +859,9 @@ internal fun HeaderActionIcons(
                                 supportingContent = {
                                     Text(
                                         if (savedAccounts.size > 1) {
-                                            "${savedAccounts.size} saved accounts ready"
+                                            stringResource(R.string.shell_root_saved_accounts_ready, savedAccounts.size)
                                         } else {
-                                            "Manage saved accounts & instant switching"
+                                            stringResource(R.string.shell_root_manage_saved_accounts)
                                         },
                                     )
                                 },
@@ -1306,7 +1349,7 @@ private fun LcarsSplitFrameShell(
     val spineWidth = if (state.isWide) 114.dp else 78.dp
     val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
     val blockOnColors = listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
-    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-RDR", "04-MAP", "05-WRL", "06-SYS")
+    val lcarsCodes = listOf("01-CHT", "02-PPL", "03-MAP", "04-WRL", "05-SYS")
 
     Scaffold(
         containerColor = Color.Black,
@@ -1481,7 +1524,11 @@ private fun LcarsSplitFrameShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                ShellTabBadge(count = badgeCount, tab = t, active = active)
+                                ShellTabBadge(
+                                    count = maxOf(badgeCount, LocalTabBadges.current[t] ?: 0),
+                                    tab = t,
+                                    active = active,
+                                )
                                 Text(
                                     text = code,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1614,10 +1661,9 @@ private fun MetroPivotShell(
                                     color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
                                     maxLines = 1,
                                 )
-                                ShellTabBadge(
-                                    count = badgeCount,
-                                    tab = t,
-                                    active = active,
+                                LinkpointBadge(
+                                    count = maxOf(badgeCount, LocalTabBadges.current[t] ?: 0),
+                                    tag = "nav_badge_${t.name.lowercase()}",
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
@@ -2324,7 +2370,11 @@ fun ScriptDialogCard(host: ViewerHost) {
                 ) {
                     Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (objectMuted) "Unblock object" else "Block object")
+                    Text(
+                        stringResource(
+                            if (objectMuted) R.string.shell_root_unblock_object else R.string.shell_root_block_object,
+                        ),
+                    )
                 }
                 if (ownerId != null) {
                     TextButton(
@@ -2339,7 +2389,11 @@ fun ScriptDialogCard(host: ViewerHost) {
                     ) {
                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (ownerMuted) "Unblock owner" else "Block owner")
+                        Text(
+                            stringResource(
+                                if (ownerMuted) R.string.shell_root_unblock_owner else R.string.shell_root_block_owner,
+                            ),
+                        )
                     }
                 }
                 TextButton(

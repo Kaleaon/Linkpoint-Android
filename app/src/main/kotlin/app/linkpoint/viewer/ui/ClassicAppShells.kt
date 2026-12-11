@@ -438,12 +438,12 @@ internal fun Win95ClassicShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.GridView,
-                                contentDescription = "Start menu",
+                                contentDescription = stringResource(R.string.shell_classic_start_menu),
                                 tint = cs.primary,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "Start",
+                                text = stringResource(R.string.shell_classic_start),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSurface,
@@ -751,21 +751,13 @@ internal fun PspXmbShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(if (active) 36.dp else 28.dp)
-                                    .clip(CircleShape)
-                                    .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
-                                    tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
-                                    iconSize = if (active) 24.dp else 19.dp,
-                                    active = active,
-                                )
-                            }
+                            ShellBadgedTabIcon(
+                                tab = t,
+                                badgeCount = maxOf(state.badgeCount(t), LocalTabBadges.current[t] ?: 0),
+                                tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                iconSize = if (active) 24.dp else 19.dp,
+                                active = active,
+                            )
                             if (active) {
                                 Text(
                                     text = localizedTabLabel(t),
