@@ -80,10 +80,12 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -94,6 +96,9 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private enum class MoreSection(val title: String) {
     AVATAR_CREATION("Avatar & Creation"),
@@ -858,6 +863,15 @@ internal fun SettingsScreen(
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
+    val lovenseScope = rememberCoroutineScope()
+    var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
+    var lovenseHttpPortText by rememberSaveable(lovenseConfig.httpPort) { mutableStateOf(lovenseConfig.httpPort.toString()) }
+    var lovenseHttpsPortText by rememberSaveable(lovenseConfig.httpsPort) { mutableStateOf(lovenseConfig.httpsPort.toString()) }
+    var lovenseFeedback by remember { mutableStateOf<String?>(null) }
+    var lovenseBusy by remember { mutableStateOf(false) }
+    var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
@@ -1042,6 +1056,230 @@ internal fun SettingsScreen(
                     }
                     if (showRlvaAudit) {
                         RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
+                    }
+                }
+            }
+            item(key = "settings_lovense_panel") {
+                ThemedToolPanel(
+                    title = "Lovense Haptics (Standard API)",
+                    subtitle = when {
+                        !lovenseConfig.enabled -> "Disabled (opt-in)"
+                        lovenseStatus.panicStopped -> "Paused · Panic stop active"
+                        lovenseStatus.toys.isNotEmpty() -> "${lovenseStatus.toys.size} toy(s) · Cap ${lovenseConfig.intensityCap}/20"
+                        else -> "Enabled · ${lovenseConfig.host} · Cap ${lovenseConfig.intensityCap}/20"
+                    },
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                ) {
+                    ThemedSwitchRow(
+                        title = "Enable Lovense Standard API",
+                        summary = if (lovenseConfig.enabled) {
+                            "Relays consented OwnerSay haptic commands to Lovense Remote / Connect on your phone or LAN"
+                        } else {
+                            "Off by default — no local network traffic and no Bluetooth permissions required"
+                        },
+                        checked = lovenseConfig.enabled,
+                        onCheckedChange = { host.setLovenseEnabled(it) },
+                        modifier = Modifier.testTag("settings_lovense_toggle"),
+                    )
+                    if (lovenseConfig.enabled) {
+                        OutlinedTextField(
+                            value = lovenseHostText,
+                            onValueChange = { lovenseHostText = it },
+                            label = { Text("Companion Host (127.0.0.1 or LAN IP)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_lovense_host_field"),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = lovenseHttpPortText,
+                                onValueChange = { lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                                label = { Text("HTTP Port") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_lovense_http_port_field"),
+                            )
+                            OutlinedTextField(
+                                value = lovenseHttpsPortText,
+                                onValueChange = { lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                                label = { Text("HTTPS Port") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_lovense_https_port_field"),
+                            )
+                        }
+                        ThemedSwitchRow(
+                            title = "Use local .lovense.club HTTPS",
+                            summary = "Uses scoped TLS only for loopback and private LAN *.lovense.club endpoints",
+                            checked = lovenseConfig.useHttps,
+                            onCheckedChange = { useHttps ->
+                                host.updateLovenseEndpoint(
+                                    host = lovenseHostText,
+                                    httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
+                                    httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
+                                    useHttps = useHttps,
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_lovense_https_toggle"),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+                                if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
+                                    lovenseFeedback = "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
+                                } else {
+                                    host.updateLovenseEndpoint(
+                                        host = candidateHost,
+                                        httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
+                                        httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
+                                        useHttps = lovenseConfig.useHttps,
+                                    )
+                                    lovenseFeedback = "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(host.lovenseConfig.value)}"
+                                }
+                            },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_save_endpoint_button"),
+                        ) {
+                            Text("Save Endpoint")
+                        }
+                        ThemedLabeledSlider(
+                            label = "Intensity Cap",
+                            value = lovenseConfig.intensityCap.toFloat(),
+                            onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
+                            sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
+                            valueRange = LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
+                            steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
+                            unit = SliderValueUnit.INTEGER,
+                            valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
+                            summary = "Clamps all scripted Function and Pattern motor levels to this ceiling",
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(
+                                enabled = !lovenseBusy,
+                                onClick = {
+                                    lovenseBusy = true
+                                    lovenseFeedback = "Discovering toys…"
+                                    lovenseScope.launch {
+                                        try {
+                                            val res = host.discoverLovenseToys()
+                                            lovenseFeedback = if (res.ok) {
+                                                if (res.toys.isEmpty()) "Connected — no paired toys reported"
+                                                else "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
+                                            } else {
+                                                "Discovery failed: ${res.message}"
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
+                                        } finally {
+                                            lovenseBusy = false
+                                        }
+                                    }
+                                },
+                                shape = buttonShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_discover_button"),
+                            ) {
+                                Text("Discover Toys")
+                            }
+                            OutlinedButton(
+                                enabled = !lovenseBusy,
+                                onClick = {
+                                    lovenseBusy = true
+                                    lovenseFeedback = "Sending test pulse…"
+                                    lovenseScope.launch {
+                                        try {
+                                            val res = host.sendLovenseTestPulse()
+                                            lovenseFeedback = if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
+                                        } finally {
+                                            lovenseBusy = false
+                                        }
+                                    }
+                                },
+                                shape = buttonShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_test_pulse_button"),
+                            ) {
+                                Text("Test Pulse")
+                            }
+                        }
+                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
+                        if (!statusLine.isNullOrBlank()) {
+                            Text(
+                                text = statusLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
+                                modifier = Modifier.linkpointPoliteStatus(),
+                            )
+                        }
+                        if (lovenseStatus.toys.isNotEmpty()) {
+                            ThemedSectionTitle("Discovered Toys (${lovenseStatus.toys.size})")
+                            for (toy in lovenseStatus.toys) {
+                                val bat = if (toy.battery >= 0) "${toy.battery}%" else "—"
+                                Text(
+                                    text = "• ${toy.displayName} (${if (toy.connected) "Online" else "Offline"}, Battery: $bat)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                )
+                            }
+                        }
+                        if (lovenseConfig.trustedOwners.isNotEmpty()) {
+                            ThemedSectionTitle("Trusted Owners (${lovenseConfig.trustedOwners.size})")
+                            for (ownerId in lovenseConfig.trustedOwners) {
+                                val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = { host.revokeLovenseOwner(ownerId) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Revoke")
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showLovenseControl = !showLovenseControl },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_control_button"),
+                        ) {
+                            Text(if (showLovenseControl) "Hide Control & Panic Stop" else "Open Control & Panic Stop Sheet")
+                        }
+                        if (showLovenseControl) {
+                            LovenseControlSheet(host = host, onClose = { showLovenseControl = false })
+                        }
                     }
                 }
             }

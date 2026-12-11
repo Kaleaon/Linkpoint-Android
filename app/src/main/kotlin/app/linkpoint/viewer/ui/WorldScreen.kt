@@ -68,8 +68,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.ZoomIn
@@ -167,7 +169,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -338,6 +340,8 @@ fun WorldScreen(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
@@ -1281,8 +1285,9 @@ fun WorldScreen(
                         ActiveWorldTool.AREA_SEARCH,
                         ActiveWorldTool.GESTURES,
                         ActiveWorldTool.RLVA_AUDIT,
+                        ActiveWorldTool.LOVENSE_CONTROL,
                         ActiveWorldTool.DIAGNOSTICS,
-                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || renderFilterState.hasActiveOverrides
+                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput || renderFilterState.hasActiveOverrides
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1363,6 +1368,42 @@ fun WorldScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_stand_up_chip"),
+                            )
+                        }
+                        if (lovenseConfig.enabled) {
+                            if (lovenseStatus.isActiveOutput) {
+                                ThemedHudChip(
+                                    label = "STOP Toys",
+                                    icon = Icons.Filled.StopCircle,
+                                    active = true,
+                                    accent = cs.error,
+                                    onClick = { host.panicStopLovense() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = "Panic stop all Lovense toys" }
+                                        .testTag("world_lovense_panic_stop_chip"),
+                                )
+                            }
+                            ThemedHudChip(
+                                label = when {
+                                    lovenseStatus.panicStopped -> "Lovense · PAUSED"
+                                    lovenseStatus.activeSessions.isNotEmpty() -> "Lovense (${lovenseStatus.activeSessions.size})"
+                                    else -> "Lovense"
+                                },
+                                icon = Icons.Filled.Vibration,
+                                active = lovenseStatus.isActiveOutput || lovenseStatus.panicStopped || activeTool == ActiveWorldTool.LOVENSE_CONTROL,
+                                accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.LOVENSE_CONTROL) {
+                                        ActiveWorldTool.NONE
+                                    } else {
+                                        ActiveWorldTool.LOVENSE_CONTROL
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_lovense_badge"),
                             )
                         }
                         if (activeBeacon != null) {
@@ -2405,6 +2446,15 @@ fun WorldScreen(
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
+                    ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .widthIn(max = 400.dp)
+                            .fillMaxWidth(),
+                    )
                     ActiveWorldTool.GESTURES -> WorldGesturesSheet(
                         host = host,
                         onClose = { activeTool = ActiveWorldTool.NONE },
@@ -2642,6 +2692,21 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_rlva_badge"),
+                                )
+                            }
+                            if (lovenseConfig.enabled) {
+                                ThemedHudChip(
+                                    label = if (lovenseStatus.panicStopped) "Lovense · PAUSED" else "Lovense",
+                                    icon = Icons.Filled.Vibration,
+                                    active = lovenseStatus.isActiveOutput || lovenseStatus.panicStopped,
+                                    accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
+                                    onClick = {
+                                        selectedPick = null
+                                        activeTool = ActiveWorldTool.LOVENSE_CONTROL
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_tools_lovense_chip"),
                                 )
                             }
                             if (developerMode && !diagnosticPickMode) {
