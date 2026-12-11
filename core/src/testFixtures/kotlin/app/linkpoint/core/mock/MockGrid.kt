@@ -42,6 +42,11 @@ class MockGrid(
     private var client: java.net.SocketAddress? = null
     private var seq = 0
     val chatReceived = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val chatMessagesWithChannel = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, String>>()
+    val inventoryFolderRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+    val extraSkeletonFolders = java.util.concurrent.CopyOnWriteArrayList<MockInventoryFolderSpec>()
+    val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
+    @Volatile var failInventoryFetch: Boolean = false
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
     val lureAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val friendshipAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
@@ -55,11 +60,35 @@ class MockGrid(
     val sitRequestsReceived = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, Vec3>>()
     val agentSitCount = java.util.concurrent.atomic.AtomicInteger()
     val standUpCount = java.util.concurrent.atomic.AtomicInteger()
+    val standUpPacketsSeen = java.util.concurrent.atomic.AtomicInteger()
     val controlFlagsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     val selectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     val deselectedObjectsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
     @Volatile var pendingSitTargetId: UUID? = null
     @Volatile var seatedOnLocalId: Long = 0L
+    /** Optional hook to customize the `AvatarSitResponse` sent for `AgentRequestSit` (return null to suppress response). */
+    @Volatile var sitResponseProvider: ((UUID, Vec3) -> Incoming.AvatarSitResponse?)? = null
+    /** Number of initial `STAND_UP` AgentUpdate packets to ignore (simulating UDP packet loss). */
+    @Volatile var dropInitialStandUpPackets: Int = 0
+    private val droppedStandUpPackets = java.util.concurrent.atomic.AtomicInteger()
+
+    data class MockInventoryFolderSpec(
+        val id: UUID,
+        val parentId: UUID,
+        val name: String,
+        val typeDefault: Int = -1,
+    )
+
+    data class MockInventoryItemSpec(
+        val id: UUID,
+        val parentId: UUID,
+        val name: String,
+        val assetType: Int,
+        val invType: Int = assetType,
+        val assetId: UUID = UUID(200, id.leastSignificantBits),
+        val flags: Int = 0,
+        val desc: String = "$name (mock)",
+    )
 
     data class RecordedTouch(
         val isDeGrab: Boolean,
@@ -155,7 +184,12 @@ class MockGrid(
         http.createContext("/inv") { ex ->
             val req = Llsd.parseXml(ex.requestBody.readBytes()) as? Map<*, *>
             val asked = ((req?.get("folders") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("folder_id") as? UUID
-            val children = when (asked) {
+            if (asked != null) inventoryFolderRequests += asked
+            if (failInventoryFetch) {
+                reply(ex, 503, "text/plain", ByteArray(0))
+                return@createContext
+            }
+            val defaultChildren = when (asked) {
                 INV_ROOT -> listOf(
                     Triple(INV_TEXTURES, "Textures", 0),
                     Triple(INV_OBJECTS, "Objects", 6),
@@ -164,16 +198,39 @@ class MockGrid(
                 )
                 else -> emptyList()
             }
-            val items = when (asked) {
-                INV_TEXTURES -> listOf(Triple(UUID(100, 1), "Checker board", 0), Triple(UUID(100, 2), "Grass", 0))
-                INV_NOTES -> listOf(Triple(UUID(100, 3), "Read me", 7))
-                INV_OBJECTS -> listOf(Triple(UUID(100, 4), "Red box", 6))
+            val extraChildren = if (asked != null) {
+                extraSkeletonFolders
+                    .filter { it.parentId == asked }
+                    .map { Triple(it.id, it.name, it.typeDefault) }
+            } else {
+                emptyList()
+            }
+            val children = defaultChildren + extraChildren
+            val defaultItems = when (asked) {
+                INV_TEXTURES -> listOf(
+                    MockInventoryItemSpec(UUID(100, 1), INV_TEXTURES, "Checker board", 0),
+                    MockInventoryItemSpec(UUID(100, 2), INV_TEXTURES, "Grass", 0),
+                )
+                INV_NOTES -> listOf(MockInventoryItemSpec(UUID(100, 3), INV_NOTES, "Read me", 7))
+                INV_OBJECTS -> listOf(MockInventoryItemSpec(UUID(100, 4), INV_OBJECTS, "Red box", 6))
                 else -> emptyList()
             }
+            val items = defaultItems + (asked?.let { extraFolderItems[it] }.orEmpty())
             val body = mapOf("folders" to listOf(mapOf(
                 "folder_id" to asked, "owner_id" to agent, "version" to 1, "descendents" to children.size + items.size,
                 "categories" to children.map { (id, name, typeDefault) -> mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to typeDefault, "version" to 1) },
-                "items" to items.map { (id, name, type) -> mapOf("item_id" to id, "parent_id" to asked, "name" to name, "type" to type, "inv_type" to type, "desc" to "$name (mock)", "asset_id" to UUID(200, id.leastSignificantBits)) },
+                "items" to items.map { item ->
+                    mapOf(
+                        "item_id" to item.id,
+                        "parent_id" to item.parentId,
+                        "name" to item.name,
+                        "type" to item.assetType,
+                        "inv_type" to item.invType,
+                        "desc" to item.desc,
+                        "asset_id" to item.assetId,
+                        "flags" to item.flags,
+                    )
+                },
             )))
             reply(ex, 200, "application/llsd+xml", Llsd.toXml(body).toByteArray())
         }
@@ -242,6 +299,7 @@ class MockGrid(
           ${folderXml(INV_OBJECTS, INV_ROOT, "Objects", 6)}
           ${folderXml(INV_NOTES, INV_ROOT, "Notecards", 7)}
           ${folderXml(INV_CARDS, INV_ROOT, "Calling Cards", 2)}
+          ${extraSkeletonFolders.joinToString("\n          ") { folderXml(it.id, it.parentId, it.name, it.typeDefault) }}
         </data></array></value></member>
         <member><name>buddy-list</name><value><array><data><value><struct>
           <member><name>buddy_id</name><value><string>$FRIEND</string></value></member>
@@ -262,6 +320,23 @@ class MockGrid(
 
     // ---- UDP simulator ------------------------------------------------------------------------------
 
+    /** Send an owner-say (`chatType = 8`, `sourceType = 2` object) `ChatFromSimulator` packet to the connected viewer. */
+    fun sendOwnerSay(sourceId: UUID, sourceName: String, message: String) {
+        send(
+            Msg.ChatFromSimulator,
+            WireWriter()
+                .str1(sourceName)
+                .uuid(sourceId)
+                .uuid(agent)
+                .u8(2) // object
+                .u8(8) // owner say
+                .u8(1) // audible
+                .vec3(128f, 128f, 25f)
+                .str2(message)
+                .toByteArray(),
+        )
+    }
+
     private fun send(m: Outgoing) {
         val c = client ?: return
         val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
@@ -269,6 +344,23 @@ class MockGrid(
     }
 
     private fun send(id: Int, body: ByteArray) = send(Outgoing(id, body, false))
+
+    /** Inject an object owner-say (`ChatFromSimulator`, sourceType=2, chatType=8) to test RLVa commands end-to-end. */
+    fun sendOwnerSay(sourceId: UUID, fromName: String, message: String) {
+        send(
+            Msg.ChatFromSimulator,
+            WireWriter()
+                .str1(fromName)
+                .uuid(sourceId)
+                .uuid(agent)
+                .u8(2)
+                .u8(8)
+                .u8(1)
+                .vec3(128f, 128f, 25f)
+                .str2(message)
+                .toByteArray(),
+        )
+    }
 
     private fun udpLoop() {
         val buf = ByteArray(2048)
@@ -286,7 +378,9 @@ class MockGrid(
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> if (scenario == null) scenario = Thread({ runScenario() }, "mockgrid-scenario").apply { isDaemon = true; start() }
                     Msg.ChatFromViewer -> {
-                        val r = WireReader(p.body); r.uuid(); r.uuid(); val text = r.str2(); chatReceived += text
+                        val r = WireReader(p.body); r.uuid(); r.uuid(); val text = r.str2(); r.u8(); val channel = r.s32()
+                        chatReceived += text
+                        chatMessagesWithChannel += channel to text
                         if (text == "give offers") {
                             fun im(dialog: Int, id: UUID, text: String) = send(Msg.ImprovedInstantMessage, WireWriter().uuid(OTHER_AVATAR).uuid(UUID(0, 0))
                                 .bool(false).uuid(agent).u32(0).uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(0).u8(dialog).uuid(id).u32(0).str1("Visiting Avatar").str2(text).bin2(ByteArray(0)).u32(0).toByteArray())
@@ -438,8 +532,37 @@ class MockGrid(
                         r.uuid(); r.uuid()
                         val targetId = r.uuid()
                         val off = r.vec3()
+                        val offVec = Vec3(off[0], off[1], off[2])
                         pendingSitTargetId = targetId
-                        sitRequestsReceived += targetId to Vec3(off[0], off[1], off[2])
+                        sitRequestsReceived += targetId to offVec
+                        val customProvider = sitResponseProvider
+                        val response = if (customProvider != null) {
+                            customProvider(targetId, offVec)
+                        } else {
+                            Incoming.AvatarSitResponse(
+                                targetId = targetId,
+                                autoPilot = false,
+                                sitPosition = Vec3(0f, 0f, 0.55f),
+                                sitRotation = Quat.IDENTITY,
+                                cameraEyeOffset = Vec3.ZERO,
+                                cameraAtOffset = Vec3.ZERO,
+                                forceMouselook = false,
+                            )
+                        }
+                        if (response != null) {
+                            send(
+                                Msg.AvatarSitResponse,
+                                WireWriter()
+                                    .uuid(response.targetId)
+                                    .bool(response.autoPilot)
+                                    .vec3(response.sitPosition.x, response.sitPosition.y, response.sitPosition.z)
+                                    .quat(response.sitRotation.x, response.sitRotation.y, response.sitRotation.z)
+                                    .vec3(response.cameraEyeOffset.x, response.cameraEyeOffset.y, response.cameraEyeOffset.z)
+                                    .vec3(response.cameraAtOffset.x, response.cameraAtOffset.y, response.cameraAtOffset.z)
+                                    .bool(response.forceMouselook)
+                                    .toByteArray(),
+                            )
+                        }
                     }
                     Msg.AgentSit -> {
                         agentSitCount.incrementAndGet()
@@ -471,6 +594,11 @@ class MockGrid(
                         val flags = r.u32()
                         if (flags != 0L) controlFlagsReceived += flags
                         if ((flags and AgentControl.STAND_UP) != 0L && seatedOnLocalId != 0L) {
+                            standUpPacketsSeen.incrementAndGet()
+                            if (droppedStandUpPackets.get() < dropInitialStandUpPackets) {
+                                droppedStandUpPackets.incrementAndGet()
+                                continue
+                            }
                             seatedOnLocalId = 0L
                             pendingSitTargetId = null
                             standUpCount.incrementAndGet()

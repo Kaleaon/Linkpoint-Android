@@ -11,12 +11,17 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.ScreenCoverageMetrics
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
+import app.linkpoint.core.scene.StereoConfig
 import app.linkpoint.core.scene.Vec3
+import kotlin.math.sin
+import kotlin.math.cos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -527,5 +532,118 @@ class SceneDiagnosticsTest {
         assertTrue("200th object beyond 150-object default cap must be included", fullMd.contains("ScenePrim #200"))
         assertTrue("20th face (f19) beyond 16-face default cap must be included", fullMd.contains("Face 19:"))
         assertFalse("Full scene output must not truncate object list", fullMd.contains("additional object(s) omitted"))
+    }
+
+    @Test
+    fun resolveStereoEyes_headTrackingPausedIgnoresHeadRotationWhileKeepingIpd() {
+        val rig = CameraRig()
+        rig.yaw = 0f
+        rig.pitch = 0.25f
+        val halfAngle = 0.45f
+        rig.stereo = StereoConfig(
+            enabled = true,
+            ipdMeters = 0.064f,
+            headRotation = Quat(0f, 0f, sin(halfAngle), cos(halfAngle)),
+        )
+        val avatarPos = Vec3(128f, 128f, 24f)
+
+        val (activeLeft, activeRight) = rig.resolveStereoEyes(avatarPos, headTrackingPaused = false)
+        val (pausedLeft, pausedRight) = rig.resolveStereoEyes(avatarPos, headTrackingPaused = true)
+        val mono = rig.resolveMono(avatarPos)
+
+        val activeFwd = (activeLeft.center - activeLeft.eye).normalized()
+        val pausedFwd = (pausedLeft.center - pausedLeft.eye).normalized()
+        val monoFwd = (mono.center - mono.eye).normalized()
+
+        // Active tracking rotates forward direction away from mono forward.
+        assertTrue(
+            "Active stereo head tracking should rotate forward vector",
+            (activeFwd - monoFwd).length() > 0.1f,
+        )
+        // Paused tracking freezes forward direction to mono forward while preserving IPD separation.
+        assertEquals(monoFwd.x, pausedFwd.x, 1e-4f)
+        assertEquals(monoFwd.y, pausedFwd.y, 1e-4f)
+        assertEquals(monoFwd.z, pausedFwd.z, 1e-4f)
+        assertEquals(0.064f, (pausedRight.eye - pausedLeft.eye).length(), 1e-4f)
+        assertEquals(0.064f, (activeRight.eye - activeLeft.eye).length(), 1e-4f)
+    }
+
+    @Test
+    fun resolveEyeViewport_mapsMonoAndStereoSideBySideCoordinatesAccurately() {
+        val rig = CameraRig()
+        rig.stereo = StereoConfig(enabled = true, ipdMeters = 0.064f)
+        val avatarPos = Vec3(128f, 128f, 24f)
+        val mono = rig.resolveMono(avatarPos)
+        val eyes = rig.resolveStereoEyes(avatarPos)
+
+        val monoMap = rig.resolveEyeViewport(
+            xPx = 600f,
+            yPx = 300f,
+            viewWidth = 1200,
+            viewHeight = 600,
+            stereoEnabled = false,
+            monoPose = mono,
+            stereoEyes = eyes,
+        )
+        assertEquals(mono, monoMap.pose)
+        assertEquals(0.5f, monoMap.normX, 1e-4f)
+        assertEquals(0.5f, monoMap.normY, 1e-4f)
+        assertEquals(2.0f, monoMap.aspect, 1e-4f)
+        assertEquals(0, monoMap.viewportOffsetX)
+        assertEquals(1200, monoMap.viewportWidth)
+        assertFalse(monoMap.isRightEye)
+
+        val leftMap = rig.resolveEyeViewport(
+            xPx = 300f,
+            yPx = 300f,
+            viewWidth = 1200,
+            viewHeight = 600,
+            stereoEnabled = true,
+            monoPose = mono,
+            stereoEyes = eyes,
+        )
+        assertEquals(eyes.first, leftMap.pose)
+        assertEquals(0.5f, leftMap.normX, 1e-4f)
+        assertEquals(0.5f, leftMap.normY, 1e-4f)
+        assertEquals(1.0f, leftMap.aspect, 1e-4f)
+        assertEquals(0, leftMap.viewportOffsetX)
+        assertEquals(600, leftMap.viewportWidth)
+        assertFalse(leftMap.isRightEye)
+
+        val rightMap = rig.resolveEyeViewport(
+            xPx = 900f,
+            yPx = 150f,
+            viewWidth = 1200,
+            viewHeight = 600,
+            stereoEnabled = true,
+            monoPose = mono,
+            stereoEyes = eyes,
+        )
+        assertEquals(eyes.second, rightMap.pose)
+        assertEquals(0.5f, rightMap.normX, 1e-4f)
+        assertEquals(0.25f, rightMap.normY, 1e-4f)
+        assertEquals(1.0f, rightMap.aspect, 1e-4f)
+        assertEquals(600, rightMap.viewportOffsetX)
+        assertEquals(600, rightMap.viewportWidth)
+        assertTrue(rightMap.isRightEye)
+    }
+
+    @Test
+    fun orbit_pitchNudgeRespectsModeBoundsWithoutTouchDrag() {
+        val rig = CameraRig()
+        rig.mode = CameraMode.ORBIT
+        rig.pitch = 0.2f
+        rig.orbit(deltaYaw = 0f, deltaPitch = 0.1f)
+        assertEquals(0.3f, rig.pitch, 1e-4f)
+
+        rig.orbit(deltaYaw = 0f, deltaPitch = -5.0f)
+        assertEquals(-0.45f, rig.pitch, 1e-4f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        rig.orbit(deltaYaw = 0f, deltaPitch = -5.0f)
+        assertEquals(-1.42f, rig.pitch, 1e-4f)
+
+        rig.orbit(deltaYaw = 0f, deltaPitch = 5.0f)
+        assertEquals(1.42f, rig.pitch, 1e-4f)
     }
 }
