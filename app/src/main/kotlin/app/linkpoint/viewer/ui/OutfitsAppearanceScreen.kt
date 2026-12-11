@@ -34,19 +34,15 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +81,9 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -514,7 +513,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
             text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
-                Button(
+                ThemedButton(
                     onClick = {
                         try {
                             host.session.purgeInventoryFolder(pendingDelete.id)
@@ -529,7 +528,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+                ThemedButton(onClick = { deleteTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         )
     }
@@ -790,8 +789,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 modifier = Modifier.linkpointPoliteStatus().testTag("appearance_status_text"),
                             )
                         }
-                        TextButton(
+                        ThemedButton(
                             enabled = isSlotDirty && !savingWearable,
+                            variant = ThemedButtonVariant.TEXT,
                             onClick = { discardCurrentSlot() },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -804,7 +804,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Button(
+                        ThemedButton(
                             enabled = isSlotDirty && canSaveInPlace && !savingWearable && !loadingWearable,
                             shape = RoundedCornerShape(999.dp),
                             onClick = {
@@ -835,8 +835,9 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                         ) {
                             Text(stringResource(R.string.settings_outfits_appearance_save))
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             enabled = !savingWearable && !loadingWearable,
+                            variant = ThemedButtonVariant.OUTLINED,
                             shape = RoundedCornerShape(999.dp),
                             onClick = {
                                 copyNameDraft = "$wearableDisplayName (Copy)".take(63)
@@ -955,7 +956,8 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                OutlinedButton(
+                                ThemedButton(
+                                    variant = ThemedButtonVariant.OUTLINED,
                                     shape = RoundedCornerShape(999.dp),
                                     onClick = {
                                         manualTextureUuid = if (hasTex) currentTexId.toString() else ""
@@ -980,7 +982,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             onDismissRequest = { showSaveCopyDialog = false },
             title = { Text(stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label)) },
             text = {
-                OutlinedTextField(
+                ThemedTextField(
                     value = copyNameDraft,
                     onValueChange = { copyNameDraft = it.take(63) },
                     label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
@@ -992,7 +994,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 )
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     enabled = !savingWearable,
                     onClick = {
                         val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
@@ -1030,7 +1032,8 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(
+                ThemedButton(
+                    variant = ThemedButtonVariant.TEXT,
                     onClick = { showSaveCopyDialog = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
@@ -1068,7 +1071,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                             }
                         }
                     }
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = manualTextureUuid,
                         onValueChange = { manualTextureUuid = it.trim() },
                         label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
@@ -1081,10 +1084,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 }
             },
             confirmButton = {
-                Button(
+                ThemedButton(
                     enabled = runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
                     onClick = {
-                        val parsedUuid = runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@Button
+                        val parsedUuid = runCatching { UUID.fromString(manualTextureUuid) }.getOrNull() ?: return@ThemedButton
                         applyPreview(activeWearable.withTexture(activeTextureSlot.teIndex, parsedUuid), params)
                         pickingTextureSlot = null
                     },
@@ -1095,7 +1098,8 @@ private fun AppearanceEditorTab(host: ViewerHost) {
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
+                    ThemedButton(
+                        variant = ThemedButtonVariant.TEXT,
                         onClick = {
                             applyPreview(activeWearable.withTexture(activeTextureSlot.teIndex, FaceAppearance.NULL_ID), params)
                             pickingTextureSlot = null
@@ -1104,7 +1108,8 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                     ) {
                         Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
                     }
-                    TextButton(
+                    ThemedButton(
+                        variant = ThemedButtonVariant.TEXT,
                         onClick = { pickingTextureSlot = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
