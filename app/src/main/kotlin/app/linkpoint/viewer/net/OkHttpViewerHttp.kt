@@ -121,7 +121,11 @@ class OkHttpViewerHttp(
                                     readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
                                 }
                             }
-                            HttpResponse(resp.code, bytes)
+                            val respHeaders = LinkedHashMap<String, String>()
+                            for (i in 0 until resp.headers.size) {
+                                respHeaders[resp.headers.name(i).lowercase()] = resp.headers.value(i)
+                            }
+                            HttpResponse(resp.code, bytes, respHeaders)
                         }
                         if (cont.isActive) cont.resume(httpResponse)
                     } catch (t: Throwable) {

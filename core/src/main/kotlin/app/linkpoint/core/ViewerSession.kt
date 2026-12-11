@@ -171,6 +171,7 @@ class ViewerSession(
     private val teleportTimeoutMs: Long = 45_000L,
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
+    initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
 ) {
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
@@ -209,8 +210,29 @@ class ViewerSession(
     /** Session-scoped history of confirmed outgoing L$ payments and simulator `MoneyBalanceReply` notices, newest first. */
     val paymentNotices: StateFlow<List<PaymentNotice>> = _paymentNotices
     private val _knownNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-    /** Reactive snapshot of learned resident and object names (`UUIDNameReply` / `ObjectPropertiesFamily`). */
+    /** Reactive snapshot of learned resident and object names (`GetDisplayNames` / `UUIDNameReply` / `ObjectPropertiesFamily`). */
     val knownNames: StateFlow<Map<UUID, String>> = _knownNames
+    private val _displayNameFormat = MutableStateFlow(initialDisplayNameFormat)
+    /** Active resident name formatting preference reflected in [knownNames]. */
+    val displayNameFormat: StateFlow<DisplayNameFormat> = _displayNameFormat
+    private val _avatarNames = MutableStateFlow<Map<UUID, AvatarName>>(emptyMap())
+    /** Full structured [AvatarName] entries from `GetDisplayNames`, `DisplayNameUpdate`, or legacy UDP fallback. */
+    val avatarNames: StateFlow<Map<UUID, AvatarName>> = _avatarNames
+    private val _avatarGroups = MutableStateFlow<Map<UUID, List<AvatarGroupEntry>>>(emptyMap())
+    /** Public groups per resident received via `AvatarGroupsReply` (Low 173). */
+    val avatarGroups: StateFlow<Map<UUID, List<AvatarGroupEntry>>> = _avatarGroups
+    /** True when the current region advertises the `SetDisplayName` capability. */
+    val canSetDisplayName: Boolean get() = _capabilities.value.containsKey("SetDisplayName")
+    /** True when the current region advertises the `GetDisplayNames` capability. */
+    val hasDisplayNamesCap: Boolean get() = _capabilities.value.containsKey("GetDisplayNames")
+    @Volatile private var setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>? = null
+    private val displayNameCache = DisplayNameCache(
+        http = http,
+        capabilityUrl = { _capabilities.value["GetDisplayNames"] },
+        onFallbackUdp = { sendLegacyUuidNameRequest(it) },
+        onUpdated = { applyAvatarNameUpdates(it) },
+        clock = clock,
+    )
     private val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
     /** Learned object -> owner (or group, when group-owned) UUIDs from `ObjectPropertiesFamily` / scene updates. */
     val objectOwners: StateFlow<Map<UUID, UUID>> = _objectOwners
@@ -926,6 +948,8 @@ class ViewerSession(
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear(); _knownNames.value = emptyMap()
+        displayNameCache.clear(); _avatarNames.value = emptyMap(); _avatarGroups.value = emptyMap()
+        setDisplayNameWait?.cancel(); setDisplayNameWait = null
         _objectOwners.value = emptyMap(); _groupOwnedObjects.value = emptySet()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
@@ -1798,6 +1822,19 @@ class ViewerSession(
             "ChatterBoxSessionStartReply", "ChatterBoxSessionEventReply" -> {
                 (e.body["session_id"] as? UUID)?.let { startedGroupSessions.add(it) }
             }
+            "DisplayNameUpdate" -> {
+                val updated = displayNameCache.onDisplayNameUpdate(e.body)
+                if (updated == null) {
+                    _avatarNames.value = displayNameCache.snapshot()
+                }
+            }
+            "SetDisplayNameReply" -> {
+                val res = DisplayNameCache.parseSetDisplayNameReply(e.body, clock())
+                if (res is SetDisplayNameResult.Accepted) {
+                    displayNameCache.putConfirmed(res.avatarName)
+                }
+                setDisplayNameWait?.complete(res)
+            }
             "ParcelProperties" -> {
                 val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
                 // The parcel's environment version, when the sim sends it
@@ -2079,7 +2116,11 @@ class ViewerSession(
                 list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
             }
             is Incoming.UuidNames -> {
-                for ((id, first, last) in m.names) names[id] = "$first $last".trim()
+                for ((id, first, last) in m.names) {
+                    val seeded = displayNameCache.seedFromLegacyName(id, first, last)
+                    names[id] = seeded.format(_displayNameFormat.value)
+                }
+                _avatarNames.value = displayNameCache.snapshot()
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
@@ -2318,6 +2359,21 @@ class ViewerSession(
                 }
             } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
             is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+            is Incoming.AvatarGroupsReply -> {
+                if (m.groups.isNotEmpty()) {
+                    val groupNameUpdates = m.groups
+                        .filter { it.groupName.isNotBlank() }
+                        .associate { it.groupId to it.groupName }
+                    if (groupNameUpdates.isNotEmpty()) groupNames.putAll(groupNameUpdates)
+                }
+                _avatarGroups.update { prev ->
+                    val existing = prev[m.avatarId].orEmpty()
+                    val mergedById = LinkedHashMap<UUID, AvatarGroupEntry>(existing.size + m.groups.size)
+                    for (entry in existing) mergedById[entry.groupId] = entry
+                    for (entry in m.groups) mergedById[entry.groupId] = entry
+                    prev + (m.avatarId to mergedById.values.toList())
+                }
+            }
             is Incoming.AvatarAppearance -> {
                 val effectiveHover = if (m.avatarId == selfId && localHoverHeightOverride != null) {
                     app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, localHoverHeightOverride!!)
@@ -2940,9 +2996,114 @@ class ViewerSession(
         requestNames(missing)
     }
 
-    private fun requestNames(wanted: List<UUID>) {
+    /** Update the active display name format preference and immediately recompute [knownNames]. */
+    fun setDisplayNameFormat(format: DisplayNameFormat) {
+        if (_displayNameFormat.value == format) return
+        _displayNameFormat.value = format
+        rebuildFormattedKnownNames()
+    }
+
+    private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
+        if (updated.isEmpty()) return
+        val format = _displayNameFormat.value
+        for ((id, avatarName) in updated) {
+            names[id] = avatarName.format(format)
+        }
+        _avatarNames.value = displayNameCache.snapshot()
+        _knownNames.value = names.toMap()
+        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+        coarse?.let { applyCoarse(it) }
+    }
+
+    private fun rebuildFormattedKnownNames() {
+        val format = _displayNameFormat.value
+        val snapshot = displayNameCache.snapshot()
+        if (snapshot.isEmpty()) return
+        for ((id, avatarName) in snapshot) {
+            names[id] = avatarName.format(format)
+        }
+        _knownNames.value = names.toMap()
+        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+        coarse?.let { applyCoarse(it) }
+    }
+
+    private fun sendLegacyUuidNameRequest(wanted: List<UUID>) {
         val fresh = wanted.filter { !names.containsKey(it) && requestedNames.add(it) }
         for (chunk in fresh.chunked(50)) circuit?.send(Messages.uuidNameRequest(chunk))
+    }
+
+    private fun requestNames(wanted: List<UUID>) {
+        if (wanted.isEmpty()) return
+        if (_capabilities.value.containsKey("GetDisplayNames")) {
+            displayNameCache.request(wanted, scope)
+        } else {
+            sendLegacyUuidNameRequest(wanted)
+        }
+    }
+
+    /**
+     * Submit an own display name change via the `SetDisplayName` capability and await
+     * `SetDisplayNameReply` on the Event Queue.
+     */
+    suspend fun setDisplayName(newDisplayName: String): SetDisplayNameResult {
+        requireConnected()
+        val capUrl = _capabilities.value["SetDisplayName"]?.takeIf { it.isNotBlank() }
+            ?: return SetDisplayNameResult.CapabilityUnavailable
+        val normalized = when (val validation = DisplayNameValidator.validate(newDisplayName)) {
+            is DisplayNameValidationResult.Valid -> validation.normalized
+            is DisplayNameValidationResult.Invalid -> return SetDisplayNameResult.Rejected(
+                when (validation.reason) {
+                    DisplayNameValidationResult.Reason.EMPTY -> "Display name cannot be empty."
+                    DisplayNameValidationResult.Reason.TOO_LONG -> "Display name must be ${DisplayNameValidator.MAX_LENGTH_CODE_POINTS} characters or fewer."
+                    DisplayNameValidationResult.Reason.INVALID_CHARACTERS -> "Display name contains invalid control characters."
+                },
+            )
+        }
+        val currentEntry = displayNameCache.getEvenIfExpired(agentId)
+        val oldName = currentEntry?.displayName?.ifBlank { currentEntry.legacyFullName }
+            ?: names[agentId].orEmpty()
+        val wait = CompletableDeferred<SetDisplayNameResult>()
+        setDisplayNameWait?.cancel()
+        setDisplayNameWait = wait
+        val payload = Llsd.toXml(mapOf("display_name" to listOf(oldName, normalized))).toByteArray()
+        val resp = try {
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            setDisplayNameWait = null
+            throw e
+        } catch (e: Exception) {
+            setDisplayNameWait = null
+            return SetDisplayNameResult.Rejected(e.message ?: "Could not reach SetDisplayName capability.")
+        }
+        if (!resp.ok) {
+            setDisplayNameWait = null
+            if (resp.status == 403 || resp.status == 429) {
+                return SetDisplayNameResult.Cooldown(
+                    nextUpdateMs = currentEntry?.nextUpdateMs ?: 0L,
+                    reason = "Display name can only be changed once every ${DisplayNameValidator.COOLDOWN_DAYS} days.",
+                )
+            }
+            return SetDisplayNameResult.Rejected("Simulator rejected display name (HTTP ${resp.status}).")
+        }
+        return try {
+            withTimeoutOrNull(15_000) { wait.await() }
+                ?: SetDisplayNameResult.Rejected("Timed out waiting for simulator display name confirmation.")
+        } finally {
+            if (setDisplayNameWait === wait) setDisplayNameWait = null
+        }
     }
 
     private fun requestGroupNames(wanted: List<UUID>) {
@@ -7432,6 +7593,8 @@ class ViewerSession(
     /** Ask the grid for a resident's profile; null if it does not answer in time. */
     suspend fun requestProfile(avatarId: UUID): AvatarProfile? {
         requireConnected()
+        _avatarGroups.update { it - avatarId }
+        requestNames(listOf(avatarId))
         val wait = profileWaits.getOrPut(avatarId) { CompletableDeferred() }
         circuit!!.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
         val p = withTimeoutOrNull(15_000) { wait.await() } ?: run { profileWaits.remove(avatarId); return null }

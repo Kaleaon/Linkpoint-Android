@@ -52,6 +52,8 @@ object Caps {
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
+        "GetDisplayNames",
+        "SetDisplayName",
     )
 
     data class SeedResult(

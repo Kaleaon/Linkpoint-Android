@@ -537,6 +537,16 @@ data class AvatarProfile(
     val flImageId: UUID? = null,
 )
 
+/** A public group entry returned on a resident's profile via `AvatarGroupsReply` (Low 173). */
+data class AvatarGroupEntry(
+    val groupId: UUID,
+    val groupName: String,
+    val groupTitle: String = "",
+    val insigniaId: UUID? = null,
+    val groupPowers: Long = 0L,
+    val acceptNotices: Boolean = false,
+)
+
 data class AvatarPickSummary(
     val pickId: UUID,
     val name: String,
