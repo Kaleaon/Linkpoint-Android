@@ -27,8 +27,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reusable-verify.yml
+    with:
+      assemble_apks: false
+      verify_mockgrid_oar: true
+
   build:
-    name: Test, Lint & Build Release APK
+    name: Build Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -117,50 +125,17 @@ jobs:
           chmod +x gradlew
           test -x tools/compile_materials.sh
 
-      - name: Cache Filament 1.81.0 matc toolchain
-        id: cache-filament-matc
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ${{ runner.temp }}/filament-1.81.0
-          key: filament-matc-linux-1.81.0-ce4ee046
-
-      - name: Download and verify Filament 1.81.0 matc
-        if: steps.cache-filament-matc.outputs.cache-hit != 'true'
-        run: |
-          FILAMENT_DIR="${RUNNER_TEMP}/filament-1.81.0"
-          FILAMENT_TGZ="${FILAMENT_DIR}/filament-v1.81.0-linux.tgz"
-          EXPECTED_SHA256="ce4ee046c9ed7254448bca2a08fd25afce5481ec48d8c457391d19bfddda3a1f"
-          mkdir -p "$FILAMENT_DIR"
-          curl -fsSL -o "$FILAMENT_TGZ" "https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-linux.tgz"
-          echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
-          tar -xzf "$FILAMENT_TGZ" -C "$FILAMENT_DIR"
-          rm -f "$FILAMENT_TGZ"
-          test -x "${FILAMENT_DIR}/filament/bin/matc"
-
-      - name: Compile Filament materials and verify .filamat freshness
-        run: |
-          MATC="${RUNNER_TEMP}/filament-1.81.0/filament/bin/matc" ./tools/compile_materials.sh
-          git diff --exit-code -- app/src/main/assets/materials
-          if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
-            echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
-            git status --short -- app/src/main/assets/materials >&2
-            exit 1
-          fi
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Run tests, lint, and build release APK
+      - name: Build release APK
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           BUG_REPORT_KEY: ${{ secrets.BUG_REPORT_KEY }}
         run: >-
           ./gradlew
-          :core:test
-          :app:testDebugUnitTest
-          :mockgrid:classes
-          :app:lintDebug
+          :app:checkReleaseAarMetadata
           :app:assembleRelease
           --build-cache
           --no-daemon
@@ -168,25 +143,14 @@ jobs:
           "-PlinkpointVersionCode=${VERSION_CODE}"
           "-PlinkpointVersionName=${VERSION_NAME}"
 
-      - name: Verify MockGrid OAR archive generation
-        run: |
-          OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
-          rm -f "$OAR_OUT"
-          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --build-cache --no-daemon --stacktrace
-          test -s "$OAR_OUT"
-          ls -lh "$OAR_OUT"
-
-      - name: Upload failure test and lint reports
+      - name: Upload release build failure reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: publish-failure-reports-${{ github.run_number }}
           path: |
-            core/build/test-results/test/**/*.xml
-            core/build/reports/tests/test/**
-            app/build/test-results/testDebugUnitTest/**/*.xml
-            app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-*.*
+            app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: ignore
 
       - name: Prepare APK and SHA-256 checksum
@@ -223,7 +187,7 @@ jobs:
 
   release:
     name: Attest & Publish GitHub Release
-    needs: build
+    needs: [verify, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
