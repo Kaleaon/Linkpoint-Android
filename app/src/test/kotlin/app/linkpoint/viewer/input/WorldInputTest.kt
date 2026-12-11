@@ -371,4 +371,116 @@ class WorldInputTest {
         assertFalse(hudId1 == hudId2)
         assertFalse("HUD and 3D scene virtual IDs for the same numeric localId must not collide", hudId1 == sceneId1)
     }
+
+    @Test
+    fun repeatedKeyPressesEmitMultipleAxesButOnlyOneHardwareActiveTransition() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val axesEmissions = ArrayList<InputAxesState>()
+        val hardwareActiveEmissions = ArrayList<Boolean>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val axesJob = scope.launch { controller.axes.collect { axesEmissions += it } }
+        val hwJob = scope.launch { controller.hardwareActive.collect { hardwareActiveEmissions += it } }
+        try {
+            assertEquals(listOf(false), hardwareActiveEmissions)
+            assertEquals(1, axesEmissions.size)
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = false))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = false))
+
+            assertTrue("Expected multiple axes emissions across key transitions, got ${axesEmissions.size}", axesEmissions.size >= 7)
+            assertEquals(
+                "hardwareActive must emit only initial false and a single transition to true",
+                listOf(false, true),
+                hardwareActiveEmissions,
+            )
+            assertEquals(controller.axes.value.hardwareActive, controller.hardwareActive.value)
+        } finally {
+            axesJob.cancel()
+            hwJob.cancel()
+        }
+    }
+
+    @Test
+    fun analogStickBurstOf100MotionEventsEmits100AxesUpdatesButOnlyOneHardwareActiveTransition() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+
+        val axesEmissions = ArrayList<InputAxesState>()
+        val hardwareActiveEmissions = ArrayList<Boolean>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val axesJob = scope.launch { controller.axes.collect { axesEmissions += it } }
+        val hwJob = scope.launch { controller.hardwareActive.collect { hardwareActiveEmissions += it } }
+        try {
+            // Simulate a 100-event burst of continuous analog gamepad stick motion (~1.6s at 60Hz)
+            for (i in 1..100) {
+                val frac = i / 100f
+                controller.applyAnalogAxes(
+                    lx = frac * 0.5f,
+                    ly = -frac,
+                    rx = frac * 0.25f,
+                    ry = -frac * 0.25f,
+                )
+            }
+
+            // Initial state + 100 distinct analog axis updates = 101 axes emissions
+            assertEquals(101, axesEmissions.size)
+            // Initial false + single transition to true = 2 emissions (0 redundant emissions across 99 subsequent events)
+            assertEquals(listOf(false, true), hardwareActiveEmissions)
+            assertTrue(controller.hardwareActive.value)
+            assertEquals(controller.axes.value.hardwareActive, controller.hardwareActive.value)
+
+            // clearHeld() and updateConfig() keep hardwareActive synchronized with InputAxesState.hardwareActive
+            controller.clearHeld()
+            assertEquals(controller.axes.value.hardwareActive, controller.hardwareActive.value)
+            controller.updateConfig(InputConfig.DEFAULT.copy(stickDeadzone = 0.20f))
+            assertEquals(controller.axes.value.hardwareActive, controller.hardwareActive.value)
+            assertEquals(
+                "clearHeld and updateConfig within the 10s window must not spuriously re-emit hardwareActive",
+                listOf(false, true),
+                hardwareActiveEmissions,
+            )
+        } finally {
+            axesJob.cancel()
+            hwJob.cancel()
+        }
+    }
+
+    @Test
+    fun worldScreenScopesHardwareActiveCollectionOutsideRootComposable() {
+        val candidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
+        )
+        val worldScreenFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate WorldScreen.kt from ${java.io.File(".").absolutePath}")
+        val src = worldScreenFile.readText()
+
+        assertFalse(
+            "WorldScreen root must not collect host.worldInput.axes.collectAsState()",
+            src.contains("host.worldInput.axes.collectAsState()"),
+        )
+        assertTrue(
+            "WorldScreen movement loop must continue reading host.worldInput.axes.value directly outside composition",
+            src.contains("host.worldInput.axes.value"),
+        )
+        assertTrue(
+            "WorldScreen must pass host.worldInput.hardwareActive to scoped child composables",
+            src.contains("hardwareActiveFlow = host.worldInput.hardwareActive"),
+        )
+        assertTrue(
+            "WorldScreen must scope hardwareActive collection inside WorldCenterReticle",
+            src.contains("private fun BoxScope.WorldCenterReticle("),
+        )
+        assertTrue(
+            "WorldScreen must scope hardwareActive collection inside WorldMovementPadContainer",
+            src.contains("private fun WorldMovementPadContainer("),
+        )
+    }
 }
