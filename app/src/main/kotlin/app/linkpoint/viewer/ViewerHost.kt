@@ -829,23 +829,25 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService foreground type synchronized with live WebRTC voice & parcel media playback.
+        // Keep ViewerService foreground type and notification mute action synchronized with live WebRTC voice, parcel media, and master mute.
         scope.launch {
-            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state) { vs, pa -> vs to pa }
-                .collect { (vs, pa) ->
-                    bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name}")
-                    if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
-                        val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
-                        val mediaActive = pa.isAnyStreamActive
-                        withContext(Dispatchers.Main) {
-                            val intent = Intent(app, ViewerService::class.java)
-                                .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
-                                .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
-                                .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-                            runCatching { ContextCompat.startForegroundService(app, intent) }
-                        }
+            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state, audioSettings) { vs, pa, audio ->
+                Triple(vs, pa, audio.masterMuted)
+            }.collect { (vs, pa, masterMuted) ->
+                bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name} Muted=$masterMuted")
+                if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
+                    val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
+                    val mediaActive = pa.isAnyStreamActive
+                    withContext(Dispatchers.Main) {
+                        val intent = Intent(app, ViewerService::class.java)
+                            .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
+                            .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
+                            .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
+                            .putExtra(ViewerService.EXTRA_MASTER_MUTED, masterMuted)
+                        runCatching { ContextCompat.startForegroundService(app, intent) }
                     }
                 }
+            }
         }
     }
 
@@ -926,7 +928,13 @@ class ViewerHost(
                 session.voice.gridKey = grid.key
                 session.connect(result)
                 loginUi.value = LoginUi.Idle
-                withContext(Dispatchers.Main) { ContextCompat.startForegroundService(app, Intent(app, ViewerService::class.java)) }
+                withContext(Dispatchers.Main) {
+                    ContextCompat.startForegroundService(
+                        app,
+                        Intent(app, ViewerService::class.java)
+                            .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted),
+                    )
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
                 throw e
@@ -1178,7 +1186,8 @@ class ViewerHost(
                         ContextCompat.startForegroundService(
                             app,
                             Intent(app, ViewerService::class.java)
-                                .putExtra(ViewerService.EXTRA_STATUS, "Reconnecting…"),
+                                .putExtra(ViewerService.EXTRA_STATUS, "Reconnecting…")
+                                .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted),
                         )
                     }
                 }
@@ -1388,6 +1397,10 @@ class ViewerHost(
                 session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             }
         }
+    }
+
+    fun toggleMasterMute() {
+        setAudio { it.copy(masterMuted = !it.masterMuted) }
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {

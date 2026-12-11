@@ -63,6 +63,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -796,6 +797,18 @@ internal fun HeaderActionIcons(
     var showAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
+    if (host != null) {
+        val audioSettings by host.audioSettings.collectAsState()
+        MasterAudioMuteButton(
+            muted = audioSettings.masterMuted,
+            onToggle = host::toggleMasterMute,
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .testTag("topbar_master_mute_button"),
+        )
+    }
 
     // Anchor 1: Compact L$ Balance pill
     Surface(
