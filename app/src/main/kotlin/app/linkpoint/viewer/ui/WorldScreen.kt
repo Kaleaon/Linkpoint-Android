@@ -689,8 +689,6 @@ fun WorldScreen(
     val zoomInPressed by zoomInInteraction.collectIsPressedAsState()
     val zoomOutPressed by zoomOutInteraction.collectIsPressedAsState()
 
-    LaunchedEffect(upPressed) { if (upPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
-    LaunchedEffect(downPressed) { if (downPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomInPressed) { if (zoomInPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomOutPressed) { if (zoomOutPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
@@ -702,6 +700,12 @@ fun WorldScreen(
     var strafeStepJob by remember { mutableStateOf<Job?>(null) }
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(isSeated) {
+        if (isSeated) {
+            upStepJob?.cancel()
+            stepUp = 0
+        }
+    }
 
     fun pulseForwardStep(dir: Int, durationMs: Long = STEP_NUDGE_MS) {
         fwdStepJob?.cancel()
@@ -812,7 +816,21 @@ fun WorldScreen(
                         host.session.standUp()
                     } else {
                         val hit = renderer.pickCenter()
-                        hit?.fullId?.let { id -> if (!hit.isAvatar) host.session.sitOn(id) }
+                        val sitTarget = hit?.takeIf { !it.isAvatar }?.fullId
+                        if (sitTarget != null) {
+                            host.session.sitOn(sitTarget)
+                        } else if (host.session.sitOnGround()) {
+                            fly = false
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        }
+                    }
+                }
+                WorldAction.SIT_ON_GROUND -> {
+                    if (!host.session.isSeated.value && host.session.sitOnGround()) {
+                        fly = false
+                        upStepJob?.cancel()
+                        stepUp = 0
                     }
                 }
                 WorldAction.TOGGLE_VOICE_MUTE -> {
@@ -925,8 +943,8 @@ fun WorldScreen(
                 else -> stepTurn
             }
             val touchUp = when {
-                fly && upPressed && !downPressed -> 1
-                fly && downPressed && !upPressed -> -1
+                upPressed && !downPressed -> 1
+                downPressed && !upPressed -> -1
                 else -> stepUp
             }
 
@@ -2141,31 +2159,33 @@ fun WorldScreen(
                         }
                     }
 
-                    if (fly) {
+                    if (!isSeated) {
+                        val upLabel = stringResource(if (fly) R.string.world_world_up else R.string.world_world_jump)
+                        val downLabel = stringResource(if (fly) R.string.world_world_down else R.string.world_world_crouch)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(
-                                onClick = { pulseVerticalStep(1) },
+                            VerticalMovementButton(
+                                label = upLabel,
                                 interactionSource = upInteraction,
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Up" }
-                                    .testTag("world_fly_up"),
-                            ) { Text(stringResource(R.string.world_world_up)) }
-                            FilledTonalButton(
-                                onClick = { pulseVerticalStep(-1) },
+                                onStepClick = { pulseVerticalStep(1) },
+                                onSustainedHoldRelease = {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
+                                },
+                                testTag = "world_fly_up",
+                            )
+                            VerticalMovementButton(
+                                label = downLabel,
                                 interactionSource = downInteraction,
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Down" }
-                                    .testTag("world_fly_down"),
-                            ) { Text(stringResource(R.string.world_world_down)) }
+                                onStepClick = { pulseVerticalStep(-1) },
+                                onSustainedHoldRelease = {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
+                                },
+                                testTag = "world_fly_down",
+                            )
                         }
                     }
 
@@ -2190,6 +2210,20 @@ fun WorldScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_cam_controls_toggle"),
                         )
+                        if (!isSeated && !fly) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.session.sitOnGround()
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                label = { Text(stringResource(R.string.world_world_sit)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_sit_ground_chip"),
+                            )
+                        }
                         FilterChip(
                             selected = fly,
                             onClick = {
@@ -2835,6 +2869,54 @@ fun WorldScreen(
     }
 }
 
+internal fun shouldTriggerTapStepPulse(
+    pressStartedAtMs: Long,
+    releaseAtMs: Long,
+    holdThresholdMs: Long = DPAD_HOLD_THRESHOLD_MS,
+): Boolean {
+    val wasSustainedHold = pressStartedAtMs > 0L && (releaseAtMs - pressStartedAtMs) >= holdThresholdMs
+    return !wasSustainedHold
+}
+
+@Composable
+private fun VerticalMovementButton(
+    label: String,
+    interactionSource: MutableInteractionSource,
+    onStepClick: () -> Unit,
+    onSustainedHoldRelease: () -> Unit,
+    testTag: String,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var pressStartedAtMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            pressStartedAtMs = SystemClock.uptimeMillis()
+            performHaptic(HapticEffect.MOVEMENT_PRESS)
+        }
+    }
+    FilledTonalButton(
+        onClick = {
+            val started = pressStartedAtMs
+            pressStartedAtMs = 0L
+            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
+                onStepClick()
+            } else {
+                onSustainedHoldRelease()
+            }
+        },
+        interactionSource = interactionSource,
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = label }
+            .testTag(testTag),
+    ) {
+        Text(label)
+    }
+}
+
 @Composable
 private fun DirectionalPadButton(
     icon: ImageVector,
@@ -2857,8 +2939,7 @@ private fun DirectionalPadButton(
         onClick = {
             val started = pressStartedAtMs
             pressStartedAtMs = 0L
-            val wasSustainedHold = started > 0L && (SystemClock.uptimeMillis() - started) >= DPAD_HOLD_THRESHOLD_MS
-            if (!wasSustainedHold) {
+            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
                 onStepClick()
             }
         },

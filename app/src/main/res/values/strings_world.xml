@@ -163,6 +163,9 @@
     <string name="world_world_adjust_hud">Adjust HUD</string>
     <string name="world_world_up">Up</string>
     <string name="world_world_down">Down</string>
+    <string name="world_world_jump">Jump</string>
+    <string name="world_world_crouch">Crouch</string>
+    <string name="world_world_sit">Sit</string>
     <string name="world_world_cam">Cam</string>
     <string name="world_world_fly">Fly</string>
     <string name="world_world_none">None</string>

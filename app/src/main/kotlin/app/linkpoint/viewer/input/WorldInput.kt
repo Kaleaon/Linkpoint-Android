@@ -48,6 +48,7 @@ enum class WorldAction(
 
     INTERACT_RETICLE("Touch / Interact Target", ActionCategory.INTERACTION),
     SIT_OR_STAND("Sit / Stand", ActionCategory.INTERACTION),
+    SIT_ON_GROUND("Sit on Ground", ActionCategory.INTERACTION),
     TOGGLE_VOICE_MUTE("Toggle Voice Mic", ActionCategory.INTERACTION),
 
     FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE),
@@ -401,6 +402,7 @@ data class InputConfig(
             WorldAction.ORBIT_RIGHT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_RIGHT, alt = true)),
             WorldAction.INTERACT_RETICLE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
             WorldAction.SIT_OR_STAND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true)),
+            WorldAction.SIT_ON_GROUND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)),
             WorldAction.TOGGLE_VOICE_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_V, alt = true)),
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),

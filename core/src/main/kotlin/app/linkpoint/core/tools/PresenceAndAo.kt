@@ -179,8 +179,8 @@ data class AoLocomotionState(
     val isGroundSitting: Boolean = false,
 ) {
     fun detectSlot(): AoSlot = when {
-        isSeated -> AoSlot.SIT
         isGroundSitting -> AoSlot.GROUND_SIT
+        isSeated -> AoSlot.SIT
         isFlying -> when {
             up > 0 -> AoSlot.FLY_UP
             up < 0 -> AoSlot.FLY_DOWN
