@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="render_engine_filament_name">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name">OpenGL ES (Lumiya)</string>
@@ -145,8 +145,6 @@
     <string name="settings_outfits_appearance_delete">Delete \"%1$s\"?</string>
     <string name="settings_outfits_appearance_removes_this_outfit_folder_and">Removes this outfit folder and its links from My Outfits.</string>
     <string name="settings_outfits_appearance_delete_2">Delete</string>
-    <string name="settings_outfits_appearance_reset_neutral">Reset Neutral</string>
-    <string name="settings_outfits_appearance_sync_to_grid">Sync to Grid</string>
     <string name="settings_outfits_appearance_live_shape_morphs">Live Shape Morphs</string>
     <string name="settings_outfits_appearance_wearing_shape">Wearing: %1$s</string>
     <string name="settings_outfits_appearance_wearing_shape_unsaved">Wearing: %1$s · Unsaved changes</string>
@@ -210,7 +208,7 @@
     <string name="settings_rlva_trusted_owner_uuid_label">Trusted Owner UUID</string>
     <string name="settings_rlva_trusted_owner_add">Add</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Paste an avatar UUID above to allow their objects.</string>
-    <string name="settings_rlva_trusted_owner_invalid">Enter a valid non-zero UUID (e.g. 12345678-1234-1234-1234-123456789abc).</string>
+    <string name="settings_rlva_trusted_owner_invalid" tools:ignore="TypographyDashes">Enter a valid non-zero UUID (e.g. 12345678-1234-1234-1234-123456789abc).</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
