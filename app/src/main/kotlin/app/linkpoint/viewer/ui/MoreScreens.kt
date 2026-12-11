@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
@@ -244,7 +245,7 @@ fun MoreScreen(
     returnTab: Tab? = null,
     onReturnTab: () -> Unit = {},
 ) {
-    var backStack by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var backStack by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<List<String>, String>(save = { it }, restore = { it })) { mutableStateOf<List<String>>(emptyList()) }
     val routeStack = MoreRouteStack.decode(backStack, MoreScreen.entries)
     val screen = routeStack.lastOrNull()
     fun openRoute(target: MoreScreen, pushCurrent: Boolean = false) {
@@ -876,6 +877,8 @@ internal fun SettingsScreen(
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
@@ -1055,6 +1058,85 @@ internal fun SettingsScreen(
                     }
                     if (showRlvaAudit) {
                         RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
+                    }
+                }
+            }
+            item(key = "settings_lovense_panel") {
+                val lovenseStatusLabel = when {
+                    !lovenseConfig.enabled -> "Lovense disabled"
+                    lovenseStatus.panicStopped -> "Panic-stopped — output halted until resumed"
+                    lovenseStatus.toys.isNotEmpty() -> "${lovenseStatus.toys.size} toy(s) discovered"
+                    else -> "Enabled · no toys discovered yet"
+                }
+                ThemedToolPanel(
+                    title = "Lovense",
+                    subtitle = lovenseStatusLabel,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                ) {
+                    ThemedSwitchRow(
+                        title = "Enable Lovense Bridge",
+                        summary = if (lovenseConfig.enabled) {
+                            "On — approved in-world objects can drive toys via the local companion app"
+                        } else {
+                            "Off by default — scripted Lovense commands are ignored"
+                        },
+                        checked = lovenseConfig.enabled,
+                        onCheckedChange = { host.setLovenseEnabled(it) },
+                        modifier = Modifier.testTag("settings_lovense_toggle"),
+                    )
+                    lovenseStatus.lastError?.takeIf { it.isNotBlank() }?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier.testTag("settings_lovense_last_error"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { host.discoverLovenseToys() },
+                            enabled = lovenseConfig.enabled,
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_discover_button"),
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            val discoverLabel = "Discover Toys"
+                            Text(text = discoverLabel)
+                        }
+                        OutlinedButton(
+                            onClick = { host.sendLovenseTestPulse() },
+                            enabled = lovenseConfig.enabled && !lovenseStatus.panicStopped,
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_test_pulse_button"),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            val testPulseLabel = "Test Pulse"
+                            Text(text = testPulseLabel)
+                        }
+                    }
+                    if (lovenseStatus.panicStopped) {
+                        FilledTonalButton(
+                            onClick = { host.lovenseResume() },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_lovense_resume_button"),
+                        ) {
+                            val resumeLabel = "Resume Lovense Output"
+                            Text(text = resumeLabel)
+                        }
                     }
                 }
             }

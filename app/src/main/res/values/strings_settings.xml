@@ -167,8 +167,6 @@
     <string name="settings_outfits_appearance_shape_cat_mouth">Mouth</string>
     <string name="settings_outfits_appearance_shape_cat_chin">Chin</string>
     <string name="settings_outfits_appearance_shape_cat_extremities">Extremities</string>
-    <string name="settings_lovense_discover">Discover Toys</string>
-    <string name="settings_lovense_test_pulse">Test Pulse</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
