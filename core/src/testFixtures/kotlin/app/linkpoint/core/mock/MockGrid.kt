@@ -345,23 +345,6 @@ class MockGrid(
 
     private fun send(id: Int, body: ByteArray) = send(Outgoing(id, body, false))
 
-    /** Inject an object owner-say (`ChatFromSimulator`, sourceType=2, chatType=8) to test RLVa commands end-to-end. */
-    fun sendOwnerSay(sourceId: UUID, fromName: String, message: String) {
-        send(
-            Msg.ChatFromSimulator,
-            WireWriter()
-                .str1(fromName)
-                .uuid(sourceId)
-                .uuid(agent)
-                .u8(2)
-                .u8(8)
-                .u8(1)
-                .vec3(128f, 128f, 25f)
-                .str2(message)
-                .toByteArray(),
-        )
-    }
-
     private fun udpLoop() {
         val buf = ByteArray(2048)
         var orbit = 0f
@@ -617,6 +600,51 @@ class MockGrid(
                                 ),
                             )
                         }
+                    }
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        val reqAgentId = r.uuid()
+                        r.uuid() // sessionId
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val newLinkId = UUID.randomUUID()
+                        send(
+                            Msg.UpdateCreateInventoryItem,
+                            WireWriter()
+                                .uuid(reqAgentId)
+                                .bool(true)
+                                .uuid(transactionId)
+                                .u8(1)
+                                .uuid(newLinkId)
+                                .uuid(folderId)
+                                .u32(callbackId)
+                                .uuid(reqAgentId) // creatorId
+                                .uuid(reqAgentId) // ownerId
+                                .uuid(UUID(0, 0)) // groupId
+                                .u32(0x7FFFFFFFL) // baseMask
+                                .u32(0x7FFFFFFFL) // ownerMask
+                                .u32(0L) // groupMask
+                                .u32(0L) // everyoneMask
+                                .u32(0x7FFFFFFFL) // nextOwnerMask
+                                .bool(false) // groupOwned
+                                .uuid(oldItemId) // assetId (link target)
+                                .u8(assetType)
+                                .u8(invType)
+                                .u32(0L) // flags
+                                .u8(0) // saleType
+                                .s32(0) // salePrice
+                                .str1(name)
+                                .str1(description)
+                                .s32(0) // creationDate
+                                .u32(0L) // crc
+                                .toByteArray(),
+                        )
                     }
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
