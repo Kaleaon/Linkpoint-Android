@@ -306,8 +306,8 @@ object ObjectPackets {
             params += 0x30 to WireWriter().uuid(s.first).u8(s.second).toByteArray()
         }
         if (o.materialIds.isNotEmpty()) {
-            val payload = WireWriter().u32(o.materialIds.size.toLong())
-            for (id in o.materialIds) payload.uuid(id)
+            val payload = WireWriter().u8(o.materialIds.size)
+            o.materialIds.forEachIndexed { idx, id -> payload.u8(idx).uuid(id) }
             params += PARAMS_RENDER_MATERIAL to payload.toByteArray()
         }
         o.light?.let { lp ->

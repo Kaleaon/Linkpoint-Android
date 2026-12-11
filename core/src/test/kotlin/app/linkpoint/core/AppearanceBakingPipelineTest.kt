@@ -486,10 +486,10 @@ class AppearanceBakingPipelineTest {
             type 4
             parameters 0
             textures 1
-            5 $shirtTexId
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
         """.trimIndent().toByteArray()
 
-        // Verify parser extracts wearable texture slot 5
+        // Verify parser extracts wearable texture slot AvatarTextureSlots.UPPER_SHIRT
         val parsedWearable = WearableAssetParser.parse(shirtWearableText)
         assertNotNull(parsedWearable)
         assertEquals(shirtTexId, parsedWearable!!.textures[AvatarTextureSlots.UPPER_SHIRT])
