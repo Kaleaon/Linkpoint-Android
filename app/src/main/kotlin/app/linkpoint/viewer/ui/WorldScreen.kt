@@ -13,6 +13,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -80,18 +83,14 @@ import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,9 +116,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -153,8 +156,10 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -186,6 +191,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 
 private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
@@ -211,6 +220,7 @@ fun WorldScreen(
     val focusManager = LocalFocusManager.current
     val hostWindowView = LocalView.current
     val scope = rememberCoroutineScope()
+    val audioSettings by host.audioSettings.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
@@ -243,6 +253,7 @@ fun WorldScreen(
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
+                        host.session.updateCameraPose(eye, center)
                     }
                     if (previous != null) {
                         engine.cameraRig.copyFrom(previous.cameraRig)
@@ -346,7 +357,10 @@ fun WorldScreen(
     val shadowScale by host.shadowResolutionScale.collectAsState()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
-    LaunchedEffect(renderer, drawDistanceMeters) { renderer.drawDistanceMeters = drawDistanceMeters }
+    LaunchedEffect(renderer, drawDistanceMeters) {
+        renderer.drawDistanceMeters = drawDistanceMeters
+        host.session.updateDrawDistance(drawDistanceMeters)
+    }
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsState()
@@ -419,6 +433,9 @@ fun WorldScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
+    val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
+    val groupInspectorState by host.groupInspectorState.collectAsState()
+    val parcelInspectorState by host.parcelInspectorState.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
@@ -427,6 +444,8 @@ fun WorldScreen(
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
+    var buildMultiSelectMode by remember { mutableStateOf(false) }
+    var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     LaunchedEffect(activeTool) {
@@ -524,6 +543,10 @@ fun WorldScreen(
         }
     }
 
+    val inputModeManager = LocalInputModeManager.current
+    var hudTouchRestoreNonce by remember { mutableIntStateOf(0) }
+    var wasImeVisible by remember { mutableStateOf(false) }
+
     val anyOverlayOpen = selectedPick != null ||
         activeTool != ActiveWorldTool.NONE ||
         hudMenuOpen ||
@@ -532,9 +555,13 @@ fun WorldScreen(
         showEepEditor ||
         capturing360 ||
         pendingTeleportPrompt != null ||
+        pendingChatCommandPrompt != null ||
+        groupInspectorState != null ||
+        parcelInspectorState != null ||
         activeTeleport != null ||
         activeError != null
 
+    val currentAnyOverlayOpen by rememberUpdatedState(anyOverlayOpen)
     val viewportHoldsFocus = !composeHudFocused && surfaceHasViewFocus
 
     fun requestViewportFocus(clearComposeFocus: Boolean = false) {
@@ -557,10 +584,16 @@ fun WorldScreen(
     LaunchedEffect(isActive, anyOverlayOpen) {
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
-    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef) {
+    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
         if (isActive && !anyOverlayOpen && !host.worldInput.textInputFocused) {
             requestViewportFocus(clearComposeFocus = true)
         }
+    }
+    LaunchedEffect(isActive, imeVisible) {
+        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen) {
+            requestViewportFocus(clearComposeFocus = true)
+        }
+        wasImeVisible = imeVisible
     }
     LaunchedEffect(isActive, viewportHoldsFocus) {
         host.worldInput.viewportFocused = isActive && viewportHoldsFocus
@@ -607,6 +640,21 @@ fun WorldScreen(
                         "Touch blocked by RLVa"
                     }
                 }
+            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildMultiSelectMode && !hit.isAvatar) {
+                LinkpointHaptics.perform(
+                    view = surfaceViewRef ?: hostWindowView,
+                    effect = HapticEffect.VIEWPORT_PICK,
+                    enabled = host.hapticFeedbackEnabled.value,
+                )
+                val tappedId = hit.obj.localId
+                buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
+                    val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
+                    if (remaining.isEmpty()) listOf(tappedId) else remaining
+                } else {
+                    buildMultiSelectedIds + tappedId
+                }
+                buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
+                quickTouchBanner = null
             } else {
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
@@ -810,6 +858,7 @@ fun WorldScreen(
     var strafeStepJob by remember { mutableStateOf<Job?>(null) }
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
+    val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
     LaunchedEffect(isFlying) {
         if (!isFlying) {
             upStepJob?.cancel()
@@ -840,16 +889,9 @@ fun WorldScreen(
             if (renderer.cameraRig.mode.couplesAvatarHeading) {
                 renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
             } else {
-                val nextYaw = CameraRig.wrapAngle(host.session.bodyYawRadians + dir * orbitStepRad)
-                host.session.setMovement(
-                    forward = 0,
-                    strafe = 0,
-                    up = 0,
-                    yaw = nextYaw,
-                    fly = host.session.isFlying.value,
-                    fast = host.session.alwaysRun.value,
-                    turn = dir,
-                    mouselook = false,
+                decoupledYawState.applyPulse(
+                    deltaYaw = dir * orbitStepRad,
+                    sessionBodyYaw = host.session.bodyYawRadians,
                 )
             }
         }
@@ -927,14 +969,15 @@ fun WorldScreen(
                     }
                 }
                 WorldAction.SIT_OR_STAND -> {
-                    if (host.session.isSeated.value) {
-                        host.session.standUp()
-                    } else {
-                        val hit = renderer.pickCenter()
-                        hit?.fullId?.let { id ->
-                            if (!hit.isAvatar) {
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        if (host.session.isSeated.value) {
+                            host.session.standUp()
+                        } else {
+                            val hit = renderer.pickCenter()
+                            val targetId = resolveSitTargetId(hit)
+                            if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
-                                host.session.sitOn(id, sitOffset)
+                                host.session.sitOn(targetId, sitOffset)
                             }
                         }
                     }
@@ -954,6 +997,9 @@ fun WorldScreen(
                     } else {
                         voice.setMicrophoneMuted(!voice.microphoneMuted.value)
                     }
+                }
+                WorldAction.TOGGLE_MASTER_MUTE -> {
+                    host.toggleMasterMute()
                 }
                 WorldAction.FOCUS_CHAT -> {
                     if (diagnosticPickMode) {
@@ -1000,6 +1046,7 @@ fun WorldScreen(
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
         var lastAvatarYaw = host.session.bodyYawRadians
         var cameraTurnPulseActive = false
+        decoupledYawState.reset(lastAvatarYaw)
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
@@ -1034,21 +1081,23 @@ fun WorldScreen(
             }
             val stick = touchJoystickState
             val activeTurnRate = when {
-                abs(curAxes.turnYaw) > 0.01f -> curAxes.turnYaw
-                stick.active && abs(stick.turnRate) > 0.01f -> stick.turnRate
+                abs(curAxes.turnYaw) > ANALOG_TURN_THRESHOLD -> curAxes.turnYaw
+                stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
                 uiTurn != 0 -> uiTurn.toFloat()
                 else -> 0f
             }
             val activeCamMode = renderer.cameraRig.mode
-            var decoupledAvatarYaw = host.session.bodyYawRadians
-            if (abs(activeTurnRate) > 0.01f) {
-                val deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt
-                if (activeCamMode.couplesAvatarHeading) {
-                    renderer.cameraRig.orbit(deltaYaw = deltaYaw, deltaPitch = 0f)
-                } else {
-                    decoupledAvatarYaw = CameraRig.wrapAngle(decoupledAvatarYaw + deltaYaw)
-                }
+            if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
+                renderer.cameraRig.orbit(deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
             }
+            val decoupledAvatarYaw = decoupledYawState.step(
+                sessionBodyYaw = host.session.bodyYawRadians,
+                coupled = activeCamMode.couplesAvatarHeading,
+                activeTurnRate = activeTurnRate,
+                turnSpeedRadPerSec = cfg.turnSpeedRadPerSec,
+                dt = dt,
+                decoupledTurnActive = abs(activeTurnRate) > ANALOG_TURN_THRESHOLD || stepTurn != 0,
+            )
             val activeZoomRate = if (abs(curAxes.zoomDelta) > 0.01f) curAxes.zoomDelta else uiZoom
             if (abs(activeZoomRate) > 0.01f) {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
@@ -1061,11 +1110,7 @@ fun WorldScreen(
                 else -> stepFwd
             }
             val touchStrafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
-            val stickTurnDir = when {
-                stick.turnRate > 0.2f -> 1
-                stick.turnRate < -0.2f -> -1
-                else -> 0
-            }
+            val stickTurnDir = analogTurnDirection(stick.turnRate)
             val touchTurn = when {
                 stick.active && stickTurnDir != 0 -> stickTurnDir
                 uiTurn != 0 -> uiTurn
@@ -1081,7 +1126,7 @@ fun WorldScreen(
             val hwFwd = if (curAxes.moveForward > 0.01f) 1 else if (curAxes.moveForward < -0.01f) -1 else 0
             val hwStrafe = if (curAxes.moveStrafe > 0.01f) 1 else if (curAxes.moveStrafe < -0.01f) -1 else 0
             val hwUp = if (curAxes.moveUp > 0.01f) 1 else if (curAxes.moveUp < -0.01f) -1 else 0
-            val hwTurn = if (curAxes.turnYaw > 0.01f) 1 else if (curAxes.turnYaw < -0.01f) -1 else 0
+            val hwTurn = analogTurnDirection(curAxes.turnYaw)
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -1136,6 +1181,7 @@ fun WorldScreen(
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
                 )
+                decoupledYawState.onDispatched(step.avatarYaw)
             }
 
             statsAccumMs += stepMs
@@ -1362,6 +1408,20 @@ fun WorldScreen(
                 Modifier
                     .fillMaxSize()
                     .then(hudInsetModifier)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                            waitForUpOrCancellation(pass = PointerEventPass.Final)
+                            if (shouldRestoreViewportFocusAfterHudTouch(
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    anyOverlayOpen = currentAnyOverlayOpen,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                )
+                            ) {
+                                hudTouchRestoreNonce++
+                            }
+                        }
+                    }
                     .onFocusChanged { focusState ->
                         composeHudFocused = focusState.hasFocus
                         if (!focusState.hasFocus) {
@@ -1472,7 +1532,7 @@ fun WorldScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                TextButton(
+                                ThemedButton(
                                     onClick = {
                                         host.dismissRenderFallbackNotice()
                                         onOpenGraphicsSettings()
@@ -1480,6 +1540,7 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("render_fallback_settings_button"),
+                                    variant = ThemedButtonVariant.TEXT,
                                 ) {
                                     Text(
                                         text = stringResource(R.string.render_fallback_settings_action),
@@ -1539,6 +1600,11 @@ fun WorldScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        AudioMuteHudChip(
+                            muted = audioSettings.masterMuted,
+                            onToggle = host::toggleMasterMute,
+                            modifier = Modifier.testTag("world_audio_mute_chip"),
+                        )
                         VoiceCockpitPill(
                             host = host,
                             onOpenControls = {
@@ -1656,6 +1722,12 @@ fun WorldScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (zenMode) {
+                    MasterAudioMuteButton(
+                        muted = audioSettings.masterMuted,
+                        onToggle = host::toggleMasterMute,
+                        tonalFloating = true,
+                        modifier = Modifier.testTag("world_zen_master_mute_button"),
+                    )
                     NotificationBellButton(
                         host = host,
                         onClick = host::openNotificationDrawer,
@@ -1767,7 +1839,7 @@ fun WorldScreen(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }
-                        TextButton(
+                        ThemedButton(
                             onClick = {
                                 renderer.resetHudLayout()
                                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
@@ -1775,10 +1847,11 @@ fun WorldScreen(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("world_hud_adjust_reset"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
                         }
-                        FilledTonalButton(
+                        ThemedButton(
                             onClick = {
                                 performHaptic(HapticEffect.CONFIRM)
                                 hudEditLayoutMode = false
@@ -1792,6 +1865,7 @@ fun WorldScreen(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("world_hud_adjust_done"),
+                            variant = ThemedButtonVariant.TONAL,
                         ) {
                             Text(stringResource(R.string.world_world_ao_done), fontWeight = FontWeight.SemiBold)
                         }
@@ -1822,8 +1896,9 @@ fun WorldScreen(
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        FilledTonalButton(
+                        ThemedButton(
                             onClick = { renderer.pickDiagnosticCenter() },
+                            variant = ThemedButtonVariant.TONAL,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1831,11 +1906,12 @@ fun WorldScreen(
                         ) {
                             Text(stringResource(R.string.world_diagnostic_inspect_reticle))
                         }
-                        TextButton(
+                        ThemedButton(
                             onClick = { diagnosticPickMode = false },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_diagnostic_pick_cancel"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Text(stringResource(R.string.world_world_ao_cancel))
                         }
@@ -2046,7 +2122,7 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilterChip(
+                            ThemedChip(
                                 selected = hudEditLayoutMode,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2161,7 +2237,7 @@ fun WorldScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             color = cs.primary,
                                         )
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                 renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
@@ -2171,6 +2247,7 @@ fun WorldScreen(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_cam_reset_default"),
+                                            variant = ThemedButtonVariant.TEXT,
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.RestartAlt,
@@ -2188,7 +2265,7 @@ fun WorldScreen(
                                             .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        FilterChip(
+                                        ThemedChip(
                                             selected = camMode == CameraMode.ORBIT,
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2201,7 +2278,7 @@ fun WorldScreen(
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_cam_mode_follow"),
                                         )
-                                        FilterChip(
+                                        ThemedChip(
                                             selected = camMode == CameraMode.FOCUS,
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2214,7 +2291,7 @@ fun WorldScreen(
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_cam_mode_free_orbit"),
                                         )
-                                        FilterChip(
+                                        ThemedChip(
                                             selected = camMode == CameraMode.FREE_PAN,
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2227,7 +2304,7 @@ fun WorldScreen(
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_cam_mode_pan_only"),
                                         )
-                                        FilterChip(
+                                        ThemedChip(
                                             selected = camMode == CameraMode.MOUSELOOK,
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2252,7 +2329,7 @@ fun WorldScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         for (preset in CameraSnapPreset.entries) {
-                                            FilterChip(
+                                            ThemedChip(
                                                 selected = false,
                                                 onClick = {
                                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -2273,7 +2350,7 @@ fun WorldScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        FilledTonalButton(
+                                        ThemedButton(
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                 val captured = renderer.cameraRig.captureCustomAngle(host.session.bodyYawRadians)
@@ -2285,6 +2362,7 @@ fun WorldScreen(
                                                 .weight(1f)
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_cam_set_angle"),
+                                            variant = ThemedButtonVariant.TONAL,
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.BookmarkAdd,
@@ -2295,10 +2373,10 @@ fun WorldScreen(
                                             Text(stringResource(R.string.camera_snap_set_angle))
                                         }
                                         val customSnap = savedCustomSnap
-                                        FilledTonalButton(
+                                        ThemedButton(
                                             enabled = customSnap != null,
                                             onClick = {
-                                                val angle = customSnap ?: return@FilledTonalButton
+                                                val angle = customSnap ?: return@ThemedButton
                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                 renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
                                                 camMode = renderer.cameraRig.mode
@@ -2309,6 +2387,7 @@ fun WorldScreen(
                                                 .weight(1f)
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("world_cam_my_angle"),
+                                            variant = ThemedButtonVariant.TONAL,
                                         ) {
                                             Text(stringResource(R.string.camera_snap_my_angle))
                                         }
@@ -2326,7 +2405,7 @@ fun WorldScreen(
                                 } else {
                                     stringResource(R.string.hover_height_chip)
                                 }
-                                FilterChip(
+                                ThemedChip(
                                     selected = showHoverPopover || abs(localHoverHeight) > 0.004f,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
@@ -2447,7 +2526,7 @@ fun WorldScreen(
                                                 )
                                             }
                                         }
-                                        Slider(
+                                        SkinSlider(
                                             value = localHoverHeight,
                                             onValueChange = { next ->
                                                 val prevZero = abs(localHoverHeight) < 0.005f
@@ -2481,7 +2560,7 @@ fun WorldScreen(
                                                     contentDescription = stringResource(R.string.hover_height_decrease_cd),
                                                 )
                                             }
-                                            TextButton(
+                                            ThemedButton(
                                                 onClick = {
                                                     performHaptic(HapticEffect.CONFIRM)
                                                     host.setLocalHoverHeight(0f, syncImmediately = true)
@@ -2489,6 +2568,7 @@ fun WorldScreen(
                                                 modifier = Modifier
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("world_hover_reset"),
+                                                variant = ThemedButtonVariant.TEXT,
                                             ) {
                                                 Text(stringResource(R.string.hover_height_reset))
                                             }
@@ -2518,7 +2598,7 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { pulseVerticalStep(1) },
                                 interactionSource = upInteraction,
                                 shape = MaterialTheme.shapes.small,
@@ -2527,8 +2607,9 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Up" }
                                     .testTag("world_fly_up"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) { Text(stringResource(R.string.world_world_up)) }
-                            FilledTonalButton(
+                            ThemedButton(
                                 onClick = { pulseVerticalStep(-1) },
                                 interactionSource = downInteraction,
                                 shape = MaterialTheme.shapes.small,
@@ -2537,6 +2618,7 @@ fun WorldScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics { contentDescription = "Down" }
                                     .testTag("world_fly_down"),
+                                variant = ThemedButtonVariant.TONAL,
                             ) { Text(stringResource(R.string.world_world_down)) }
                         }
                     }
@@ -2545,7 +2627,7 @@ fun WorldScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
+                        ThemedChip(
                             selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2562,7 +2644,7 @@ fun WorldScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_cam_controls_toggle"),
                         )
-                        FilterChip(
+                        ThemedChip(
                             selected = isFlying,
                             onClick = {
                                 val nextFly = !host.session.isFlying.value
@@ -2588,7 +2670,7 @@ fun WorldScreen(
                         )
                         if (wornHuds.isNotEmpty()) {
                             Box {
-                                FilterChip(
+                                ThemedChip(
                                     selected = displayedHud != null,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
@@ -2654,7 +2736,7 @@ fun WorldScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (isSeated) {
-                        FilledTonalButton(
+                        ThemedButton(
                             onClick = {
                                 performHaptic(HapticEffect.CONFIRM)
                                 host.session.standUp()
@@ -2668,6 +2750,7 @@ fun WorldScreen(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
                                 .testTag("world_stand_up_button"),
+                            variant = ThemedButtonVariant.TONAL,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.EventSeat,
@@ -2695,13 +2778,14 @@ fun WorldScreen(
                                     text = banner.second,
                                     style = MaterialTheme.typography.labelMedium,
                                 )
-                                TextButton(
+                                ThemedButton(
                                     onClick = {
                                         selectedPick = banner.first
                                         quickTouchBanner = null
                                         activeTool = ActiveWorldTool.NONE
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
+                                    variant = ThemedButtonVariant.TEXT,
                                 ) { Text(stringResource(R.string.world_world_menu)) }
                             }
                         }
@@ -2720,6 +2804,7 @@ fun WorldScreen(
                             onOpenBuildStudio = { targetHit, tab ->
                                 selectedPick = null
                                 buildStudioTarget = targetHit to tab
+                                buildMultiSelectedIds = listOf(targetHit.obj.localId)
                                 activeTool = ActiveWorldTool.BUILD_STUDIO
                             },
                             onDismiss = { selectedPick = null },
@@ -2866,9 +2951,31 @@ fun WorldScreen(
                             selectedObject = targetHit?.obj,
                             initialFaceIndex = targetHit?.faceIndex ?: -1,
                             initialTab = initialTab,
+                            multiSelectEnabled = buildMultiSelectMode,
+                            selectedLocalIds = buildMultiSelectedIds,
+                            onToggleMultiSelect = { enabled ->
+                                buildMultiSelectMode = enabled
+                                if (enabled && buildMultiSelectedIds.isEmpty()) {
+                                    targetHit?.obj?.localId?.let { buildMultiSelectedIds = listOf(it) }
+                                }
+                            },
+                            onLinkSelected = {
+                                if (buildMultiSelectedIds.size >= 2) {
+                                    // Last selected prim is root; ObjectLink expects root prim first.
+                                    val rootId = buildMultiSelectedIds.last()
+                                    val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
+                                    host.session.linkObjects(ordered)
+                                    buildMultiSelectedIds = listOf(rootId)
+                                }
+                            },
+                            onClearMultiSelect = {
+                                buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
+                            },
                             onClose = {
                                 activeTool = ActiveWorldTool.NONE
                                 buildStudioTarget = null
+                                buildMultiSelectMode = false
+                                buildMultiSelectedIds = emptyList()
                             },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -3200,6 +3307,18 @@ fun WorldScreen(
                     focusRequester = worldChatFocusRequester,
                     onOpenFullChat = onFocusChat,
                     onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                    onDismissed = {
+                        if (shouldRestoreViewportFocusAfterChatDismissal(
+                                isActive = isActive,
+                                anyOverlayOpen = anyOverlayOpen,
+                                textInputFocused = host.worldInput.textInputFocused,
+                                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                composeHudFocused = composeHudFocused,
+                            )
+                        ) {
+                            requestViewportFocus(clearComposeFocus = true)
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -3322,7 +3441,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
             rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap(),
             rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation(),
             onTapWalk = { x, y ->
-                host.startWalkToWaypoint(x, y, selfPosVec.z, label = "Mini-Map")
+                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
             },
             onLongPressTeleport = { x, y ->
                 host.session.teleportLocal(x, y, selfPosVec.z)
@@ -3345,6 +3464,25 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
             .padding(top = 60.dp, start = 10.dp, end = 10.dp),
     )
 }
+
+internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
+    if (hit == null || hit.isAvatar) return null
+    return hit.fullId ?: hit.obj.fullId
+}
+
+internal fun shouldRestoreViewportFocusAfterHudTouch(
+    isTouchMode: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+): Boolean = isTouchMode && !anyOverlayOpen && !textInputFocused
+
+internal fun shouldRestoreViewportFocusAfterChatDismissal(
+    isActive: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    isTouchMode: Boolean,
+    composeHudFocused: Boolean,
+): Boolean = isActive && !anyOverlayOpen && !textInputFocused && (isTouchMode || !composeHudFocused)
 
 private const val STEP_NUDGE_MS = 350L
 private const val STEP_TURN_RAD = 0.28f
