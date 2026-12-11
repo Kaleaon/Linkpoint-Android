@@ -346,12 +346,15 @@ class GlesWorldRenderer(
     private val vsyncController = AdaptiveVSyncController()
 
     @Volatile private var vsyncDirty: Boolean = true
-    @Volatile private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
-        mode = VSyncMode.DEFAULT,
-        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
-        power = DevicePowerState(),
-    )
+
+    @Volatile private var currentVSyncDecision: VSyncDecision =
+        vsyncController.resolve(
+            mode = VSyncMode.DEFAULT,
+            displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+            power = DevicePowerState(),
+        )
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
     @Volatile private var destroyed = false
@@ -401,10 +404,20 @@ class GlesWorldRenderer(
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-gles-frame-prep")
-    private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
-        bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool, textureFetcher,
-        peekMaterial = { id -> materialFetcher?.peek(id) }, prepareTopDownSlab = false, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
-    )
+    private val predictivePreloadCoordinator =
+        SharedPredictivePreloadCoordinator(
+            bgPrepWorker,
+            predictivePreloader,
+            session.scene,
+            { session.selfId },
+            sharedPool,
+            textureFetcher,
+            peekMaterial = { id ->
+                materialFetcher?.peek(id)
+            },
+            prepareTopDownSlab = false,
+            maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+        )
     private val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
     private val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
 
@@ -1176,7 +1189,10 @@ class GlesWorldRenderer(
             )
     }
 
-    private fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? {
+    private fun resolvePbrNoFetch(
+        o: SimObject,
+        faceIndex: Int,
+    ): ResolvedPbr? {
         val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (matId == null && matOverride == null) return null
@@ -1683,9 +1699,10 @@ class GlesWorldRenderer(
                 } else {
                     val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
                     if (rawFace != null) {
-                        val pal = cpuPal ?: Array(skin.jointNames.size) { j ->
-                            flatPal.copyOfRange(j * 16, j * 16 + 16)
-                        }.also { cpuPal = it }
+                        val pal =
+                            cpuPal ?: Array(skin.jointNames.size) { j ->
+                                flatPal.copyOfRange(j * 16, j * 16 + 16)
+                            }.also { cpuPal = it }
                         GlesGeometryBuilder.updateStaticVertices(
                             d.faces[i],
                             MeshSkinner.skinFace(rawFace, skin, pose, pal),
@@ -2994,8 +3011,7 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun updateWornHuds() =
-        wornHudTracker.update(ownLocalId, displayedHudId, { wornHuds = it }, ::selectHud)
+    private fun updateWornHuds() = wornHudTracker.update(ownLocalId, displayedHudId, { wornHuds = it }, ::selectHud)
 
     private fun dispatchViewportTap(
         hostView: android.view.View,
