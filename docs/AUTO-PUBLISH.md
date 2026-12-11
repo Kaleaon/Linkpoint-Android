@@ -9,7 +9,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and `push` to `main` (
 1. **Core & MockGrid JVM Tests** — verifies executable bits on `gradlew`, `.githooks/*`, and `tools/**/*.sh`, verifies all workflow actions are 40-char SHA-pinned (`./tools/ci/check_pinned_actions.sh`), runs `./gradlew spotlessCheck --build-cache --no-daemon --stacktrace` (ratcheted from `origin/main`), and runs `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace`
 2. **Android App Unit Tests, Lint & Debug APK** — verifies executable bits, SHA-pinned actions, and `.filamat` material freshness, then runs `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --continue --build-cache --no-daemon --stacktrace`
 
-Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.2` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` are executable. You can also run it manually:
 
@@ -196,6 +196,6 @@ a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 `chmod +x` in CI), or Maven Central rate-limiting on a cold cache
 (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper distribution,
 Maven artifacts, and `--build-cache` task outputs across runs alongside
-`actions/cache@v5` for Android SDK `platforms;android-37.0` and
+`actions/cache@v5` for Android SDK `platforms;android-37.2` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).
