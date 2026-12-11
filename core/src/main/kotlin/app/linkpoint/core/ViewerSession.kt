@@ -484,6 +484,16 @@ class ViewerSession(
     private val eventInfoWaits = java.util.concurrent.ConcurrentHashMap<Long, CompletableDeferred<EventDirectoryInfo>>()
     private val joinGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
     private val groupProfileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<GroupProfile>>()
+    private data class PendingLinkRequest(
+        val callbackId: Long,
+        val transactionId: UUID,
+        val folderId: UUID,
+        val targetId: UUID,
+        val deferred: CompletableDeferred<UUID?>,
+    )
+    private val pendingLinkRequests = java.util.concurrent.ConcurrentHashMap<Long, PendingLinkRequest>()
+    private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
+    internal var udpLinkReplyTimeoutMs: Long = 3_000L
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
     val environment: StateFlow<RegionEnvironment> = _environment
@@ -1009,6 +1019,7 @@ class ViewerSession(
         eventInfoWaits.values.forEach { it.cancel() }; eventInfoWaits.clear()
         joinGroupWaits.values.forEach { it.cancel() }; joinGroupWaits.clear()
         groupProfileWaits.values.forEach { it.cancel() }; groupProfileWaits.clear()
+        pendingLinkRequests.values.forEach { it.deferred.complete(null) }; pendingLinkRequests.clear()
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
@@ -2819,6 +2830,7 @@ class ViewerSession(
                 if (m.items.isNotEmpty()) {
                     mergeLiveInventoryUpdate(folders = emptyList(), items = m.items)
                 }
+                resolvePendingLinkRequests(m)
             }
             is Incoming.BulkUpdateInventory -> {
                 if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
@@ -3195,7 +3207,7 @@ class ViewerSession(
             receivedAt = tsMs,
         )
         _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
-        incrementUnreadNotice(groupId)
+        incrementUnreadNotice(parsed.groupId)
         system("[Group Notice] ${m.fromName}: $subject")
     }
 
@@ -3751,26 +3763,91 @@ class ViewerSession(
             circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
 
-        override fun linkItem(
+        override suspend fun linkItem(
             folderId: UUID,
             targetId: UUID,
             assetType: Int,
             invType: Int,
             name: String,
             description: String,
-        ) {
-            circuit?.send(
-                Messages.linkInventoryItem(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    folderId = folderId,
-                    oldItemId = targetId,
-                    assetType = assetType,
-                    invType = invType,
-                    name = name,
-                    description = description,
-                ),
+        ): String? {
+            val activeCircuit = circuit ?: return null
+            val callbackId = nextInventoryLinkCallbackId()
+            val transactionId = UUID.randomUUID()
+            val deferred = CompletableDeferred<UUID?>()
+            val request = PendingLinkRequest(
+                callbackId = callbackId,
+                transactionId = transactionId,
+                folderId = folderId,
+                targetId = targetId,
+                deferred = deferred,
             )
+            pendingLinkRequests[callbackId] = request
+            return try {
+                activeCircuit.send(
+                    Messages.linkInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        folderId = folderId,
+                        oldItemId = targetId,
+                        assetType = assetType,
+                        invType = invType,
+                        name = name,
+                        description = description,
+                        callbackId = callbackId,
+                        transactionId = transactionId,
+                    ),
+                )
+                withTimeoutOrNull(udpLinkReplyTimeoutMs) { deferred.await() }
+                    ?.takeIf { it != Messages.NULL_UUID && it != targetId }
+                    ?.toString()
+            } finally {
+                pendingLinkRequests.remove(callbackId, request)
+            }
+        }
+    }
+
+    private fun nextInventoryLinkCallbackId(): Long {
+        while (true) {
+            val raw = inventoryLinkCallbackId.getAndIncrement()
+            val unsigned = raw.toLong() and 0xFFFFFFFFL
+            if (unsigned != 0L) return unsigned
+        }
+    }
+
+    private fun resolvePendingLinkRequests(m: Incoming.UpdateCreateInventoryItem) {
+        if (pendingLinkRequests.isEmpty()) return
+        if (m.items.isEmpty()) {
+            if (!m.simApproved && m.transactionId != Messages.NULL_UUID) {
+                for (req in pendingLinkRequests.values.toList()) {
+                    if (req.transactionId == m.transactionId && pendingLinkRequests.remove(req.callbackId, req)) {
+                        req.deferred.complete(null)
+                    }
+                }
+            }
+            return
+        }
+        for ((index, item) in m.items.withIndex()) {
+            val itemCallbackId = m.callbackIds.getOrNull(index) ?: 0L
+            val matched = when {
+                itemCallbackId != 0L -> pendingLinkRequests[itemCallbackId]
+                m.transactionId != Messages.NULL_UUID -> pendingLinkRequests.values.firstOrNull {
+                    it.transactionId == m.transactionId
+                }
+                else -> null
+            } ?: if (m.transactionId != Messages.NULL_UUID) {
+                pendingLinkRequests.values.firstOrNull { it.transactionId == m.transactionId }
+            } else {
+                null
+            }
+            if (matched != null && pendingLinkRequests.remove(matched.callbackId, matched)) {
+                val resolvedId = if (m.simApproved && item.id != Messages.NULL_UUID && item.id != matched.targetId) {
+                    item.id
+                } else {
+                    null
+                }
+                matched.deferred.complete(resolvedId)
+            }
         }
     }
 
@@ -5101,7 +5178,7 @@ class ViewerSession(
         invType: Int,
         name: String,
         description: String = "",
-    ): UUID {
+    ): UUID? {
         val repo = buildInventoryRepository()
         val result = runCatching {
             repo.createLinkWithVersions(
@@ -5116,7 +5193,9 @@ class ViewerSession(
         if (result != null) {
             applyUpdatedFolderVersions(result.updatedCategoryVersions)
         }
-        return result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID()
+        val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return null
+        if (parsed == Messages.NULL_UUID || parsed == targetId) return null
+        return parsed
     }
 
     private suspend fun removeCofLinkItems(
@@ -5135,11 +5214,22 @@ class ViewerSession(
 
     private suspend fun removeCofLinkItemsLocked(cofId: UUID, linkItemIds: List<UUID>) {
         if (linkItemIds.isEmpty()) return
-        val repo = buildInventoryRepository()
-        for (linkId in linkItemIds) {
-            val result = runCatching { repo.deleteItemWithVersions(linkId.toString()) }.getOrNull()
-            if (result != null) {
-                applyUpdatedFolderVersions(result.updatedCategoryVersions)
+        val cofById = _inventory.value.items[cofId].orEmpty().associateBy { it.id }
+        val deletableIds = linkItemIds.distinct().filter { linkId ->
+            val entry = cofById[linkId] ?: return@filter false
+            (entry.assetType == AT_LINK || entry.assetType == AT_LINK_FOLDER) && entry.id != entry.assetId
+        }
+        if (deletableIds.isNotEmpty()) {
+            val repo = buildInventoryRepository()
+            for (linkId in deletableIds) {
+                try {
+                    val result = repo.deleteItemWithVersions(linkId.toString())
+                    applyUpdatedFolderVersions(result.updatedCategoryVersions)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort remote COF link cleanup; local state is still updated below.
+                }
             }
         }
         val removeSet = linkItemIds.toSet()
@@ -5166,6 +5256,7 @@ class ViewerSession(
         }
         val currentCof = _inventory.value.items[cofId].orEmpty()
         val addedEntries = mutableListOf<InventoryItem>()
+        var needsCofRefresh = false
         for (rawItem in itemsToLink) {
             val resolved = inv.resolveItem(rawItem)
             val targetId = inv.linkTargetId(rawItem)
@@ -5181,16 +5272,20 @@ class ViewerSession(
                 name = resolved.name,
                 description = resolved.description,
             )
-            addedEntries += InventoryItem(
-                id = linkId,
-                parentId = cofId,
-                name = resolved.name,
-                assetType = AT_LINK,
-                invType = linkInvType,
-                description = resolved.description,
-                assetId = targetId,
-                flags = resolved.flags,
-            )
+            if (linkId != null && linkId != targetId) {
+                addedEntries += InventoryItem(
+                    id = linkId,
+                    parentId = cofId,
+                    name = resolved.name,
+                    assetType = AT_LINK,
+                    invType = linkInvType,
+                    description = resolved.description,
+                    assetId = targetId,
+                    flags = resolved.flags,
+                )
+            } else {
+                needsCofRefresh = true
+            }
         }
         if (baseOutfitFolder != null) {
             val oldFolderLinks = currentCof.filter { it.assetType == AT_LINK_FOLDER }.map { it.id }
@@ -5202,21 +5297,36 @@ class ViewerSession(
                 invType = 8,
                 name = baseOutfitFolder.name,
             )
-            addedEntries += InventoryItem(
-                id = linkId,
-                parentId = cofId,
-                name = baseOutfitFolder.name,
-                assetType = AT_LINK_FOLDER,
-                invType = 8,
-                description = "",
-                assetId = baseOutfitFolder.id,
-                flags = 0,
-            )
+            if (linkId != null && linkId != baseOutfitFolder.id) {
+                addedEntries += InventoryItem(
+                    id = linkId,
+                    parentId = cofId,
+                    name = baseOutfitFolder.name,
+                    assetType = AT_LINK_FOLDER,
+                    invType = 8,
+                    description = "",
+                    assetId = baseOutfitFolder.id,
+                    flags = 0,
+                )
+            } else {
+                needsCofRefresh = true
+            }
         }
         if (addedEntries.isNotEmpty()) {
             _inventory.update { st ->
                 val cur = st.items[cofId].orEmpty()
-                st.copy(items = st.items + (cofId to (cur + addedEntries)))
+                val existingIds = cur.map { it.id }.toSet()
+                val missing = addedEntries.filterNot { it.id in existingIds }
+                if (missing.isEmpty()) st else st.copy(items = st.items + (cofId to (cur + missing)))
+            }
+        }
+        if (needsCofRefresh && !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) {
+            try {
+                fetchInventoryFolder(cofId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort COF refresh when link creation did not return a server-assigned ID.
             }
         }
         if (requestBake) {
@@ -9390,6 +9500,7 @@ class ViewerSession(
         eventInfoWaits.values.forEach { it.cancel() }; eventInfoWaits.clear()
         joinGroupWaits.values.forEach { it.cancel() }; joinGroupWaits.clear()
         groupProfileWaits.values.forEach { it.cancel() }; groupProfileWaits.clear()
+        pendingLinkRequests.values.forEach { it.deferred.complete(null) }; pendingLinkRequests.clear()
         activeSearchQueryId = null
         activeMuteXfers.clear()
         activeTaskInvXfers.clear()

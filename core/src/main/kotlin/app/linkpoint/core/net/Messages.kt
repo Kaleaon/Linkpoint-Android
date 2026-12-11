@@ -297,6 +297,7 @@ sealed class Incoming {
         val simApproved: Boolean,
         val transactionId: UUID,
         val items: List<InventoryItem>,
+        val callbackIds: List<Long> = emptyList(),
     ) : Incoming()
     /** BulkUpdateInventory (Low 281): live simulator bulk delivery of folders and/or items. */
     data class BulkUpdateInventory(
@@ -2570,10 +2571,11 @@ object Messages {
                 val simApproved = r.bool()
                 val transactionId = r.uuid()
                 val count = r.u8()
+                val callbackIds = ArrayList<Long>(count)
                 val items = List(count) {
                     val itemId = r.uuid()
                     val folderId = r.uuid()
-                    r.u32() // CallbackID
+                    callbackIds += r.u32() // CallbackID
                     val creatorId = r.uuid()
                     val ownerId = r.uuid()
                     val groupId = r.uuid()
@@ -2622,6 +2624,7 @@ object Messages {
                     simApproved = simApproved,
                     transactionId = transactionId,
                     items = items,
+                    callbackIds = callbackIds,
                 )
             }
             Msg.BulkUpdateInventory -> {
