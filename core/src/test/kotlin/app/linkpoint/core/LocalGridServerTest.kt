@@ -45,16 +45,16 @@ class LocalGridServerTest {
         val firstId = LocalGridServer(storage, "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
             server.start()
             val result = LoginClient.login(
-                UrlConnectionHttp(),
+                UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL),
                 LoginRequest(
-                    LoginClient.resolveCustomGrid(UrlConnectionHttp(), "http://127.0.0.1:${server.endpoint.httpPort}"),
+                    LoginClient.resolveCustomGrid(UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL), "http://127.0.0.1:${server.endpoint.httpPort}"),
                     "Ada Resident", "local", deviceId = "test-device",
                 ),
             )
             assertEquals("Ada Resident", result.fullName)
             assertTrue(result.inventorySkeleton.isNotEmpty())
             assertEquals("127.0.0.1", result.simIp)
-            assertEquals("Linkpoint Local", LoginClient.resolveCustomGrid(UrlConnectionHttp(), server.endpoint.loginUrl).label)
+            assertEquals("Linkpoint Local", LoginClient.resolveCustomGrid(UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL), server.endpoint.loginUrl).label)
             assertNotEquals(0, result.simPort)
             result.agentId
         }
@@ -62,7 +62,7 @@ class LocalGridServerTest {
         LocalGridServer(storage, "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
             server.start()
             val result = LoginClient.login(
-                UrlConnectionHttp(),
+                UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL),
                 LoginRequest(
                     Grid("local", "Local Region", server.endpoint.loginUrl),
                     "Ada Resident",
@@ -86,7 +86,7 @@ class LocalGridServerTest {
             udpPort = 0,
             inviteCode = "73190428",
         ).start()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
         try {
             try {
@@ -205,7 +205,7 @@ class LocalGridServerTest {
 
         val directory = Files.createTempDirectory("linkpoint-local-grid-move").toFile()
         val server = LocalGridServer(directory.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
         try {
             val result = LoginClient.login(http, LoginRequest(grid, "Walker Resident", "local", deviceId = "test-device"))
@@ -453,7 +453,7 @@ class LocalGridServerTest {
         suspend fun measureDisplacement(burstPackets: Boolean): Float {
             val dir = Files.createTempDirectory("linkpoint-rate-test").toFile()
             val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
             try {
                 val result = LoginClient.login(http, LoginRequest(grid, "Rate Tester", "local", deviceId = "test-device"))
@@ -573,7 +573,7 @@ class LocalGridServerTest {
     fun localGridGravitySitStandAndAvatarUpdateMotionBlock() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-physics-e2e").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
         try {
             val result = LoginClient.login(http, LoginRequest(grid, "Pilot Resident", "local", deviceId = "test-device"))

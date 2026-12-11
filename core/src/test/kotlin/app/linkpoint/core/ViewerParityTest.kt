@@ -443,7 +443,7 @@ class ViewerParityTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val login = LoginResult(
                     agentId = sim.agent.toString(),
                     sessionId = UUID.randomUUID().toString(),
@@ -593,7 +593,7 @@ class ViewerParityTest {
                 }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 try {
-                    val session = ViewerSession(http, scope)
+                    val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     val login = LoginResult(
                         agentId = west.agent.toString(),
                         sessionId = UUID.randomUUID().toString(),

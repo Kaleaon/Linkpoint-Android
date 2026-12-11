@@ -76,7 +76,7 @@ class MobileNetworkHandoverAndDisconnectUiTest {
                 }
             }
 
-            val http = OkHttpViewerHttp()
+            val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val reqJob = launch(Dispatchers.IO) {
                 http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
             }

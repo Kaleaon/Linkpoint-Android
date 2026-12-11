@@ -257,7 +257,7 @@ class AisClientTest {
                 }
             }.apply { isDaemon = true; start() }
 
-            val http = app.linkpoint.core.net.UrlConnectionHttp()
+            val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val base = "http://127.0.0.1:${server.localPort}/ais"
             val ais = AisClient(HttpAisTransport(http), base)
 

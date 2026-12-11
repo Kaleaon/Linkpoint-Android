@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
@@ -52,6 +53,16 @@ enum class GridSplashTab(val label: String) {
     DESTINATIONS("Destinations"),
     INFO("Grid Info"),
 }
+
+/** Returns the first candidate URL that is a valid `https://` URL without userinfo, or empty string. */
+internal fun selectHttpsSplashUrl(vararg candidates: String?): String =
+    candidates.firstNotNullOfOrNull { raw ->
+        raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
+    }.orEmpty()
+
+/** Returns true when a WebView navigation target must be blocked (anything other than valid `https://`). */
+internal fun shouldBlockSplashNavigation(target: String): Boolean =
+    LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
 
 /**
  * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
@@ -82,12 +93,10 @@ fun GridSplashPanel(
     }
 
     val splashTargetUrl = remember(grid, liveInfo) {
-        liveInfo?.welcomeUrl?.takeIf { it.startsWith("http") }
-            ?: grid.splashUrl.takeIf { it.isNotBlank() }
-            ?: grid.destinationsUrl
+        selectHttpsSplashUrl(liveInfo?.welcomeUrl, grid.splashUrl, grid.destinationsUrl)
     }
     val destinationsTargetUrl = remember(grid) {
-        grid.destinationsUrl.takeIf { it.isNotBlank() } ?: grid.splashUrl
+        selectHttpsSplashUrl(grid.destinationsUrl, grid.splashUrl)
     }
 
     ThemedToolPanel(
@@ -408,7 +417,7 @@ private fun SlurlWebView(
                     setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
                     settings.allowFileAccess = false
@@ -423,7 +432,7 @@ private fun SlurlWebView(
                                 latestCallback(parsed)
                                 return true
                             }
-                            return !(target.startsWith("https://") || target.startsWith("http://"))
+                            return shouldBlockSplashNavigation(target)
                         }
 
                         override fun onReceivedError(
@@ -464,7 +473,7 @@ private fun SlurlWebView(
             },
             update = { webView ->
                 val loadKey = "$reloadKey|$url|$retryCount"
-                if (lastLoaded != loadKey && url.isNotBlank()) {
+                if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                     lastLoaded = loadKey
                     webView.loadUrl(url)
                 }
