@@ -110,6 +110,10 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.notifications.ActiveChatView
+import app.linkpoint.viewer.notifications.BackgroundChatNotificationManager
+import app.linkpoint.viewer.notifications.ChatDeepLinkTarget
+import app.linkpoint.viewer.notifications.ConversationKey
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -402,6 +406,8 @@ class ViewerHost(
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     /** True while MainActivity is started; message notifications post only when false. */
     val appInForeground = MutableStateFlow(true)
+    /** Lumiya-style background chat notification manager (separate channels, unread grouping, deep links). */
+    val chatNotifications = BackgroundChatNotificationManager(app)
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
@@ -484,6 +490,11 @@ class ViewerHost(
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+    /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
+    val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
+    /** One-shot request to expand the notices panel for a group opened via a group notice notification. */
+    val groupNoticeTarget = MutableStateFlow<UUID?>(null)
+    private var chatNavSeq = 0L
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
@@ -649,6 +660,7 @@ class ViewerHost(
                     pendingTeleportPrompt.value = null
                     paymentTarget.value = null
                     groupTarget.value = null
+                    groupNoticeTarget.value = null
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
@@ -1229,76 +1241,177 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Lumiya-style background message notifications: while the activity is not
-     * in the foreground and the session stays alive in the foreground service,
-     * incoming IMs/group chat (and optionally local chat) post notifications.
-     */
-    private fun startBackgroundMessageNotifications() {
-        scope.launch {
-            var lastChatId = -1L
-            var firstEmission = true
-            session.chat.collect { entries ->
-                if (firstEmission) {
-                    // History loaded at login is not new mail.
-                    firstEmission = false
-                    if (entries.isNotEmpty()) lastChatId = entries.maxOf { it.id }
-                    return@collect
-                }
-                val fresh = entries.filter { it.id > lastChatId }
-                if (entries.isNotEmpty()) lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
-                if (appInForeground.value) return@collect
-                for (e in fresh) {
-                    if (e.outgoing) continue
-                    val wanted = when (e.kind) {
-                        ChatKind.IM,
-                        ChatKind.OBJECT_IM -> notifyImGroup.value
-                        ChatKind.LOCAL -> notifyLocalChat.value
-                        ChatKind.SYSTEM -> false
+    fun setAppInForeground(inForeground: Boolean) {
+        appInForeground.value = inForeground
+        chatNotifications.setAppInForeground(inForeground)
+    }
+
+    fun setActiveChatView(view: ActiveChatView) {
+        chatNotifications.setActiveChatView(view)
+    }
+
+    fun handleChatNotificationDeepLink(target: ChatDeepLinkTarget) {
+        when (target) {
+            ChatDeepLinkTarget.LocalChat -> {
+                chatTabTarget.value = (++chatNavSeq) to 0
+                chatNotifications.markConversationRead(ConversationKey.LocalChat)
+            }
+            ChatDeepLinkTarget.MessagesList -> {
+                chatTabTarget.value = (++chatNavSeq) to 1
+            }
+            ChatDeepLinkTarget.GroupsList -> {
+                chatTabTarget.value = (++chatNavSeq) to 2
+            }
+            is ChatDeepLinkTarget.PrivateIm -> {
+                val resolvedPeerId = target.peerId
+                    ?: target.sessionId?.let { sid ->
+                        session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid && !it.outgoing }?.fromId
+                            ?: session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid }?.fromId
                     }
-                    if (wanted) postMessageNotification(e.fromName, e.text, e.sessionId?.hashCode() ?: 100)
+                val resolvedName = target.peerName.ifBlank {
+                    resolvedPeerId?.let { session.knownName(it) } ?: "Resident"
+                }
+                val resolvedSessionId = target.sessionId ?: resolvedPeerId
+                if (resolvedSessionId != null) {
+                    chatNotifications.markConversationRead(
+                        ConversationKey.PrivateIm(peerId = resolvedPeerId, sessionId = resolvedSessionId),
+                    )
+                }
+                if (resolvedPeerId != null) {
+                    imTarget.value = resolvedPeerId to resolvedName
+                } else {
+                    chatTabTarget.value = (++chatNavSeq) to 1
                 }
             }
-        }
-        scope.launch {
-            val seenCounts = HashMap<java.util.UUID, Int>()
-            session.groupChat.collect { byGroup ->
-                for ((gid, list) in byGroup) {
-                    val prev = seenCounts[gid] ?: list.size
-                    seenCounts[gid] = list.size
-                    if (appInForeground.value || !notifyImGroup.value) continue
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (idx in prev until list.size) {
-                        val g = list[idx]
-                        if (!g.outgoing) {
-                            postMessageNotification("$groupName · ${g.fromName}", g.text, gid.hashCode())
-                        }
-                    }
+            is ChatDeepLinkTarget.GroupChat -> {
+                val resolvedName = target.groupName.ifBlank {
+                    session.groups.value.firstOrNull { it.id == target.groupId }?.name ?: "Group"
                 }
+                chatNotifications.markConversationRead(ConversationKey.GroupChat(target.groupId))
+                if (target.showNotices) {
+                    groupNoticeTarget.value = target.groupId
+                }
+                groupTarget.value = target.groupId to resolvedName
             }
         }
     }
 
-    private fun postMessageNotification(title: String, text: String, id: Int) {
-        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            android.app.NotificationChannel(
-                "messages", "Messages", android.app.NotificationManager.IMPORTANCE_DEFAULT,
-            ),
-        )
-        val open = android.app.PendingIntent.getActivity(
-            app, id, Intent(app, MainActivity::class.java),
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = androidx.core.app.NotificationCompat.Builder(app, "messages")
-            .setContentTitle(title.ifBlank { "Linkpoint" })
-            .setContentText(text.take(240))
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text.take(1000)))
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        runCatching { nm.notify(2000 + (id and 0x3FF), n) }
+    /**
+     * Lumiya-style background message notifications: while the activity is not
+     * in the foreground (or a conversation is not actively visible) and the session
+     * stays alive in [ViewerService], incoming private IMs, group chats, group notices,
+     * and local chat messages are tracked per conversation and posted to dedicated
+     * grouped Android notification channels (`localChat`, `groupChat`, `privateIM`).
+     */
+    private fun startBackgroundMessageNotifications() {
+        chatNotifications.ensureChannels()
+        scope.launch {
+            var lastChatId = -1L
+            var firstEmission = true
+            session.chat.collect { entries ->
+                if (entries.isEmpty()) {
+                    lastChatId = -1L
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    // History loaded at login is not new mail.
+                    firstEmission = false
+                    lastChatId = entries.maxOf { it.id }
+                    return@collect
+                }
+                val fresh = entries.filter { it.id > lastChatId }
+                lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
+                for (e in fresh) {
+                    chatNotifications.onIncomingChatEntry(
+                        entry = e,
+                        selfId = session.selfId,
+                        notifyImGroup = notifyImGroup.value,
+                        notifyLocalChat = notifyLocalChat.value,
+                    )
+                }
+            }
+        }
+        scope.launch {
+            val lastSeenGroupMsgIds = HashMap<UUID, Long>()
+            var firstEmission = true
+            session.groupChat.collect { byGroup ->
+                if (byGroup.isEmpty()) {
+                    lastSeenGroupMsgIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        lastSeenGroupMsgIds[gid] = list.maxOfOrNull { it.id } ?: -1L
+                    }
+                    return@collect
+                }
+                for ((gid, list) in byGroup) {
+                    if (list.isEmpty()) continue
+                    val prevId = lastSeenGroupMsgIds[gid] ?: -1L
+                    val fresh = list.filter { it.id > prevId }
+                    lastSeenGroupMsgIds[gid] = maxOf(prevId, list.maxOf { it.id })
+                    if (fresh.isEmpty()) continue
+                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                    for (g in fresh) {
+                        chatNotifications.onIncomingGroupChat(
+                            entry = g,
+                            groupName = groupName,
+                            notifyImGroup = notifyImGroup.value,
+                        )
+                    }
+                }
+            }
+        }
+        scope.launch {
+            val seenNoticeIds = HashSet<UUID>()
+            var firstEmission = true
+            session.groupNotices.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenNoticeIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (n in notices) seenNoticeIds.add(n.id)
+                    return@collect
+                }
+                val account = activeAccountKey()
+                for (notice in notices) {
+                    if (!seenNoticeIds.add(notice.id)) continue
+                    if (chatLogsEnabled.value) {
+                        val groupLabel = notice.groupName.takeIf { it.isNotBlank() && it != "—" } ?: "Group"
+                        val logText = buildString {
+                            if (notice.subject.isNotBlank()) append("[Notice] ").append(notice.subject.trim())
+                            if (notice.body.isNotBlank()) {
+                                if (isNotEmpty()) append(" — ")
+                                append(notice.body.trim())
+                            }
+                        }
+                        if (logText.isNotEmpty()) {
+                            chatLogStore.append(
+                                account,
+                                ChatLogRecord(
+                                    timestampMs = notice.timestampMs,
+                                    channelKey = "group_${notice.groupId}",
+                                    channelLabel = "Group · $groupLabel",
+                                    senderName = notice.senderName.ifBlank { groupLabel },
+                                    message = logText,
+                                    outgoing = false,
+                                ),
+                            )
+                        }
+                    }
+                    chatNotifications.onIncomingGroupNotice(
+                        notice = notice,
+                        notifyImGroup = notifyImGroup.value,
+                    )
+                }
+            }
+        }
     }
 
     fun logout() {
@@ -1307,6 +1420,7 @@ class ViewerHost(
         autoReconnectJob?.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+        chatNotifications.clearAll()
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null

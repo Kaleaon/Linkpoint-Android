@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import app.linkpoint.viewer.notifications.ChatNotificationDeepLink
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
@@ -39,12 +40,12 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     override fun onStart() {
         super.onStart()
-        if (::host.isInitialized) host.appInForeground.value = true
+        if (::host.isInitialized) host.setAppInForeground(true)
     }
 
     override fun onStop() {
-        // Session stays alive in ViewerService; IMs/groups notify from there.
-        if (::host.isInitialized) host.appInForeground.value = false
+        // Session stays alive in ViewerService; IMs/groups/local chat notify from there.
+        if (::host.isInitialized) host.setAppInForeground(false)
         super.onStop()
     }
 
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        ChatNotificationDeepLink.parseIntent(intent)?.let { host.handleChatNotificationDeepLink(it) }
         if (intent.action == android.content.Intent.ACTION_VIEW) {
             intent.dataString?.let { host.handleExternalSlurl(it) }
         }
