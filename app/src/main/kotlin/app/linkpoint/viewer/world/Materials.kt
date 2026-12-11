@@ -47,6 +47,46 @@ class Lighting(
 )
 
 /**
+ * Pure-Kotlin dirty cache for the four environment water-fog uniforms
+ * (`uWaterFogColor`, `uWaterFogDensity`, `uWaterFogKS`, `uWaterHeight`).
+ * Eye position is read directly in-shader via Filament's `getWorldCameraPosition()`,
+ * so camera movement never invalidates this cache.
+ */
+internal class WaterFogStateCache {
+    var ready: Boolean = false
+        private set
+    val color = FloatArray(3)
+    var density: Float = 0f
+        private set
+    var ks: Float = 0f
+        private set
+    var waterHeight: Float = 0f
+        private set
+
+    /** Returns `true` and updates cached values if any fog uniform changed beyond epsilon. */
+    fun updateIfChanged(l: Lighting): Boolean {
+        if (ready &&
+            kotlin.math.abs(color[0] - l.fogColor[0]) < 1e-4f &&
+            kotlin.math.abs(color[1] - l.fogColor[1]) < 1e-4f &&
+            kotlin.math.abs(color[2] - l.fogColor[2]) < 1e-4f &&
+            kotlin.math.abs(density - l.fogDensity) < 1e-4f &&
+            kotlin.math.abs(ks - l.fogKS) < 1e-4f &&
+            kotlin.math.abs(waterHeight - l.waterHeight) < 1e-4f
+        ) {
+            return false
+        }
+        ready = true
+        color[0] = l.fogColor[0]
+        color[1] = l.fogColor[1]
+        color[2] = l.fogColor[2]
+        density = l.fogDensity
+        ks = l.fogKS
+        waterHeight = l.waterHeight
+        return true
+    }
+}
+
+/**
  * The lit-material selection rule (design §6, Lumiya P3 s31 splice step 5, step 6):
  * which faces the Filament `lit` material serves and which stay on the hand-rolled
  * unlit model. Pure Kotlin over [FaceAppearance] + the resolved alpha mode, so it is
@@ -341,13 +381,8 @@ class Materials(private val engine: Engine, private val context: Context) {
     private var lastAppliedProjector: SpotProjector? = null
     private var hasAppliedProjector: Boolean = false
 
-    // Cached fog/eye state so stationary cameras skip per-frame uniform broadcasts across all blend/masked instances.
-    private var lastFogReady: Boolean = false
-    private val lastFogColor = FloatArray(3)
-    private var lastFogDensity: Float = 0f
-    private var lastFogKS: Float = 0f
-    private var lastFogWaterHeight: Float = 0f
-    private val lastFogEye = FloatArray(3)
+    // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
+    private val fogStateCache = WaterFogStateCache()
 
     // Cached amblit state applied automatically to newly created lit/masked instances.
     private var lastAmblitReady: Boolean = false
@@ -513,8 +548,8 @@ class Materials(private val engine: Engine, private val context: Context) {
                 mi.setParameter("uTexture", validTex ?: white, sampler)
                 trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
                 applyLight(mi, light)
-                if (blend && lastFogReady) {
-                    applyPrimWaterFog(mi, lastFogColor, lastFogDensity, lastFogKS, lastFogWaterHeight, lastFogEye)
+                if (blend && fogStateCache.ready) {
+                    applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
                 }
             }
         }
@@ -707,17 +742,17 @@ class Materials(private val engine: Engine, private val context: Context) {
 
     /**
      * The water-fog uniforms (design §6, underwater bullet; session 247,
-     * E-4): pushes the per-sync fog parameters + the live eye position into
-     * every cached blend (unlit transparent) and masked-lit instance — the
-     * two materials that carry the fog term (`prim_blend.mat`,
-     * `prim_lit_mask.mat`). Instances created after this call start with the
-     * material defaults until the next frame's call; `WorldRenderer.syncLights`
-     * calls this every frame, so the lag is at most one frame (the same
-     * contract as [reproject]). The `instances` map mixes opaque (`prim`) and
-     * blend (`primBlend`) instances; the cache key starts with the blend flag
-     * (`"true|..."`), so only blend instances take the fog uniforms — setting
-     * a parameter a material does not declare would spam Filament's log every
-     * frame. The opaque lit instances take none: the viewer fogs no opaque
+     * E-4): pushes the per-sync fog parameters into every cached blend (unlit
+     * transparent) and masked-lit instance — the two materials that carry the
+     * fog term (`prim_blend.mat`, `prim_lit_mask.mat`). Eye position is read
+     * directly in-shader via Filament's built-in `getWorldCameraPosition()`, so
+     * camera movement never triggers a uniform broadcast. `WorldRenderer.syncEnvironment`
+     * calls this beside [relight] when environment fog state updates; newly
+     * created instances inherit the cached values immediately via
+     * [fogStateCache]. The `instances` map mixes opaque (`prim`) and blend
+     * (`primBlend`) instances, so only blend instances take the fog uniforms —
+     * setting a parameter a material does not declare would spam Filament's
+     * log. The opaque lit instances take none: the viewer fogs no opaque
      * object directly (`materialF` non-BLEND never calls
      * `applySkyAndWaterFog`).
      */
@@ -730,41 +765,25 @@ class Materials(private val engine: Engine, private val context: Context) {
             mi.setParameter("uAmblitLightDir", lastAmblitDir[0], lastAmblitDir[1], lastAmblitDir[2])
             mi.setParameter("uAmblitWeight", lastAmblitWeight)
         }
-        if (includeFog && lastFogReady) {
-            applyPrimWaterFog(mi, lastFogColor, lastFogDensity, lastFogKS, lastFogWaterHeight, lastFogEye)
+        if (includeFog && fogStateCache.ready) {
+            applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
         }
     }
 
-    fun refog(l: Lighting, eye: FloatArray) {
-        if (lastFogReady &&
-            kotlin.math.abs(lastFogColor[0] - l.fogColor[0]) < 1e-4f &&
-            kotlin.math.abs(lastFogColor[1] - l.fogColor[1]) < 1e-4f &&
-            kotlin.math.abs(lastFogColor[2] - l.fogColor[2]) < 1e-4f &&
-            kotlin.math.abs(lastFogDensity - l.fogDensity) < 1e-4f &&
-            kotlin.math.abs(lastFogKS - l.fogKS) < 1e-4f &&
-            kotlin.math.abs(lastFogWaterHeight - l.waterHeight) < 1e-4f &&
-            kotlin.math.abs(lastFogEye[0] - eye[0]) < 1e-3f &&
-            kotlin.math.abs(lastFogEye[1] - eye[1]) < 1e-3f &&
-            kotlin.math.abs(lastFogEye[2] - eye[2]) < 1e-3f
-        ) {
+    fun refog(l: Lighting) {
+        if (!fogStateCache.updateIfChanged(l)) {
             return
         }
-        lastFogReady = true
-        lastFogColor[0] = l.fogColor[0]; lastFogColor[1] = l.fogColor[1]; lastFogColor[2] = l.fogColor[2]
-        lastFogDensity = l.fogDensity
-        lastFogKS = l.fogKS
-        lastFogWaterHeight = l.waterHeight
-        lastFogEye[0] = eye[0]; lastFogEye[1] = eye[1]; lastFogEye[2] = eye[2]
         for ((key, mi) in instances) {
-            if (key.blend) applyFogParams(mi, l, eye)
+            if (key.blend) applyFogParams(mi, l)
         }
-        for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l, eye)
-        for (mi in litMaskedInstances.values) applyFogParams(mi, l, eye)
-        for (mi in retiredLitMaskedInstances) applyFogParams(mi, l, eye)
+        for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
+        for (mi in litMaskedInstances.values) applyFogParams(mi, l)
+        for (mi in retiredLitMaskedInstances) applyFogParams(mi, l)
     }
 
-    private fun applyFogParams(mi: MaterialInstance, l: Lighting, eye: FloatArray) {
-        applyPrimWaterFog(mi, lastFogColor, l.fogDensity, l.fogKS, l.waterHeight, eye)
+    private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
+        applyPrimWaterFog(mi, fogStateCache.color, l.fogDensity, l.fogKS, l.waterHeight)
     }
 
     /**
@@ -777,12 +796,11 @@ class Materials(private val engine: Engine, private val context: Context) {
      * same formula [Lighting.fogKS] uses; the caller passes the live light
      * direction's value.
      */
-    fun applyPrimWaterFog(mi: MaterialInstance, fogColor: FloatArray, fogDensity: Float, fogKS: Float, waterHeight: Float, eye: FloatArray) {
+    fun applyPrimWaterFog(mi: MaterialInstance, fogColor: FloatArray, fogDensity: Float, fogKS: Float, waterHeight: Float) {
         mi.setParameter("uWaterFogColor", fogColor[0], fogColor[1], fogColor[2])
         mi.setParameter("uWaterFogDensity", fogDensity)
         mi.setParameter("uWaterFogKS", fogKS)
         mi.setParameter("uWaterHeight", waterHeight)
-        mi.setParameter("uEyePos", eye[0], eye[1], eye[2])
     }
 
     /**

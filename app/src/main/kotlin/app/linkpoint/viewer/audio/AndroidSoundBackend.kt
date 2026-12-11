@@ -32,7 +32,7 @@ import java.util.concurrent.RejectedExecutionException
  *   a dedicated single-thread I/O executor outside [lock].
  */
 class AndroidSoundBackend internal constructor(
-    private val dir: File,
+    @Volatile private var dir: File,
     private val sounds: SoundFetcher,
     private val poolFactory: () -> PoolHandle,
     private val playerFactory: () -> PlayerHandle,
@@ -70,11 +70,15 @@ class AndroidSoundBackend internal constructor(
         fun shutdown()
     }
 
-    constructor(context: Context, sounds: SoundFetcher) : this(
-        dir = File(context.cacheDir, "sounds"),
+    constructor(
+        context: Context,
+        sounds: SoundFetcher,
+        cacheDir: File = File(context.cacheDir, "sounds"),
+    ) : this(
+        dir = cacheDir,
         sounds = sounds,
         audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build(),
     )
@@ -239,6 +243,53 @@ class AndroidSoundBackend internal constructor(
         }
         cleanupDetached(detached)
     }
+
+    /**
+     * Stop all active channels, unload cached SoundPool samples, and optionally switch the Ogg
+     * staging directory (for per-grid isolation) or wipe staged `.ogg` files on explicit cache clear.
+     */
+    fun resetForGridSwitch(newDir: File? = null, clearOldDir: Boolean = false) {
+        val detached = DetachedResources()
+        val unloadedSampleIds: List<Int>
+        val activePool: PoolHandle?
+        val oldDir: File
+        synchronized(lock) {
+            if (released) return
+            oldDir = dir
+            if (newDir != null) {
+                dir = newDir
+            }
+            for (c in channels.values) stopChannelLocked(c, detached)
+            channels.clear()
+            unloadedSampleIds = samples.values.toList()
+            samples.clear()
+            readySamples.clear()
+            stagingSamples.clear()
+            failedLoadSamples.clear()
+            longSoundOverrides.clear()
+            activePool = pool
+        }
+
+        cleanupDetached(detached)
+        if (activePool != null && unloadedSampleIds.isNotEmpty()) {
+            callbackScheduler.post {
+                for (sampleId in unloadedSampleIds) {
+                    runCatching { activePool.unload(sampleId) }
+                }
+            }
+        }
+        if (clearOldDir) {
+            try {
+                ioExecutor.execute {
+                    app.linkpoint.core.cache.DiskByteCache.deleteDirectoryContents(oldDir)
+                }
+            } catch (_: RejectedExecutionException) {
+            }
+        }
+    }
+
+    /** Stop playback, unload SoundPool samples, and delete staged `.ogg` files in the active directory. */
+    fun clearStagedSounds() = resetForGridSwitch(newDir = null, clearOldDir = true)
 
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {

@@ -3,10 +3,13 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.PaymentValidationResult
+import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -340,5 +343,97 @@ class AssetUploadLogicTest {
         assertTrue((fallback and AssetUploadLogic.PERM_TRANSFER) != 0)
         assertEquals(0, fallback and AssetUploadLogic.PERM_MODIFY)
         assertEquals(0, fallback and AssetUploadLogic.PERM_COPY)
+    }
+
+    @Test
+    fun dynamicMeshFeeQuoteTransitionsCancellationAndExpiredUploader() {
+        // Unquoted 3D mesh displays dynamic quote prompt (null fee) instead of hardcoded L$10
+        assertTrue(UploadAssetKind.MESH.usesDynamicFeeQuote)
+        assertNull(AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, UploadQuoteState.Idle))
+        assertNull(AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, UploadQuoteState.Quoting))
+
+        // Simulator returns dynamic L$23 mesh quote -> transitions to Confirming and exposes L$23
+        val dynamicQuote = sampleQuote(uploadPrice = 23)
+        val confirming = AssetUploadLogic.transitionAfterQuoteResult(Result.success(dynamicQuote))
+        assertTrue(confirming is UploadQuoteState.Confirming)
+        assertEquals(23, AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, confirming))
+
+        // Cancelling the payment modal keeps the quoted fee for review without uploading or debiting L$
+        val afterCancel = AssetUploadLogic.transitionAfterCancel(confirming)
+        assertTrue(afterCancel is UploadQuoteState.Quoted)
+        assertEquals(23, AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, afterCancel))
+
+        // Expired uploader URL (including wrapped cause from coroutine stacktrace recovery) routes to Expired
+        val wrappedExpired = RuntimeException("outer", UploadQuoteExpiredException("Upload quote expired (HTTP 410)."))
+        val expiredState = AssetUploadLogic.transitionAfterUploadFailure(wrappedExpired)
+        assertTrue(expiredState is UploadQuoteState.Expired)
+        assertNull(AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, expiredState))
+
+        // Non-expiry upload failure routes to Failed
+        val failedState = AssetUploadLogic.transitionAfterUploadFailure(IllegalStateException("Network timeout"))
+        assertTrue(failedState is UploadQuoteState.Failed)
+        assertEquals("Network timeout", (failedState as UploadQuoteState.Failed).message)
+    }
+
+    @Test
+    fun uploadFeeBalanceGuardEnforcesSufficientBalanceAndAllowsFreeOpenSimZeroFee() {
+        // Sufficient balance allows confirmation
+        assertEquals(
+            PaymentValidationResult.Valid(23),
+            AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 23, currentBalance = 100),
+        )
+        assertTrue(
+            LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                PaymentModalStep.CONFIRM,
+                AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 23, currentBalance = 100),
+            ),
+        )
+
+        // Insufficient balance blocks confirmation
+        val insufficient = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 23, currentBalance = 10)
+        assertEquals(PaymentValidationResult.InsufficientBalance(available = 10, requested = 23), insufficient)
+        assertFalse(LindenPaymentModalDefaults.canTransmitMoneyTransfer(PaymentModalStep.CONFIRM, insufficient))
+        assertTrue(LindenPaymentModalDefaults.validationMessage(insufficient)!!.contains("L$ 23"))
+
+        // Unavailable balance blocks paid upload confirmation
+        val unavailable = AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 10, currentBalance = null)
+        assertEquals(PaymentValidationResult.BalanceUnavailable, unavailable)
+        assertFalse(LindenPaymentModalDefaults.canTransmitMoneyTransfer(PaymentModalStep.CONFIRM, unavailable))
+
+        // Free OpenSimulator grid (upload_price = 0) allows explicit L$0 confirmation even with 0 or unknown balance
+        assertEquals(
+            PaymentValidationResult.Valid(0),
+            AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 0, currentBalance = 0),
+        )
+        assertEquals(
+            PaymentValidationResult.Valid(0),
+            AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = 0, currentBalance = null),
+        )
+        val freeQuote = sampleQuote(uploadPrice = 0)
+        assertEquals(0, AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, UploadQuoteState.Confirming(freeQuote)))
+
+        // Negative quoted fee is rejected
+        assertEquals(
+            PaymentValidationResult.InvalidAmount,
+            AssetUploadLogic.validateUploadFeeBalance(quotedFeeLinden = -1, currentBalance = 100),
+        )
+    }
+
+    @Test
+    fun studioAndPhototoolsUploadsRouteThroughAssetUploadFeeModal() {
+        fun resolveAppFile(relativePath: String): File {
+            val direct = File(relativePath)
+            if (direct.exists()) return direct
+            return File("app/$relativePath")
+        }
+
+        val meshDialogSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt").readText()
+        assertTrue("MeshUploadDialog must request dynamic mesh upload quote", meshDialogSrc.contains("requestMeshUploadQuote("))
+        assertTrue("MeshUploadDialog must open AssetUploadFee confirmation modal", meshDialogSrc.contains("PaymentTarget.AssetUploadFee("))
+        assertTrue("MeshUploadDialog must pass quoted upload to session", meshDialogSrc.contains("quote = quote"))
+
+        val worldScreenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        assertTrue("WorldScreen must wire onUploadSnapshotToSl", worldScreenSrc.contains("onUploadSnapshotToSl = { triggerUploadSnapshotToSl() }"))
+        assertTrue("WorldScreen snapshot upload must open AssetUploadFee confirmation modal", worldScreenSrc.contains("PaymentTarget.AssetUploadFee("))
     }
 }
