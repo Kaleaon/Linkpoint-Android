@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -32,13 +34,13 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Events, Groups, People, Classifieds).
@@ -68,22 +70,20 @@ fun GridSearchScreen(host: ViewerHost) {
             modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("grid_search_screen"),
         ) {
             Row(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (t in GridSearchTab.entries) {
-                    val icon =
-                        when (t) {
-                            GridSearchTab.PLACES -> Icons.Filled.LocationOn
-                            GridSearchTab.EVENTS -> Icons.Filled.Event
-                            GridSearchTab.GROUPS -> Icons.Filled.Groups
-                            GridSearchTab.PEOPLE -> Icons.Filled.Person
-                            GridSearchTab.CLASSIFIEDS -> Icons.Filled.Sell
-                        }
+                    val icon = when (t) {
+                        GridSearchTab.PLACES -> Icons.Filled.LocationOn
+                        GridSearchTab.EVENTS -> Icons.Filled.Event
+                        GridSearchTab.GROUPS -> Icons.Filled.Groups
+                        GridSearchTab.PEOPLE -> Icons.Filled.Person
+                        GridSearchTab.CLASSIFIEDS -> Icons.Filled.Sell
+                    }
                     ThemedHudChip(
                         label = t.label,
                         icon = icon,
@@ -104,13 +104,10 @@ fun GridSearchScreen(host: ViewerHost) {
             ) {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = {
-                        query = it
-                        statusMessage = null
-                    },
+                    onValueChange = { query = it; statusMessage = null },
                     label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("grid_search_input"),
+                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
                 )
                 Button(
                     onClick = {
@@ -130,16 +127,12 @@ fun GridSearchScreen(host: ViewerHost) {
 
             if (searchState.searching || loadingLabel != null || joiningGroup) {
                 LinearProgressIndicator(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(
                             loadingLabel
-                                ?: if (joiningGroup) {
-                                    "Joining group…"
-                                } else {
-                                    "Searching ${tab.label.lowercase()}…"
-                                },
+                                ?: if (joiningGroup) "Joining group…"
+                                else "Searching ${tab.label.lowercase()}…",
                         ),
                 )
             }
@@ -174,7 +167,8 @@ fun GridSearchScreen(host: ViewerHost) {
                                             } else {
                                                 statusMessage = "Parcel details unavailable for ${p.name}"
                                             }
-                                        }.onFailure {
+                                        }
+                                        .onFailure {
                                             statusMessage = it.message ?: "Failed to load details for ${p.name}"
                                         }
                                     loadingLabel = null
@@ -182,8 +176,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                             SearchResultCard(
                                 title = p.name,
-                                subtitle =
-                                buildString {
+                                subtitle = buildString {
                                     append("Traffic: %.0f".format(p.dwell))
                                     if (p.forSale) append(" · For Sale")
                                     if (p.auction) append(" · Auction")
@@ -193,7 +186,6 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
-
                     GridSearchTab.PEOPLE -> {
                         if (searchState.people.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") }
@@ -207,7 +199,6 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
-
                     GridSearchTab.EVENTS -> {
                         if (searchState.events.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search live & upcoming grid events.") }
@@ -225,7 +216,8 @@ fun GridSearchScreen(host: ViewerHost) {
                                             } else {
                                                 statusMessage = "Event details unavailable for ${ev.name}"
                                             }
-                                        }.onFailure {
+                                        }
+                                        .onFailure {
                                             statusMessage = it.message ?: "Failed to load details for ${ev.name}"
                                         }
                                     loadingLabel = null
@@ -239,7 +231,6 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
-
                     GridSearchTab.GROUPS -> {
                         if (searchState.groups.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search communities and groups across the grid.") }
@@ -259,7 +250,8 @@ fun GridSearchScreen(host: ViewerHost) {
                                             } else {
                                                 statusMessage = "Group profile unavailable for ${g.groupName}"
                                             }
-                                        }.onFailure {
+                                        }
+                                        .onFailure {
                                             statusMessage = it.message ?: "Failed to load profile for ${g.groupName}"
                                         }
                                     loadingLabel = null
@@ -267,8 +259,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                             SearchResultCard(
                                 title = g.groupName,
-                                subtitle =
-                                buildString {
+                                subtitle = buildString {
                                     append("${g.members} members")
                                     if (isMember) append(" · Member")
                                 },
@@ -277,7 +268,6 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
-
                     GridSearchTab.CLASSIFIEDS -> {
                         if (searchState.classifieds.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search grid classifieds.") }
@@ -299,7 +289,8 @@ fun GridSearchScreen(host: ViewerHost) {
                                                 } else {
                                                     statusMessage = "Classified details unavailable"
                                                 }
-                                            }.onFailure {
+                                            }
+                                            .onFailure {
                                                 statusMessage = it.message ?: "Failed to load classified details"
                                             }
                                         loadingLabel = null
@@ -321,24 +312,21 @@ fun GridSearchScreen(host: ViewerHost) {
         ) {
             ThemedToolPanel(
                 title = info.name.ifBlank { "Parcel" },
-                subtitle =
-                buildString {
+                subtitle = buildString {
                     append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
                     append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
                     append(" · ${info.maturityLabel}")
                     append(" · Traffic: %.0f".format(info.dwell))
                 },
                 onClose = { selectedPlace = null },
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
                     .padding(16.dp)
                     .testTag("grid_search_place_dialog"),
             ) {
                 Column(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
@@ -349,12 +337,11 @@ fun GridSearchScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    val meta =
-                        buildList {
-                            if (info.actualArea > 0) add("Area: ${info.actualArea} m²")
-                            if (info.salePrice > 0) add("For Sale: L$${info.salePrice}")
-                            if (info.auctionId > 0) add("Auction #${info.auctionId}")
-                        }
+                    val meta = buildList {
+                        if (info.actualArea > 0) add("Area: ${info.actualArea} m²")
+                        if (info.salePrice > 0) add("For Sale: L$${info.salePrice}")
+                        if (info.auctionId > 0) add("Auction #${info.auctionId}")
+                    }
                     if (meta.isNotEmpty()) {
                         Text(
                             text = meta.joinToString(" · "),
@@ -375,8 +362,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 selectedPlace = null
                                 profileTarget = ownerId to ownerName
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_place_owner_profile"),
                         ) {
@@ -409,8 +395,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                         },
                         enabled = info.regionHandle != 0L || info.simName.isNotBlank(),
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_place_teleport"),
                     ) {
@@ -429,24 +414,21 @@ fun GridSearchScreen(host: ViewerHost) {
         ) {
             ThemedToolPanel(
                 title = info.name.ifBlank { "Event #${info.eventId}" },
-                subtitle =
-                buildList {
+                subtitle = buildList {
                     info.category.takeIf { it.isNotBlank() }?.let { add(it) }
                     info.date.takeIf { it.isNotBlank() }?.let { add(it) }
                     if (info.durationMinutes > 0L) add("${info.durationMinutes} min")
                     add(info.maturityLabel)
                 }.joinToString(" · "),
                 onClose = { selectedEvent = null },
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
                     .padding(16.dp)
                     .testTag("grid_search_event_dialog"),
             ) {
                 Column(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
@@ -457,13 +439,12 @@ fun GridSearchScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    val locationLabel =
-                        buildString {
-                            append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                            append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                            if (info.cover > 0L) append(" · Cover: L$${info.amount}")
-                            if (info.creator.isNotBlank()) append(" · Host: ${info.creator}")
-                        }
+                    val locationLabel = buildString {
+                        append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                        append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                        if (info.cover > 0L) append(" · Cover: L$${info.amount}")
+                        if (info.creator.isNotBlank()) append(" · Host: ${info.creator}")
+                    }
                     Text(
                         text = locationLabel,
                         style = MaterialTheme.typography.labelSmall,
@@ -481,8 +462,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 selectedEvent = null
                                 profileTarget = ownerId to hostName
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_host_profile"),
                         ) {
@@ -515,8 +495,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                         },
                         enabled = info.regionHandle != 0L || info.simName.isNotBlank(),
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_event_teleport"),
                     ) {
@@ -540,8 +519,7 @@ fun GridSearchScreen(host: ViewerHost) {
         ) {
             ThemedToolPanel(
                 title = profile.name.ifBlank { "Group" },
-                subtitle =
-                buildString {
+                subtitle = buildString {
                     append("${profile.memberCount} members · ${profile.roleCount} roles · ")
                     append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
                     append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
@@ -550,16 +528,14 @@ fun GridSearchScreen(host: ViewerHost) {
                     selectedGroup = null
                     confirmJoinFeeGroupId = null
                 },
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
                     .padding(16.dp)
                     .testTag("grid_search_group_dialog"),
             ) {
                 Column(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
@@ -582,7 +558,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
-                    if (!needsFeeConfirmation && profile.founderId != Messages.NULL_UUID) {
+                    if (profile.founderId != Messages.NULL_UUID) {
                         OutlinedButton(
                             onClick = {
                                 val founderId = profile.founderId
@@ -591,12 +567,11 @@ fun GridSearchScreen(host: ViewerHost) {
                                 confirmJoinFeeGroupId = null
                                 profileTarget = founderId to founderName
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_founder_profile"),
                         ) {
-                            Text(stringResource(R.string.commerce_grid_search_founder_profile))
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
                         }
                     }
                     if (isMember) {
@@ -606,8 +581,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 statusIsError = false
                                 statusMessage = "Activated tag for ${profile.name}"
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_activate"),
                         ) {
@@ -616,12 +590,12 @@ fun GridSearchScreen(host: ViewerHost) {
                         Button(
                             onClick = {
                                 host.session.startGroupSession(profile.groupId)
+                                host.groupTarget.value = profile.groupId to profile.name
                                 statusIsError = false
                                 statusMessage = "Group chat started for ${profile.name}"
                                 selectedGroup = null
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_chat"),
                         ) {
@@ -648,8 +622,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                         if (ok) selectedGroup = null
                                     }
                                 },
-                                modifier =
-                                Modifier
+                                modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_group_join_confirm"),
                             ) {
@@ -672,8 +645,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                         }
                                     }
                                 },
-                                modifier =
-                                Modifier
+                                modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_group_join"),
                             ) {
@@ -684,8 +656,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         OutlinedButton(
                             onClick = {},
                             enabled = false,
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_group_invite_only"),
                         ) {
@@ -706,23 +677,20 @@ fun GridSearchScreen(host: ViewerHost) {
         ) {
             ThemedToolPanel(
                 title = detail.name.ifBlank { "Classified" },
-                subtitle =
-                listOf(
+                subtitle = listOf(
                     detail.parcelName.takeIf { it.isNotBlank() },
                     detail.simName.takeIf { it.isNotBlank() },
                     "L$${detail.priceForListing}",
                 ).filterNotNull().joinToString(" · "),
                 onClose = { selectedClassified = null },
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
                     .padding(16.dp)
                     .testTag("grid_search_classified_dialog"),
             ) {
                 Column(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState()),
@@ -746,8 +714,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 selectedClassified = null
                                 profileTarget = creatorId to creatorName
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_creator_profile"),
                         ) {
@@ -762,8 +729,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 selectedClassified = null
                                 host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
                             },
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_classified_teleport"),
                         ) {
@@ -790,8 +756,7 @@ private fun SearchResultCard(
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        modifier =
-        Modifier
+        modifier = Modifier
             .fillMaxWidth()
             .then(if (actionLabel != null) Modifier.clickable(onClick = onAction) else Modifier),
     ) {
@@ -825,8 +790,7 @@ private fun EmptySearchHint(text: String) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier =
-        Modifier
+        modifier = Modifier
             .padding(vertical = 12.dp)
             .linkpointPoliteStatus(),
     )

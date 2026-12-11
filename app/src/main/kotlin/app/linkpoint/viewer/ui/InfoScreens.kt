@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
@@ -73,10 +72,17 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
+import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -87,34 +93,20 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.time.ZoneId
 import java.util.Date
 import java.util.UUID
-import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
+    val wornWearables by host.session.wornWearables.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val inventoryBlocked = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canOpenInventory()
-    }
-    if (inventoryBlocked) {
-        RlvaLockedScreenPlaceholder(
-            title = "Inventory Locked by RLVa",
-            message = "An active attachment restriction (@showinv=n) is currently blocking Inventory access.",
-            onEmergencyClear = { host.session.clearRlvaRestrictions() },
-            onDisableRlva = { host.setRlvaEnabled(false) },
-            modifier = Modifier.testTag("inventory_rlva_locked"),
-        )
-        return
-    }
-    val wornWearables by host.session.wornWearables.collectAsState()
     val uiScope = rememberCoroutineScope()
     var path by remember { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by remember { mutableStateOf("") }
@@ -122,7 +114,6 @@ fun InventoryScreen(host: ViewerHost) {
     var loading by remember { mutableStateOf(false) }
     var inventoryLoadAttempt by remember { mutableIntStateOf(0) }
     var forceRefreshNonce by remember { mutableIntStateOf(0) }
-    var lastHandledRefreshNonce by remember { mutableIntStateOf(0) }
     var canRetryInventoryLoad by remember { mutableStateOf(false) }
     var mutationBusy by remember { mutableStateOf(false) }
 
@@ -148,15 +139,25 @@ fun InventoryScreen(host: ViewerHost) {
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
-    var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
     val root = inv.rootId
     BackHandler(enabled = !showAssetUpload && path.isNotEmpty()) { path = path.dropLast(1) }
-    if (root == null) {
-        Empty("The grid sent no inventory.")
+    // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
+    val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
+    if (inventoryLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = stringResource(R.string.more_inventory_label),
+            message = "Inventory is locked by an active RLVa restriction (@showinv).",
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("inventory_rlva_locked"),
+        )
         return
     }
+    if (root == null) { Empty("The grid sent no inventory."); return }
     if (showAssetUpload) {
         val currentFolderId = path.lastOrNull() ?: root
         AssetUploadScreen(
@@ -198,13 +199,9 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Fetch a folder's contents the first time it is opened, or whenever the user taps Refresh.
-    LaunchedEffect(current, inventoryLoadAttempt, forceRefreshNonce) {
-        val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
-        if (isForcedRefresh) {
-            lastHandledRefreshNonce = forceRefreshNonce
-        }
-        if (!isForcedRefresh && current in inv.loaded) {
+    // Fetch a folder's contents the first time it is opened.
+    LaunchedEffect(current, inventoryLoadAttempt) {
+        if (current in inv.loaded) {
             canRetryInventoryLoad = false
             return@LaunchedEffect
         }
@@ -251,14 +248,11 @@ fun InventoryScreen(host: ViewerHost) {
     fun handlePrimaryItemTap(item: InventoryItem) {
         when (InventoryActionLogic.primaryTapDecision(item)) {
             InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> confirmLandmarkTeleport = item
-
             InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
                 notecardReloadNonce = 0
                 readingNotecard = item
             }
-
             InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = item
-
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
     }
@@ -314,16 +308,31 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                 }
             }
-            if (!visible.isGlobalSearch) {
-                IconButton(
-                    onClick = { forceRefreshNonce++ },
-                    enabled = !loading && !mutationBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_refresh"),
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh folder")
-                }
+            IconButton(
+                onClick = {
+                    // Force refresh bypasses the already-loaded guard below.
+                    forceRefreshNonce++
+                    uiScope.launch {
+                        loading = true
+                        error = null
+                        canRetryInventoryLoad = false
+                        try {
+                            host.session.fetchInventoryFolder(current)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.message ?: defaultLoadError
+                            canRetryInventoryLoad = true
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_refresh"),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
             if (isTrash && !visible.isGlobalSearch) {
                 IconButton(
@@ -369,7 +378,7 @@ fun InventoryScreen(host: ViewerHost) {
             onValueChange = { filterQuery = it },
             placeholder = {
                 Text(
-                    text = stringResource(R.string.social_info_search_loaded_folders_items),
+                    text = "Search loaded folders & items…",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -392,14 +401,11 @@ fun InventoryScreen(host: ViewerHost) {
         )
         InventoryUnpackStatusBanner(host = host)
         val wearableCountInFolder = remember(items, visible.isGlobalSearch) {
-            if (visible.isGlobalSearch) {
-                0
-            } else {
-                items.count {
-                    it.assetType == InventoryActionLogic.ASSET_CLOTHING ||
-                        it.assetType == InventoryActionLogic.ASSET_BODY_PART ||
-                        it.assetType == InventoryActionLogic.ASSET_OBJECT
-                }
+            if (visible.isGlobalSearch) 0
+            else items.count {
+                it.assetType == InventoryActionLogic.ASSET_CLOTHING ||
+                    it.assetType == InventoryActionLogic.ASSET_BODY_PART ||
+                    it.assetType == InventoryActionLogic.ASSET_OBJECT
             }
         }
         if (wearableCountInFolder > 0 && !isTrash) {
@@ -425,7 +431,7 @@ fun InventoryScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("inventory_wear_current_folder"),
                 )
                 Text(
-                    text = stringResource(R.string.social_info_outfit_items_in_folder),
+                    text = "Outfit items in folder",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -465,7 +471,7 @@ fun InventoryScreen(host: ViewerHost) {
                     TextButton(
                         onClick = { inventoryLoadAttempt++ },
                         modifier = Modifier.align(Alignment.End).testTag("inventory_retry_load"),
-                    ) { Text(stringResource(R.string.social_info_retry)) }
+                    ) { Text(stringResource(R.string.action_retry)) }
                 }
             }
         }
@@ -548,20 +554,6 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
             },
-            onAttachToSlot = { item ->
-                activeSheetTarget = null
-                attachPickerItem = item
-            },
-            onDetachItem = { item ->
-                activeSheetTarget = null
-                val ok = host.session.detachInventoryItem(item.id)
-                outfitNotice = if (ok) "Detached ${item.name}." else "Detach blocked by RLVa."
-            },
-            onRezItem = { item ->
-                activeSheetTarget = null
-                host.session.rezInventoryItem(item)
-                outfitNotice = "Rezzed ${item.name} in front of avatar."
-            },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
                 addToAoItem = item
@@ -615,7 +607,7 @@ fun InventoryScreen(host: ViewerHost) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.social_info_inside, parentName),
+                        text = "Inside: $parentName",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -644,7 +636,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { createFolderParentId = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { createFolderParentId = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -683,7 +675,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renamingTarget = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { renamingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -705,7 +697,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { movingTarget = null },
-            title = { Text(stringResource(R.string.social_info_move, target.name)) },
+            title = { Text("Move \"${target.name}\"") },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -723,7 +715,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.social_info_no_matching_destination_folders),
+                            text = "No matching destination folders.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -773,7 +765,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { movingTarget = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { movingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -790,7 +782,7 @@ fun InventoryScreen(host: ViewerHost) {
         }
         AlertDialog(
             onDismissRequest = { copyingTarget = null },
-            title = { Text(stringResource(R.string.social_info_copy_item_title, item.name)) },
+            title = { Text("Copy \"${item.name}\"") },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -809,7 +801,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                     if (destinations.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.social_info_no_matching_destination_folders),
+                            text = "No matching destination folders.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -854,7 +846,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { copyingTarget = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { copyingTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -865,7 +857,7 @@ fun InventoryScreen(host: ViewerHost) {
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
-                Text(stringResource(R.string.social_info_permanently_delete_this_cannot_be, target.name))
+                Text("Permanently delete \"${target.name}\"? This cannot be undone.")
             },
             confirmButton = {
                 Button(
@@ -885,7 +877,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_delete_permanently_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmPermanentDelete = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { confirmPermanentDelete = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -911,7 +903,7 @@ fun InventoryScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_info_empty_trash_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmptyTrash = false }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { confirmEmptyTrash = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -939,13 +931,13 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                     if (assetId == null) {
                         Text(
-                            text = stringResource(R.string.social_info_this_landmark_has_no_destination),
+                            text = "This landmark has no destination asset ID.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else {
                         Text(
-                            text = stringResource(R.string.social_info_confirm_to_start_teleporting_to),
+                            text = "Confirm to start teleporting to this landmark.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -960,10 +952,10 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     enabled = assetId != null,
-                ) { Text(stringResource(R.string.social_info_teleport)) }
+                ) { Text(stringResource(R.string.commerce_grid_search_teleport)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLandmarkTeleport = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { confirmLandmarkTeleport = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -995,7 +987,6 @@ fun InventoryScreen(host: ViewerHost) {
                                 label = "Loading notecard…",
                             )
                         }
-
                         notecardError != null -> {
                             Column(
                                 modifier = Modifier
@@ -1010,7 +1001,6 @@ fun InventoryScreen(host: ViewerHost) {
                                 )
                             }
                         }
-
                         else -> {
                             val body = notecardBody.orEmpty()
                             val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
@@ -1072,7 +1062,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { readingNotecard = null }) { Text(stringResource(R.string.social_info_close)) }
+                TextButton(onClick = { readingNotecard = null }) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
             },
         )
     }
@@ -1107,39 +1097,6 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             item = animItem,
             onDismiss = { addToAoItem = null },
-        )
-    }
-
-    // Attachment Point Slot Picker Dialog
-    attachPickerItem?.let { pendingAttach ->
-        AlertDialog(
-            onDismissRequest = { attachPickerItem = null },
-            modifier = Modifier.testTag("inventory_attach_point_dialog"),
-            title = { Text(stringResource(R.string.social_info_attach_to_slot_title, pendingAttach.name)) },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                        SafeListItem(
-                            headlineContent = { Text(ptName) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    val ok = host.session.attachInventoryItem(pendingAttach, ptId)
-                                    outfitNotice = if (ok) {
-                                        "Attached ${pendingAttach.name} to $ptName."
-                                    } else {
-                                        "Attach blocked by RLVa."
-                                    }
-                                    attachPickerItem = null
-                                }
-                                .testTag("inventory_attach_point_$ptId"),
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { attachPickerItem = null }) { Text(stringResource(R.string.social_info_cancel)) }
-            },
         )
     }
 }
@@ -1217,17 +1174,11 @@ private fun ItemRow(
     }
     val leadingIcon = when (item.assetType) {
         InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
-
         InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
-
         InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
-
         InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
-
         InventoryActionLogic.ASSET_CLOTHING,
-        InventoryActionLogic.ASSET_BODY_PART,
-        -> Icons.Filled.Checkroom
-
+        InventoryActionLogic.ASSET_BODY_PART -> Icons.Filled.Checkroom
         else -> null
     }
     SafeListItem(
@@ -1279,9 +1230,6 @@ private fun InventoryActionBottomSheet(
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
-    onAttachToSlot: (InventoryItem) -> Unit,
-    onDetachItem: (InventoryItem) -> Unit,
-    onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -1327,7 +1275,6 @@ private fun InventoryActionBottomSheet(
                             "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
                         }
                     }
-
                     is InventoryTarget.Item -> {
                         val wt = target.item.wearableType
                         if (wt != null) {
@@ -1367,7 +1314,7 @@ private fun InventoryActionBottomSheet(
                                     .background(MaterialTheme.colorScheme.primary, CircleShape),
                             )
                             Text(
-                                text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
+                                text = "Currently worn on ${wornHeaderEntry.wearableType.label} layer",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -1410,7 +1357,6 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_preview_texture"),
                         )
                     }
-
                     InventoryActionLogic.ASSET_LANDMARK -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
@@ -1418,7 +1364,6 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(item) },
                         )
                     }
-
                     InventoryActionLogic.ASSET_NOTECARD -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
@@ -1433,7 +1378,6 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_edit_notecard"),
                         )
                     }
-
                     InventoryActionLogic.ASSET_OBJECT -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
@@ -1443,44 +1387,68 @@ private fun InventoryActionBottomSheet(
                                 host.session.attachInventoryItem(item)
                             },
                         )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_attach_to_slot)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_attach_to_slot_subtitle)) },
-                            leadingContent = { Icon(Icons.Filled.AttachFile, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onAttachToSlot(item) }
-                                .testTag("inventory_sheet_attach_slot"),
+                        Text(
+                            text = "Attach to slot",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for ((slotId, slotName) in AttachmentPoints.ALL) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        onDismiss()
+                                        host.session.attachInventoryItem(item, slotId)
+                                    },
+                                    label = { Text(slotName) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("inventory_sheet_attach_slot_$slotId"),
+                                )
+                            }
+                        }
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_detach)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_detach_subtitle)) },
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                             modifier = Modifier
-                                .clickable(role = Role.Button) { onDetachItem(item) }
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.detachInventoryItem(item.id)
+                                }
                                 .testTag("inventory_sheet_detach_item"),
                         )
-                        // Consolidated Rez in World action (previously tagged inventory_sheet_rez_in_world).
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_rez_in_world)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_rez_in_world_subtitle)) },
-                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                            headlineContent = {
+                                Text(
+                                    text = "Rez in World",
+                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
                             modifier = Modifier
-                                .clickable(role = Role.Button) { onRezItem(item) }
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.rezInventoryItem(item)
+                                }
                                 .testTag("inventory_sheet_rez_item"),
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_unpack_box_verify_subtitle)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
                             leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                             modifier = Modifier
                                 .clickable(role = Role.Button) { onUnpackBox(item) }
                                 .testTag("inventory_sheet_unpack_box"),
                         )
                     }
-
                     InventoryActionLogic.ASSET_CLOTHING,
-                    InventoryActionLogic.ASSET_BODY_PART,
-                    -> {
+                    InventoryActionLogic.ASSET_BODY_PART -> {
                         val wt = item.wearableType
                         val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
                         SafeListItem(
@@ -1488,7 +1456,7 @@ private fun InventoryActionBottomSheet(
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
                             },
                             supportingContent = wt?.let { slot ->
-                                { Text(stringResource(R.string.social_info_updates_wearable_layer, slot.label)) }
+                                { Text("Updates ${slot.label} wearable layer & Current Outfit") }
                             },
                             leadingContent = {
                                 Icon(
@@ -1507,7 +1475,7 @@ private fun InventoryActionBottomSheet(
                         if (wt != null && !wt.isBodyPart) {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_add_layer_subtitle, wt.label)) },
+                                supportingContent = { Text("Wear on top of existing ${wt.label} layers") },
                                 leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                 modifier = Modifier
                                     .clickable(role = Role.Button) {
@@ -1524,7 +1492,7 @@ private fun InventoryActionBottomSheet(
                                 supportingContent = if (isMandatory) {
                                     { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
                                 } else {
-                                    { Text(stringResource(R.string.social_info_remove_from, wornEntry.wearableType.label)) }
+                                    { Text("Remove from ${wornEntry.wearableType.label}") }
                                 },
                                 leadingContent = {
                                     Icon(
@@ -1546,7 +1514,6 @@ private fun InventoryActionBottomSheet(
                             )
                         }
                     }
-
                     InventoryActionLogic.ASSET_ANIMATION -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
@@ -1557,7 +1524,6 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_add_to_ao"),
                         )
                     }
-
                     InventoryActionLogic.ASSET_GESTURE -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
@@ -1663,7 +1629,7 @@ private fun InventoryActionBottomSheet(
 
             if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
                 Text(
-                    text = stringResource(R.string.social_info_protected_system_folders_cannot_be),
+                    text = "Protected system folders cannot be renamed, moved, or deleted.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -1708,6 +1674,7 @@ fun GroupsScreen(host: ViewerHost) {
         val isActive = current.id == activeGroupId
 
         LaunchedEffect(current.id) {
+            host.session.markGroupNoticesRead(current.id)
             runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupNotices(current.id)
@@ -1808,7 +1775,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(stringResource(R.string.social_info_from, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Text("From ${msg.fromName}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                 Text(msg.message, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -1845,7 +1812,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 Column(Modifier.weight(1f)) {
                                     Text(n.subject.ifBlank { "(No Subject)" }, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        stringResource(R.string.social_info_by_sender, n.fromName) + if (n.hasAttachment) " · Has attachment" else "",
+                                        "By ${n.fromName}" + if (n.hasAttachment) " · Has attachment" else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                     )
@@ -1937,7 +1904,7 @@ fun GroupsScreen(host: ViewerHost) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        stringResource(R.string.social_info_group_notices, liveNotices.size),
+                        "Group Notices (${liveNotices.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.primary,
@@ -1990,7 +1957,7 @@ fun GroupsScreen(host: ViewerHost) {
     confirmLeave?.let { grp ->
         AlertDialog(
             onDismissRequest = { confirmLeave = null },
-            title = { Text(stringResource(R.string.social_info_leave, grp.name)) },
+            title = { Text("Leave ${grp.name}?") },
             text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
             confirmButton = {
                 Button(
@@ -2002,7 +1969,7 @@ fun GroupsScreen(host: ViewerHost) {
                 ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = null }) { Text(stringResource(R.string.social_info_cancel)) }
+                TextButton(onClick = { confirmLeave = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -2106,13 +2073,11 @@ internal fun GroupNoticeCard(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
-
                                 NoticeAttachmentState.DECLINED -> Text(
                                     stringResource(R.string.social_info_declined),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-
                                 NoticeAttachmentState.AVAILABLE -> Unit
                             }
                         }
@@ -2177,7 +2142,6 @@ internal fun GroupNoticeCard(
     }
 }
 
-/** Full tabbed resident profile dialog (About, Picks, Classifieds, Notes, IM, Pay L$). */
 @Composable
 fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Unit) {
     val canContactOther = host.session.selfId != id
@@ -2191,17 +2155,13 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
                 onDismiss()
                 host.imTarget.value = id to name.ifBlank { "—" }
             }
-        } else {
-            null
-        },
+        } else null,
         onPayResident = if (canContactOther) {
             {
                 onDismiss()
                 host.openPaymentModal(PaymentTarget.Resident(id, name.ifBlank { "—" }))
             }
-        } else {
-            null
-        },
+        } else null,
         onDismiss = onDismiss,
     )
 }
@@ -2214,7 +2174,19 @@ fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Uni
 @Composable
 fun OffersBanner(host: ViewerHost) {
     val offers by host.session.offers.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val first = offers.firstOrNull() ?: return
+    // RLVa @shownames=n masks sender names; @tplure=n blocks accepting teleport lures.
+    val showNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowNames()
+    }
+    val lureBlocked = remember(rlvaEnabled, rlvaRestrictions, first) {
+        rlvaEnabled && first is PendingOffer.Lure &&
+            !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
+    }
+    fun senderDisplayName(name: String): String =
+        if (showNames) name.ifBlank { "—" } else "—"
     val blockableSenderId = if (first is PendingOffer.GroupInvitation) {
         null
     } else {
@@ -2276,7 +2248,7 @@ fun OffersBanner(host: ViewerHost) {
                 }
                 if (offers.size > 1) {
                     Text(
-                        text = stringResource(R.string.social_info_1_of, offers.size),
+                        text = "1 of ${offers.size}",
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -2284,9 +2256,9 @@ fun OffersBanner(host: ViewerHost) {
 
             when (first) {
                 is PendingOffer.InventoryOffer -> {
-                    val senderLabel = first.fromName.ifBlank { "—" } + if (first.isTaskOffer) " (scripted object)" else ""
+                    val senderLabel = senderDisplayName(first.fromName) + if (first.isTaskOffer) " (scripted object)" else ""
                     Text(
-                        text = stringResource(R.string.social_info_from_2, senderLabel),
+                        text = "From: $senderLabel",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -2311,7 +2283,7 @@ fun OffersBanner(host: ViewerHost) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = stringResource(R.string.social_info_invited_by, first.fromName.ifBlank { "—" }),
+                        text = "Invited by ${senderDisplayName(first.fromName)}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     val paid = first.membershipFee > 0
@@ -2343,50 +2315,33 @@ fun OffersBanner(host: ViewerHost) {
                 }
 
                 is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
-                    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-                    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-                    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-                        rlvaEnabled && !host.session.rlva.canShowNames()
-                    }
-                    val lureBlocked = remember(first, rlvaEnabled, rlvaRestrictions) {
-                        first is PendingOffer.Lure && rlvaEnabled && !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
-                    }
                     val what = when (first) {
                         is PendingOffer.Lure -> "teleport offer"
                         is PendingOffer.TeleportRequest -> "teleport request"
                         else -> "friend request"
                     }
-                    val senderDisplay = if (hideNames) "A resident" else first.fromName.ifBlank { "—" }
                     Text(
-                        text = "$senderDisplay: $what" +
+                        text = "${senderDisplayName(first.fromName)}: $what" +
                             if (first.text.isNotBlank()) " — ${first.text}" else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    if (lureBlocked) {
-                        Text(
-                            text = stringResource(R.string.social_info_blocked_by_rlva_tplure),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("offer_lure_rlva_blocked"),
-                        )
-                    }
                 }
             }
 
-            val rlvaEnabledForOffer by host.rlvaEnabled.collectAsState()
-            val rlvaRestrictionsForOffer by host.session.rlvaRestrictions.collectAsState()
-            val acceptBlockedByRlva = remember(first, rlvaEnabledForOffer, rlvaRestrictionsForOffer) {
-                first is PendingOffer.Lure && rlvaEnabledForOffer && !host.session.rlva.canAcceptTeleportLure(first.fromAgentId)
-            }
-            val acceptLabel = when {
-                acceptBlockedByRlva -> "Locked by RLVa"
-
-                first is PendingOffer.GroupInvitation ->
+            val acceptLabel = when (first) {
+                is PendingOffer.GroupInvitation ->
                     if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
-
-                first is PendingOffer.TeleportRequest -> "Send Teleport"
-
+                is PendingOffer.TeleportRequest -> "Send Teleport"
                 else -> "Accept"
+            }
+
+            if (lureBlocked) {
+                val lureBlockedNote = "Teleport lures are blocked by an active RLVa restriction (@tplure)."
+                Text(
+                    text = lureBlockedNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("offer_lure_rlva_blocked").linkpointPoliteStatus(),
+                )
             }
 
             Row(
@@ -2394,8 +2349,19 @@ fun OffersBanner(host: ViewerHost) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
-                    onClick = { host.session.acceptOffer(first) },
-                    enabled = !acceptBlockedByRlva,
+                    onClick = {
+                        if (lureBlocked) return@Button
+                        host.session.acceptOffer(first)
+                        if (first is PendingOffer.InventoryOffer) {
+                            host.recordInventoryDelivery(
+                                itemName = first.text.ifBlank { first.assetTypeLabel },
+                                source = first.fromName,
+                                itemCount = 1,
+                                confirmed = false,
+                            )
+                        }
+                    },
+                    enabled = !lureBlocked,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offer_accept_button"),
@@ -2413,21 +2379,29 @@ fun OffersBanner(host: ViewerHost) {
                 if (blockableSenderId != null) {
                     TextButton(
                         onClick = {
+                            val blockType = offerBlockMuteType(first)
                             host.session.declineOffer(first)
                             host.session.muteEntity(
                                 blockableSenderId,
-                                first.fromName,
-                                isObject = (first as? PendingOffer.InventoryOffer)?.isTaskOffer == true,
+                                if (showNames) first.fromName else "",
+                                muteType = blockType,
                             )
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offer_block_button"),
                     ) {
-                        Text(stringResource(R.string.social_info_block), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.chat_action_block), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
     }
+}
+
+internal fun offerBlockMuteType(offer: PendingOffer): MuteType = when {
+    offer is PendingOffer.InventoryOffer && offer.isTaskOffer ->
+        if (offer.fromGroup) MuteType.GROUP else MuteType.AGENT
+    offer is PendingOffer.GroupInvitation -> MuteType.GROUP
+    else -> MuteType.AGENT
 }

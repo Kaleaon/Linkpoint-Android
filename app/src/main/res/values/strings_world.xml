@@ -80,6 +80,7 @@
     <string name="world_map_bookmark">Bookmark</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_tone">Tone: %1$s</string>
+    <string name="world_phototools_gles_notice">OpenGL ES active: Filament PBR bokeh, bloom, and advanced color grading are reduced or unavailable.</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
     <string name="world_poser_save">Save</string>
     <string name="world_quick_prefs_hover_height">Hover Height · %1$s</string>
@@ -154,7 +155,7 @@
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · Sync: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">Queue: %1$sm/%2$st (%3$s fail) · Ptcl: %4$s · Preload: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
-    <string name="world_world_avatars_particles">%1$s avatars%2$s%3$s%4$s · %5$s Particles%6$s</string>
+    <string name="world_world_avatars_particles">%1$s avatars%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_loading_meshes_textures">loading: %1$s meshes, %2$s textures</string>
     <string name="world_world_adjusting">Adjusting %1$s</string>
     <string name="world_world_tap_any_3d_object_or">Tap any 3D object or attachment to inspect</string>
@@ -167,15 +168,18 @@
     <string name="world_world_menu">Menu</string>
     <string name="world_world_capturing_360_panorama">Capturing 360° Panorama</string>
     <string name="world_world_holding_steady_display_while_6">Holding steady display while 6 cubemap views are rendered…</string>
+    <string name="world_xr_head_track_on">Head Track: On</string>
+    <string name="world_xr_head_track_off">Head Track: Off</string>
+    <string name="world_diagnostic_inspect_reticle">Inspect Reticle</string>
+    <string name="world_cam_pitch_up_cd">Pitch camera up</string>
+    <string name="world_cam_pitch_down_cd">Pitch camera down</string>
+    <string name="world_hud_pan_toggle_cd">Toggle HUD pan controls</string>
+    <string name="world_hud_pan_up_cd">Move HUD up</string>
+    <string name="world_hud_pan_down_cd">Move HUD down</string>
+    <string name="world_hud_pan_left_cd">Move HUD left</string>
+    <string name="world_hud_pan_right_cd">Move HUD right</string>
     <string name="world_build_copy_to_inventory">Copy to Inventory</string>
     <string name="world_build_copy_and_wear">Copy &amp; Wear</string>
-    <string name="world_build_copy">Copy</string>
-    <string name="world_build_remove_from_object_title">Remove from Object?</string>
-    <string name="world_build_remove_from_object_body">Remove \"%1$s\" from this object\'s contents? This cannot be undone for no-copy items.</string>
-    <string name="world_build_remove">Remove</string>
-    <string name="world_build_cancel">Cancel</string>
-    <string name="world_phototools_gles_notice">OpenGL ES backend active: Depth of Field and Color Grading require Filament. Camera bookmarks, roll, and FOV still work.</string>
-    <string name="world_phototools_look_preset_name">Look preset name</string>
-    <string name="world_phototools_three_way_color_balance">3-WAY COLOR BALANCE</string>
-    <string name="world_phototools_rlva_env_locked">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_build_remove_from_object_title">Remove from object?</string>
+    <string name="world_build_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
 </resources>

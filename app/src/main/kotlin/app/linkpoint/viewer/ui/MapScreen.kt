@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
+import android.content.ClipData
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -47,16 +51,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,24 +69,20 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal object MapScreenAccessibility {
     const val CENTER_BADGE_LABEL = "YOU"
 
-    fun formatMapGridDescription(
-        regionName: String?,
-        gridX: Int,
-        gridY: Int,
-    ): String {
+    fun formatMapGridDescription(regionName: String?, gridX: Int, gridY: Int): String {
         val label = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: "$gridX, $gridY"
         return "5 by 5 region map centered on current region $label"
     }
@@ -108,21 +107,15 @@ internal object MapScreenAccessibility {
     }
 
     /** Build a 64-bit Second Life / OpenSim region handle from grid coordinates ([gridX], [gridY]). */
-    fun regionHandleForGrid(
-        gridX: Int,
-        gridY: Int,
-    ): Long = MapTiles.regionHandle(gridX, gridY)
+    fun regionHandleForGrid(gridX: Int, gridY: Int): Long =
+        MapTiles.regionHandle(gridX, gridY)
 }
 
-internal fun Modifier.mapGridSummarySemantics(description: String): Modifier = this.clearAndSetSemantics(MapScreenAccessibility.buildMapGridSemantics(description))
+internal fun Modifier.mapGridSummarySemantics(description: String): Modifier =
+    this.clearAndSetSemantics(MapScreenAccessibility.buildMapGridSemantics(description))
 
 /** Visible region-grid bounds covered by the current [WorldMapViewport]. */
-internal data class GridBounds(
-    val minX: Int,
-    val maxX: Int,
-    val minY: Int,
-    val maxY: Int,
-)
+internal data class GridBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
 
 /** Result of tapping a coordinate on [WorldMapCanvas]. */
 internal sealed class MapTapResult {
@@ -136,10 +129,7 @@ internal sealed class MapTapResult {
         val regionHandle: Long,
     ) : MapTapResult()
 
-    data class OfflineWater(
-        val gridX: Int,
-        val gridY: Int,
-    ) : MapTapResult()
+    data class OfflineWater(val gridX: Int, val gridY: Int) : MapTapResult()
 }
 
 /**
@@ -151,33 +141,20 @@ internal data class WorldMapViewport(
     val centerGridY: Float,
     val tileSizePx: Float = DEFAULT_TILE_SIZE_PX,
 ) {
-    fun screenToGrid(
-        tapX: Float,
-        tapY: Float,
-        widthPx: Float,
-        heightPx: Float,
-    ): Pair<Float, Float> {
+    fun screenToGrid(tapX: Float, tapY: Float, widthPx: Float, heightPx: Float): Pair<Float, Float> {
         val safeTile = tileSizePx.coerceAtLeast(1f)
         val worldX = centerGridX + (tapX - widthPx / 2f) / safeTile
         val worldY = centerGridY - (tapY - heightPx / 2f) / safeTile
         return worldX to worldY
     }
 
-    fun gridToScreen(
-        worldX: Float,
-        worldY: Float,
-        widthPx: Float,
-        heightPx: Float,
-    ): Offset {
+    fun gridToScreen(worldX: Float, worldY: Float, widthPx: Float, heightPx: Float): Offset {
         val sx = widthPx / 2f + (worldX - centerGridX) * tileSizePx
         val sy = heightPx / 2f - (worldY - centerGridY) * tileSizePx
         return Offset(sx, sy)
     }
 
-    fun panByPixels(
-        panX: Float,
-        panY: Float,
-    ): WorldMapViewport {
+    fun panByPixels(panX: Float, panY: Float): WorldMapViewport {
         val safeTile = tileSizePx.coerceAtLeast(1f)
         return copy(
             centerGridX = (centerGridX - panX / safeTile).coerceIn(0f, 65535f),
@@ -185,10 +162,7 @@ internal data class WorldMapViewport(
         )
     }
 
-    fun panByRegions(
-        dx: Float,
-        dy: Float,
-    ): WorldMapViewport = copy(
+    fun panByRegions(dx: Float, dy: Float): WorldMapViewport = copy(
         centerGridX = (centerGridX + dx).coerceIn(0f, 65535f),
         centerGridY = (centerGridY + dy).coerceIn(0f, 65535f),
     )
@@ -197,11 +171,7 @@ internal data class WorldMapViewport(
         tileSizePx = (tileSizePx * factor).coerceIn(MIN_TILE_SIZE_PX, MAX_TILE_SIZE_PX),
     )
 
-    fun visibleGridBounds(
-        widthPx: Float,
-        heightPx: Float,
-        paddingTiles: Int = 1,
-    ): GridBounds {
+    fun visibleGridBounds(widthPx: Float, heightPx: Float, paddingTiles: Int = 1): GridBounds {
         val safeTile = tileSizePx.coerceAtLeast(1f)
         val halfW = (widthPx / 2f) / safeTile
         val halfH = (heightPx / 2f) / safeTile
@@ -217,10 +187,7 @@ internal data class WorldMapViewport(
      * `(floor(centerGridX), floor(centerGridY))` so zooming out on large screens never clips
      * right/top tiles asymmetrically or drops the center region.
      */
-    fun renderGridBounds(
-        visibleBounds: GridBounds,
-        maxHalfSpan: Int = MAX_RENDER_HALF_SPAN,
-    ): GridBounds {
+    fun renderGridBounds(visibleBounds: GridBounds, maxHalfSpan: Int = MAX_RENDER_HALF_SPAN): GridBounds {
         val centerX = floor(centerGridX).toInt()
         val centerY = floor(centerGridY).toInt()
         val startX = maxOf(visibleBounds.minX, (centerX - maxHalfSpan).coerceAtLeast(0))
@@ -253,13 +220,9 @@ internal data class WorldMapViewport(
         }
         val localX = ((worldX - gx) * 256f).coerceIn(1f, 254f)
         val localY = ((worldY - gy) * 256f).coerceIn(1f, 254f)
-        val name =
-            block?.name?.takeIf { it.isNotBlank() }
-                ?: if (isCurrent) {
-                    currentRegionName?.takeIf { it.isNotBlank() } ?: "Region $gx, $gy"
-                } else {
-                    "Region $gx, $gy"
-                }
+        val name = block?.name?.takeIf { it.isNotBlank() }
+            ?: if (isCurrent) currentRegionName?.takeIf { it.isNotBlank() } ?: "Region $gx, $gy"
+            else "Region $gx, $gy"
         val access = block?.access ?: if (isCurrent) currentAccess else null
         return MapTapResult.OnlineRegion(
             gridX = gx,
@@ -282,22 +245,17 @@ internal data class WorldMapViewport(
 }
 
 /** Bounded LRU cache for procedural or decoded map tile bitmaps. */
-internal class MapTileBitmapLruCache<V>(
-    val maxEntries: Int = 64,
-) {
-    private val map =
-        object : LinkedHashMap<String, V>(maxEntries + 1, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean = size > maxEntries
-        }
+internal class MapTileBitmapLruCache<V>(val maxEntries: Int = 64) {
+    private val map = object : LinkedHashMap<String, V>(maxEntries + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean =
+            size > maxEntries
+    }
 
     @Synchronized
     fun get(key: String): V? = map[key]
 
     @Synchronized
-    fun put(
-        key: String,
-        value: V,
-    ) {
+    fun put(key: String, value: V) {
         map[key] = value
     }
 
@@ -310,41 +268,51 @@ internal class MapTileBitmapLruCache<V>(
 
 @Composable
 fun MapScreen(host: ViewerHost) {
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val worldMapLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenWorldMap()
+    }
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
+    if (worldMapLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = "World Map",
+            message = "World Map access is currently restricted by an active RLVa command (@showworldmap).",
+            onEmergencyClear = {
+                host.session.rlva.clearAll()
+                host.session.setRlvaEnabled(rlvaEnabled)
+            },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+        )
+        return
+    }
     val region by host.session.region.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
     val terrainVersion by host.session.terrainVersion.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val worldMapBlocked =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canOpenWorldMap()
-        }
-    val showLocationAllowed =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            !rlvaEnabled || host.session.rlva.canShowLocation()
-        }
-    if (worldMapBlocked) {
-        RlvaLockedScreenPlaceholder(
-            title = "World Map Locked by RLVa",
-            message = "An active attachment restriction (@showworldmap=n) is currently blocking World Map access.",
-            onEmergencyClear = { host.session.clearRlvaRestrictions() },
-            onDisableRlva = { host.setRlvaEnabled(false) },
-            modifier = Modifier.testTag("map_rlva_locked"),
-        )
-        return
-    }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
-
-    @Suppress("DEPRECATION")
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var destination by rememberSaveable { mutableStateOf("") }
     val r = region
     if (r == null || r.handle == 0L) {
         Empty("Waiting for region data.")
+        return
+    }
+    if (hideLocation) {
+        RlvaLockedScreenPlaceholder(
+            title = "Location Hidden",
+            message = "Region location details are currently restricted by an active RLVa command (@showloc).",
+            onEmergencyClear = {
+                host.session.rlva.clearAll()
+                host.session.setRlvaEnabled(rlvaEnabled)
+            },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+        )
         return
     }
 
@@ -365,14 +333,13 @@ fun MapScreen(host: ViewerHost) {
     var canvasSize by remember { mutableStateOf(IntSize(400, 400)) }
     var selectedTarget by remember(r.handle) { mutableStateOf<MapTapResult.OnlineRegion?>(null) }
 
-    val visibleBounds =
-        remember(viewport, canvasSize) {
-            viewport.visibleGridBounds(
-                widthPx = canvasSize.width.toFloat().coerceAtLeast(1f),
-                heightPx = canvasSize.height.toFloat().coerceAtLeast(1f),
-                paddingTiles = 1,
-            )
-        }
+    val visibleBounds = remember(viewport, canvasSize) {
+        viewport.visibleGridBounds(
+            widthPx = canvasSize.width.toFloat().coerceAtLeast(1f),
+            heightPx = canvasSize.height.toFloat().coerceAtLeast(1f),
+            paddingTiles = 1,
+        )
+    }
 
     // Debounced MapBlockRequest query (>= 150 ms) as the resident pans or zooms.
     LaunchedEffect(visibleBounds) {
@@ -385,32 +352,28 @@ fun MapScreen(host: ViewerHost) {
         )
     }
 
-    val mapGridDescription =
-        remember(r.name, r.gridX, r.gridY) {
-            MapScreenAccessibility.formatMapGridDescription(r.name, r.gridX, r.gridY)
-        }
+    val mapGridDescription = remember(r.name, r.gridX, r.gridY) {
+        MapScreenAccessibility.formatMapGridDescription(r.name, r.gridX, r.gridY)
+    }
 
-    val localTerrainTile =
-        remember(r.handle, terrainVersion, r.waterHeight, mapServerUrl) {
-            if (mapServerUrl == null && host.session.heightmap.patchCount > 0) {
-                val cacheKey = "${r.gridX},${r.gridY}:v$terrainVersion"
-                tileBitmapCache.get(cacheKey) ?: run {
-                    val size = 128
-                    val pixels =
-                        MapTiles.renderTerrainTileArgb(
-                            heights = host.session.heightmap.heights,
-                            waterHeight = r.waterHeight ?: 20f,
-                            size = size,
-                        )
-                    Bitmap
-                        .createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
-                        .asImageBitmap()
-                        .also { tileBitmapCache.put(cacheKey, it) }
-                }
-            } else {
-                null
+    val localTerrainTile = remember(r.handle, terrainVersion, r.waterHeight, mapServerUrl) {
+        if (mapServerUrl == null && host.session.heightmap.patchCount > 0) {
+            val cacheKey = "${r.gridX},${r.gridY}:v$terrainVersion"
+            tileBitmapCache.get(cacheKey) ?: run {
+                val size = 128
+                val pixels = MapTiles.renderTerrainTileArgb(
+                    heights = host.session.heightmap.heights,
+                    waterHeight = r.waterHeight ?: 20f,
+                    size = size,
+                )
+                Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+                    .asImageBitmap()
+                    .also { tileBitmapCache.put(cacheKey, it) }
             }
+        } else {
+            null
         }
+    }
 
     val worldMapCanvas: @Composable (Modifier) -> Unit = { mod ->
         val tileDp = with(density) { viewport.tileSizePx.toDp() }
@@ -419,8 +382,7 @@ fun MapScreen(host: ViewerHost) {
         val latestRegion by rememberUpdatedState(r)
 
         Box(
-            modifier =
-            mod
+            modifier = mod
                 .clip(RoundedCornerShape(12.dp))
                 .border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))
                 .background(Color(MapTiles.WATER_COLOR))
@@ -431,33 +393,28 @@ fun MapScreen(host: ViewerHost) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         viewport = viewport.panByPixels(pan.x, pan.y).zoomBy(zoom)
                     }
-                }.pointerInput(r.handle) {
+                }
+                .pointerInput(r.handle) {
                     detectTapGestures { offset ->
                         val curRegion = latestRegion
                         when (
-                            val hit =
-                                latestViewport.resolveTap(
-                                    tapX = offset.x,
-                                    tapY = offset.y,
-                                    widthPx = size.width.toFloat(),
-                                    heightPx = size.height.toFloat(),
-                                    blocks = latestMapBlocks,
-                                    currentGridX = curRegion.gridX,
-                                    currentGridY = curRegion.gridY,
-                                    currentRegionName = curRegion.name,
-                                    currentAccess = curRegion.access,
-                                )
+                            val hit = latestViewport.resolveTap(
+                                tapX = offset.x,
+                                tapY = offset.y,
+                                widthPx = size.width.toFloat(),
+                                heightPx = size.height.toFloat(),
+                                blocks = latestMapBlocks,
+                                currentGridX = curRegion.gridX,
+                                currentGridY = curRegion.gridY,
+                                currentRegionName = curRegion.name,
+                                currentAccess = curRegion.access,
+                            )
                         ) {
                             is MapTapResult.OnlineRegion -> {
                                 selectedTarget = hit
-                                val curZ =
-                                    (
-                                        host.session.agentPosition.value
-                                            ?.z ?: 30f
-                                        ).toInt()
+                                val curZ = (host.session.agentPosition.value?.z ?: 30f).toInt()
                                 destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/$curZ"
                             }
-
                             is MapTapResult.OfflineWater -> {
                                 selectedTarget = null
                                 scope.launch {
@@ -470,8 +427,7 @@ fun MapScreen(host: ViewerHost) {
         ) {
             // 1. Tile layer (mapGridSummarySemantics keeps TalkBack concise instead of traversing every tile)
             Box(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .mapGridSummarySemantics(mapGridDescription),
             ) {
@@ -492,14 +448,14 @@ fun MapScreen(host: ViewerHost) {
                         val tileUrl = if (isOnline) MapTiles.tileUrl(gx, gy, mapServerUrl) else null
 
                         Box(
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .offset { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }
                                 .size(tileDp)
                                 .border(
                                     width = if (isCurrent) 2.dp else 0.5.dp,
                                     color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),
-                                ).testTag("map_tile_${gx}_$gy"),
+                                )
+                                .testTag("map_tile_${gx}_${gy}"),
                         ) {
                             if (isOnline) {
                                 when {
@@ -511,7 +467,6 @@ fun MapScreen(host: ViewerHost) {
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
-
                                     isCurrent && localTerrainTile != null -> {
                                         Image(
                                             bitmap = localTerrainTile,
@@ -520,20 +475,17 @@ fun MapScreen(host: ViewerHost) {
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
-
                                     else -> {
                                         Box(
-                                            modifier =
-                                            Modifier
+                                            modifier = Modifier
                                                 .fillMaxSize()
                                                 .background(cs.surfaceContainerHigh),
                                         )
                                     }
                                 }
                                 if (viewport.tileSizePx >= 64f) {
-                                    val regionLabel =
-                                        block?.name?.takeIf { it.isNotBlank() }
-                                            ?: if (isCurrent) r.name else null
+                                    val regionLabel = block?.name?.takeIf { it.isNotBlank() }
+                                        ?: if (isCurrent) r.name else null
                                     if (!regionLabel.isNullOrBlank()) {
                                         Text(
                                             text = regionLabel,
@@ -541,14 +493,14 @@ fun MapScreen(host: ViewerHost) {
                                             color = Color.White.copy(alpha = 0.9f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier =
-                                            Modifier
+                                            modifier = Modifier
                                                 .align(Alignment.TopStart)
                                                 .padding(4.dp)
                                                 .background(
                                                     Color.Black.copy(alpha = 0.45f),
                                                     RoundedCornerShape(4.dp),
-                                                ).padding(horizontal = 4.dp, vertical = 1.dp),
+                                                )
+                                                .padding(horizontal = 4.dp, vertical = 1.dp),
                                         )
                                     }
                                 }
@@ -570,8 +522,7 @@ fun MapScreen(host: ViewerHost) {
             val reticleInk = cs.primary
             val agentPosState = host.session.agentPosition.collectAsState()
             Canvas(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .fillMaxSize()
                     .testTag("map_center_reticle"),
             ) {
@@ -600,13 +551,12 @@ fun MapScreen(host: ViewerHost) {
                 drawCircle(reticleInk, radius = ringRadius, center = selfPt, style = Stroke(width = 2f))
                 drawCircle(reticleInk, radius = 3f, center = selfPt)
 
-                val ticks =
-                    listOf(
-                        Offset(selfPt.x - tickOuter, selfPt.y) to Offset(selfPt.x - tickInner, selfPt.y),
-                        Offset(selfPt.x + tickInner, selfPt.y) to Offset(selfPt.x + tickOuter, selfPt.y),
-                        Offset(selfPt.x, selfPt.y - tickOuter) to Offset(selfPt.x, selfPt.y - tickInner),
-                        Offset(selfPt.x, selfPt.y + tickInner) to Offset(selfPt.x, selfPt.y + tickOuter),
-                    )
+                val ticks = listOf(
+                    Offset(selfPt.x - tickOuter, selfPt.y) to Offset(selfPt.x - tickInner, selfPt.y),
+                    Offset(selfPt.x + tickInner, selfPt.y) to Offset(selfPt.x + tickOuter, selfPt.y),
+                    Offset(selfPt.x, selfPt.y - tickOuter) to Offset(selfPt.x, selfPt.y - tickInner),
+                    Offset(selfPt.x, selfPt.y + tickInner) to Offset(selfPt.x, selfPt.y + tickOuter),
+                )
                 for ((start, end) in ticks) {
                     drawLine(reticleHalo, start, end, strokeWidth = 3.5f, cap = StrokeCap.Round)
                     drawLine(reticleInk, start, end, strokeWidth = 1.75f, cap = StrokeCap.Round)
@@ -617,16 +567,14 @@ fun MapScreen(host: ViewerHost) {
             val badgeSelfPos = agentPosState.value
             val selfGridX = r.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
             val selfGridY = r.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-            val selfScreen =
-                viewport.gridToScreen(
-                    selfGridX,
-                    selfGridY,
-                    canvasSize.width.toFloat().coerceAtLeast(1f),
-                    canvasSize.height.toFloat().coerceAtLeast(1f),
-                )
+            val selfScreen = viewport.gridToScreen(
+                selfGridX,
+                selfGridY,
+                canvasSize.width.toFloat().coerceAtLeast(1f),
+                canvasSize.height.toFloat().coerceAtLeast(1f),
+            )
             Surface(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .offset { IntOffset((selfScreen.x - 18f).roundToInt(), (selfScreen.y + 18f).roundToInt()) }
                     .testTag("map_center_badge"),
                 shape = MaterialTheme.shapes.extraSmall,
@@ -645,17 +593,15 @@ fun MapScreen(host: ViewerHost) {
 
             // Highlighted Destination Pin when an online region is tapped
             selectedTarget?.let { target ->
-                val pinPt =
-                    viewport.gridToScreen(
-                        target.gridX + target.localX / 256f,
-                        target.gridY + target.localY / 256f,
-                        canvasSize.width.toFloat().coerceAtLeast(1f),
-                        canvasSize.height.toFloat().coerceAtLeast(1f),
-                    )
+                val pinPt = viewport.gridToScreen(
+                    target.gridX + target.localX / 256f,
+                    target.gridY + target.localY / 256f,
+                    canvasSize.width.toFloat().coerceAtLeast(1f),
+                    canvasSize.height.toFloat().coerceAtLeast(1f),
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .offset { IntOffset((pinPt.x - 40f).roundToInt(), (pinPt.y - 46f).roundToInt()) }
                         .testTag("map_destination_pin"),
                 ) {
@@ -692,8 +638,7 @@ fun MapScreen(host: ViewerHost) {
 
             // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
             Surface(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
                 shape = RoundedCornerShape(12.dp),
@@ -704,8 +649,7 @@ fun MapScreen(host: ViewerHost) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
                         onClick = { viewport = viewport.zoomBy(1.25f) },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_in"),
                     ) {
@@ -714,8 +658,7 @@ fun MapScreen(host: ViewerHost) {
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     IconButton(
                         onClick = { viewport = viewport.zoomBy(0.8f) },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_out"),
                     ) {
@@ -724,16 +667,14 @@ fun MapScreen(host: ViewerHost) {
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     IconButton(
                         onClick = {
-                            viewport =
-                                WorldMapViewport(
-                                    centerGridX = r.gridX + 0.5f,
-                                    centerGridY = r.gridY + 0.5f,
-                                    tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
-                                )
+                            viewport = WorldMapViewport(
+                                centerGridX = r.gridX + 0.5f,
+                                centerGridY = r.gridY + 0.5f,
+                                tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                            )
                             selectedTarget = null
                         },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_recenter"),
                     ) {
@@ -744,8 +685,7 @@ fun MapScreen(host: ViewerHost) {
 
             // 4. Accessible Directional Pan Step Controls (48.dp targets for keyboard & TalkBack)
             Surface(
-                modifier =
-                Modifier
+                modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp),
                 shape = RoundedCornerShape(12.dp),
@@ -755,8 +695,7 @@ fun MapScreen(host: ViewerHost) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { viewport = viewport.panByRegions(-1f, 0f) },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_west"),
                     ) {
@@ -764,8 +703,7 @@ fun MapScreen(host: ViewerHost) {
                     }
                     IconButton(
                         onClick = { viewport = viewport.panByRegions(0f, 1f) },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_north"),
                     ) {
@@ -773,8 +711,7 @@ fun MapScreen(host: ViewerHost) {
                     }
                     IconButton(
                         onClick = { viewport = viewport.panByRegions(0f, -1f) },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_south"),
                     ) {
@@ -782,8 +719,7 @@ fun MapScreen(host: ViewerHost) {
                     }
                     IconButton(
                         onClick = { viewport = viewport.panByRegions(1f, 0f) },
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_east"),
                     ) {
@@ -830,8 +766,7 @@ fun MapScreen(host: ViewerHost) {
             ) {
                 // Drag handle matching Stitch design
                 Box(
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .width(32.dp)
                         .height(4.dp)
@@ -842,26 +777,15 @@ fun MapScreen(host: ViewerHost) {
                 val sel = selectedTarget
                 val agentPos by host.session.agentPosition.collectAsState()
                 val curZ = (agentPos?.z ?: 30f).toInt()
-                val headerTitle =
-                    if (!showLocationAllowed) {
-                        "Location hidden (RLVa)"
-                    } else {
-                        sel?.regionName ?: (r.name ?: "—")
-                    }
-                val headerSubtitle =
-                    if (!showLocationAllowed) {
-                        "Region name & coordinates hidden by @showloc=n"
-                    } else if (sel != null) {
-                        "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, $curZ) · ${MapTiles.ratingName(sel.access)} · region ${sel.gridX}, ${sel.gridY}"
-                    } else {
-                        val posText =
-                            if (agentPos != null) {
-                                " (${agentPos!!.x.toInt()}, ${agentPos!!.y.toInt()}, ${agentPos!!.z.toInt()})"
-                            } else {
-                                ""
-                            }
-                        "${r.name ?: "—"}$posText · ${MapTiles.ratingName(r.access)} · region ${r.gridX}, ${r.gridY}"
-                    }
+                val headerTitle = sel?.regionName ?: (r.name ?: "—")
+                val headerSubtitle = if (sel != null) {
+                    "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, $curZ) · ${MapTiles.ratingName(sel.access)} · region ${sel.gridX}, ${sel.gridY}"
+                } else {
+                    val posText = if (agentPos != null) {
+                        " (${agentPos!!.x.toInt()}, ${agentPos!!.y.toInt()}, ${agentPos!!.z.toInt()})"
+                    } else ""
+                    "${r.name ?: "—"}$posText · ${MapTiles.ratingName(r.access)} · region ${r.gridX}, ${r.gridY}"
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -887,7 +811,7 @@ fun MapScreen(host: ViewerHost) {
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { destination = it },
-                        modifier = Modifier.weight(1f).testTag("map_destination_input"),
+                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("map_destination_input"),
                         label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
                         placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
                         isError = destination.isNotBlank() && parsedDestination == null,
@@ -895,18 +819,21 @@ fun MapScreen(host: ViewerHost) {
                         keyboardActions = KeyboardActions(onGo = { if (destination.isNotBlank()) triggerTeleport() }),
                         singleLine = true,
                         trailingIcon = {
-                            val slurlToCopy =
-                                destination.trim().ifBlank {
-                                    val pos = host.session.agentPosition.value
-                                    val sx = pos?.x?.toInt() ?: 128
-                                    val sy = pos?.y?.toInt() ?: 128
-                                    val sz = pos?.z?.toInt() ?: 30
-                                    "${r.name ?: "Region"}/$sx/$sy/$sz"
-                                }
                             IconButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(slurlToCopy))
-                                    scope.launch { snack.showSnackbar("Copied SLurl: $slurlToCopy") }
+                                    val slurlToCopy = destination.trim().ifBlank {
+                                        val pos = host.session.agentPosition.value
+                                        val sx = pos?.x?.toInt() ?: 128
+                                        val sy = pos?.y?.toInt() ?: 128
+                                        val sz = pos?.z?.toInt() ?: 30
+                                        "${r.name ?: "Region"}/$sx/$sy/$sz"
+                                    }
+                                    scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
+                                        )
+                                        snack.showSnackbar("Copied SLurl: $slurlToCopy")
+                                    }
                                 },
                                 modifier = Modifier.testTag("map_copy_slurl"),
                             ) {
@@ -923,8 +850,7 @@ fun MapScreen(host: ViewerHost) {
                 }
                 if (destination.isNotBlank()) {
                     Text(
-                        text =
-                        parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
+                        text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
                             ?: "Enter a valid region name, Region/x/y/z, or SLurl",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (parsedDestination != null) cs.onSurfaceVariant else cs.error,
@@ -935,9 +861,7 @@ fun MapScreen(host: ViewerHost) {
                 if (sel != null) {
                     Button(
                         onClick = {
-                            val tz =
-                                host.session.agentPosition.value
-                                    ?.z ?: 30f
+                            val tz = host.session.agentPosition.value?.z ?: 30f
                             val label = "${sel.regionName} (${sel.localX.toInt()}, ${sel.localY.toInt()}, ${tz.toInt()})"
                             host.session.teleportByRegionHandle(
                                 regionHandle = sel.regionHandle,
@@ -949,8 +873,7 @@ fun MapScreen(host: ViewerHost) {
                             scope.launch { snack.showSnackbar("Teleporting to $label") }
                         },
                         shape = MaterialTheme.shapes.small,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_selected_teleport_button"),
@@ -971,8 +894,7 @@ fun MapScreen(host: ViewerHost) {
                         enabled = teleportHistory.canGoBack,
                         onClick = { host.session.teleportBack() },
                         shape = MaterialTheme.shapes.small,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_back_button"),
                     ) {
@@ -984,8 +906,7 @@ fun MapScreen(host: ViewerHost) {
                         enabled = teleportHistory.canGoForward,
                         onClick = { host.session.teleportForward() },
                         shape = MaterialTheme.shapes.small,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_forward_button"),
                     ) {
@@ -996,8 +917,7 @@ fun MapScreen(host: ViewerHost) {
                     OutlinedButton(
                         onClick = { host.session.teleportHome() },
                         shape = MaterialTheme.shapes.small,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_home_button"),
@@ -1022,8 +942,7 @@ fun MapScreen(host: ViewerHost) {
                             }
                         },
                         shape = MaterialTheme.shapes.small,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_set_home_button"),
@@ -1040,8 +959,7 @@ fun MapScreen(host: ViewerHost) {
                             }
                         },
                         shape = MaterialTheme.shapes.small,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_create_landmark_button"),

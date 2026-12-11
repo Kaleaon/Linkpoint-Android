@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -62,7 +64,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.viewer.R
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -83,11 +85,7 @@ internal fun resolveObjectDisplayName(
     val fullId = obj.fullId
     return props?.name?.takeIf { it.isNotBlank() }
         ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-        ?: obj.text
-            ?.lineSequence()
-            ?.firstOrNull()
-            ?.take(42)
-            ?.takeIf { it.isNotBlank() }
+        ?: obj.text?.lineSequence()?.firstOrNull()?.take(42)?.takeIf { it.isNotBlank() }
         ?: "Object #${obj.localId}"
 }
 
@@ -137,24 +135,22 @@ fun WorldActionSheet(
     val overrides by host.avatarOverrides.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
-    val hideNames =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !session.rlva.canShowNames()
-        }
-    val maxTouchDistance =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
-        }
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !session.rlva.canShowNames()
+    }
+    val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
+        if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
+    }
+    val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
-    val props =
-        if (!hit.isAvatar) {
-            (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
-        } else {
-            null
-        }
+    val props = if (!hit.isAvatar) {
+        (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+    } else {
+        null
+    }
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
 
@@ -170,16 +166,15 @@ fun WorldActionSheet(
         if (creatorId != null) session.requestAgentName(creatorId)
     }
 
-    val displayName =
-        if (hit.isAvatar) {
-            if (hideNames) {
-                "A resident"
-            } else {
-                targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
-            }
+    val displayName = if (hit.isAvatar) {
+        if (hideNames) {
+            "Resident"
         } else {
-            resolveObjectDisplayName(obj, props, knownNames)
+            targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
         }
+    } else {
+        resolveObjectDisplayName(obj, props, knownNames)
+    }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
 
     var showDetails by remember(hit) { mutableStateOf(false) }
@@ -198,8 +193,7 @@ fun WorldActionSheet(
 
     ThemedToolPanel(
         title = displayName,
-        subtitle =
-        buildString {
+        subtitle = buildString {
             if (hit.isAvatar) {
                 append("Resident · %.1f m".format(hit.distance))
             } else {
@@ -214,432 +208,423 @@ fun WorldActionSheet(
         modifier = modifier.testTag("world_action_sheet"),
     ) {
         Column(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!obj.text.isNullOrBlank()) {
-                Text(
-                    text = obj.text.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 2,
-                )
-            }
+        if (!obj.text.isNullOrBlank()) {
+            Text(
+                text = obj.text.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
 
-            if (hit.isAvatar) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (targetId != null) {
-                        ThemedHudChip(
-                            label = "Profile",
-                            icon = Icons.Filled.Person,
-                            onClick = { showProfile = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_profile"),
-                        )
-                        ThemedHudChip(
-                            label = "IM",
-                            icon = Icons.AutoMirrored.Filled.Chat,
-                            onClick = {
-                                host.imTarget.value = targetId to displayName
-                                onDismiss()
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_im"),
-                        )
-                        ThemedHudChip(
-                            label = "Offer TP",
-                            icon = Icons.Filled.TravelExplore,
-                            onClick = {
-                                session.offerTeleport(targetId)
-                                statusMsg = "Teleport offer sent"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
-                        )
-                        ThemedHudChip(
-                            label = "Add Friend",
-                            icon = Icons.Filled.PersonAdd,
-                            onClick = {
-                                session.sendFriendRequest(targetId)
-                                statusMsg = "Friend request sent"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
-                        )
-                        if (targetId != session.selfId) {
-                            ThemedHudChip(
-                                label = "Pay L$",
-                                icon = Icons.Filled.AttachMoney,
-                                onClick = {
-                                    host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
-                            )
-                        }
-                    }
-                    ThemedHudChip(
-                        label = "Focus",
-                        icon = Icons.Filled.CenterFocusStrong,
-                        onClick = { onFocusCamera(hit.worldPoint) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
-                    )
-                    ThemedHudChip(
-                        label = "Beacon",
-                        icon = Icons.Filled.Explore,
-                        onClick = {
-                            host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                            statusMsg = "3D Beacon set"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
-                    )
-                    if (targetId != null && targetId != session.selfId) {
-                        val isMuted = targetId in mutedIds
-                        ThemedHudChip(
-                            label = if (isMuted) "Unblock" else "Block",
-                            icon = Icons.Filled.Block,
-                            accent = if (isMuted) cs.primary else cs.error,
-                            onClick = {
-                                if (isMuted) {
-                                    session.unmuteEntity(targetId, displayName)
-                                    statusMsg = "Resident unblocked"
-                                } else {
-                                    session.muteEntity(targetId, displayName, isObject = false)
-                                    statusMsg = "Resident blocked"
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
-                        )
-                    }
-                }
-
+        if (hit.isAvatar) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (targetId != null) {
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                    val arcLabel =
-                        avatarComplexity?.let {
-                            "ARC ${it.score} · ${it.attachmentCount} attachments" + if (it.isJellyDoll) " (JellyDoll)" else ""
-                        } ?: "Avatar Rendering Override"
-                    ThemedSectionTitle(arcLabel)
-                    val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
-                    Row(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        for ((ov, lbl) in listOf(
-                            AvatarRenderOverride.AUTO to "Auto",
-                            AvatarRenderOverride.ALWAYS_RENDER to "Always Render",
-                            AvatarRenderOverride.ALWAYS_JELLYDOLL to "JellyDoll",
-                        )) {
-                            FilterChip(
-                                selected = curOverride == ov,
-                                onClick = { host.setAvatarOverride(targetId, ov) },
-                                label = { Text(lbl) },
-                                modifier = Modifier.testTag("avatar_override_${ov.name.lowercase()}"),
-                            )
-                        }
-                    }
-                }
-            } else {
-                val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
-                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
                     ThemedHudChip(
-                        label = touchLabel,
-                        icon = Icons.Filled.TouchApp,
-                        active = true,
+                        label = "Profile",
+                        icon = Icons.Filled.Person,
+                        onClick = { showProfile = true },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_profile"),
+                    )
+                    ThemedHudChip(
+                        label = "IM",
+                        icon = Icons.AutoMirrored.Filled.Chat,
                         onClick = {
-                            if (maxTouchDistance != null && hit.distance > maxTouchDistance + 1e-3f) {
-                                statusMsg = "Too far to touch (RLVa limit: %.1f m)".format(maxTouchDistance)
-                            } else {
-                                val ok = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                                statusMsg = if (ok) "Touched face ${hit.faceIndex}" else "Touch blocked by RLVa"
-                            }
+                            host.imTarget.value = targetId to displayName
+                            onDismiss()
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_im"),
                     )
-                    if (isSeated) {
-                        ThemedHudChip(
-                            label = "Stand",
-                            icon = Icons.Filled.EventSeat,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = {
-                                session.standUp()
-                                statusMsg = "Standing up"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
-                        )
-                    } else if (targetId != null) {
-                        ThemedHudChip(
-                            label = sitLabel,
-                            icon = Icons.Filled.EventSeat,
-                            onClick = {
-                                val ok = session.sitOn(targetId)
-                                statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
-                        )
-                    }
-                    if (props?.isForSale == true) {
-                        ThemedHudChip(
-                            label = "Buy L$${props.salePrice}",
-                            icon = Icons.Filled.ShoppingCart,
-                            accent = cs.secondary,
-                            active = showBuyConfirm,
-                            onClick = {
-                                showBuyConfirm = !showBuyConfirm
-                                showDetails = false
-                                showEdit = false
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
-                        )
-                    }
                     ThemedHudChip(
-                        label = "Details",
-                        icon = Icons.Filled.Info,
-                        active = showDetails,
+                        label = "Offer TP",
+                        icon = Icons.Filled.TravelExplore,
                         onClick = {
-                            showDetails = !showDetails
-                            if (showDetails) {
-                                showBuyConfirm = false
-                                showEdit = false
-                                session.requestObjectProperties(obj.localId, targetId, force = props == null)
-                            }
+                            session.offerTeleport(targetId)
+                            statusMsg = "Teleport offer sent"
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_details"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
                     )
                     ThemedHudChip(
-                        label = if (quickTouch) "Quick-Touch: On" else "Quick-Touch",
-                        icon = Icons.Filled.Bolt,
-                        active = quickTouch,
-                        accent = cs.tertiary,
+                        label = "Add Friend",
+                        icon = Icons.Filled.PersonAdd,
                         onClick = {
-                            val next = !quickTouch
-                            host.setQuickTouchEnabled(next)
-                            statusMsg = if (next) "Quick-Touch enabled (3D taps touch directly)" else "Quick-Touch disabled"
+                            session.sendFriendRequest(targetId)
+                            statusMsg = "Friend request sent"
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_quick_touch"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
                     )
-                    ThemedHudChip(
-                        label = "Focus",
-                        icon = Icons.Filled.CenterFocusStrong,
-                        onClick = { onFocusCamera(hit.worldPoint) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
-                    )
-                    ThemedHudChip(
-                        label = "Beacon",
-                        icon = Icons.Filled.Explore,
-                        onClick = {
-                            host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                            statusMsg = "3D Beacon set"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
-                    )
-                    if (targetId != null) {
+                    if (targetId != session.selfId) {
                         ThemedHudChip(
                             label = "Pay L$",
                             icon = Icons.Filled.AttachMoney,
                             onClick = {
-                                showDetails = false
-                                showBuyConfirm = false
-                                showEdit = false
-                                host.openPaymentModal(
-                                    PaymentTarget.InWorldObject(
-                                        id = targetId,
-                                        name = displayName,
-                                        localId = obj.localId,
-                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                    ),
-                                )
+                                host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                         )
                     }
+                }
+                ThemedHudChip(
+                    label = "Focus",
+                    icon = Icons.Filled.CenterFocusStrong,
+                    onClick = { onFocusCamera(hit.worldPoint) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
+                )
+                ThemedHudChip(
+                    label = "Beacon",
+                    icon = Icons.Filled.Explore,
+                    onClick = {
+                        host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
+                        statusMsg = "3D Beacon set"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
+                )
+                if (targetId != null && targetId != session.selfId) {
+                    val isMuted = targetId in mutedIds
                     ThemedHudChip(
-                        label = "Edit",
-                        icon = Icons.Filled.Edit,
-                        active = showEdit,
+                        label = if (isMuted) "Unblock" else "Block",
+                        icon = Icons.Filled.Block,
+                        accent = if (isMuted) cs.primary else cs.error,
                         onClick = {
-                            showEdit = !showEdit
-                            showDetails = false
-                            showBuyConfirm = false
+                            if (isMuted) {
+                                session.unmuteEntity(targetId, displayName)
+                                statusMsg = "Resident unblocked"
+                            } else {
+                                session.muteEntity(targetId, displayName, isObject = false)
+                                statusMsg = "Resident blocked"
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                     )
-                    ThemedHudChip(
-                        label = "Build",
-                        icon = Icons.Filled.Build,
-                        onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
-                    )
-                    ThemedHudChip(
-                        label = "Contents",
-                        icon = Icons.Filled.Code,
-                        onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
-                    )
-                    ThemedHudChip(
-                        label = "Take",
-                        icon = Icons.Filled.Inventory2,
-                        onClick = {
-                            session.takeObject(obj.localId)
-                            statusMsg = "Take request sent"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
-                    )
-                    ThemedHudChip(
-                        label = "Delete",
-                        icon = Icons.Filled.Delete,
-                        accent = cs.error,
-                        onClick = {
-                            session.deleteObject(obj.localId)
-                            onDismiss()
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
-                    )
-                    if (targetId != null) {
-                        val isMuted = targetId in mutedIds
-                        ThemedHudChip(
-                            label = if (isMuted) "Unblock" else "Block",
-                            icon = Icons.Filled.Block,
-                            accent = if (isMuted) cs.primary else cs.error,
-                            onClick = {
-                                if (isMuted) {
-                                    session.unmuteEntity(targetId, displayName)
-                                    statusMsg = "Object unblocked"
-                                } else {
-                                    session.muteEntity(targetId, displayName, isObject = true)
-                                    statusMsg = "Object blocked"
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
+                }
+            }
+
+            if (targetId != null) {
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                val arcLabel = avatarComplexity?.let {
+                    "ARC ${it.score} · ${it.attachmentCount} attachments" + if (it.isJellyDoll) " (JellyDoll)" else ""
+                } ?: "Avatar Rendering Override"
+                ThemedSectionTitle(arcLabel)
+                val curOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for ((ov, lbl) in listOf(
+                        AvatarRenderOverride.AUTO to "Auto",
+                        AvatarRenderOverride.ALWAYS_RENDER to "Always Render",
+                        AvatarRenderOverride.ALWAYS_JELLYDOLL to "JellyDoll",
+                    )) {
+                        FilterChip(
+                            selected = curOverride == ov,
+                            onClick = { host.setAvatarOverride(targetId, ov) },
+                            label = { Text(lbl) },
+                            modifier = Modifier.testTag("avatar_override_${ov.name.lowercase()}"),
                         )
                     }
                 }
             }
+        } else {
+            val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
+            val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
 
-            // Dedicated ObjectBuySheet purchase preview modal
-            if (showBuyConfirm && props?.isForSale == true && !hit.isAvatar) {
-                ObjectBuySheet(
-                    host = host,
-                    hit = hit,
-                    props = props,
-                    displayName = displayName,
-                    onDismiss = { showBuyConfirm = false },
-                    onPurchased = { msg ->
-                        statusMsg = msg
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = touchLabel,
+                    icon = Icons.Filled.TouchApp,
+                    active = !touchBlockedByRlva,
+                    onClick = {
+                        if (touchBlockedByRlva) {
+                            statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
+                        } else {
+                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            statusMsg = "Touched face ${hit.faceIndex}"
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_touch"),
+                )
+                if (isSeated) {
+                    ThemedHudChip(
+                        label = "Stand",
+                        icon = Icons.Filled.EventSeat,
+                        active = true,
+                        accent = cs.tertiary,
+                        onClick = {
+                            val ok = session.standUp()
+                            statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
+                    )
+                } else if (targetId != null) {
+                    ThemedHudChip(
+                        label = sitLabel,
+                        icon = Icons.Filled.EventSeat,
+                        onClick = {
+                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                            val ok = session.sitOn(targetId, sitOffset)
+                            statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
+                    )
+                }
+                if (props?.isForSale == true) {
+                    ThemedHudChip(
+                        label = "Buy L$${props.salePrice}",
+                        icon = Icons.Filled.ShoppingCart,
+                        accent = cs.secondary,
+                        active = showBuyConfirm,
+                        onClick = {
+                            showBuyConfirm = !showBuyConfirm
+                            showDetails = false
+                            showEdit = false
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
+                    )
+                }
+                ThemedHudChip(
+                    label = "Details",
+                    icon = Icons.Filled.Info,
+                    active = showDetails,
+                    onClick = {
+                        showDetails = !showDetails
+                        if (showDetails) {
+                            showBuyConfirm = false
+                            showEdit = false
+                            session.requestObjectProperties(obj.localId, targetId, force = props == null)
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_details"),
+                )
+                ThemedHudChip(
+                    label = if (quickTouch) "Quick-Touch: On" else "Quick-Touch",
+                    icon = Icons.Filled.Bolt,
+                    active = quickTouch,
+                    accent = cs.tertiary,
+                    onClick = {
+                        val next = !quickTouch
+                        host.setQuickTouchEnabled(next)
+                        statusMsg = if (next) "Quick-Touch enabled (3D taps touch directly)" else "Quick-Touch disabled"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_quick_touch"),
+                )
+                ThemedHudChip(
+                    label = "Focus",
+                    icon = Icons.Filled.CenterFocusStrong,
+                    onClick = { onFocusCamera(hit.worldPoint) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
+                )
+                ThemedHudChip(
+                    label = "Beacon",
+                    icon = Icons.Filled.Explore,
+                    onClick = {
+                        host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
+                        statusMsg = "3D Beacon set"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
+                )
+                if (targetId != null) {
+                    ThemedHudChip(
+                        label = "Pay L$",
+                        icon = Icons.Filled.AttachMoney,
+                        onClick = {
+                            showDetails = false
+                            showBuyConfirm = false
+                            showEdit = false
+                            host.openPaymentModal(
+                                PaymentTarget.InWorldObject(
+                                    id = targetId,
+                                    name = displayName,
+                                    localId = obj.localId,
+                                    ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                    )
+                }
+                ThemedHudChip(
+                    label = "Edit",
+                    icon = Icons.Filled.Edit,
+                    active = showEdit,
+                    onClick = {
+                        showEdit = !showEdit
+                        showDetails = false
                         showBuyConfirm = false
                     },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
                 )
+                ThemedHudChip(
+                    label = "Build",
+                    icon = Icons.Filled.Build,
+                    onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
+                )
+                ThemedHudChip(
+                    label = "Contents",
+                    icon = Icons.Filled.Code,
+                    onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
+                )
+                ThemedHudChip(
+                    label = "Take",
+                    icon = Icons.Filled.Inventory2,
+                    onClick = {
+                        session.takeObject(obj.localId)
+                        statusMsg = "Take request sent"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
+                )
+                ThemedHudChip(
+                    label = "Delete",
+                    icon = Icons.Filled.Delete,
+                    accent = cs.error,
+                    onClick = {
+                        session.deleteObject(obj.localId)
+                        onDismiss()
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
+                )
+                if (targetId != null) {
+                    val isMuted = targetId in mutedIds
+                    ThemedHudChip(
+                        label = if (isMuted) "Unblock" else "Block",
+                        icon = Icons.Filled.Block,
+                        accent = if (isMuted) cs.primary else cs.error,
+                        onClick = {
+                            if (isMuted) {
+                                session.unmuteEntity(targetId, displayName)
+                                statusMsg = "Object unblocked"
+                            } else {
+                                session.muteEntity(targetId, displayName, isObject = true)
+                                statusMsg = "Object blocked"
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
+                    )
+                }
             }
+        }
 
-            // Inline Object Details inspection section
-            if (showDetails && !hit.isAvatar) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                ThemedSectionTitle("Object Details")
-                val creatorName =
-                    creatorId?.let { id ->
-                        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
-                            "—"
-                        } else {
-                            knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+        // Dedicated purchase preview modal
+        if (showBuyConfirm && props != null && props.isForSale && !hit.isAvatar) {
+            ObjectBuySheet(
+                host = host,
+                hit = hit,
+                props = props,
+                displayName = displayName,
+                onDismiss = { showBuyConfirm = false },
+                onPurchased = { msg ->
+                    statusMsg = msg
+                    showBuyConfirm = false
+                },
+            )
+        }
+
+        // Inline Object Details inspection section
+        if (showDetails && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Object Details")
+            val creatorName = creatorId?.let { id ->
+                if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) "—"
+                else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+            } ?: "—"
+            ObjectDetailsSummary(
+                hit = hit,
+                props = props,
+                ownerName = ownerName,
+                creatorName = creatorName,
+            )
+            val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            val validCreatorId = creatorId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            if (validOwnerId != null || validCreatorId != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (validOwnerId != null) {
+                        OutlinedButton(
+                            onClick = { host.openProfile(validOwnerId, ownerName.takeUnless { it == "—" } ?: "Owner") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_details_owner_profile"),
+                        ) {
+                            Text(stringResource(R.string.world_world_action_owner_profile))
                         }
-                    } ?: "—"
-                ObjectDetailsSummary(
-                    hit = hit,
-                    props = props,
-                    ownerName = ownerName,
-                    creatorName = creatorName,
-                )
-                val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-                val validCreatorId = creatorId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-                if (validOwnerId != null || validCreatorId != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (validOwnerId != null) {
-                            OutlinedButton(
-                                onClick = { host.openProfile(validOwnerId, ownerName.takeUnless { it == "—" } ?: "Owner") },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_details_owner_profile"),
-                            ) {
-                                Text(stringResource(R.string.world_world_action_owner_profile))
-                            }
-                        }
-                        if (validCreatorId != null && validCreatorId != validOwnerId) {
-                            OutlinedButton(
-                                onClick = { host.openProfile(validCreatorId, creatorName.takeUnless { it == "—" } ?: "Creator") },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_details_creator_profile"),
-                            ) {
-                                Text(stringResource(R.string.world_world_action_creator_profile))
-                            }
+                    }
+                    if (validCreatorId != null && validCreatorId != validOwnerId) {
+                        OutlinedButton(
+                            onClick = { host.openProfile(validCreatorId, creatorName.takeUnless { it == "—" } ?: "Creator") },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_details_creator_profile"),
+                        ) {
+                            Text(stringResource(R.string.world_world_action_creator_profile))
                         }
                     }
                 }
             }
+        }
 
-            // Inline Object Name & Description edit section
-            if (showEdit && !hit.isAvatar) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                ThemedSectionTitle("Object Name & Description")
+        // Inline Object Name & Description edit section
+        if (showEdit && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Object Name & Description")
+            OutlinedTextField(
+                value = editName,
+                onValueChange = { editName = it.take(63) },
+                label = { Text(stringResource(R.string.world_world_action_object_name)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("world_edit_name_input"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
-                    value = editName,
-                    onValueChange = { editName = it.take(63) },
-                    label = { Text(stringResource(R.string.world_world_action_object_name)) },
+                    value = editDesc,
+                    onValueChange = { editDesc = it.take(127) },
+                    label = { Text(stringResource(R.string.world_build_studio_description)) },
                     singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
+                    modifier = Modifier
+                        .weight(1f)
                         .worldTextInputFocus(host.worldInput)
-                        .testTag("world_edit_name_input"),
+                        .testTag("world_edit_desc_input"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = editDesc,
-                        onValueChange = { editDesc = it.take(127) },
-                        label = { Text(stringResource(R.string.world_build_studio_description)) },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("world_edit_desc_input"),
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            session.renameObject(obj.localId, editName, editDesc)
-                            statusMsg = "Updated name & description"
-                            showEdit = false
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
-                    ) { Text(stringResource(R.string.world_world_action_save_info)) }
-                }
+                OutlinedButton(
+                    onClick = {
+                        session.renameObject(obj.localId, editName, editDesc)
+                        statusMsg = "Updated name & description"
+                        showEdit = false
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
+                ) { Text(stringResource(R.string.world_world_action_save_info)) }
             }
+        }
 
-            statusMsg?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
+        statusMsg?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
         }
     }
 
@@ -660,14 +645,13 @@ internal fun ObjectDetailsSummary(
     val targetId = hit.fullId ?: obj.fullId
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
     val kind = objectGeometryKindLabel(obj)
-    val traits =
-        buildList {
-            if (obj.parentId != 0L) add("Child of #${obj.parentId}") else add("Root")
-            if (obj.particles != null) add("Particles")
-            if (obj.light != null) add("Light")
-            if (obj.isAnimesh) add("Animesh")
-            if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
-        }.joinToString(" · ")
+    val traits = buildList {
+        if (obj.parentId != 0L) add("Child of #${obj.parentId}") else add("Root")
+        if (obj.particles != null) add("Particles")
+        if (obj.light != null) add("Light")
+        if (obj.isAnimesh) add("Animesh")
+        if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
+    }.joinToString(" · ")
 
     Column(
         modifier = Modifier.fillMaxWidth().testTag("world_object_details_section"),
@@ -688,10 +672,7 @@ internal fun ObjectDetailsSummary(
         DetailRow(
             "Hit Face",
             "Face ${hit.faceIndex} · UV (%.2f, %.2f) · ST (%.2f, %.2f)".format(
-                hit.uv.x,
-                hit.uv.y,
-                hit.st.x,
-                hit.st.y,
+                hit.uv.x, hit.uv.y, hit.st.x, hit.st.y,
             ),
         )
         DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
@@ -706,10 +687,7 @@ internal fun ObjectDetailsSummary(
 }
 
 @Composable
-private fun DetailRow(
-    label: String,
-    value: String,
-) {
+private fun DetailRow(label: String, value: String) {
     val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -761,14 +739,10 @@ fun ObjectDetailsDialog(
 
     val displayName = resolveObjectDisplayName(obj, props, knownNames)
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
-    val creatorName =
-        creatorId?.let { id ->
-            if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
-                "—"
-            } else {
-                knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
-            }
-        } ?: "—"
+    val creatorName = creatorId?.let { id ->
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) "—"
+        else knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+    } ?: "—"
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
     var showBuySheet by remember(hit) { mutableStateOf(false) }
 
@@ -795,13 +769,8 @@ fun ObjectDetailsDialog(
                 ) {
                     Button(
                         onClick = {
-                            val limit = if (session.rlva.enabled) session.rlva.maxTouchDistanceMeters() else null
-                            if (limit != null && hit.distance > limit + 1e-3f) {
-                                feedback = "Too far to touch (RLVa limit: %.1f m)".format(limit)
-                            } else {
-                                val ok = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                                feedback = if (ok) "Touched $displayName" else "Touch blocked by RLVa"
-                            }
+                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            feedback = "Touched $displayName"
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
                     ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
@@ -809,31 +778,24 @@ fun ObjectDetailsDialog(
                     if (isSeated) {
                         OutlinedButton(
                             onClick = {
-                                session.standUp()
-                                feedback = "Standing up"
+                                val ok = session.standUp()
+                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         ) { Text(stringResource(R.string.world_world_action_stand)) }
                     } else if (targetId != null) {
                         OutlinedButton(
                             onClick = {
-                                val ok = session.sitOn(targetId)
+                                val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                val ok = session.sitOn(targetId, sitOffset)
                                 feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
                         ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                            feedback = "3D Beacon set"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
-                    ) { Text(stringResource(R.string.world_world_action_beacon)) }
-
                     if (props?.isForSale == true) {
-                        Button(
+                        OutlinedButton(
                             onClick = { showBuySheet = true },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
                         ) { Text("Buy L$${props.salePrice}") }
@@ -852,8 +814,16 @@ fun ObjectDetailsDialog(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
-                        ) { Text("Pay L$") }
+                        ) { Text(stringResource(R.string.social_people_pay_l)) }
                     }
+
+                    OutlinedButton(
+                        onClick = {
+                            host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
+                            feedback = "3D Beacon set"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
+                    ) { Text(stringResource(R.string.world_world_action_beacon)) }
                 }
                 feedback?.let {
                     Text(
@@ -867,7 +837,7 @@ fun ObjectDetailsDialog(
         },
     )
 
-    if (showBuySheet && props?.isForSale == true) {
+    if (showBuySheet && props != null && props.isForSale) {
         ObjectBuySheet(
             host = host,
             hit = hit,
@@ -883,11 +853,10 @@ fun ObjectDetailsDialog(
 }
 
 private fun formatPermMask(mask: Long): String {
-    val parts =
-        buildList {
-            if ((mask and 0x00004000L) != 0L) add("Modify")
-            if ((mask and 0x00008000L) != 0L) add("Copy")
-            if ((mask and 0x00002000L) != 0L) add("Transfer")
-        }
+    val parts = buildList {
+        if ((mask and 0x00004000L) != 0L) add("Modify")
+        if ((mask and 0x00008000L) != 0L) add("Copy")
+        if ((mask and 0x00002000L) != 0L) add("Transfer")
+    }
     return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
 }

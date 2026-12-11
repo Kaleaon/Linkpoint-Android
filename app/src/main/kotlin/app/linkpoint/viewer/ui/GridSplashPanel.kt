@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -46,9 +45,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
 
-enum class GridSplashTab(
-    val label: String,
-) {
+enum class GridSplashTab(val label: String) {
     SPLASH("Splash"),
     DESTINATIONS("Destinations"),
     INFO("Grid Info"),
@@ -82,16 +79,14 @@ fun GridSplashPanel(
         loadingInfo = false
     }
 
-    val splashTargetUrl =
-        remember(grid, liveInfo) {
-            liveInfo?.welcomeUrl?.takeIf { it.startsWith("http") }
-                ?: grid.splashUrl.takeIf { it.isNotBlank() }
-                ?: grid.destinationsUrl
-        }
-    val destinationsTargetUrl =
-        remember(grid) {
-            grid.destinationsUrl.takeIf { it.isNotBlank() } ?: grid.splashUrl
-        }
+    val splashTargetUrl = remember(grid, liveInfo) {
+        liveInfo?.welcomeUrl?.takeIf { it.startsWith("http") }
+            ?: grid.splashUrl.takeIf { it.isNotBlank() }
+            ?: grid.destinationsUrl
+    }
+    val destinationsTargetUrl = remember(grid) {
+        grid.destinationsUrl.takeIf { it.isNotBlank() } ?: grid.splashUrl
+    }
 
     ThemedToolPanel(
         title = grid.label,
@@ -107,8 +102,7 @@ fun GridSplashPanel(
         },
     ) {
         Row(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .selectableGroup(),
@@ -191,15 +185,13 @@ fun GridSplashPanel(
                         url = splashTargetUrl,
                         reloadKey = "${grid.key}:splash:$refreshNonce",
                         onSlurlSelected = onSelectDestination,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
                             .height(340.dp)
                             .testTag("grid_splash_webview"),
                     )
                 }
             }
-
             GridSplashTab.DESTINATIONS -> {
                 if (destinationsTargetUrl.isBlank()) {
                     Text(
@@ -217,15 +209,13 @@ fun GridSplashPanel(
                         url = destinationsTargetUrl,
                         reloadKey = "${grid.key}:dest:$refreshNonce",
                         onSlurlSelected = onSelectDestination,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
                             .height(360.dp)
                             .testTag("grid_destinations_webview"),
                     )
                 }
             }
-
             GridSplashTab.INFO -> {
                 GridInfoDetails(
                     grid = grid,
@@ -267,16 +257,16 @@ private fun GridInfoDetails(
                     color = cs.primary,
                 )
                 val statusText = info?.statusDescription ?: if (loading) "Checking…" else "—"
-                val statusColor =
-                    when (info?.statusIndicator) {
-                        "none" -> cs.primary
-                        "minor", "major", "critical" -> cs.error
-                        else -> cs.onSurfaceVariant
-                    }
+                val statusColor = when (info?.statusIndicator) {
+                    "none" -> cs.primary
+                    "minor", "major", "critical" -> cs.error
+                    else -> cs.onSurfaceVariant
+                }
                 Text(stringResource(R.string.shell_grid_splash_status, statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
-                if (!info?.error.isNullOrBlank()) {
+                val splashError = info?.error
+                if (!splashError.isNullOrBlank()) {
                     Text(
-                        "Note: ${info.error}",
+                        stringResource(R.string.shell_grid_splash_note, splashError),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -321,10 +311,7 @@ private fun GridInfoDetails(
 }
 
 @Composable
-private fun InfoKeyValue(
-    label: String,
-    value: String,
-) {
+private fun InfoKeyValue(label: String, value: String) {
     Column(Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -414,9 +401,7 @@ private fun SlurlWebView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewRef = this
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
-                    }
+                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -426,60 +411,51 @@ private fun SlurlWebView(
                     settings.allowContentAccess = false
                     settings.setGeolocationEnabled(false)
                     settings.mediaPlaybackRequiresUserGesture = true
-                    webViewClient =
-                        object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): Boolean {
-                                val target = request?.url?.toString() ?: return false
-                                val parsed = SlurlParser.parseUrl(target)
-                                if (parsed != null) {
-                                    latestCallback(parsed)
-                                    return true
-                                }
-                                return !(target.startsWith("https://") || target.startsWith("http://"))
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?,
-                            ) {
-                                if (request?.isForMainFrame == true) {
-                                    val desc =
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                            error?.description?.toString().orEmpty()
-                                        } else {
-                                            ""
-                                        }
-                                    crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
-                                }
-                            }
-
-                            override fun onReceivedHttpError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                errorResponse: WebResourceResponse?,
-                            ) {
-                                if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
-                                    crashOrErrorMessage = "Page returned HTTP ${errorResponse?.statusCode}"
-                                }
-                            }
-
-                            override fun onRenderProcessGone(
-                                view: WebView?,
-                                detail: RenderProcessGoneDetail?,
-                            ): Boolean {
-                                if (view != null) {
-                                    (view.parent as? android.view.ViewGroup)?.removeView(view)
-                                    runCatching { view.destroy() }
-                                }
-                                if (webViewRef === view) webViewRef = null
-                                crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val target = request?.url?.toString() ?: return false
+                            val parsed = SlurlParser.parseUrl(target)
+                            if (parsed != null) {
+                                latestCallback(parsed)
                                 return true
                             }
+                            return !(target.startsWith("https://") || target.startsWith("http://"))
                         }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?,
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                val desc = error?.description?.toString().orEmpty()
+                                crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
+                            }
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            errorResponse: WebResourceResponse?,
+                        ) {
+                            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
+                                crashOrErrorMessage = "Page returned HTTP ${errorResponse?.statusCode}"
+                            }
+                        }
+
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: RenderProcessGoneDetail?,
+                        ): Boolean {
+                            if (view != null) {
+                                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                                runCatching { view.destroy() }
+                            }
+                            if (webViewRef === view) webViewRef = null
+                            crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."
+                            return true
+                        }
+                    }
                 }
             },
             update = { webView ->

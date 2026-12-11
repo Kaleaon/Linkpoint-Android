@@ -1,7 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tab_chat">Chat</string>
     <string name="tab_people">People</string>
-    <string name="tab_radar">Radar</string>
     <string name="tab_map">Map</string>
     <string name="tab_world">World</string>
     <string name="tab_more">More</string>
@@ -13,8 +12,6 @@
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
-    <string name="more_groups_label">Groups</string>
-    <string name="more_groups_subtitle">Notices, roles &amp; tags</string>
     <string name="more_grid_search_label">Grid search</string>
     <string name="more_grid_search_short">Grid Search</string>
     <string name="more_grid_search_subtitle">Places, people &amp; events</string>
@@ -30,8 +27,6 @@
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
     <string name="more_sound_label">Sound, voice &amp; media</string>
     <string name="more_sound_subtitle">Audio mix, parcel stream &amp; WebRTC</string>
-    <string name="more_contacts_label">Contacts</string>
-    <string name="more_contacts_subtitle">Saved resident notes &amp; links</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>
@@ -86,6 +81,15 @@
     <string name="shell_bug_report_copy_report">Copy Report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
+    <string name="shell_classic_app_playlist">PLAYLIST</string>
+    <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
+    <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
+    <string name="shell_classic_app_file_view_world_help">File  View  World  Help</string>
+    <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
+    <string name="shell_design_pack_link">LINK</string>
+    <string name="shell_design_pack_sgc">SGC</string>
+    <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // LOCKED</string>
+    <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_error_recovery_connection_recovery">Connection Recovery</string>
     <string name="shell_error_recovery_issue">Issue: %1$s (%2$s)</string>
     <string name="shell_error_recovery_tried_of_3_times">Tried %1$s of 3 times</string>
@@ -101,6 +105,7 @@
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login.</string>
     <string name="shell_grid_splash_querying_live_grid_status">Querying live grid status…</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
+    <string name="shell_grid_splash_note">Note: %1$s</string>
     <string name="shell_grid_splash_refresh_live_grid_info">Refresh Live Grid Info</string>
     <string name="shell_grid_splash_reload">Reload</string>
     <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
@@ -198,8 +203,10 @@
     <string name="shell_root_switch_alt_account">Switch Alt Account</string>
     <string name="shell_root_log_out">Log Out</string>
     <string name="shell_root_nav">// NAV</string>
+    <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_47_ok">47-OK</string>
+    <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">CONTENTS</string>
     <string name="shell_root_1_of">1 of %1$s</string>
     <string name="shell_root_by">by %1$s</string>

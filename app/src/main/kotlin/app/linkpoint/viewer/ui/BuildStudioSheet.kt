@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +26,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,11 +34,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,9 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
@@ -59,23 +61,21 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-enum class BuildStudioTab(
-    val label: String,
-) {
+enum class BuildStudioTab(val label: String) {
     CREATE("Create"),
     OBJECT("Object"),
     SHAPE("Shape"),
@@ -91,7 +91,7 @@ enum class BuildStudioTab(
  * - Face Texture & Material parameters (UUID, RGBA tint, repeat U/V, offset U/V, rotation, glow, fullbright)
  * - Contents (Task Inventory) + Script IDE launcher
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -111,26 +111,25 @@ fun BuildStudioSheet(
     val objId = selectedObject?.fullId
     val inspectInfo = if (objId != null) propsMap[objId] else null
 
-    val availableTabs =
-        if (selectedObject == null) {
-            listOf(BuildStudioTab.CREATE)
-        } else {
-            listOf(
-                BuildStudioTab.CREATE,
-                BuildStudioTab.OBJECT,
-                BuildStudioTab.SHAPE,
-                BuildStudioTab.TEXTURE,
-                BuildStudioTab.CONTENTS,
-            )
-        }
+    val availableTabs = if (selectedObject == null) {
+        listOf(BuildStudioTab.CREATE)
+    } else {
+        listOf(
+            BuildStudioTab.CREATE,
+            BuildStudioTab.OBJECT,
+            BuildStudioTab.SHAPE,
+            BuildStudioTab.TEXTURE,
+            BuildStudioTab.CONTENTS,
+        )
+    }
     var activeTab by remember(selectedObject?.localId, initialTab) {
         mutableStateOf(if (initialTab in availableTabs) initialTab else availableTabs.first())
     }
     var statusMsg by remember { mutableStateOf<String?>(null) }
+    var copyingContents by remember { mutableStateOf(false) }
+    var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var confirmRemoveItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var copyBusy by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedObject?.localId, activeTab) {
         if (selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
@@ -146,7 +145,10 @@ fun BuildStudioSheet(
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (availableTabs.size > 1) {
-            TabRow(selectedTabIndex = availableTabs.indexOf(activeTab).coerceAtLeast(0)) {
+            SecondaryScrollableTabRow(
+                selectedTabIndex = availableTabs.indexOf(activeTab).coerceAtLeast(0),
+                edgePadding = 8.dp,
+            ) {
                 availableTabs.forEach { tab ->
                     Tab(
                         selected = activeTab == tab,
@@ -159,8 +161,7 @@ fun BuildStudioSheet(
         }
 
         Column(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .heightIn(max = 420.dp)
@@ -225,412 +226,394 @@ fun BuildStudioSheet(
                     }
                 }
 
-                BuildStudioTab.OBJECT -> {
-                    if (selectedObject != null) {
-                        var name by remember(selectedObject.localId, inspectInfo?.name) {
-                            mutableStateOf(inspectInfo?.name ?: "Object #${selectedObject.localId}")
-                        }
-                        var desc by remember(selectedObject.localId, inspectInfo?.description) {
-                            mutableStateOf(inspectInfo?.description.orEmpty())
-                        }
-                        var px by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.position.x)) }
-                        var py by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.position.y)) }
-                        var pz by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.position.z)) }
-                        var sx by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.x)) }
-                        var sy by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.y)) }
-                        var sz by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.z)) }
+                BuildStudioTab.OBJECT -> if (selectedObject != null) {
+                    var name by remember(selectedObject.localId, inspectInfo?.name) {
+                        mutableStateOf(inspectInfo?.name ?: "Object #${selectedObject.localId}")
+                    }
+                    var desc by remember(selectedObject.localId, inspectInfo?.description) {
+                        mutableStateOf(inspectInfo?.description.orEmpty())
+                    }
+                    var px by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.position.x)) }
+                    var py by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.position.y)) }
+                    var pz by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.position.z)) }
+                    var sx by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.x)) }
+                    var sy by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.y)) }
+                    var sz by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.z)) }
 
-                        var physics by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L) }
-                        var phantom by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000400L) != 0L) }
-                        var temporary by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000010L) != 0L) }
-                        var castShadows by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00800000L) != 0L) }
-                        var saleType by remember(selectedObject.localId, inspectInfo?.saleType) { mutableIntStateOf(inspectInfo?.saleType ?: 0) }
-                        var salePrice by remember(selectedObject.localId, inspectInfo?.salePrice) { mutableStateOf((inspectInfo?.salePrice ?: 0).toString()) }
+                    var physics by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L) }
+                    var phantom by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000400L) != 0L) }
+                    var temporary by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000010L) != 0L) }
+                    var castShadows by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00800000L) != 0L) }
+                    var saleType by remember(selectedObject.localId, inspectInfo?.saleType) { mutableIntStateOf(inspectInfo?.saleType ?: 0) }
+                    var salePrice by remember(selectedObject.localId, inspectInfo?.salePrice) { mutableStateOf((inspectInfo?.salePrice ?: 0).toString()) }
 
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(63) },
+                        label = { Text(stringResource(R.string.world_build_studio_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it.take(127) },
+                        label = { Text(stringResource(R.string.world_build_studio_description)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            session.renameObject(selectedObject.localId, name, desc)
+                            statusMsg = "Saved object info"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
+                    ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
+
+                    ThemedSectionTitle("Position & Dimensions (m)")
+                    ResponsiveAxisTripleRow(
+                        firstValue = px,
+                        onFirstChange = { px = it },
+                        firstLabel = "X",
+                        secondValue = py,
+                        onSecondChange = { py = it },
+                        secondLabel = "Y",
+                        thirdValue = pz,
+                        onThirdChange = { pz = it },
+                        thirdLabel = "Z",
+                        host = host,
+                    )
+                    ResponsiveAxisTripleRow(
+                        firstValue = sx,
+                        onFirstChange = { sx = it },
+                        firstLabel = stringResource(R.string.world_build_studio_size_x),
+                        secondValue = sy,
+                        onSecondChange = { sy = it },
+                        secondLabel = stringResource(R.string.world_build_studio_size_y),
+                        thirdValue = sz,
+                        onThirdChange = { sz = it },
+                        thirdLabel = stringResource(R.string.world_build_studio_size_z),
+                        host = host,
+                    )
+                    Button(
+                        onClick = {
+                            session.editObjectTransform(
+                                selectedObject.localId,
+                                position = Vec3(
+                                    px.toFloatOrNull() ?: selectedObject.position.x,
+                                    py.toFloatOrNull() ?: selectedObject.position.y,
+                                    pz.toFloatOrNull() ?: selectedObject.position.z,
+                                ),
+                                scale = Vec3(
+                                    (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
+                                    (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
+                                    (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
+                                ),
+                            )
+                            statusMsg = "Applied transform"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_transform"),
+                    ) { Text(stringResource(R.string.world_build_studio_apply_position_size)) }
+
+                    ThemedSectionTitle("Prim Flags")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlagToggle("Physical", physics) { physics = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
+                        FlagToggle("Phantom", phantom) { phantom = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
+                        FlagToggle("Temporary", temporary) { temporary = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
+                        FlagToggle("Shadows", castShadows) { castShadows = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
+                    }
+
+                    ThemedSectionTitle("For Sale")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Not for sale", 1 to "Original", 2 to "Copy", 3 to "Contents").forEach { (code, lbl) ->
+                            FilterChip(selected = saleType == code, onClick = { saleType = code }, label = { Text(lbl) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it.take(63) },
-                            label = { Text(stringResource(R.string.world_build_studio_name)) },
+                            value = salePrice,
+                            onValueChange = { salePrice = it.filter(Char::isDigit).take(7) },
+                            label = { Text(stringResource(R.string.world_build_studio_price_l)) },
+                            enabled = saleType > 0,
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                        )
-                        OutlinedTextField(
-                            value = desc,
-                            onValueChange = { desc = it.take(127) },
-                            label = { Text(stringResource(R.string.world_build_studio_description)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                         )
                         OutlinedButton(
                             onClick = {
-                                session.renameObject(selectedObject.localId, name, desc)
-                                statusMsg = "Saved object info"
+                                session.updateObjectSale(selectedObject.localId, saleType, salePrice.toIntOrNull() ?: 0)
+                                statusMsg = "Updated sale settings"
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
-                        ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
+                        ) { Text(stringResource(R.string.world_build_studio_set_sale)) }
+                    }
+                }
 
-                        ThemedSectionTitle("Position & Dimensions (m)")
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(px, { px = it }, label = { Text("X") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                            OutlinedTextField(py, { py = it }, label = { Text("Y") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                            OutlinedTextField(pz, { pz = it }, label = { Text("Z") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(sx, { sx = it }, label = { Text(stringResource(R.string.world_build_studio_size_x)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                            OutlinedTextField(sy, { sy = it }, label = { Text(stringResource(R.string.world_build_studio_size_y)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                            OutlinedTextField(sz, { sz = it }, label = { Text(stringResource(R.string.world_build_studio_size_z)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                        }
-                        Button(
-                            onClick = {
-                                session.editObjectTransform(
-                                    selectedObject.localId,
-                                    position =
-                                    Vec3(
-                                        px.toFloatOrNull() ?: selectedObject.position.x,
-                                        py.toFloatOrNull() ?: selectedObject.position.y,
-                                        pz.toFloatOrNull() ?: selectedObject.position.z,
-                                    ),
-                                    scale =
-                                    Vec3(
-                                        (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
-                                        (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
-                                        (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
-                                    ),
-                                )
-                                statusMsg = "Applied transform"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_transform"),
-                        ) { Text(stringResource(R.string.world_build_studio_apply_position_size)) }
-
-                        ThemedSectionTitle("Prim Flags")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            FlagToggle("Physical", physics) {
-                                physics = it
-                                session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
-                            }
-                            FlagToggle("Phantom", phantom) {
-                                phantom = it
-                                session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
-                            }
-                            FlagToggle("Temporary", temporary) {
-                                temporary = it
-                                session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
-                            }
-                            FlagToggle("Shadows", castShadows) {
-                                castShadows = it
-                                session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows)
-                            }
-                        }
-
-                        ThemedSectionTitle("For Sale")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0 to "Not for sale", 1 to "Original", 2 to "Copy", 3 to "Contents").forEach { (code, lbl) ->
-                                FilterChip(selected = saleType == code, onClick = { saleType = code }, label = { Text(lbl) })
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = salePrice,
-                                onValueChange = { salePrice = it.filter(Char::isDigit).take(7) },
-                                label = { Text(stringResource(R.string.world_build_studio_price_l)) },
-                                enabled = saleType > 0,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                            )
-                            OutlinedButton(
+                BuildStudioTab.SHAPE -> if (selectedObject != null) {
+                    var params by remember(selectedObject.localId) { mutableStateOf(selectedObject.params) }
+                    ThemedSectionTitle("Prim Type Preset")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (preset in PrimPreset.entries) {
+                            FilterChip(
+                                selected = params.pathCurve == preset.pathCurve && (params.profileCurve and 0x0F) == preset.profileCurve,
                                 onClick = {
-                                    session.updateObjectSale(selectedObject.localId, saleType, salePrice.toIntOrNull() ?: 0)
-                                    statusMsg = "Updated sale settings"
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
-                            ) { Text(stringResource(R.string.world_build_studio_set_sale)) }
-                        }
-                    }
-                }
-
-                BuildStudioTab.SHAPE -> {
-                    if (selectedObject != null) {
-                        var params by remember(selectedObject.localId) { mutableStateOf(selectedObject.params) }
-                        ThemedSectionTitle("Prim Type Preset")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (preset in PrimPreset.entries) {
-                                FilterChip(
-                                    selected = params.pathCurve == preset.pathCurve && (params.profileCurve and 0x0F) == preset.profileCurve,
-                                    onClick = {
-                                        params =
-                                            params.copy(
-                                                pathCurve = preset.pathCurve,
-                                                profileCurve = preset.profileCurve,
-                                                pathScaleX = (200 - preset.pathScaleX) * 0.01f,
-                                                pathScaleY = (200 - preset.pathScaleY) * 0.01f,
-                                            )
-                                        session.updateObjectShape(selectedObject.localId, params)
-                                        statusMsg = "Changed shape to ${preset.label}"
-                                    },
-                                    label = { Text(preset.label) },
-                                )
-                            }
-                        }
-                        ShapeSlider("Hollow", params.profileHollow, 0f..0.95f) { params = params.copy(profileHollow = it) }
-                        ShapeSlider("Path Cut Begin", params.pathBegin, 0f..0.95f) { params = params.copy(pathBegin = minOf(it, params.pathEnd - 0.02f)) }
-                        ShapeSlider("Path Cut End", params.pathEnd, 0.05f..1f) { params = params.copy(pathEnd = maxOf(it, params.pathBegin + 0.02f)) }
-                        ShapeSlider("Profile Cut Begin", params.profileBegin, 0f..0.95f) { params = params.copy(profileBegin = minOf(it, params.profileEnd - 0.02f)) }
-                        ShapeSlider("Profile Cut End", params.profileEnd, 0.05f..1f) { params = params.copy(profileEnd = maxOf(it, params.profileBegin + 0.02f)) }
-                        ShapeSlider("Twist", params.twist, -1f..1f) { params = params.copy(twist = it) }
-                        ShapeSlider("Twist Begin", params.twistBegin, -1f..1f) { params = params.copy(twistBegin = it) }
-                        ShapeSlider("Taper X", params.taperX, -1f..1f) { params = params.copy(taperX = it) }
-                        ShapeSlider("Taper Y", params.taperY, -1f..1f) { params = params.copy(taperY = it) }
-                        ShapeSlider("Top Shear X", params.shearX, -0.5f..0.5f) { params = params.copy(shearX = it) }
-                        ShapeSlider("Top Shear Y", params.shearY, -0.5f..0.5f) { params = params.copy(shearY = it) }
-                        Button(
-                            onClick = {
-                                session.updateObjectShape(selectedObject.localId, params)
-                                statusMsg = "Sent shape update"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
-                        ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
-                    }
-                }
-
-                BuildStudioTab.TEXTURE -> {
-                    if (selectedObject != null) {
-                        val te =
-                            selectedObject.textures ?: TextureEntry(
-                                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                                emptyMap(),
-                            )
-                        var faceIdx by remember(selectedObject.localId, initialFaceIndex) { mutableIntStateOf(initialFaceIndex) }
-                        val curFace =
-                            remember(selectedObject.localId, faceIdx, te) {
-                                if (faceIdx < 0) te.default else te.face(faceIdx)
-                            }
-                        var texUuidStr by remember(faceIdx, selectedObject.localId) { mutableStateOf(curFace.textureId.toString()) }
-                        var repU by remember(faceIdx, selectedObject.localId) { mutableStateOf("%.2f".format(curFace.repeatU)) }
-                        var repV by remember(faceIdx, selectedObject.localId) { mutableStateOf("%.2f".format(curFace.repeatV)) }
-                        var offU by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.offsetU) }
-                        var offV by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.offsetV) }
-                        var glow by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.glow) }
-                        var fullbright by remember(faceIdx, selectedObject.localId) { mutableStateOf(curFace.fullbright) }
-                        var tintR by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f) }
-                        var tintG by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(1) ?: 1f) }
-                        var tintB by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f) }
-                        var alpha by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f) }
-
-                        ThemedSectionTitle("Target Face")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = faceIdx < 0, onClick = { faceIdx = -1 }, label = { Text(stringResource(R.string.world_build_studio_all_faces)) })
-                            for (f in 0..7) {
-                                FilterChip(selected = faceIdx == f, onClick = { faceIdx = f }, label = { Text(stringResource(R.string.world_build_studio_f, f)) })
-                            }
-                        }
-                        OutlinedTextField(
-                            value = texUuidStr,
-                            onValueChange = { texUuidStr = it.trim() },
-                            label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().onFocusChanged { host.worldInput.textInputFocused = it.isFocused },
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                            OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).onFocusChanged { host.worldInput.textInputFocused = it.isFocused })
-                            OutlinedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.world_build_studio_blank)) }
-                        }
-                        ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
-                        ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
-                        ShapeSlider("Glow", glow, 0f..1f) { glow = it }
-                        ShapeSlider("Red", tintR, 0f..1f) { tintR = it }
-                        ShapeSlider("Green", tintG, 0f..1f) { tintG = it }
-                        ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
-                        ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
-                        FlagToggle("Fullbright", fullbright) { fullbright = it }
-                        Button(
-                            onClick = {
-                                val parsedTex = runCatching { UUID.fromString(texUuidStr) }.getOrDefault(curFace.textureId)
-                                val updatedFace =
-                                    curFace.copy(
-                                        textureId = parsedTex,
-                                        color = floatArrayOf(tintR, tintG, tintB, alpha),
-                                        repeatU = repU.toFloatOrNull() ?: curFace.repeatU,
-                                        repeatV = repV.toFloatOrNull() ?: curFace.repeatV,
-                                        glow = glow,
-                                        offsetU = offU,
-                                        offsetV = offV,
-                                        fullbright = fullbright,
+                                    params = params.copy(
+                                        pathCurve = preset.pathCurve,
+                                        profileCurve = preset.profileCurve,
+                                        pathScaleX = (200 - preset.pathScaleX) * 0.01f,
+                                        pathScaleY = (200 - preset.pathScaleY) * 0.01f,
                                     )
-                                val updatedTe = if (faceIdx < 0) te.copyWithDefault(updatedFace, clearExplicit = true) else te.withFace(faceIdx, updatedFace)
-                                session.updateObjectTextureEntry(selectedObject.localId, updatedTe)
-                                statusMsg = "Updated texture & appearance"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_texture"),
-                        ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
+                                    session.updateObjectShape(selectedObject.localId, params)
+                                    statusMsg = "Changed shape to ${preset.label}"
+                                },
+                                label = { Text(preset.label) },
+                            )
+                        }
                     }
+                    ShapeSlider("Hollow", params.profileHollow, 0f..0.95f) { params = params.copy(profileHollow = it) }
+                    ShapeSlider("Path Cut Begin", params.pathBegin, 0f..0.95f) { params = params.copy(pathBegin = minOf(it, params.pathEnd - 0.02f)) }
+                    ShapeSlider("Path Cut End", params.pathEnd, 0.05f..1f) { params = params.copy(pathEnd = maxOf(it, params.pathBegin + 0.02f)) }
+                    ShapeSlider("Profile Cut Begin", params.profileBegin, 0f..0.95f) { params = params.copy(profileBegin = minOf(it, params.profileEnd - 0.02f)) }
+                    ShapeSlider("Profile Cut End", params.profileEnd, 0.05f..1f) { params = params.copy(profileEnd = maxOf(it, params.profileBegin + 0.02f)) }
+                    ShapeSlider("Twist", params.twist, -1f..1f) { params = params.copy(twist = it) }
+                    ShapeSlider("Twist Begin", params.twistBegin, -1f..1f) { params = params.copy(twistBegin = it) }
+                    ShapeSlider("Taper X", params.taperX, -1f..1f) { params = params.copy(taperX = it) }
+                    ShapeSlider("Taper Y", params.taperY, -1f..1f) { params = params.copy(taperY = it) }
+                    ShapeSlider("Top Shear X", params.shearX, -0.5f..0.5f) { params = params.copy(shearX = it) }
+                    ShapeSlider("Top Shear Y", params.shearY, -0.5f..0.5f) { params = params.copy(shearY = it) }
+                    Button(
+                        onClick = {
+                            session.updateObjectShape(selectedObject.localId, params)
+                            statusMsg = "Sent shape update"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
+                    ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
                 }
 
-                BuildStudioTab.CONTENTS -> {
-                    if (selectedObject != null) {
-                        val items = objId?.let { taskInventories[it] }
-                        val containerName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "Prim #${selectedObject.localId}"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                BuildStudioTab.TEXTURE -> if (selectedObject != null) {
+                    val te = selectedObject.textures ?: TextureEntry(
+                        FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        emptyMap(),
+                    )
+                    var faceIdx by remember(selectedObject.localId, initialFaceIndex) { mutableIntStateOf(initialFaceIndex) }
+                    val curFace = remember(selectedObject.localId, faceIdx, te) {
+                        if (faceIdx < 0) te.default else te.face(faceIdx)
+                    }
+                    var texUuidStr by remember(faceIdx, selectedObject.localId) { mutableStateOf(curFace.textureId.toString()) }
+                    var repU by remember(faceIdx, selectedObject.localId) { mutableStateOf("%.2f".format(curFace.repeatU)) }
+                    var repV by remember(faceIdx, selectedObject.localId) { mutableStateOf("%.2f".format(curFace.repeatV)) }
+                    var offU by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.offsetU) }
+                    var offV by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.offsetV) }
+                    var glow by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.glow) }
+                    var fullbright by remember(faceIdx, selectedObject.localId) { mutableStateOf(curFace.fullbright) }
+                    var tintR by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f) }
+                    var tintG by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(1) ?: 1f) }
+                    var tintB by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f) }
+                    var alpha by remember(faceIdx, selectedObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f) }
+
+                    ThemedSectionTitle("Target Face")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = faceIdx < 0, onClick = { faceIdx = -1 }, label = { Text(stringResource(R.string.world_build_studio_all_faces)) })
+                        for (f in 0..7) {
+                            FilterChip(selected = faceIdx == f, onClick = { faceIdx = f }, label = { Text(stringResource(R.string.world_build_studio_f, f)) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = texUuidStr,
+                        onValueChange = { texUuidStr = it.trim() },
+                        label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                        OutlinedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.world_build_studio_blank)) }
+                    }
+                    ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
+                    ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
+                    ShapeSlider("Glow", glow, 0f..1f) { glow = it }
+                    ShapeSlider("Red", tintR, 0f..1f) { tintR = it }
+                    ShapeSlider("Green", tintG, 0f..1f) { tintG = it }
+                    ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
+                    ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
+                    FlagToggle("Fullbright", fullbright) { fullbright = it }
+                    Button(
+                        onClick = {
+                            val parsedTex = runCatching { UUID.fromString(texUuidStr) }.getOrDefault(curFace.textureId)
+                            val updatedFace = curFace.copy(
+                                textureId = parsedTex,
+                                color = floatArrayOf(tintR, tintG, tintB, alpha),
+                                repeatU = repU.toFloatOrNull() ?: curFace.repeatU,
+                                repeatV = repV.toFloatOrNull() ?: curFace.repeatV,
+                                glow = glow,
+                                offsetU = offU,
+                                offsetV = offV,
+                                fullbright = fullbright,
+                            )
+                            val updatedTe = if (faceIdx < 0) te.copyWithDefault(updatedFace, clearExplicit = true) else te.withFace(faceIdx, updatedFace)
+                            session.updateObjectTextureEntry(selectedObject.localId, updatedTe)
+                            statusMsg = "Updated texture & appearance"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_texture"),
+                    ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
+                }
+
+                BuildStudioTab.CONTENTS -> if (selectedObject != null) {
+                    val items = objId?.let { taskInventories[it] }
+                    val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
+                        IconButton(
+                            onClick = { session.requestTaskInventory(selectedObject.localId) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_refresh"),
                         ) {
-                            ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
-                            IconButton(
-                                onClick = { session.requestTaskInventory(selectedObject.localId) },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_refresh"),
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
+                        }
+                    }
+                    if (!items.isNullOrEmpty()) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                enabled = !copyingContents,
+                                onClick = {
+                                    scope.launch {
+                                        copyingContents = true
+                                        runCatching {
+                                            val parentId = session.receivedItemsOrObjectsFolderId()
+                                            val destFolderId = runCatching {
+                                                session.createInventoryFolderAsync(parentId, boxName)
+                                            }.getOrElse { parentId }
+                                            for (entry in items) {
+                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
+                                                delay(40L)
+                                            }
+                                            runCatching { session.fetchInventoryFolder(destFolderId) }
+                                            statusMsg = "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
+                                        }.onFailure { err ->
+                                            statusMsg = err.message ?: "Failed to copy contents to inventory"
+                                        }
+                                        copyingContents = false
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_copy_to_inventory"),
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
+                                Text(stringResource(R.string.world_build_copy_to_inventory))
+                            }
+                            Button(
+                                enabled = !copyingContents,
+                                onClick = {
+                                    scope.launch {
+                                        copyingContents = true
+                                        runCatching {
+                                            val parentId = session.receivedItemsOrObjectsFolderId()
+                                            val destFolderId = runCatching {
+                                                session.createInventoryFolderAsync(parentId, boxName)
+                                            }.getOrElse { parentId }
+                                            for (entry in items) {
+                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
+                                                delay(40L)
+                                            }
+                                            delay(350L)
+                                            runCatching { session.fetchInventoryFolder(destFolderId) }
+                                            val worn = runCatching { session.wearFolderOutfitItems(destFolderId) }.getOrDefault(0)
+                                            statusMsg = if (worn > 0) {
+                                                "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
+                                            } else {
+                                                "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
+                                            }
+                                        }.onFailure { err ->
+                                            statusMsg = err.message ?: "Failed to copy & wear contents"
+                                        }
+                                        copyingContents = false
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_copy_and_wear"),
+                            ) {
+                                Text(stringResource(R.string.world_build_copy_and_wear))
                             }
                         }
-                        if (!items.isNullOrEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    }
+                    when {
+                        items == null -> Text(
+                            stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                        items.isEmpty() -> Text(
+                            stringResource(R.string.world_build_studio_object_contains_no_items),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        else -> for (item in items) {
+                            val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
+                            Surface(
+                                color = cs.surfaceContainerLow,
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Button(
-                                    enabled = !copyBusy,
-                                    onClick = {
-                                        copyBusy = true
-                                        statusMsg = "Copying ${items.size} item${if (items.size == 1) "" else "s"} to inventory…"
-                                        scope.launch {
-                                            try {
-                                                val parentId = session.receivedItemsOrObjectsFolderId()
-                                                val destFolderId =
-                                                    runCatching {
-                                                        session.createInventoryFolderAsync(parentId, containerName)
-                                                    }.getOrElse { parentId }
-                                                for (entry in items) {
-                                                    session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
-                                                    delay(50L)
-                                                }
-                                                statusMsg = "Copied ${items.size} item${if (items.size == 1) "" else "s"} into \"$containerName\""
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                statusMsg = e.message ?: "Could not copy contents to inventory"
-                                            } finally {
-                                                copyBusy = false
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_copy_to_inventory"),
-                                ) { Text(stringResource(R.string.world_build_copy_to_inventory)) }
-
-                                OutlinedButton(
-                                    enabled = !copyBusy,
-                                    onClick = {
-                                        copyBusy = true
-                                        statusMsg = "Copying contents and preparing to wear…"
-                                        scope.launch {
-                                            try {
-                                                val parentId = session.receivedItemsOrObjectsFolderId()
-                                                val destFolderId =
-                                                    runCatching {
-                                                        session.createInventoryFolderAsync(parentId, containerName)
-                                                    }.getOrElse { parentId }
-                                                for (entry in items) {
-                                                    session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
-                                                    delay(50L)
-                                                }
-                                                val deadline = System.currentTimeMillis() + 3_000L
-                                                while (System.currentTimeMillis() < deadline &&
-                                                    session.inventory.value.items[destFolderId]
-                                                        .orEmpty()
-                                                        .size < items.size
-                                                ) {
-                                                    delay(200L)
-                                                }
-                                                if (session.inventory.value.items[destFolderId]
-                                                        .isNullOrEmpty()
-                                                ) {
-                                                    runCatching { session.fetchInventoryFolder(destFolderId) }
-                                                }
-                                                val worn = session.wearFolderOutfitItems(destFolderId)
-                                                statusMsg =
-                                                    if (worn > 0) {
-                                                        "Copied into \"$containerName\" and wearing $worn item${if (worn == 1) "" else "s"}"
-                                                    } else {
-                                                        "Copied into \"$containerName\" (no wearable items ready yet)"
-                                                    }
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                statusMsg = e.message ?: "Could not copy and wear contents"
-                                            } finally {
-                                                copyBusy = false
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_copy_and_wear"),
-                                ) { Text(stringResource(R.string.world_build_copy_and_wear)) }
-                            }
-                        }
-                        when {
-                            items == null -> Text(stringResource(R.string.world_build_studio_loading_object_contents_from_simulator), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-
-                            items.isEmpty() -> Text(stringResource(R.string.world_build_studio_object_contains_no_items), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-
-                            else -> for (item in items) {
-                                val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
-                                Surface(
-                                    color = cs.surfaceContainerLow,
-                                    shape = MaterialTheme.shapes.small,
-                                    modifier = Modifier.fillMaxWidth(),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (item.isScript) Icons.Filled.Code else Icons.Filled.Description,
-                                            contentDescription = item.typeLabel,
-                                            tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
-                                        )
-                                        Column(Modifier.weight(1f)) {
-                                            Text(item.name, style = MaterialTheme.typography.bodyMedium)
-                                            val runSuffix = runStatus?.let { if (it.running) " · Running" else " · Stopped" }.orEmpty()
-                                            Text("${item.typeLabel}$runSuffix", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                        }
-                                        if (item.isScript) {
-                                            OutlinedButton(
-                                                onClick = { editingScript = item },
-                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_edit_script"),
-                                            ) { Text(stringResource(R.string.world_build_studio_edit)) }
-                                        } else if (item.isNotecard && item.assetId != null) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        try {
-                                                            val text = session.fetchAssetText(item.assetId!!, assetType = 7)
-                                                            viewingNotecard = item.name to text
-                                                        } catch (e: CancellationException) {
-                                                            throw e
-                                                        } catch (e: Exception) {
-                                                            statusMsg = e.message ?: "Could not load notecard"
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_read_notecard"),
-                                            ) { Text(stringResource(R.string.world_build_studio_read)) }
-                                        }
+                                    Icon(
+                                        imageVector = if (item.isScript) Icons.Filled.Code else Icons.Filled.Description,
+                                        contentDescription = item.typeLabel,
+                                        tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.name, style = MaterialTheme.typography.bodyMedium)
+                                        val runSuffix = runStatus?.let { if (it.running) " · Running" else " · Stopped" }.orEmpty()
+                                        Text("${item.typeLabel}$runSuffix", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                    }
+                                    if (item.isScript) {
+                                        OutlinedButton(
+                                            onClick = { editingScript = item },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_edit_script"),
+                                        ) { Text(stringResource(R.string.world_build_studio_edit)) }
+                                    } else if (item.isNotecard && item.assetId != null) {
                                         OutlinedButton(
                                             onClick = {
-                                                val destFolderId = session.receivedItemsOrObjectsFolderId()
-                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, item.itemId)
-                                                statusMsg = "Copied ${item.name} to inventory"
+                                                scope.launch {
+                                                    runCatching { session.fetchAssetText(item.assetId!!, assetType = 7) }
+                                                        .onSuccess { viewingNotecard = item.name to it }
+                                                        .onFailure { statusMsg = it.message ?: "Could not load notecard" }
+                                                }
                                             },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_copy_item"),
-                                        ) { Text(stringResource(R.string.world_build_copy)) }
-                                        IconButton(
-                                            onClick = { confirmRemoveItem = item },
-                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_delete_item"),
-                                        ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Remove item", tint = cs.error)
-                                        }
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_read_notecard"),
+                                        ) { Text(stringResource(R.string.world_build_studio_read)) }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val destFolderId = session.receivedItemsOrObjectsFolderId()
+                                            runCatching {
+                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, item.itemId)
+                                                statusMsg = "Copied ${item.name} to Inventory"
+                                            }.onFailure { err ->
+                                                statusMsg = err.message ?: "Failed to copy ${item.name}"
+                                            }
+                                        },
+                                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_copy_item"),
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy item to inventory", tint = cs.primary)
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDeleteItem = item },
+                                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_delete_item"),
+                                    ) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Remove item", tint = cs.error)
                                     }
                                 }
                             }
@@ -650,27 +633,31 @@ fun BuildStudioSheet(
         }
     }
 
-    val pendingDelete = confirmRemoveItem
-    if (pendingDelete != null && selectedObject != null && objId != null) {
+    val deleteTarget = pendingDeleteItem
+    if (deleteTarget != null && selectedObject != null && objId != null) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmRemoveItem = null },
+            onDismissRequest = { pendingDeleteItem = null },
             title = { Text(stringResource(R.string.world_build_remove_from_object_title)) },
-            text = { Text(stringResource(R.string.world_build_remove_from_object_body, pendingDelete.name)) },
+            text = { Text(stringResource(R.string.world_build_remove_from_object_body, deleteTarget.name)) },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { pendingDeleteItem = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_close))
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        session.removeTaskInventoryItem(selectedObject.localId, objId, pendingDelete.itemId)
-                        statusMsg = "Removed ${pendingDelete.name}"
-                        confirmRemoveItem = null
+                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                        statusMsg = "Removed ${deleteTarget.name}"
+                        pendingDeleteItem = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_confirm"),
-                ) { Text(stringResource(R.string.world_build_remove)) }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { confirmRemoveItem = null },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_cancel"),
-                ) { Text(stringResource(R.string.world_build_cancel)) }
+                ) {
+                    Text(stringResource(R.string.shell_more_remove))
+                }
             },
         )
     }
@@ -704,11 +691,39 @@ fun BuildStudioSheet(
 }
 
 @Composable
-private fun FlagToggle(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+private fun ResponsiveAxisTripleRow(
+    firstValue: String,
+    onFirstChange: (String) -> Unit,
+    firstLabel: String,
+    secondValue: String,
+    onSecondChange: (String) -> Unit,
+    secondLabel: String,
+    thirdValue: String,
+    onThirdChange: (String) -> Unit,
+    thirdLabel: String,
+    host: ViewerHost,
 ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth >= 360.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                OutlinedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                OutlinedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                    OutlinedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                }
+                OutlinedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Switch(checked = checked, onCheckedChange = onCheckedChange)
         Text(label, style = MaterialTheme.typography.labelMedium)
@@ -716,17 +731,12 @@ private fun FlagToggle(
 }
 
 @Composable
-private fun ShapeSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("%.2f".format(value), style = MaterialTheme.typography.labelSmall)
-        }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
-    }
+private fun ShapeSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onValueChange: (Float) -> Unit) {
+    ThemedLabeledSlider(
+        label = label,
+        value = value.coerceIn(range.start, range.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = range,
+        valueFormatter = { "%.2f".format(it) },
+    )
 }
