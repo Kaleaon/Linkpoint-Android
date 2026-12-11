@@ -59,6 +59,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -454,6 +455,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
+            .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .apply {
                 if (!statusOverride.isNullOrBlank()) {
                     putExtra(ViewerService.EXTRA_STATUS, statusOverride)
@@ -750,6 +752,7 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     pendingWebLinkModal.value = null
                     unpackProgress.value = UnpackProgressState.Idle
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
                         enabled = aoProfile.value.enabled,
@@ -762,6 +765,15 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Clear any minimap waypoint beacon whenever session autopilot returns to Idle
+        // (arrival, manual override, teleport, or disconnect teardown).
+        scope.launch {
+            session.autoPilot.collect { ap ->
+                if (ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null) {
+                    miniMapState.update { it.copy(activeWaypoint = null) }
                 }
             }
         }
@@ -1004,15 +1016,16 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService foreground type synchronized with live WebRTC voice & parcel media playback.
+        // Keep ViewerService foreground type and notification mute action synchronized with live WebRTC voice, parcel media, and master mute.
         scope.launch {
-            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state) { vs, pa -> vs to pa }
-                .collect { (vs, pa) ->
-                    bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name}")
-                    if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
-                        syncForegroundService()
-                    }
+            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state, audioSettings) { vs, pa, audio ->
+                Triple(vs, pa, audio.masterMuted)
+            }.collect { (vs, pa, masterMuted) ->
+                bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name} Muted=$masterMuted")
+                if (session.state.value == ConnectionState.CONNECTED || session.state.value == ConnectionState.RECONNECTING) {
+                    syncForegroundService()
                 }
+            }
         }
     }
 
@@ -1582,6 +1595,10 @@ class ViewerHost(
         }
     }
 
+    fun toggleMasterMute() {
+        setAudio { it.copy(masterMuted = !it.masterMuted) }
+    }
+
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
         val n = change(audioSettings.value)
         prefs.masterMuted = n.masterMuted
@@ -1927,10 +1944,11 @@ class ViewerHost(
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
-        val targetZ = z ?: session.agentPosition.value?.z ?: 25f
-        val ok = session.startAutoPilotTo(cx, cy, targetZ, label = label)
-        if (ok) {
+        val ok = session.startAutoPilotTo(cx, cy, z, label = label)
+        if (ok && session.autoPilot.value !is AutoPilotState.Idle) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }
+        } else {
+            miniMapState.update { it.copy(activeWaypoint = null) }
         }
         return ok
     }

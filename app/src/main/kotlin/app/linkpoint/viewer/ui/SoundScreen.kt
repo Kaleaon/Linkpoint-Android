@@ -395,23 +395,31 @@ fun SoundScreen(host: ViewerHost) {
                         val size = if (media.width > 0 && media.height > 0) " · ${media.width}×${media.height}" else ""
                         Text("$kind$size" + if (media.loop) " · loops" else "", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            "Region command: " + when (playback.state) {
-                                MediaState.PLAYING -> "playing"
-                                MediaState.PAUSED -> "paused"
-                                MediaState.STOPPED -> "stopped"
-                            } + if (playback.timeSeconds > 0f) " at %.0f s".format(playback.timeSeconds) else "",
+                            stringResource(
+                                R.string.world_sound_region_command,
+                                when (playback.state) {
+                                    MediaState.PLAYING -> stringResource(R.string.world_sound_state_playing)
+                                    MediaState.PAUSED -> stringResource(R.string.world_sound_state_paused)
+                                    MediaState.STOPPED -> stringResource(R.string.world_sound_state_stopped)
+                                },
+                            ) + if (playback.timeSeconds > 0f) {
+                                stringResource(R.string.world_sound_region_command_at_seconds, playback.timeSeconds)
+                            } else {
+                                ""
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
                         if (media.isAudioOnly && media.url.isNotBlank()) {
+                            val isMediaPlaying = audio.isMediaPlaying
                             ThemedButton(
-                                onClick = { host.parcelAudio.setUserPlay(!audio.mediaStartedByUser) },
+                                onClick = { host.parcelAudio.toggleMediaPlayback() },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_media_toggle_play"),
                             ) {
-                                Icon(if (audio.mediaStartedByUser) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
+                                Icon(if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (audio.mediaStartedByUser) "Stop Media" else "Play Media")
+                                Text(if (isMediaPlaying) "Stop Media" else "Play Media")
                             }
                         } else if (media.url.isNotBlank()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
