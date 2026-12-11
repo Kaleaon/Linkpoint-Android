@@ -388,6 +388,9 @@ fun WorldScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
+    val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
+    val groupInspectorState by host.groupInspectorState.collectAsState()
+    val parcelInspectorState by host.parcelInspectorState.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
@@ -505,6 +508,9 @@ fun WorldScreen(
         showEepEditor ||
         capturing360 ||
         pendingTeleportPrompt != null ||
+        pendingChatCommandPrompt != null ||
+        groupInspectorState != null ||
+        parcelInspectorState != null ||
         activeTeleport != null ||
         activeError != null
 

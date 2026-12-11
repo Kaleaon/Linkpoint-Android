@@ -85,6 +85,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -518,6 +519,10 @@ fun WorldChatBar(
                     focusManager.clearFocus()
                     onOpenFullChat()
                 },
+                onLinkClick = { uri, sender ->
+                    focusManager.clearFocus()
+                    host.handleViewerUri(uri, sourceLabel = sender)
+                },
             )
         }
 
@@ -691,6 +696,7 @@ private fun WorldChatMiniFeed(
     border: BorderStroke,
     shape: Shape,
     onOpenFullChat: () -> Unit,
+    onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -770,13 +776,15 @@ private fun WorldChatMiniFeed(
                                 color = if (entry.outgoing) cs.primary else cs.tertiary,
                                 maxLines = 1,
                             )
-                            Text(
-                                text = body,
+                            LinkifiedMessageText(
+                                messageId = entry.id,
+                                rawText = body,
+                                onLinkClick = { uri -> onLinkClick(uri, sender) },
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
