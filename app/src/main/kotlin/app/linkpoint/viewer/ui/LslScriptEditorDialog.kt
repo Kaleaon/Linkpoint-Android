@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -82,18 +83,58 @@ fun LslScriptEditorDialog(
     scriptItem: TaskInventoryItem,
     onDismiss: () -> Unit,
 ) {
+    LslScriptEditorDialogContent(
+        host = host,
+        objectId = objectId,
+        itemId = scriptItem.itemId,
+        assetId = scriptItem.assetId,
+        scriptName = scriptItem.name,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Full-screen/adaptive LSL Script Editor IDE modal for reading, editing, syntax-highlighting,
+ * and saving/compiling LSL scripts stored in the resident's Inventory via `UpdateScriptAgent`.
+ */
+@Composable
+fun LslScriptEditorDialog(
+    host: ViewerHost,
+    inventoryItem: InventoryItem,
+    onDismiss: () -> Unit,
+) {
+    LslScriptEditorDialogContent(
+        host = host,
+        objectId = null,
+        itemId = inventoryItem.id,
+        assetId = inventoryItem.assetId,
+        scriptName = inventoryItem.name,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun LslScriptEditorDialogContent(
+    host: ViewerHost,
+    objectId: UUID?,
+    itemId: UUID,
+    assetId: UUID?,
+    scriptName: String,
+    onDismiss: () -> Unit,
+) {
+    val isTaskScript = objectId != null
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val runningMap by host.session.scriptRunningStates.collectAsState()
-    val runState = runningMap[objectId to scriptItem.itemId]
+    val runState = if (objectId != null) runningMap[objectId to itemId] else null
 
-    var source by remember(scriptItem.itemId) { mutableStateOf("") }
-    var loading by remember(scriptItem.itemId) { mutableStateOf(true) }
-    var saving by remember(scriptItem.itemId) { mutableStateOf(false) }
-    var isMono by remember(scriptItem.itemId) { mutableStateOf(runState?.mono ?: true) }
-    var running by remember(scriptItem.itemId) { mutableStateOf(runState?.running ?: true) }
-    var compileErrors by remember(scriptItem.itemId) { mutableStateOf<List<String>>(emptyList()) }
-    var statusText by remember(scriptItem.itemId) { mutableStateOf<String?>(null) }
+    var source by remember(itemId) { mutableStateOf("") }
+    var loading by remember(itemId) { mutableStateOf(true) }
+    var saving by remember(itemId) { mutableStateOf(false) }
+    var isMono by remember(itemId) { mutableStateOf(runState?.mono ?: true) }
+    var running by remember(itemId) { mutableStateOf(runState?.running ?: true) }
+    var compileErrors by remember(itemId) { mutableStateOf<List<String>>(emptyList()) }
+    var statusText by remember(itemId) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(runState) {
         if (runState != null) {
@@ -102,10 +143,12 @@ fun LslScriptEditorDialog(
         }
     }
 
-    LaunchedEffect(scriptItem.itemId, scriptItem.assetId) {
-        host.session.queryScriptRunning(objectId, scriptItem.itemId)
-        val aid = scriptItem.assetId
-        if (aid == null) {
+    LaunchedEffect(itemId, assetId, objectId) {
+        if (objectId != null) {
+            host.session.queryScriptRunning(objectId, itemId)
+        }
+        val aid = assetId
+        if (aid == null || (aid.mostSignificantBits == 0L && aid.leastSignificantBits == 0L)) {
             source = "// New LSL Script\ndefault\n{\n    state_entry()\n    {\n        llSay(0, \"Hello, Avatar!\");\n    }\n}\n"
             loading = false
             return@LaunchedEffect
@@ -168,43 +211,78 @@ fun LslScriptEditorDialog(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = scriptItem.name,
+                            text = scriptName,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                         )
+                        val vmLabel = if (isMono) {
+                            stringResource(R.string.world_lsl_script_editor_mono)
+                        } else {
+                            stringResource(R.string.world_lsl_script_editor_lsl2)
+                        }
                         Text(
-                            text = if (running) "Running · ${if (isMono) "Mono" else "LSL2"}" else "Stopped · ${if (isMono) "Mono" else "LSL2"}",
+                            text = if (isTaskScript) {
+                                if (running) {
+                                    stringResource(R.string.world_lsl_script_editor_status_running, vmLabel)
+                                } else {
+                                    stringResource(R.string.world_lsl_script_editor_status_stopped, vmLabel)
+                                }
+                            } else {
+                                stringResource(R.string.world_lsl_script_editor_status_inventory, vmLabel)
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (running) cs.primary else cs.error,
+                            color = if (!isTaskScript || running) cs.primary else cs.error,
+                        )
+                    }
+                    if (objectId != null) {
+                        ThemedChip(
+                            selected = running,
+                            onClick = {
+                                val next = !running
+                                running = next
+                                host.session.setScriptRunning(objectId, itemId, next)
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
+                                    contentDescription = if (running) {
+                                        stringResource(R.string.world_lsl_script_editor_running)
+                                    } else {
+                                        stringResource(R.string.world_lsl_script_editor_stopped)
+                                    },
+                                )
+                            },
+                            label = {
+                                Text(
+                                    if (running) {
+                                        stringResource(R.string.world_lsl_script_editor_running)
+                                    } else {
+                                        stringResource(R.string.world_lsl_script_editor_stopped)
+                                    },
+                                )
+                            },
+                            modifier = Modifier.testTag("lsl_running_toggle"),
                         )
                     }
                     ThemedChip(
-                        selected = running,
-                        onClick = {
-                            val next = !running
-                            running = next
-                            host.session.setScriptRunning(objectId, scriptItem.itemId, next)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
-                                contentDescription = if (running) "Script running" else "Script stopped",
-                            )
-                        },
-                        label = { Text(if (running) "Running" else "Stopped") },
-                        modifier = Modifier.testTag("lsl_running_toggle"),
-                    )
-                    ThemedChip(
                         selected = isMono,
                         onClick = { isMono = !isMono },
-                        label = { Text(if (isMono) "Mono" else "LSL2") },
+                        label = {
+                            Text(
+                                if (isMono) {
+                                    stringResource(R.string.world_lsl_script_editor_mono)
+                                } else {
+                                    stringResource(R.string.world_lsl_script_editor_lsl2)
+                                },
+                            )
+                        },
                         modifier = Modifier.testTag("lsl_mono_toggle"),
                     )
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("lsl_close_button"),
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close script editor")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_lsl_script_editor_close))
                     }
                 }
 
@@ -219,7 +297,7 @@ fun LslScriptEditorDialog(
                 ) {
                     if (loading) {
                         LinkpointLoadingState(
-                            label = "Loading script source…",
+                            label = stringResource(R.string.world_lsl_script_editor_loading),
                             layout = LinkpointLoadingLayout.Block,
                             modifier = Modifier.align(Alignment.Center),
                         )
@@ -308,16 +386,18 @@ fun LslScriptEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedButton(
-                        onClick = {
-                            host.session.resetScript(objectId, scriptItem.itemId)
-                            statusText = "Script reset sent"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                        Text(stringResource(R.string.world_lsl_script_editor_reset))
+                    if (objectId != null) {
+                        ThemedButton(
+                            onClick = {
+                                host.session.resetScript(objectId, itemId)
+                                statusText = "Script reset sent"
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                            Text(stringResource(R.string.world_lsl_script_editor_reset))
+                        }
                     }
                     ThemedButton(
                         enabled = !saving && !loading,
@@ -327,18 +407,27 @@ fun LslScriptEditorDialog(
                             statusText = "Compiling & uploading script…"
                             scope.launch {
                                 runCatching {
-                                    host.session.saveTaskScript(
-                                        taskId = objectId,
-                                        itemId = scriptItem.itemId,
-                                        source = source,
-                                        isMono = isMono,
-                                        running = running,
-                                    )
+                                    if (objectId != null) {
+                                        host.session.saveTaskScript(
+                                            taskId = objectId,
+                                            itemId = itemId,
+                                            source = source,
+                                            isMono = isMono,
+                                            running = running,
+                                        )
+                                    } else {
+                                        host.session.saveAgentScript(
+                                            itemId = itemId,
+                                            source = source,
+                                            isMono = isMono,
+                                        )
+                                    }
                                 }.onSuccess { res ->
                                     compileErrors = res.errors
                                     statusText = when {
-                                        res.compiled && res.running -> "Compiled cleanly & running"
-                                        res.compiled -> "Compiled cleanly (stopped)"
+                                        res.compiled && isTaskScript && res.running -> "Compiled cleanly & running"
+                                        res.compiled && isTaskScript -> "Compiled cleanly (stopped)"
+                                        res.compiled -> "Compiled & saved to Inventory"
                                         else -> "Compile failed (${res.errors.size} error(s))"
                                     }
                                 }.onFailure { err ->
@@ -350,7 +439,13 @@ fun LslScriptEditorDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
                     ) {
                         Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                        Text(if (saving) "Saving…" else "Save & Compile")
+                        Text(
+                            if (saving) {
+                                stringResource(R.string.world_lsl_script_editor_saving)
+                            } else {
+                                stringResource(R.string.world_lsl_script_editor_save_compile)
+                            },
+                        )
                     }
                 }
             }
