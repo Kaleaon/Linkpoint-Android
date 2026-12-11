@@ -41,6 +41,8 @@ sealed interface McpRuntimeStatus {
         val localLoopbackUrl: String = endpointUrl,
         val publicEndpointUrl: String? = null,
         val relayUrl: String? = null,
+        val tlsEnabled: Boolean = false,
+        val tlsCertFingerprintSha256: String? = null,
     ) : McpRuntimeStatus
     data class Failed(val message: String) : McpRuntimeStatus
 }
@@ -161,14 +163,8 @@ open class McpBridgeService : Service() {
                 }
             }
 
-            val (advertisedHost, bindAddress) = when (accessScope) {
-                McpAccessScope.LOOPBACK -> McpLocalServer.DEFAULT_LOOPBACK_HOST to McpLocalServer.DEFAULT_LOOPBACK_HOST
-                McpAccessScope.LAN -> lanAddress() to "0.0.0.0"
-                McpAccessScope.REMOTE_PUBLIC -> {
-                    val hostGuess = runCatching { lanAddress() }.getOrElse { McpLocalServer.DEFAULT_LOOPBACK_HOST }
-                    hostGuess to "0.0.0.0"
-                }
-                McpAccessScope.INTERNET_RELAY -> McpLocalServer.DEFAULT_LOOPBACK_HOST to McpLocalServer.DEFAULT_LOOPBACK_HOST
+            val (advertisedHost, bindAddress) = resolveBindAndAdvertisedHost(accessScope) {
+                resolveWifiIpv4Address()
             }
 
             val instance = McpLocalServer(
@@ -206,7 +202,11 @@ open class McpBridgeService : Service() {
             }
 
             val lanFlag = accessScope == McpAccessScope.LAN || accessScope == McpAccessScope.REMOTE_PUBLIC
-            val localUrl = "http://$advertisedHost:${ep.port}/mcp"
+            val localUrl = if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
+                "http://${ep.bindAddress}:${ep.port}/mcp"
+            } else {
+                ep.mcpUrl
+            }
             McpRuntime.updateStatus(
                 McpRuntimeStatus.Running(
                     endpointUrl = ep.mcpUrl,
@@ -216,11 +216,13 @@ open class McpBridgeService : Service() {
                     localLoopbackUrl = localUrl,
                     publicEndpointUrl = validatedPublicUrl,
                     relayUrl = activeRelayUrl,
+                    tlsEnabled = ep.tlsEnabled,
+                    tlsCertFingerprintSha256 = ep.tlsCertSha256Fingerprint,
                 ),
             )
             val modeLabel = when (accessScope) {
                 McpAccessScope.LOOPBACK -> "Device only · ${ep.mcpUrl}"
-                McpAccessScope.LAN -> "Wi-Fi / LAN · ${ep.mcpUrl}"
+                McpAccessScope.LAN -> "Wi-Fi / LAN TLS · ${ep.mcpUrl}"
                 McpAccessScope.REMOTE_PUBLIC -> "Internet Tunnel · ${ep.mcpUrl}"
                 McpAccessScope.INTERNET_RELAY -> "Internet WSS Relay · ${activeRelayUrl ?: "Connecting"}"
             }
@@ -365,26 +367,16 @@ open class McpBridgeService : Service() {
         server = null
     }
 
-    private fun lanAddress(): String {
-        val interfaces = NetworkInterface.getNetworkInterfaces()
-            ?: throw IllegalStateException("No network interface is available")
-        val addresses = Collections.list(interfaces)
+    internal open fun resolveWifiIpv4Address(): String? {
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
+        val candidates = Collections.list(interfaces)
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
-            .sortedBy { if (it.name.startsWith("wlan", true) || it.name.startsWith("wifi", true)) 0 else 1 }
-            .flatMap { Collections.list(it.inetAddresses) }
-            .filterIsInstance<Inet4Address>()
-            .mapNotNull { it.hostAddress }
-            .filter(::isPrivateLanAddress)
-        return addresses.firstOrNull()
-            ?: throw IllegalStateException("No private Wi-Fi/LAN address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.")
-    }
-
-    private fun isPrivateLanAddress(host: String): Boolean {
-        val octets = host.split('.').mapNotNull(String::toIntOrNull)
-        if (octets.size != 4) return false
-        return octets[0] == 10 ||
-            (octets[0] == 172 && octets[1] in 16..31) ||
-            (octets[0] == 192 && octets[1] == 168)
+            .flatMap { iface ->
+                Collections.list(iface.inetAddresses)
+                    .filterIsInstance<Inet4Address>()
+                    .mapNotNull { addr -> addr.hostAddress?.let { iface.name to it } }
+            }
+        return selectWifiIpv4Address(candidates)
     }
 
     private fun startForegroundNow(text: String) {
@@ -447,5 +439,40 @@ open class McpBridgeService : Service() {
         private const val IDLE_WATCHDOG_CHECK_INTERVAL_MS = 60L * 1_000L
         private const val CHANNEL_ID = "mcp_bridge"
         private const val NOTIFICATION_ID = 3
+
+        internal fun resolveBindAndAdvertisedHost(
+            scope: McpAccessScope,
+            wifiIpv4Provider: () -> String?,
+        ): Pair<String, String> = when (scope) {
+            McpAccessScope.LOOPBACK,
+            McpAccessScope.REMOTE_PUBLIC,
+            McpAccessScope.INTERNET_RELAY,
+            -> McpLocalServer.DEFAULT_LOOPBACK_HOST to McpLocalServer.DEFAULT_LOOPBACK_HOST
+            McpAccessScope.LAN -> {
+                val wifiIp = wifiIpv4Provider()?.takeIf { isPrivateLanAddress(it) }
+                    ?: throw IllegalStateException(
+                        "No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.",
+                    )
+                wifiIp to wifiIp
+            }
+        }
+
+        internal fun selectWifiIpv4Address(candidates: List<Pair<String, String>>): String? =
+            candidates
+                .firstOrNull { (ifaceName, host) ->
+                    isWifiInterfaceName(ifaceName) && isPrivateLanAddress(host)
+                }
+                ?.second
+
+        private fun isWifiInterfaceName(name: String): Boolean =
+            name.startsWith("wlan", ignoreCase = true) || name.startsWith("wifi", ignoreCase = true)
+
+        private fun isPrivateLanAddress(host: String): Boolean {
+            val octets = host.split('.').mapNotNull(String::toIntOrNull)
+            if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+            return octets[0] == 10 ||
+                (octets[0] == 172 && octets[1] in 16..31) ||
+                (octets[0] == 192 && octets[1] == 168)
+        }
     }
 }
