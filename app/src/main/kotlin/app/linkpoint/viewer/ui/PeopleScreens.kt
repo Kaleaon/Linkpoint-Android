@@ -421,91 +421,125 @@ fun FriendsScreen(host: ViewerHost) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SafeListItem(
-                    leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                    headlineContent = { Text("Request Teleport") },
+                Surface(
+                    onClick = {
+                        host.session.requestTeleport(friend.id)
+                        moreActionsFriend = null
+                    },
+                    enabled = canInteractWithPeer,
+                    color = Color.Transparent,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(enabled = canInteractWithPeer, role = Role.Button) {
-                            host.session.requestTeleport(friend.id)
-                            moreActionsFriend = null
-                        }
                         .testTag("friend_request_tp_${friend.id}"),
-                )
-                SafeListItem(
-                    leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                    headlineContent = { Text("Pay L$") },
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
+                        headlineContent = { Text("Request Teleport") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        host.openPaymentModal(PaymentTarget.Resident(friend.id, displayName))
+                        moreActionsFriend = null
+                    },
+                    enabled = canInteractWithPeer,
+                    color = Color.Transparent,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(enabled = canInteractWithPeer, role = Role.Button) {
-                            host.openPaymentModal(PaymentTarget.Resident(friend.id, displayName))
-                            moreActionsFriend = null
-                        }
                         .testTag("friend_pay_${friend.id}"),
-                )
-                SafeListItem(
-                    leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    headlineContent = { Text("Profile") },
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
+                        headlineContent = { Text("Pay L$") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        profileOf = friend.id to (friend.name ?: "")
+                        moreActionsFriend = null
+                    },
+                    enabled = friend.name != null,
+                    color = Color.Transparent,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(enabled = friend.name != null, role = Role.Button) {
-                            profileOf = friend.id to (friend.name ?: "")
-                            moreActionsFriend = null
-                        }
                         .testTag("friend_profile_${friend.id}"),
-                )
-                SafeListItem(
-                    leadingContent = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                    headlineContent = { Text(if (saved) "Saved to contacts" else "Save to contacts") },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clickable(enabled = !saved && friend.name != null, role = Role.Button) {
-                            val now = System.currentTimeMillis()
-                            friend.name?.let { name ->
-                                host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
-                            }
-                            moreActionsFriend = null
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        headlineContent = { Text("Profile") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        friend.name?.let { name ->
+                            host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
                         }
+                        moreActionsFriend = null
+                    },
+                    enabled = !saved && friend.name != null,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("friend_save_contact_${friend.id}"),
-                )
-                SafeListItem(
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.PersonRemove,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
+                ) {
+                    SafeListItem(
+                        leadingContent = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                        headlineContent = { Text(if (saved) "Saved to contacts" else "Save to contacts") },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        moreActionsFriend = null
+                        confirmRemoveFriend = friend
                     },
-                    headlineContent = {
-                        Text("Remove Friend", color = MaterialTheme.colorScheme.error)
-                    },
+                    color = Color.Transparent,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) {
-                            moreActionsFriend = null
-                            confirmRemoveFriend = friend
-                        }
                         .testTag("friend_remove_${friend.id}"),
-                )
-                SafeListItem(
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.Block,
-                            contentDescription = null,
-                            tint = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        )
+                ) {
+                    SafeListItem(
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.PersonRemove,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        headlineContent = {
+                            Text("Remove Friend", color = MaterialTheme.colorScheme.error)
+                        },
+                    )
+                }
+                Surface(
+                    onClick = {
+                        val label = friend.name.orEmpty()
+                        if (blocked) host.session.unmuteEntity(friend.id, label)
+                        else host.session.muteEntity(friend.id, label, isObject = false)
+                        moreActionsFriend = null
                     },
-                    headlineContent = { Text(if (blocked) "Unblock" else "Block") },
+                    color = Color.Transparent,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) {
-                            val label = friend.name.orEmpty()
-                            if (blocked) host.session.unmuteEntity(friend.id, label)
-                            else host.session.muteEntity(friend.id, label, isObject = false)
-                            moreActionsFriend = null
-                        }
                         .testTag("friend_block_${friend.id}"),
-                )
+                ) {
+                    SafeListItem(
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.Block,
+                                contentDescription = null,
+                                tint = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        headlineContent = { Text(if (blocked) "Unblock" else "Block") },
+                    )
+                }
             }
         }
     }
