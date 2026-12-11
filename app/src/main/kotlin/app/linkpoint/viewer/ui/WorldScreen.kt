@@ -151,7 +151,9 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -402,6 +404,17 @@ fun WorldScreen(
     }
     var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
+    val sitCamera by host.session.sitCamera.collectAsState()
+    LaunchedEffect(renderer, sitCamera) {
+        val cfg = sitCamera
+        if (cfg != null) {
+            renderer.cameraRig.applySitCamera(cfg.cameraEyeOffset, cfg.cameraAtOffset, cfg.forceMouselook)
+        } else {
+            renderer.cameraRig.clearSitCamera()
+        }
+        camMode = renderer.cameraRig.mode
+        camModeLabel = renderer.cameraRig.mode.label
+    }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
@@ -892,7 +905,12 @@ fun WorldScreen(
                         host.session.standUp()
                     } else {
                         val hit = renderer.pickCenter()
-                        hit?.fullId?.let { id -> if (!hit.isAvatar) host.session.sitOn(id) }
+                        hit?.fullId?.let { id ->
+                            if (!hit.isAvatar) {
+                                val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
+                                host.session.sitOn(id, sitOffset)
+                            }
+                        }
                     }
                 }
                 WorldAction.TOGGLE_VOICE_MUTE -> {
@@ -1043,7 +1061,8 @@ fun WorldScreen(
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
             val vertical = if (hwUp != 0) hwUp else touchUp
             val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
-            val fastMove = (stick.active && stick.runDetent) || host.session.alwaysRun.value
+            val transientFast = stick.active && stick.runDetent
+            val fastMove = transientFast || host.session.alwaysRun.value
             val currentMode = renderer.cameraRig.mode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
             val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0
@@ -1087,7 +1106,7 @@ fun WorldScreen(
                     up = vertical,
                     yaw = step.avatarYaw,
                     fly = currentFly,
-                    fast = fastMove,
+                    fast = transientFast,
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
                 )
@@ -1807,19 +1826,53 @@ fun WorldScreen(
             val chatBarVisible = !zenMode && pick == null
             val hudBottomClearance = if (chatBarVisible) 70.dp else 16.dp
 
-            // Accessible >= 48dp Movement Pad (Lumiya-style clean bottom-start pad with subtle corner mode swap)
+            // Accessible >= 48dp Movement Pad (non-overlapping top-start mode toggle above pad)
             if (!zenMode && !imeVisible) {
+                val layout = LocalLinkpointLayout.current
                 val padAlpha = when {
                     hudEditLayoutMode -> 0.45f
                     axes.hardwareActive && (inputConfig.keyboardEnabled || inputConfig.gamepadEnabled) -> 0.45f
                     else -> 1f
                 }
-                Box(
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
                         .alpha(padAlpha),
                 ) {
+                    // Non-overlapping 48dp circular tonal toggle above the movement pad
+                    FilledTonalIconButton(
+                        onClick = {
+                            touchJoystickState = TouchJoystickState.NEUTRAL
+                            val next = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                MovementControlStyle.DPAD
+                            } else {
+                                MovementControlStyle.JOYSTICK
+                            }
+                            host.setMovementControlStyle(next)
+                        },
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                            contentColor = cs.onSurface,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .border(
+                                width = layout.borderWidth.coerceAtLeast(1.dp),
+                                color = cs.outlineVariant.copy(alpha = 0.7f),
+                                shape = CircleShape,
+                            )
+                            .testTag("world_movement_style_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
+                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) "Switch to D-Pad" else "Switch to Touch Joystick",
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     if (movementControlStyle == MovementControlStyle.JOYSTICK) {
                         VirtualTouchJoystick(
                             horizontalMode = joystickHorizontalMode,
@@ -1866,32 +1919,6 @@ fun WorldScreen(
                                 testTag = "world_move_back",
                             )
                         }
-                    }
-                    // Subtle corner icon button to toggle Touch Joystick <-> D-Pad without stacking below the pad
-                    FilledTonalIconButton(
-                        onClick = {
-                            touchJoystickState = TouchJoystickState.NEUTRAL
-                            val next = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
-                                MovementControlStyle.DPAD
-                            } else {
-                                MovementControlStyle.JOYSTICK
-                            }
-                            host.setMovementControlStyle(next)
-                        },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.72f),
-                            contentColor = cs.onSurfaceVariant,
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("world_movement_style_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
-                            contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) "Switch to D-Pad" else "Switch to Touch Joystick",
-                            modifier = Modifier.size(18.dp),
-                        )
                     }
                 }
 
