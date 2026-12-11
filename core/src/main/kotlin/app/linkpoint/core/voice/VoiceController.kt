@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -122,7 +123,7 @@ class VoiceController(
     private val regionGeneration = AtomicLong(0L)
 
     private val _microphoneMuted = MutableStateFlow(false)
-    /** Whether the local microphone is muted; updated by user toggles, listen-only capture, and inbound moderator mutes. */
+    /** Whether the local microphone is muted; updated by user toggles, PTT, listen-only capture, and inbound moderator mutes. */
     val microphoneMuted: StateFlow<Boolean> = _microphoneMuted
 
     private val _listenOnly = MutableStateFlow(false)
@@ -132,6 +133,29 @@ class VoiceController(
     private val _moderatorMuted = MutableStateFlow(false)
     /** Whether a moderator currently has the local user muted on a spatial voice channel. */
     val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
+
+    private val _pttEnabled = MutableStateFlow(false)
+    /** Whether Push-to-Talk mode is enabled (`mUsePTT` in official viewer `llvoiceclient.cpp`). */
+    val pttEnabled: StateFlow<Boolean> = _pttEnabled
+
+    private val _pttToggleMode = MutableStateFlow(false)
+    /** When [pttEnabled] is true: false = Hold-to-Talk, true = Toggle PTT (`mPTTIsToggle`). */
+    val pttToggleMode: StateFlow<Boolean> = _pttToggleMode
+
+    private val _pttActive = MutableStateFlow(false)
+    /** Whether Push-to-Talk is currently engaged/transmitting (`mUserPTTState`). */
+    val pttActive: StateFlow<Boolean> = _pttActive
+
+    /** Open-mic mute preference preserved when switching out of PTT mode (`mMuteMic`). */
+    @Volatile
+    private var openMicMuted: Boolean = false
+
+    private val _peerVolumes = MutableStateFlow<Map<UUID, Float>>(emptyMap())
+    /** Persisted per-participant normalized volume overrides in `[0f, 1f]`, keyed by agent UUID. */
+    val peerVolumes: StateFlow<Map<UUID, Float>> = _peerVolumes
+
+    private val knownSessionParticipants = HashSet<UUID>()
+    private val knownParticipantsLock = Any()
 
     // ------------------------------------------------------------------
     // Region lifecycle (driven by ViewerSession)
@@ -229,6 +253,9 @@ class VoiceController(
             pendingMultiagentForRejoin = null
         }
         cachedIceServers = emptyList()
+        _peerVolumes.value = emptyMap()
+        _pttActive.value = false
+        _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
         scope.launch {
             try {
                 leaveInternal(clearSpatialIntent = !preserveIntent)
@@ -241,6 +268,15 @@ class VoiceController(
     /** Notify the active voice session of a network handover so it can restart ICE. */
     fun onNetworkHandover() {
         session?.onNetworkHandover()
+    }
+
+    /**
+     * Reset grid-scoped voice state when switching grids so cached ICE servers, region
+     * availability, parcel voice info, and active sessions from the prior grid never leak.
+     */
+    fun resetForGridSwitch(newGridKey: String?) {
+        gridKey = newGridKey
+        onDisconnected()
     }
 
     // ------------------------------------------------------------------
@@ -347,9 +383,27 @@ class VoiceController(
             },
         )
         session = s
+        synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
         mirrorJobs += scope.launch { s.state.collect { _state.value = it } }
         mirrorJobs += scope.launch { s.failure.collect { _failure.value = it } }
-        mirrorJobs += scope.launch { s.participants.collect { _participants.value = it } }
+        mirrorJobs += scope.launch {
+            s.participants.collect { current ->
+                _participants.value = current
+                val newlyJoined = synchronized(knownParticipantsLock) {
+                    val added = current.keys.filter { it !in knownSessionParticipants }
+                    knownSessionParticipants.clear()
+                    knownSessionParticipants.addAll(current.keys)
+                    added
+                }
+                if (newlyJoined.isNotEmpty()) {
+                    val overrides = _peerVolumes.value
+                    for (agentId in newlyJoined) {
+                        val saved = overrides[agentId] ?: continue
+                        s.setPeerVolume(agentId, saved, initialJoin = true)
+                    }
+                }
+            }
+        }
         mirrorJobs += scope.launch {
             s.listenOnly.collect { isListenOnly ->
                 _listenOnly.value = isListenOnly
@@ -368,7 +422,10 @@ class VoiceController(
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.events.collect { event ->
                 if (event is VoiceEvent.SelfModeratorMuted && event.muted) {
+                    _pttActive.value = false
+                    openMicMuted = true
                     _microphoneMuted.value = true
+                    s.setMicrophoneEnabled(false)
                 }
                 _events.tryEmit(event)
                 if (event is VoiceEvent.IceConnectionFailed &&
@@ -444,8 +501,11 @@ class VoiceController(
         activeSpec = null
         activeChannelUri = null
         _isSpatialChannel.value = false
+        _pttActive.value = false
+        _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
         _listenOnly.value = false
         _moderatorMuted.value = false
+        synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
         mirrorJobs.forEach { it.cancel() }
         mirrorJobs.clear()
         if (s != null) {
@@ -462,12 +522,81 @@ class VoiceController(
 
     fun setMicrophoneMuted(muted: Boolean) {
         if (!muted && _listenOnly.value) {
+            _pttActive.value = false
             _microphoneMuted.value = true
             session?.setMicrophoneEnabled(false)
             return
         }
-        _microphoneMuted.value = muted
-        session?.setMicrophoneEnabled(!muted)
+        if (_pttEnabled.value) {
+            _pttActive.value = !muted
+            _microphoneMuted.value = muted
+            session?.setMicrophoneEnabled(!muted)
+        } else {
+            openMicMuted = muted
+            _microphoneMuted.value = muted
+            session?.setMicrophoneEnabled(!muted)
+        }
+    }
+
+    /** Enable or disable Push-to-Talk mode (`setUsePTT` in official viewer `llvoiceclient.cpp`). */
+    fun setPttEnabled(enabled: Boolean) {
+        _pttEnabled.value = enabled
+        _pttActive.value = false
+        val effectiveMuted = if (enabled || _listenOnly.value) true else openMicMuted
+        _microphoneMuted.value = effectiveMuted
+        session?.setMicrophoneEnabled(!effectiveMuted)
+    }
+
+    /** Select Hold-to-Talk (`false`) vs Toggle Push-to-Talk (`true`) (`setPTTIsToggle`). */
+    fun setPttToggleMode(toggle: Boolean) {
+        if (_pttToggleMode.value == toggle) return
+        _pttToggleMode.value = toggle
+        if (_pttEnabled.value && !toggle && _pttActive.value) {
+            // Switching back to Hold-to-Talk releases any latched toggle transmission.
+            setUserPttState(false)
+        }
+    }
+
+    /**
+     * Set active Push-to-Talk transmission state (`setUserPTTState` in official viewer `llvoiceclient.cpp`).
+     * In Hold-to-Talk mode, press passes `true` and release passes `false`.
+     */
+    fun setUserPttState(active: Boolean) {
+        if (active && _listenOnly.value) {
+            _pttActive.value = false
+            _microphoneMuted.value = true
+            session?.setMicrophoneEnabled(false)
+            return
+        }
+        _pttActive.value = active
+        if (_pttEnabled.value) {
+            val muted = !active
+            _microphoneMuted.value = muted
+            session?.setMicrophoneEnabled(active)
+        }
+    }
+
+    /** Toggle active Push-to-Talk transmission state (`toggleUserPTTState` in official viewer `llvoiceclient.cpp`). */
+    fun toggleUserPttState() {
+        if (_pttEnabled.value) {
+            setUserPttState(!_pttActive.value)
+        } else {
+            setMicrophoneMuted(!_microphoneMuted.value)
+        }
+    }
+
+    /**
+     * Resolve the normalized `[0f, 1f]` volume for [participant]: saved user override first,
+     * else server-reported [VoiceParticipant.gain] normalized against [SlData.SET_GAIN_SCALE],
+     * else [DEFAULT_PEER_VOLUME] (0.5f).
+     */
+    fun peerVolumeFor(participant: VoiceParticipant): Float {
+        _peerVolumes.value[participant.agentId]?.let { return it }
+        val reportedGain = participant.gain
+        if (reportedGain != null) {
+            return (reportedGain.toFloat() / SlData.SET_GAIN_SCALE.toFloat()).coerceIn(0f, 1f)
+        }
+        return DEFAULT_PEER_VOLUME
     }
 
     /**
@@ -478,7 +607,7 @@ class VoiceController(
         val spec = activeSpec ?: return false
         val primary = session?.isPrimary ?: true
         _listenOnly.value = false
-        _microphoneMuted.value = false
+        _microphoneMuted.value = if (_pttEnabled.value) !_pttActive.value else false
         joinInternal(spec, primary, iceRetryAttempt = 0)
         return !_listenOnly.value
     }
@@ -513,7 +642,9 @@ class VoiceController(
 
     /** [initialJoin] selects the viewer's x200 join scale vs the x220 slider scale. */
     fun setPeerVolume(agentId: UUID, volume: Float, initialJoin: Boolean = false) {
-        session?.setPeerVolume(agentId, volume, initialJoin)
+        val clamped = volume.coerceIn(0f, 1f)
+        _peerVolumes.update { it + (agentId to clamped) }
+        session?.setPeerVolume(agentId, clamped, initialJoin)
     }
 
     /** Offer the latest spatial state (speaker + listener, global centimetres / scaled quaternions). */
@@ -529,5 +660,6 @@ class VoiceController(
         const val MAX_ICE_REPROVISION_ATTEMPTS: Int = 3
         /** Base exponential backoff delay for bounded ICE re-provision retries. */
         const val DEFAULT_ICE_RETRY_BASE_BACKOFF_MS: Long = 1_000L
+        const val DEFAULT_PEER_VOLUME: Float = 0.5f
     }
 }

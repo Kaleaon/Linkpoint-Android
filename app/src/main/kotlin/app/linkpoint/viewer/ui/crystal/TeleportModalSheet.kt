@@ -17,9 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Explore
@@ -36,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,6 +54,8 @@ import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 data class TeleportMilestone(
     val key: String,
@@ -317,10 +316,11 @@ fun TeleportModalSheetContent(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    TextButton(
+                    ThemedButton(
                         onClick = onCancel,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(
                             text = if (isFailed) "Dismiss" else "Cancel",
@@ -336,7 +336,7 @@ fun TeleportModalSheetContent(
                     progress = animatedProgress,
                     fillColor = if (isFailed) errColor else cs.primary,
                     height = 6.dp,
-                    shape = RoundedCornerShape(3.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     modifier = Modifier.semantics(
                         properties = AccessibleControlsDefaults.buildDeterminateProgressSemantics(percent),
                     ),
@@ -417,7 +417,7 @@ fun TeleportModalSheetContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(
+                        ThemedButton(
                             onClick = onRetry,
                             modifier = Modifier
                                 .weight(1f)
@@ -430,12 +430,13 @@ fun TeleportModalSheetContent(
                         ) {
                             Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = onRetryHome,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp),
                             shape = MaterialTheme.shapes.small,
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)
                         }
