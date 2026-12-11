@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.LabelOff
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
@@ -163,6 +163,7 @@ fun InventoryScreen(host: ViewerHost) {
             message = "Inventory is locked by an active RLVa restriction (@showinv).",
             onEmergencyClear = { host.session.clearRlvaRestrictions() },
             onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("inventory_rlva_locked"),
         )
         return
     }
@@ -2132,12 +2133,10 @@ fun GroupsScreen(host: ViewerHost) {
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = stringResource(R.string.group_members_loading),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                    LinkpointLoadingState(
+                                        layout = LinkpointLoadingLayout.Inline,
+                                        size = 20.dp,
+                                        label = stringResource(R.string.group_members_loading),
                                     )
                                 }
                             }
@@ -2220,7 +2219,7 @@ fun GroupsScreen(host: ViewerHost) {
                         .testTag("group_activate_tag"),
                 ) {
                     Icon(
-                        if (isActive) Icons.Filled.LabelOff else Icons.Filled.Badge,
+                        if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
