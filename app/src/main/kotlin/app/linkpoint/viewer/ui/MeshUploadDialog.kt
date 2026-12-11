@@ -588,9 +588,9 @@ fun AssetUploadScreen(
                     )
                     Text(
                         text = if (hasUploadCap) {
-                            "Grid Ready · NewFileAgentInventory active · Target: $targetFolderName"
+                            "Grid asset upload ready · Target: $targetFolderName"
                         } else if (connState == ConnectionState.CONNECTED) {
-                            "Connected region does not advertise NewFileAgentInventory."
+                            "Grid asset upload unavailable in this region"
                         } else {
                             "Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally."
                         },

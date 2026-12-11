@@ -3046,6 +3046,11 @@ class ViewerSession(
         }
     }
 
+    /** Convenience wrapper for resident directory search (`DirPeopleQuery` / `DirPeopleReply`). */
+    fun searchPeople(query: String) {
+        searchDirectory(GridSearchTab.PEOPLE, query)
+    }
+
     fun clearGridSearch() {
         activeSearchQueryId = null
         _gridSearch.value = GridSearchState()
@@ -7095,6 +7100,84 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) return
         if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return
         requestNames(listOf(id))
+    }
+
+    /** Request display/legacy names for multiple residents via `UUIDNameRequest` if not yet cached. */
+    fun requestAvatarNames(ids: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val valid = ids.filter { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        if (valid.isEmpty()) return
+        requestNames(valid)
+    }
+
+    /**
+     * Requests `RequestObjectPropertiesFamily` in paced batches for unnamed root objects in the
+     * current scene so Area Search displays real object names instead of `Object #<localId>`.
+     * Queried `localId`s are cached in [requestedObjectProps] so reopening Area Search avoids
+     * duplicate UDP requests.
+     */
+    suspend fun prefetchMissingObjectNames(
+        batchSize: Int = 25,
+        batchDelayMs: Long = 100L,
+        onProgress: ((remaining: Int) -> Unit)? = null,
+    ): Int {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            onProgress?.invoke(0)
+            return 0
+        }
+        val snapshot = scene.snapshot()
+        val missingAvatarIds = ArrayList<UUID>()
+        val candidates = ArrayList<Pair<Long, UUID>>()
+        for (obj in snapshot) {
+            val fullId = obj.fullId ?: continue
+            if (fullId.mostSignificantBits == 0L && fullId.leastSignificantBits == 0L) continue
+            if (obj.isAvatar) {
+                if (names[fullId].isNullOrBlank()) {
+                    missingAvatarIds += fullId
+                }
+                continue
+            }
+            if (obj.parentId != 0L || obj.localId <= 0L) continue
+            if (!names[fullId].isNullOrBlank()) continue
+            if (!_objectProperties.value[fullId]?.name.isNullOrBlank()) continue
+            if (requestedObjectProps.contains(obj.localId)) continue
+            candidates += obj.localId to fullId
+        }
+        if (missingAvatarIds.isNotEmpty()) {
+            requestNames(missingAvatarIds)
+        }
+        if (candidates.isEmpty()) {
+            onProgress?.invoke(0)
+            return 0
+        }
+
+        val effectiveBatchSize = batchSize.coerceAtLeast(1)
+        val effectiveDelayMs = batchDelayMs.coerceAtLeast(0L)
+        var sent = 0
+        var remaining = candidates.size
+        onProgress?.invoke(remaining)
+        try {
+            val batches = candidates.chunked(effectiveBatchSize)
+            for ((index, batch) in batches.withIndex()) {
+                if (_state.value != ConnectionState.CONNECTED) break
+                val activeCircuit = circuit ?: break
+                for ((localId, fullId) in batch) {
+                    if (!names[fullId].isNullOrBlank()) continue
+                    if (requestedObjectProps.add(localId)) {
+                        activeCircuit.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, fullId))
+                        sent++
+                    }
+                }
+                remaining = (remaining - batch.size).coerceAtLeast(0)
+                onProgress?.invoke(remaining)
+                if (index < batches.lastIndex && effectiveDelayMs > 0L) {
+                    delay(effectiveDelayMs)
+                }
+            }
+        } finally {
+            onProgress?.invoke(0)
+        }
+        return sent
     }
 
     /**
