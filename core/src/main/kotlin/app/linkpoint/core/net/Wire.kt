@@ -48,6 +48,8 @@ object Msg {
 
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
+    /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
+    val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
     val SoundTrigger = high(29)
     val ObjectAdd = medium(1)
@@ -126,6 +128,8 @@ object Msg {
 
     /** AgentAlertMessage: Low 135, Trusted, Unencoded (message_template.msg). Targeted alert for a single agent with modal flag. */
     val AgentAlertMessage = low(135)
+    /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
+    val MeanCollisionAlert = low(136)
     val ChatFromSimulator = low(139)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)

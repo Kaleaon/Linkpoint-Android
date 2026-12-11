@@ -15,11 +15,11 @@ enum class McpAccessScope(val label: String, val summary: String) {
     ),
     LAN(
         label = "Private Wi-Fi / LAN",
-        summary = "Reachable by laptops & MCP clients on your local Wi-Fi using Bearer auth.",
+        summary = "Binds strictly to your Wi-Fi IPv4 address over TLS (https://) with Bearer auth and SHA-256 certificate pinning.",
     ),
     REMOTE_PUBLIC(
         label = "Public / Tunnel Direct",
-        summary = "Accepts internet requests forwarded via an HTTPS tunnel, VPN, or reverse proxy to your configured public URL.",
+        summary = "Binds locally to 127.0.0.1 so external traffic must traverse your HTTPS tunnel, VPN, or reverse proxy.",
     ),
     INTERNET_RELAY(
         label = "Internet WSS Relay",
