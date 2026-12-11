@@ -47,12 +47,9 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +90,9 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Decode an Android image file (PNG/JPEG/WebP/BMP) or pass through an existing `.j2c` codestream,
@@ -670,7 +670,7 @@ fun AssetUploadScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    ThemedButton(
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -685,11 +685,12 @@ fun AssetUploadScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { documentPicker.launch(arrayOf("image/*", "*/*")) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_file_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -697,12 +698,13 @@ fun AssetUploadScreen(
                     }
                 }
             } else {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { documentPicker.launch(mimeFilterForKind(kind)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_pick_file_btn"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -848,7 +850,7 @@ fun AssetUploadScreen(
                 }
             }
 
-            OutlinedTextField(
+            ThemedTextField(
                 value = assetName,
                 onValueChange = {
                     assetName = it.take(63)
@@ -861,7 +863,7 @@ fun AssetUploadScreen(
                     .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
                     .testTag("upload_name_input"),
             )
-            OutlinedTextField(
+            ThemedTextField(
                 value = assetDesc,
                 onValueChange = {
                     assetDesc = it.take(127)

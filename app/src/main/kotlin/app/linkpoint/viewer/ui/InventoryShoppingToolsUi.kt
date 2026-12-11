@@ -56,6 +56,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /** Mode for [NotecardEditorDialog]: creating a brand-new notecard or editing an existing one. */
 sealed interface NotecardEditMode {
@@ -314,7 +317,7 @@ fun InventoryTexturePreviewDialog(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(
+                        ThemedButton(
                             onClick = {
                                 scope.launch {
                                     clipboard.setClipEntry(
@@ -324,6 +327,7 @@ fun InventoryTexturePreviewDialog(
                                 }
                             },
                             modifier = Modifier.testTag("texture_preview_copy_uuid"),
+                            variant = ThemedButtonVariant.TEXT,
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
@@ -335,7 +339,7 @@ fun InventoryTexturePreviewDialog(
         },
         confirmButton = {
             if (error != null && !loading && assetId != null) {
-                Button(
+                ThemedButton(
                     onClick = { reloadNonce++ },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -348,9 +352,10 @@ fun InventoryTexturePreviewDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            ThemedButton(
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.commerce_inventory_shopping_too_close))
             }
@@ -413,7 +418,7 @@ fun NotecardEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (isCreate) {
-                    OutlinedTextField(
+                    ThemedTextField(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_title)) },
@@ -425,7 +430,7 @@ fun NotecardEditorDialog(
                             .testTag("notecard_editor_title_input"),
                     )
                 }
-                OutlinedTextField(
+                ThemedTextField(
                     value = body,
                     onValueChange = { body = it },
                     label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_body_utf_8)) },
@@ -467,7 +472,7 @@ fun NotecardEditorDialog(
             }
         },
         confirmButton = {
-            Button(
+            ThemedButton(
                 enabled = canSave,
                 onClick = {
                     scope.launch {
@@ -517,10 +522,11 @@ fun NotecardEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            ThemedButton(
                 enabled = !saving,
                 onClick = onDismiss,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.commerce_grid_search_cancel))
             }
@@ -620,12 +626,13 @@ fun InventoryUnpackStatusBanner(
                 )
                 val unconfirmed = state as? UnpackProgressState.Unconfirmed
                 if (unconfirmed != null) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = { host.deleteUnpackedBox(unconfirmed.boxLocalId) },
                         modifier = Modifier
                             .padding(top = 6.dp)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_unpack_banner_delete_box"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.social_info_delete_box), color = content)
                     }

@@ -60,6 +60,9 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class ProfileTab(val label: String) {
     ABOUT("About"),
@@ -332,12 +335,13 @@ fun ProfileExtrasDialog(
                                             )
                                             p?.partnerId?.let { pid ->
                                                 val pName = knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
-                                                TextButton(
+                                                ThemedButton(
                                                     onClick = { host.openProfile(pid, pName) },
                                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                                     modifier = Modifier
                                                         .defaultMinSize(minHeight = 48.dp)
                                                         .testTag("profile_partner_btn"),
+                                                    variant = ThemedButtonVariant.TEXT,
                                                 ) {
                                                     Text(
                                                         stringResource(R.string.social_profile_extras_partner, pName),
@@ -355,7 +359,7 @@ fun ProfileExtrasDialog(
                                                     color = cs.onSurfaceVariant,
                                                 )
                                             }
-                                            TextButton(
+                                            ThemedButton(
                                                 onClick = {
                                                     if (copyTextToClipboard(context, "Resident UUID", id.toString())) {
                                                         setStatus("Copied resident UUID to clipboard.")
@@ -367,6 +371,7 @@ fun ProfileExtrasDialog(
                                                 modifier = Modifier
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("profile_copy_uuid_btn"),
+                                                variant = ThemedButtonVariant.TEXT,
                                             ) {
                                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
@@ -410,7 +415,7 @@ fun ProfileExtrasDialog(
                                         p?.profileUrl?.takeIf { it.isNotBlank() }?.let { rawUrl ->
                                             val safeWebUri = parseSafeHttpUri(rawUrl)
                                             if (safeWebUri != null) {
-                                                TextButton(
+                                                ThemedButton(
                                                     onClick = {
                                                         runCatching {
                                                             context.startActivity(
@@ -421,6 +426,7 @@ fun ProfileExtrasDialog(
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                    variant = ThemedButtonVariant.TEXT,
                                                 ) {
                                                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(6.dp))
@@ -431,7 +437,7 @@ fun ProfileExtrasDialog(
                                             }
                                         }
                                         if (isOwnProfile) {
-                                            OutlinedButton(
+                                            ThemedButton(
                                                 onClick = {
                                                     editAbout = p?.about ?: editAbout
                                                     editFlAbout = p?.flAbout ?: editFlAbout
@@ -449,6 +455,7 @@ fun ProfileExtrasDialog(
                                                     .fillMaxWidth()
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("profile_edit_own_btn"),
+                                                variant = ThemedButtonVariant.OUTLINED,
                                             ) {
                                                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
@@ -456,7 +463,7 @@ fun ProfileExtrasDialog(
                                             }
                                         }
                                     } else {
-                                        OutlinedTextField(
+                                        ThemedTextField(
                                             value = editAbout,
                                             onValueChange = { editAbout = it.take(511) },
                                             label = { Text(stringResource(R.string.social_profile_extras_about_bio_second_life_511, editAbout.length)) },
@@ -466,7 +473,7 @@ fun ProfileExtrasDialog(
                                                 .worldTextInputFocus(host.worldInput)
                                                 .testTag("profile_bio_input"),
                                         )
-                                        OutlinedTextField(
+                                        ThemedTextField(
                                             value = editFlAbout,
                                             onValueChange = { editFlAbout = it.take(254) },
                                             label = { Text(stringResource(R.string.social_profile_extras_first_life_bio_254, editFlAbout.length)) },
@@ -476,7 +483,7 @@ fun ProfileExtrasDialog(
                                                 .worldTextInputFocus(host.worldInput)
                                                 .testTag("profile_fl_bio_input"),
                                         )
-                                        OutlinedTextField(
+                                        ThemedTextField(
                                             value = editUrl,
                                             onValueChange = { editUrl = it.take(254) },
                                             label = { Text(stringResource(R.string.social_profile_extras_web_url)) },
@@ -486,7 +493,7 @@ fun ProfileExtrasDialog(
                                                 .worldTextInputFocus(host.worldInput)
                                                 .testTag("profile_url_input"),
                                         )
-                                        OutlinedTextField(
+                                        ThemedTextField(
                                             value = editImageId,
                                             onValueChange = { editImageId = it.trim() },
                                             label = { Text(stringResource(R.string.social_profile_extras_second_life_portrait_uuid_optional)) },
@@ -496,7 +503,7 @@ fun ProfileExtrasDialog(
                                                 .worldTextInputFocus(host.worldInput)
                                                 .testTag("profile_image_uuid_input"),
                                         )
-                                        OutlinedTextField(
+                                        ThemedTextField(
                                             value = editFlImageId,
                                             onValueChange = { editFlImageId = it.trim() },
                                             label = { Text(stringResource(R.string.social_profile_extras_first_life_photo_uuid_optional)) },
@@ -516,15 +523,15 @@ fun ProfileExtrasDialog(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Button(
+                                            ThemedButton(
                                                 onClick = {
                                                     val parsedSlImg = parseOptionalUuid(editImageId).getOrElse {
                                                         setStatus("Second Life Portrait UUID is not a valid UUID.", isError = true)
-                                                        return@Button
+                                                        return@ThemedButton
                                                     }
                                                     val parsedFlImg = parseOptionalUuid(editFlImageId).getOrElse {
                                                         setStatus("First Life Photo UUID is not a valid UUID.", isError = true)
-                                                        return@Button
+                                                        return@ThemedButton
                                                     }
                                                     val result = runCatching {
                                                         host.session.updateOwnProfile(
@@ -560,9 +567,10 @@ fun ProfileExtrasDialog(
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("profile_save_own_btn"),
                                             ) { Text(stringResource(R.string.social_profile_extras_save_profile)) }
-                                            TextButton(
+                                            ThemedButton(
                                                 onClick = { editingBio = false; statusText = null },
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                variant = ThemedButtonVariant.TEXT,
                                             ) { Text(stringResource(R.string.social_info_cancel)) }
                                         }
                                     }
@@ -572,7 +580,7 @@ fun ProfileExtrasDialog(
 
                         ProfileTab.PICKS -> {
                             if (isOwnProfile) {
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         if (showPickForm) {
                                             showPickForm = false
@@ -590,6 +598,7 @@ fun ProfileExtrasDialog(
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_add_pick_toggle"),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -598,7 +607,7 @@ fun ProfileExtrasDialog(
                                 if (showPickForm) {
                                     val isEditingPick = editingPickId != null
                                     ThemedSectionTitle(if (isEditingPick) "Edit Pick" else "New Pick")
-                                    OutlinedTextField(
+                                    ThemedTextField(
                                         value = pickTitleInput,
                                         onValueChange = { pickTitleInput = it.take(63) },
                                         label = { Text(stringResource(R.string.social_profile_extras_pick_title)) },
@@ -608,7 +617,7 @@ fun ProfileExtrasDialog(
                                             .worldTextInputFocus(host.worldInput)
                                             .testTag("profile_pick_title_input"),
                                     )
-                                    OutlinedTextField(
+                                    ThemedTextField(
                                         value = pickDescInput,
                                         onValueChange = { pickDescInput = it.take(512) },
                                         label = { Text(stringResource(R.string.social_profile_extras_description)) },
@@ -631,7 +640,7 @@ fun ProfileExtrasDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Button(
+                                        ThemedButton(
                                             onClick = {
                                                 val targetPickId = editingPickId ?: UUID.randomUUID()
                                                 val existing = selectedPick?.takeIf { it.pickId == targetPickId }
@@ -676,9 +685,10 @@ fun ProfileExtrasDialog(
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("profile_save_pick_btn"),
                                         ) { Text(if (isEditingPick) "Update Pick" else "Save Pick") }
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = { showPickForm = false; editingPickId = null },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                            variant = ThemedButtonVariant.TEXT,
                                         ) { Text(stringResource(R.string.social_info_cancel)) }
                                     }
                                 }
@@ -786,7 +796,7 @@ fun ProfileExtrasDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     if (isOwnProfile) {
-                                        OutlinedButton(
+                                        ThemedButton(
                                             onClick = {
                                                 editingPickId = d.pickId
                                                 pickTitleInput = d.name
@@ -798,6 +808,7 @@ fun ProfileExtrasDialog(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("profile_pick_edit_btn"),
+                                            variant = ThemedButtonVariant.OUTLINED,
                                         ) {
                                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
@@ -806,7 +817,7 @@ fun ProfileExtrasDialog(
                                     }
                                     if (d.simName.isNotBlank()) {
                                         val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
-                                        Button(
+                                        ThemedButton(
                                             onClick = {
                                                 onDismiss()
                                                 host.teleportToLocation(d.simName, lx, ly, lz)
@@ -827,7 +838,7 @@ fun ProfileExtrasDialog(
 
                         ProfileTab.CLASSIFIEDS -> {
                             if (isOwnProfile) {
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = {
                                         if (showAdForm) {
                                             showAdForm = false
@@ -849,13 +860,14 @@ fun ProfileExtrasDialog(
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_add_classified_toggle"),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(if (showAdForm) "Hide Ad Form" else "Create Classified Ad")
                                 }
                                 if (showAdForm) {
                                     val isEditingAd = editingAdId != null
                                     ThemedSectionTitle(if (isEditingAd) "Edit Classified Listing" else "New Classified Listing")
-                                    OutlinedTextField(
+                                    ThemedTextField(
                                         value = adTitleInput,
                                         onValueChange = { adTitleInput = it.take(63) },
                                         label = { Text(stringResource(R.string.social_profile_extras_listing_title)) },
@@ -865,7 +877,7 @@ fun ProfileExtrasDialog(
                                             .worldTextInputFocus(host.worldInput)
                                             .testTag("profile_classified_title_input"),
                                     )
-                                    OutlinedTextField(
+                                    ThemedTextField(
                                         value = adDescInput,
                                         onValueChange = { adDescInput = it.take(512) },
                                         label = { Text(stringResource(R.string.social_profile_extras_description)) },
@@ -875,7 +887,7 @@ fun ProfileExtrasDialog(
                                             .worldTextInputFocus(host.worldInput)
                                             .testTag("profile_classified_desc_input"),
                                     )
-                                    OutlinedTextField(
+                                    ThemedTextField(
                                         value = adFeeInput,
                                         onValueChange = { raw -> adFeeInput = raw.filter(Char::isDigit).take(6) },
                                         label = { Text(stringResource(R.string.social_profile_extras_weekly_listing_fee_l)) },
@@ -930,12 +942,12 @@ fun ProfileExtrasDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Button(
+                                        ThemedButton(
                                             onClick = {
                                                 val parsedFee = adFeeInput.toIntOrNull()
                                                 if (parsedFee == null || parsedFee < 0) {
                                                     setStatus("Enter a valid non-negative L$ listing fee.", isError = true)
-                                                    return@Button
+                                                    return@ThemedButton
                                                 }
                                                 val targetAdId = editingAdId ?: UUID.randomUUID()
                                                 val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
@@ -988,9 +1000,10 @@ fun ProfileExtrasDialog(
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("profile_save_classified_btn"),
                                         ) { Text(if (isEditingAd) "Update Classified" else "Publish Classified") }
-                                        TextButton(
+                                        ThemedButton(
                                             onClick = { showAdForm = false; editingAdId = null },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                            variant = ThemedButtonVariant.TEXT,
                                         ) { Text(stringResource(R.string.social_info_cancel)) }
                                     }
                                 }
@@ -1111,7 +1124,7 @@ fun ProfileExtrasDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     if (isOwnProfile) {
-                                        OutlinedButton(
+                                        ThemedButton(
                                             onClick = {
                                                 editingAdId = d.classifiedId
                                                 adTitleInput = d.name
@@ -1127,6 +1140,7 @@ fun ProfileExtrasDialog(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
                                                 .testTag("profile_classified_edit_btn"),
+                                            variant = ThemedButtonVariant.OUTLINED,
                                         ) {
                                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
@@ -1135,7 +1149,7 @@ fun ProfileExtrasDialog(
                                     }
                                     if (d.simName.isNotBlank()) {
                                         val (lx, ly, lz) = globalToLocalCoords(d.posGlobalX, d.posGlobalY, d.posGlobalZ)
-                                        Button(
+                                        ThemedButton(
                                             onClick = {
                                                 onDismiss()
                                                 host.teleportToLocation(d.simName, lx, ly, lz)
@@ -1163,7 +1177,7 @@ fun ProfileExtrasDialog(
                                 )
                             } else {
                                 val notesDirty = notes != savedNotes
-                                OutlinedTextField(
+                                ThemedTextField(
                                     value = notes,
                                     onValueChange = { notes = it.take(1023) },
                                     label = { Text(stringResource(R.string.social_profile_extras_private_grid_notes_1023, notes.length)) },
@@ -1179,7 +1193,7 @@ fun ProfileExtrasDialog(
                                         .worldTextInputFocus(host.worldInput)
                                         .testTag("profile_notes_input"),
                                 )
-                                Button(
+                                ThemedButton(
                                     onClick = {
                                         val result = runCatching { host.session.updateAvatarNotes(id, notes) }
                                         if (result.isSuccess) {
@@ -1210,9 +1224,10 @@ fun ProfileExtrasDialog(
                 ) {
                     if (!isOwnProfile) {
                         onSendIm?.let { imAction ->
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = imAction,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_im_btn"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -1220,41 +1235,44 @@ fun ProfileExtrasDialog(
                             }
                         }
                         onPayResident?.let { payAction ->
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = payAction,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_pay_btn"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(stringResource(R.string.social_people_pay_l))
                             }
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val res = runCatching { host.session.offerTeleport(id) }
                                 if (res.isSuccess) setStatus("Sent teleport offer to $resolvedTitle.")
                                 else setStatus(res.exceptionOrNull()?.message ?: "Could not send teleport offer.", isError = true)
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.social_profile_extras_offer_tp))
                         }
                         if (!isFriend) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val res = runCatching { host.session.sendFriendRequest(id) }
                                     if (res.isSuccess) setStatus("Sent friend request to $resolvedTitle.")
                                     else setStatus(res.exceptionOrNull()?.message ?: "Could not send friend request.", isError = true)
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_add_friend_btn"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.social_profile_extras_add_friend))
                             }
                         }
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 val res = runCatching {
                                     if (isBlocked) host.session.unmuteEntity(id, resolvedTitle)
@@ -1267,15 +1285,17 @@ fun ProfileExtrasDialog(
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(if (isBlocked) "Unblock" else "Block")
                         }
                     }
-                    TextButton(
+                    ThemedButton(
                         onClick = onDismiss,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_close_btn"),
+                        variant = ThemedButtonVariant.TEXT,
                     ) { Text(stringResource(R.string.social_info_close)) }
                 }
             }
