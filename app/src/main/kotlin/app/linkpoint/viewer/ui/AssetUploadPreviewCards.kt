@@ -310,7 +310,7 @@ internal fun ColladaToGltfPipelineCard(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(
-                            text = "MULTI-LOD & PHYSICS HULL",
+                            text = stringResource(R.string.commerce_upload_multi_lod_physics_hull),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.primary,
                         )
@@ -557,7 +557,7 @@ internal fun NonMeshAssetInspectionCard(
                     if (inspection.isBvhSource && onBvhOptionsChanged != null) {
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                         Text(
-                            text = "Animation Priority (0–6)",
+                            text = stringResource(R.string.commerce_upload_animation_priority_range),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -868,7 +868,7 @@ internal fun ServerFeeQuoteTray(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "SERVER FEE QUOTE",
+                    text = stringResource(R.string.commerce_upload_server_fee_quote),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.6.sp,
@@ -912,7 +912,7 @@ internal fun ServerFeeQuoteTray(
                 val sv = quote.serverCost?.let { String.format(Locale.US, "%.1f", it) }
                     ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
                 Text(
-                    text = "Land Impact: $li  ·  Download $dl · Physics $ph · Server $sv",
+                    text = stringResource(R.string.commerce_upload_land_impact_breakdown, li.toString(), dl, ph, sv),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = FontFamily.Monospace,
                         fontFeatureSettings = "tnum",
@@ -931,7 +931,7 @@ internal fun ServerFeeQuoteTray(
                 val feeText = AssetUploadLogic.formatLindenOrPlaceholder(quote?.uploadPrice)
                 val remText = AssetUploadLogic.formatLindenOrPlaceholder(remaining)
                 Text(
-                    text = "Quoted Fee: $feeText  →  Remaining: $remText",
+                    text = stringResource(R.string.commerce_upload_quoted_fee_remaining, feeText, remText),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = FontFamily.Monospace,
                         fontFeatureSettings = "tnum",
@@ -987,7 +987,7 @@ internal fun ServerFeeQuoteTray(
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Refresh Balance")
+                            Text(stringResource(R.string.commerce_upload_refresh_balance))
                         }
                     }
                 }

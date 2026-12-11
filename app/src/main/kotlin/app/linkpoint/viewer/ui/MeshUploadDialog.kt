@@ -978,7 +978,10 @@ fun AssetUploadScreen(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = "Balance: ${AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden)}",
+                            text = stringResource(
+                                R.string.commerce_upload_balance_pill,
+                                AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
+                            ),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontFeatureSettings = "tnum",
