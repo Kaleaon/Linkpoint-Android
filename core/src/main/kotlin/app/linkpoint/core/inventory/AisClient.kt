@@ -339,7 +339,11 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to "application/json")
         )
-        return extractIdFromResponse(response.body, targetId)
+        val createdId = extractIdFromResponse(response.body, "")
+        if (createdId.isBlank() || createdId.equals(targetId, ignoreCase = true)) {
+            throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
+        }
+        return createdId
     }
 
     fun parseEmbeddedPayload(responseBody: String): AisEmbeddedResponse {
